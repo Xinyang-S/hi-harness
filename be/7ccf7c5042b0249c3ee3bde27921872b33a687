@@ -1,0 +1,27 @@
+tests/conversations/sidechat-management.integration.test.mjs
+  s_9fd980f5bf788a::t_4859e1b4efe5ea 207-233,235-237,239-244
+  s_9fd980f5bf788a::t_ea9456babc9f3e 234,238
+apps/desktop/src/renderer/pages/chat/sidechats.tsx
+  s_9fd980f5bf788a::t_ceed8149495e2c 220,248-253,261-263,265-270,272-301
+packages/conversations/src/runtime.ts
+  s_9fd980f5bf788a::t_c4537f354864af 2294-2308
+apps/desktop/tests/sidechats-async.unit.test.mjs
+  s_9fd980f5bf788a::t_4859e1b4efe5ea 223-230,232-259,261-264,266-278
+  s_9fd980f5bf788a::t_07620ca9cfdf5c 231,260,265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "be7ccf7c5042b0249c3ee3bde27921872b33a687",
+  "prompts": {},
+  "sessions": {
+    "s_9fd980f5bf788a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26d2a-60a1-7370-8439-378c8a7fb928",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
