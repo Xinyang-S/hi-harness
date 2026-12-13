@@ -1,0 +1,58 @@
+apps/desktop/src/renderer/app/styles.css
+  h_3ede942b52c2ec 6357,6364-6372
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  h_3ede942b52c2ec 309-310,3482-3485
+apps/desktop/src/renderer/pages/chat/sidechat-create.ts
+  h_3ede942b52c2ec 2,35-64,68,86,89,112
+apps/desktop/src/renderer/pages/chat/sidechat-create.unit.test.ts
+  h_3ede942b52c2ec 32,38,192,196-320
+apps/desktop/src/renderer/pages/chat/sidechats.tsx
+  h_3ede942b52c2ec 39-40,100,233,243-246,258,267,283,301,813-815,1005-1007,1017-1019
+apps/desktop/src/renderer/pages/goals/goal-detail.tsx
+  h_3ede942b52c2ec 4,278,309-311,404,441-443
+apps/desktop/src/renderer/pages/goals/items-page.tsx
+  h_3ede942b52c2ec 324-330,353-355
+apps/desktop/src/renderer/pages/goals/task-status.ts
+  h_3ede942b52c2ec 14-18
+apps/desktop/src/renderer/pages/goals/task-status.unit.test.ts
+  h_3ede942b52c2ec 4,41-52
+apps/runtime-service/src/bootstrap/runtime.ts
+  h_3ede942b52c2ec 328-329
+apps/runtime-service/src/launch/managed-harnesses.ts
+  h_3ede942b52c2ec 272
+apps/runtime-service/tests/deferred-startup.integration.test.mjs
+  h_3ede942b52c2ec 3,334-369
+docs/guides/goals.md
+  h_3ede942b52c2ec 9-10
+docs/zh/guides/goals.md
+  h_3ede942b52c2ec 9-10
+packages/contracts/src/runtime.ts
+  h_3ede942b52c2ec 61-62
+packages/conversations/src/runtime.ts
+  h_3ede942b52c2ec 145-159,1909-1929
+packages/runtime/src/capabilities.ts
+  h_3ede942b52c2ec 14
+packages/skills/builtin/hh-goal/playbooks/event-investigation.md
+  h_3ede942b52c2ec 18-19
+packages/tools/src/goal-definitions.ts
+  h_3ede942b52c2ec 292,305
+tests/conversations/conversation-runtime.integration.test.mjs
+  h_3ede942b52c2ec 726-772
+tests/conversations/sidechat-management.integration.test.mjs
+  h_3ede942b52c2ec 383-413
+tests/harness/sidechat-runtimes.e2e.test.mjs
+  h_3ede942b52c2ec 8-14,409-547
+tests/runtime/sidechat-history-decoupling.unit.test.mjs
+  h_3ede942b52c2ec 233-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a59d793a51486683ab7ce3ce33db74cfada40011",
+  "prompts": {},
+  "humans": {
+    "h_3ede942b52c2ec": {
+      "author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
