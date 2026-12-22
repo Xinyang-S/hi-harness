@@ -1,0 +1,18 @@
+apps/desktop/package.json
+  h_3ede942b52c2ec 51
+apps/web/package.json
+  h_3ede942b52c2ec 16
+pnpm-lock.yaml
+  h_3ede942b52c2ec 144-146,443-445
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "696414e4fef4220261fac7389e75e7b73f579ba1",
+  "prompts": {},
+  "humans": {
+    "h_3ede942b52c2ec": {
+      "author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
