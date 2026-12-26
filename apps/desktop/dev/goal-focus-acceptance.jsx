@@ -230,7 +230,13 @@ async function verifyWorkspace() {
     },
   };
   let tasksVersion = 1;
-  let pendingRefresh;
+  let pendingPage;
+  function deferTaskPage() {
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    pendingPage = { started, response };
+    return { started: started.promise, release: response.resolve };
+  }
   let tasks = [
     ...Array.from({ length: 24 }, (_, index) => ({
       ...pending,
@@ -298,16 +304,20 @@ async function verifyWorkspace() {
     goalScheduleRuns: async () => page([]),
     taskCounts: async () => page(tasks.map(({ worker, state }) => ({ state, worker, count: 1 }))),
     tasks: async (_goalId, cursor, limit) => {
-      if (!cursor && pendingRefresh) {
-        pendingRefresh.started.resolve();
-        await pendingRefresh.response.promise;
-      }
       const start = Number(cursor ?? 0);
       const end = start + limit;
-      return {
+      const result = {
+        version: String(tasksVersion),
         items: tasks.slice(start, end),
         nextCursor: end < tasks.length ? String(end) : undefined,
       };
+      if (pendingPage) {
+        const { started, response } = pendingPage;
+        pendingPage = undefined;
+        started.resolve();
+        await response.promise;
+      }
+      return result;
     },
     task: async (id) => tasks.find((task) => task.taskId === id),
     taskProgress: async () => page([]),
@@ -394,7 +404,7 @@ async function verifyWorkspace() {
   async function refreshTasks() {
     tasksVersion++;
     renderWorkspace();
-    await waitFor('.goal-detail-task-more');
+    await waitFor('.goal-detail-task-list > li:nth-child(20):last-child');
   }
   renderWorkspace();
   await loadMoreTasks();
@@ -590,21 +600,23 @@ async function verifyWorkspace() {
   click('.workspace-sheet .workspace-return');
   await expectVisibleTask('review-1');
 
-  async function refreshAfterEscape(id, direction, afterClose) {
-    await loadMoreTasks();
+  function openAndPage(id, direction) {
     const row = find(`[data-goal-task-row="${id}"]`);
     row.focus();
     flushSync(() => row.click());
     const pager = direction === 'previous' ? 'first' : 'last';
     click(`.workspace-sheet .sheet-pager button:${pager}-of-type`);
-    pendingRefresh = { started: Promise.withResolvers(), response: Promise.withResolvers() };
+  }
+  async function refreshAfterEscape(id, direction, afterClose) {
+    await loadMoreTasks();
+    openAndPage(id, direction);
+    const page = deferTaskPage();
     const refreshed = refreshTasks();
-    await pendingRefresh.started.promise;
+    await page.started;
     await escapeTask();
     await expectVisibleTask(id);
     afterClose?.();
-    pendingRefresh.response.resolve();
-    pendingRefresh = undefined;
+    page.release();
     await refreshed;
   }
   async function reopenFocusedTask(id) {
@@ -633,9 +645,49 @@ async function verifyWorkspace() {
   await refreshAfterEscape('review-22', 'previous');
   await waitFor('.goal-task-panel:focus');
 
+  // The first refresh still includes the opener. Only the queued version removes it.
   await refreshAfterEscape('review-1', 'next', () => {
     tasks = tasks.slice(1);
+    tasksVersion++;
+    renderWorkspace();
   });
+  await waitFor('.goal-detail-task-list:not(:has([data-goal-task-row="review-1"]))');
+  await reopenFocusedTask('review-2');
+
+  // A version change can also queue behind a request for the third page.
+  await loadMoreTasks();
+  tasks.push(...Array.from({ length: 20 }, (_, i) => ({ ...pending, taskId: 'extra-' + i })));
+  await refreshTasks();
+  await loadMoreTasks();
+  const thirdPage = deferTaskPage();
+  click('.goal-detail-task-more');
+  await thirdPage.started;
+  openAndPage('review-22', 'previous');
+  const firstPage = deferTaskPage();
+  const refreshed = refreshTasks();
+  await escapeTask();
+  await expectVisibleTask('review-22');
+  const returnedOffset = taskPanel.scrollTop;
+  thirdPage.release();
+  await firstPage.started;
+  await waitFor('[data-goal-task-row="extra-19"]');
+  await expectVisibleTask('review-22');
+  if (taskPanel.scrollTop !== returnedOffset) throw Error('Appending a page moved the list');
+  firstPage.release();
+  await refreshed;
+  await reopenFocusedTask('review-21');
+
+  // A status change moves the focused row to the bottom of the visible page.
+  openAndPage('review-2', 'next');
+  const reordered = deferTaskPage();
+  tasks[0] = { ...tasks[0], state: 'done' };
+  tasksVersion++;
+  renderWorkspace();
+  await reordered.started;
+  await escapeTask();
+  await expectVisibleTask('review-2');
+  reordered.release();
+  await waitFor('[data-goal-task-row="review-2"][data-state=done]');
   await reopenFocusedTask('review-2');
 
   click('.goal-detail-tasks .goal-add-task');
