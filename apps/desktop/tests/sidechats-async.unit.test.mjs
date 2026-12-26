@@ -1065,3 +1065,113 @@ test('opening a review row fetches only the missing question page and clears the
   assert.deepEqual(opened, [[['question', 'reply'], 'question']]);
   assert.doesNotMatch(ui.text(), /desktop.sidechats.done/);
 });
+
+test('a revisit reads the current visible window even if the reply count is unchanged', async (t) => {
+  const reads = [];
+  const ui = sidebar(t, {
+    sidechats: async () => workspace('Plan'),
+    get: (id, limit, page) => {
+      const read = deferred();
+      reads.push({ id, limit, page, read });
+      return read.promise;
+    },
+  });
+  ui.render();
+  await tick();
+  ui.render();
+  const snapshot = (text) => ({
+    conversationId: 'existing',
+    messages: [{ id: 'reply', role: 'assistant', text }],
+  });
+  ui.row('Plan').onClick();
+  reads[0].read.resolve(snapshot('Partial'));
+  await tick();
+  ui.render({ selectedId: 'existing' });
+  ui.render({ selectedId: undefined });
+  ui.row('Plan').onClick();
+  assert.deepEqual(ui.opened, [snapshot('Partial')]);
+  reads[1].read.resolve(snapshot('Complete'));
+  await tick();
+  assert.deepEqual(ui.opened, [snapshot('Partial'), snapshot('Complete')]);
+  for (const { id, limit, page } of reads) {
+    assert.equal(id, 'existing');
+    assert.equal(limit, undefined);
+    assert.equal(page, undefined);
+  }
+});
+
+test('a slow sidechat cannot block or replace the next sidebar selection', async (t) => {
+  const plan = workspace('Slow');
+  plan.sessions.push({ ...plan.sessions[0], conversationId: 'next', title: 'Next' });
+  const slow = deferred();
+  const ui = sidebar(t, {
+    sidechats: async () => plan,
+    get: async (id) => (id === 'existing' ? slow.promise : { conversationId: id, messages: [] }),
+  });
+  ui.render();
+  await tick();
+  ui.render();
+  ui.row('Slow').onClick();
+  ui.render();
+  assert.ok(!ui.row('Next').disabled);
+  ui.row('Next').onClick();
+  await tick();
+  slow.resolve({ conversationId: 'existing', messages: [] });
+  await tick();
+  assert.deepEqual(
+    ui.opened.map((chat) => chat.conversationId),
+    ['next'],
+  );
+});
+
+test('a late native review page cannot replace a newer sidebar selection', async (t) => {
+  const plan = workspace('Review');
+  plan.sessions[0].status = 'review';
+  plan.sessions.push({
+    ...plan.sessions[0],
+    conversationId: 'next',
+    title: 'Next',
+    status: 'done',
+  });
+  const older = deferred();
+  const reads = [];
+  const ui = sidebar(t, {
+    sidechats: async () => plan,
+    get: async (conversationId, limit, cursor) => {
+      reads.push([conversationId, limit, cursor]);
+      if (conversationId === 'next') return { conversationId, messages: [] };
+      if (cursor.nativeCursor) return older.promise;
+      return {
+        conversationId,
+        turnMessageId: 'question',
+        hasEarlier: true,
+        nativeWindow: { next: 'p3' },
+        messages: [{ id: 'reply', role: 'assistant', text: 'Reply' }],
+      };
+    },
+  });
+  ui.render();
+  await tick();
+  ui.render();
+  ui.row('Review').onClick();
+  await tick();
+  ui.render();
+  ui.row('Next').onClick();
+  await tick();
+  older.resolve({
+    conversationId: 'existing',
+    messages: [{ id: 'question', role: 'user', text: 'Why?' }],
+  });
+  await tick();
+  ui.render();
+  assert.deepEqual(reads, [
+    ['existing', 200, { paged: true }],
+    ['existing', 200, { paged: true, nativeCursor: 'p3' }],
+    ['next', undefined, undefined],
+  ]);
+  assert.deepEqual(
+    ui.opened.map((chat) => chat.conversationId),
+    ['next'],
+  );
+  assert.match(ui.text(), /desktop.sidechats.done/);
+});
