@@ -158,3 +158,83 @@ test('an interrupted download read retries after an unsuccessful write until the
   assert.equal(reads.length, 3);
   assert.deepEqual(results, [downloading, 'error', null]);
 });
+
+const local: DesktopEmbeddingStatus = {
+  ...idle,
+  active: 'local',
+  selected: 'local',
+  localReady: true,
+};
+
+for (const early of ['settings', 'index']) {
+  for (const result of ['ready', 'unavailable']) {
+    test(`opening a local index rechecks ${result} once with ${early} first`, async (t) => {
+      const { reads, checks, states } = fixture(t);
+      if (early === 'settings') {
+        reads[0]!.resolve(local);
+        await settle();
+        assert.equal(checks.length, 1);
+      }
+      if (result === 'ready') checks[0]!.resolve(false);
+      else checks[0]!.reject(new Error('unavailable'));
+      await settle();
+      if (early === 'index') {
+        assert.equal(checks.length, 1);
+        reads[0]!.resolve(local);
+        await settle();
+      }
+      assert.equal(checks.length, 2);
+      checks[1]!.resolve(true);
+      await settle();
+      assert.equal(states.at(-1), true);
+      t.mock.timers.tick(2000);
+      checks[2]!.resolve(false);
+      await settle();
+      t.mock.timers.tick(60000);
+      assert.equal(checks.length, 3);
+      assert.equal(states.at(-1), false);
+    });
+  }
+}
+
+test('a missing settings route does not initiate another index check', async (t) => {
+  const { reads, checks } = fixture(t);
+  checks[0]!.reject(new Error('unavailable'));
+  reads[0]!.resolve(null);
+  await settle();
+  t.mock.timers.tick(60000);
+  assert.equal(reads.length, 1);
+  assert.equal(checks.length, 1);
+});
+
+test('two unsuccessful opening probes leave the page idle', async (t) => {
+  const { reads, checks } = fixture(t);
+  reads[0]!.resolve(local);
+  checks[0]!.reject(new Error('unavailable'));
+  await settle();
+  assert.equal(checks.length, 2);
+  checks[1]!.reject(new Error('unavailable'));
+  await settle();
+  t.mock.timers.tick(60000);
+  assert.equal(checks.length, 2);
+});
+
+test('consecutive failures suspend active polls until the user returns', async (t) => {
+  const { reads, checks, show } = fixture(t);
+  reads[0]!.resolve(downloading);
+  checks[0]!.resolve(true);
+  await settle();
+  for (let i = 1; i <= 2; i++) {
+    t.mock.timers.tick(2000);
+    reads[i]!.reject(new Error('unavailable'));
+    checks[i]!.reject(new Error('unavailable'));
+    await settle();
+  }
+  t.mock.timers.tick(60000);
+  assert.equal(reads.length, 3);
+  assert.equal(checks.length, 3);
+  show(false);
+  show(true);
+  assert.equal(reads.length, 4);
+  assert.equal(checks.length, 4);
+});

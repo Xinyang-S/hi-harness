@@ -22,7 +22,7 @@ export function watchEmbeddingProgress(options: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let reading = false;
     let queued = false;
-    async function refresh() {
+    async function refresh(retrying = false) {
       clearTimeout(timer);
       if (!visible()) return;
       if (reading) {
@@ -41,23 +41,35 @@ export function watchEmbeddingProgress(options: {
         void refresh();
         return;
       }
-      if ('value' in result) apply(result.value);
-      else onError?.(result.error);
-      if (active()) timer = setTimeout(refresh, interval);
+      const failed = 'error' in result;
+      if (failed) onError?.(result.error);
+      else apply(result.value);
+      // Give an active poll one retry. A later explicit refresh can resume it.
+      if (active() && !(failed && retrying))
+        timer = setTimeout(() => void refresh(failed), interval);
     }
     return refresh;
   }
 
   let downloading = false;
   let rebuilding = false;
+  // The first status may predate model activation. Check once after both opening
+  // reads settle, regardless of their order, without interrupting a slow check.
+  const opening = new Set(['settings', 'index']);
+  function opened(source: 'settings' | 'index') {
+    if (opening.delete(source) && !opening.size && !rebuilding) void index();
+  }
+
   const index = poll(
     2000,
     options.rebuilding,
     (value) => {
       rebuilding = value;
       options.onRebuilding(value);
+      opened('index');
     },
     () => rebuilding,
+    () => opened('index'),
   );
   const download = poll(
     1000,
@@ -67,6 +79,7 @@ export function watchEmbeddingProgress(options: {
       const active = value?.download?.state === 'downloading';
       if (downloading && !active) void index();
       downloading = active;
+      if (value) opened('settings');
     },
     () => downloading,
     options.onError,
