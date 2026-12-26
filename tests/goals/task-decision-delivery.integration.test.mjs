@@ -274,6 +274,101 @@ test('a decision respects manual pause across restart, then passes an exhausted 
   });
 });
 
+test('a reply reminder selected for a paused Goal checks its own quota after a task decision', async (t) => {
+  let budget;
+  const submitted = [];
+  const deniedRequests = new Set();
+  const f = await fixture(t, (storage) => {
+    budget = createBackgroundBudgetService({ storage, usage: storage.stats.usage });
+    const execution = createDebugExecution(storage, 0);
+    return {
+      execution: {
+        ...execution,
+        submit(ctx, request) {
+          submitted.push(request.trigger?.sourceId ?? 'direct');
+          return execution.submit(ctx, request);
+        },
+      },
+      context: {
+        async compile(ctx, input) {
+          // The direct turn finishes without using the available output tool.
+          const pack = await debugContext.compile(ctx, input);
+          return { ...pack, runtime: { toolNames: ['request_output'] } };
+        },
+      },
+      goalState: async (ctx, id) => (await storage.goals.get(ctx.scope, id)).state,
+      async canStartBackground(ctx, mode) {
+        const admission = await budget.checkAdmission(ctx, mode);
+        if (admission.reason === 'background_budget_exhausted') deniedRequests.add(ctx.requestId);
+        return admission;
+      },
+      pollIntervalMs: 20,
+    };
+  });
+  await exhaustBudget(f.storage, context);
+  const { cycleStart } = await budget.update(context, { paused: true });
+  const { conversationId } = f.target;
+  const decisions = createTaskConfirmationService(f.storage, f.conversations);
+  const receipt = await decisions.respond(context, f.task.taskId, f.reply);
+  assert.equal(receipt.delivery, 'delivered');
+  const turns = async () => (await f.conversations.snapshot(context, conversationId)).turns;
+  const [confirmation] = await turns();
+  assert.equal(confirmation.reason, 'background_paused_by_user');
+  const changeGoal = async (goal, state) => {
+    const result = await f.storage.goals.update(context.scope, {
+      goalId: goal.goalId,
+      expectedRevision: goal.revision,
+      patch: { state },
+    });
+    assert.equal(result.status, 'updated');
+    return result.goal;
+  };
+  const paused = await changeGoal(f.goal, 'paused');
+  const chat = { ...context, requestId: 'direct-chat' };
+  const { turn: direct } = await f.conversations.send(chat, {
+    conversationId,
+    clientMessageId: 'direct',
+    text: 'Show the note',
+  });
+  const byId = async (id) => (await turns()).find((turn) => turn.turnId === id);
+  await t.waitFor(async () => assert.equal((await turns()).length, 3), { timeout: 5000 });
+  assert.equal((await byId(direct.turnId)).state, 'succeeded');
+  const reminder = (await turns()).find(
+    (turn) => ![direct.turnId, confirmation.turnId].includes(turn.turnId),
+  );
+  await t.waitFor(
+    async () => assert.equal((await byId(reminder.turnId)).reason, 'background_paused_by_user'),
+    { timeout: 5000 },
+  );
+  assert.equal((await budget.snapshot(context)).pausedThisCycle, false);
+  await budget.update(context, { paused: false });
+  await t.waitFor(
+    async () => assert.equal((await byId(reminder.turnId)).reason, 'background_budget_exhausted'),
+    { timeout: 5000 },
+  );
+  assert.deepEqual([...deniedRequests], [chat.requestId]);
+  assert.equal((await byId(reminder.turnId)).state, 'queued');
+  assert.equal((await byId(confirmation.turnId)).state, 'queued');
+  assert.equal((await byId(confirmation.turnId)).backgroundPause, undefined);
+  assert.deepEqual(submitted, ['direct']);
+  assert.equal(await budget.claimPauseNotification(context, cycleStart), true);
+  assert.equal(await budget.claimPauseNotification(context, cycleStart), false);
+
+  await changeGoal(paused, 'active');
+  await t.waitFor(async () => assert.equal((await byId(confirmation.turnId)).state, 'succeeded'), {
+    timeout: 5000,
+  });
+  const id = 'task-confirmation:' + f.reply.confirmationId;
+  assert.deepEqual(submitted, ['direct', id]);
+  assert.equal((await byId(reminder.turnId)).reason, 'background_budget_exhausted');
+  await budget.update(context, { limit: 200_000_000 });
+  await t.waitFor(async () => assert.equal((await byId(reminder.turnId)).state, 'succeeded'), {
+    timeout: 5000,
+  });
+  assert.deepEqual(submitted, ['direct', id, 'hh.reply-reminder']);
+  assert.equal((await turns()).length, 3);
+});
+
 test('a saved decision waits for its own Run and background events cannot steer it', async (t) => {
   const sources = [];
   const f = await fixture(t, (storage) => ({

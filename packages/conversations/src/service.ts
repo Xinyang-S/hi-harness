@@ -1289,12 +1289,61 @@ export function createManagedConversationService(
         }
     });
   }
+  async function selectEligibleWork(context: RequestContext, conversationId: string) {
+    const candidate = await read(context, (state) =>
+      selectDispatchWork(state, conversationId, !!deps.canStartBackground),
+    );
+    if (
+      candidate?.phase !== 'queued' ||
+      !candidate.trigger ||
+      candidate.trigger.kind === 'human' ||
+      !deps.goalState
+    )
+      return candidate;
+    const { conversation, reply } = await read(context, async (state) => ({
+      conversation: await requireConversation(state, conversationId),
+      reply: (await state.message(conversationId, candidate.view.messageId))?.replyToRunId,
+    }));
+    if (conversation.purpose !== 'goal' || reply) return candidate;
+    const goalState = await deps.goalState(candidate.origin, conversation.goalId!);
+    if (goalState === 'achieved' || goalState === 'cancelled') {
+      await service.cancelTurn(context, conversationId, candidate.view.turnId);
+      return null;
+    }
+    if (goalState !== 'paused') return candidate;
+
+    // A deferred turn waits on the Goal. Its previous account pause must not
+    // obscure a denial on the reply that can still run in this conversation.
+    const clearPause = isBackgroundPauseReason(candidate.view.reason);
+    return transaction(
+      context,
+      async (state) => {
+        const unfinished = await state.work({ conversationId, unfinished: true });
+        if (clearPause) {
+          const deferred = unfinished.find((item) => item.view.turnId === candidate.view.turnId);
+          if (deferred?.phase === 'queued' && isBackgroundPauseReason(deferred.view.reason))
+            await update(state, deferred, { reason: '' });
+        }
+        const active = unfinished.find((item) => item.phase !== 'queued');
+        if (active) return dispatchWork(active);
+        for (const item of unfinished) {
+          if (
+            !item.trigger ||
+            item.trigger.kind === 'human' ||
+            (await state.message(conversationId, item.view.messageId))?.replyToRunId
+          )
+            return dispatchWork(item);
+        }
+        return null;
+      },
+      clearPause,
+    );
+  }
   async function advance(context: RequestContext, conversationId: string) {
     const expiry = pending.get(key(context))?.expires[conversationId];
     if (expiry !== undefined && Date.now() >= expiry) await expireQueued(context, conversationId);
-    let next = await read(context, (state) =>
-      selectDispatchWork(state, conversationId, !!deps.canStartBackground),
-    );
+    // Check admission only after all queue and Goal substitutions are final.
+    const next = await selectEligibleWork(context, conversationId);
     if (!next || next.phase === 'blocked') return;
     if (next.phase === 'queued' && needsAdmission(next.trigger) && deps.canStartBackground) {
       const pause = await checkBackgroundPause(next.origin, next.trigger);
@@ -1326,40 +1375,6 @@ export function createManagedConversationService(
       }
       if (pause) return;
     }
-    if (
-      next.phase === 'queued' &&
-      next.trigger &&
-      next.trigger.kind !== 'human' &&
-      deps.goalState
-    ) {
-      const { conversation, reply } = await read(context, async (state) => ({
-        conversation: await requireConversation(state, conversationId),
-        reply: (await state.message(conversationId, next!.view.messageId))?.replyToRunId,
-      }));
-      if (conversation.purpose === 'goal' && !reply) {
-        const goalState = await deps.goalState(next.origin, conversation.goalId!);
-        if (goalState === 'paused') {
-          // Only undispatched automatic turns can be passed by human conversation.
-          next = await read(context, async (state) => {
-            for (const item of await state.work({ conversationId, unfinished: true })) {
-              if (
-                item.phase === 'queued' &&
-                item.trigger &&
-                item.trigger.kind !== 'human' &&
-                !(await state.message(item.view.conversationId, item.view.messageId))?.replyToRunId
-              )
-                continue;
-              return dispatchWork(item);
-            }
-            return null;
-          });
-          if (!next || next.phase === 'blocked') return;
-        } else if (goalState === 'achieved' || goalState === 'cancelled') {
-          await service.cancelTurn(context, conversationId, next.view.turnId);
-          return;
-        }
-      }
-    }
     return tracedSpan(
       'conversation.turn',
       {
@@ -1368,9 +1383,9 @@ export function createManagedConversationService(
         'hh.turn.id': next.view.turnId,
       },
       async () => {
-        if (next!.enqueuedAt !== undefined)
-          recordWait('conversation.queue.wait', traceScope(next!.origin), next!.enqueuedAt);
-        await advanceWork(context, conversationId, next!);
+        if (next.enqueuedAt !== undefined)
+          recordWait('conversation.queue.wait', traceScope(next.origin), next.enqueuedAt);
+        await advanceWork(context, conversationId, next);
       },
     );
   }
