@@ -154,9 +154,9 @@ Pet 目录合并发行内置资源与 dataRoot 下账号隔离的导入资源；
 
 本机材料工具 workspace_read 由应用层注入：当前 PA 工作空间由 AgentDefineProvider 解析，Goal 路径必须属于当前 scope 且 ownerPrincipalId 匹配，再由 @hi-harness/fs 做路径、符号链接与文件大小检查。通用 Runtime 装配提供 conversations_history，复用 Conversations 的持久消息分页，不把 hi harness 会话 ID 映射成某一次云端 Session；原生 Session 替换不影响产品历史。工具参数与错误语义见 @hi-harness/tools README。
 
-原生子 Agent 回投由 `bootstrap/conversations/subagent-results.ts` 接入会话队列。当前仅 Codex 提供原生活动与结果读取：观察到子任务后按账号/Agent、父子线程保存归属，最终回答先写入 `dataRoot/subagent-results/` 的系统维护目录，再用稳定消息键投递所属会话；空闲唤醒、运行中追加与未知投递沿既有队列语义。已确认投递不代表用户已读。
+原生子 Agent 回投由 `bootstrap/conversations/subagent-results.ts` 接入会话队列。Codex 和 OpenCode ACP 支持原生活动与结果读取：观察到子任务后按账号/Agent、父子线程保存归属，最终回答先写入 `dataRoot/subagent-results/` 的系统维护目录，再用稳定消息键投递所属会话；空闲唤醒、运行中追加与未知投递沿既有队列语义。已确认投递不代表用户已读。
 
-For native subagent results, the host saves the parent run ID at delegation or interaction time. A new parent turn counts toward user usage only when that run began with a verified human message in the same conversation. Older receipts without the binding use the background quota. The trigger stays platform-owned, manual pauses still apply and missing child token counts remain unknown.
+For native subagent results from Codex or OpenCode ACP, the host saves the parent run ID at delegation or interaction time. A new parent turn counts toward user usage only when that run began with a verified human message in the same conversation. Older receipts without the binding use the background quota. The trigger stays platform-owned, manual pauses still apply and missing child token counts remain unknown.
 
 原生子 Agent 受托或接收追加任务时，宿主记录父运行 ID。只有核实同一会话的父运行由用户消息直接发起后，处理结果的新一轮才计入用户用量。没有该记录的旧回执仍受后台额度限制。触发来源仍是平台，手动暂停继续生效，子 Agent 未上报的用量保留为未知。
 

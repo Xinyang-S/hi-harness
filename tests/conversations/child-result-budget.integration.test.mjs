@@ -30,6 +30,8 @@ async function fixture(t, purpose = 'main') {
     result,
     loseReceipt = false;
   const errors = [];
+  let cancellation;
+  let pendingRead;
   async function open() {
     storage = await openSqliteStorage({ dataRoot });
     budget = createBackgroundBudgetService({ storage, usage: storage.stats.usage });
@@ -49,6 +51,10 @@ async function fixture(t, purpose = 'main') {
       },
       execution: {
         ...execution,
+        async cancel(ctx, runId) {
+          if (cancellation) await cancellation.promise;
+          return execution.cancel(ctx, runId);
+        },
         submit(ctx, request) {
           submissions.push({ trigger: request.trigger, source });
           return execution.submit(ctx, request);
@@ -69,7 +75,17 @@ async function fixture(t, purpose = 'main') {
           return receipt;
         },
       },
-      runtimes: { readSubagentResult: async () => result },
+      runtimes: {
+        async readSubagentResult() {
+          if (pendingRead) {
+            const read = pendingRead;
+            pendingRead = undefined;
+            read.started.resolve();
+            return read.promise;
+          }
+          return result;
+        },
+      },
       onError: (error) => errors.push(error.message),
     });
   }
@@ -138,6 +154,41 @@ async function fixture(t, purpose = 'main') {
     parentRunId,
     get budget() {
       return budget;
+    },
+    async redelegate(human) {
+      await budget.update(context, { limit: 200_000_000 });
+      const next = { ...input, clientMessageId: 'next' };
+      if (human) await queue.send(context, next);
+      else
+        await queue.deliver(context, {
+          ...next,
+          wake: 'now',
+          trigger: { kind: 'event', sourceId: 'timer', summary: 'Check' },
+        });
+      await t.waitFor(async () => assert.equal((await turns())[1].state, 'succeeded'));
+      await budget.update(context, { limit: 100_000_000 });
+      return (await turns())[1].runId;
+    },
+    async delayRead() {
+      const read = { ...Promise.withResolvers(), started: Promise.withResolvers() };
+      pendingRead = read;
+      const poll = bridge.resume(context);
+      await read.started.promise;
+      return async () => {
+        read.resolve({ nativeId: 'older', status: 'completed', text: 'Earlier result' });
+        await poll;
+      };
+    },
+    async cancelWhile(work) {
+      cancellation = Promise.withResolvers();
+      try {
+        await queue.cancelTurn(context, conversationId, (await turns())[0].turnId);
+        assert.equal((await turns())[0].state, 'cancelling');
+        await work();
+      } finally {
+        cancellation.resolve();
+      }
+      await t.waitFor(async () => assert.equal((await turns())[0].state, 'cancelled'));
     },
     async cancel() {
       await queue.cancelTurn(context, conversationId, (await turns())[0].turnId);
@@ -274,5 +325,52 @@ test('a paused Goal defers a direct child result until the Goal resumes', async 
   await f.resume();
   await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
   assert.equal(f.submissions[1].source, 'user');
+  assert.deepEqual(f.errors, []);
+});
+
+for (const human of [true, false]) {
+  test(
+    'a repeated child activity ID belongs to the latest parent after restart: ' +
+      (human ? 'human' : 'event'),
+    async (t) => {
+      const f = await fixture(t, human ? 'event' : 'main');
+      await f.observe('started', { parentRunId: f.parentRunId, userRequested: !human });
+      await f.reopen();
+      const parentRunId = await f.redelegate(human);
+      await f.observe('started', { parentRunId, userRequested: human });
+      await f.observe('completed');
+      await t.waitFor(async () => {
+        const turn = (await f.turns())[2];
+        assert.ok(turn?.state === 'succeeded' || turn?.reason === 'background_budget_exhausted');
+      });
+      assert.equal((await f.turns())[2].state, human ? 'succeeded' : 'queued');
+      assert.equal(f.submissions.length, human ? 3 : 2);
+      if (human) assert.equal(f.submissions[2].source, 'user');
+    },
+  );
+}
+test('an earlier read cannot overwrite a new delegation with the same native activity ID', async (t) => {
+  const f = await fixture(t);
+  await f.observe('started', { parentRunId: f.parentRunId, userRequested: true });
+  const parentRunId = await f.redelegate(false);
+  const release = await f.delayRead();
+  try {
+    await f.observe('started', { parentRunId, userRequested: false });
+  } finally {
+    await release();
+  }
+  assert.equal((await f.turns()).length, 2);
+  await f.observe('completed');
+  await t.waitFor(async () =>
+    assert.equal((await f.turns())[2]?.reason, 'background_budget_exhausted'),
+  );
+});
+test('a child result cannot wake a parent while cancellation is pending', async (t) => {
+  const f = await fixture(t, 'cancel');
+  await f.observe('started', { parentRunId: f.parentRunId, userRequested: true });
+  await f.cancelWhile(() => f.observe('completed'));
+  await f.reopen();
+  await f.resume();
+  assert.equal((await f.turns()).length, 1);
   assert.deepEqual(f.errors, []);
 });

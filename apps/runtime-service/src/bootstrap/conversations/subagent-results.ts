@@ -48,7 +48,7 @@ export function createSubagentResults(options: {
   const contexts = new Map<string, RequestContext>();
   const observations = new Set<Promise<void>>();
   const draining = new Map<string, Promise<void>>();
-  type Retry = { activityId: string; attempts: number; nextRetryAt: number };
+  type Retry = { activityKey: string; attempts: number; nextRetryAt: number };
   const retryScopes = new Map<string, Map<string, Retry>>();
   function retriesFor(key: string) {
     let retries = retryScopes.get(key);
@@ -76,12 +76,15 @@ export function createSubagentResults(options: {
           if (closed) return;
           const record = row.value;
           if (!record.pending || record.context.principalId !== context.principalId) continue;
+          // OpenCode can reuse a running notification ID for the next parent run.
+          const activityKey = JSON.stringify([
+            record.activity.activityId,
+            record.activity.parentRunId,
+            record.activity.conversationId,
+            record.requestedRunId,
+          ]);
           const backoff = retries.get(row.id);
-          if (
-            backoff &&
-            backoff.activityId === record.activity.activityId &&
-            Date.now() < backoff.nextRetryAt
-          ) {
+          if (backoff && backoff.activityKey === activityKey && Date.now() < backoff.nextRetryAt) {
             outstanding = true;
             continue;
           }
@@ -147,7 +150,7 @@ export function createSubagentResults(options: {
                 retries.delete(row.id);
                 await storage.transaction(origin, async (tx) => {
                   const current = await tx.get<RecordValue>(collection, row.id);
-                  if (current?.value.activity.activityId === record.activity.activityId)
+                  if (current?.revision === row.revision)
                     await tx.put(collection, {
                       id: row.id,
                       expectedRevision: current.revision,
@@ -173,7 +176,7 @@ export function createSubagentResults(options: {
               if (record.activity.kind === 'completed' || record.activity.kind === 'interrupted')
                 await storage.transaction(origin, async (tx) => {
                   const current = await tx.get<RecordValue>(collection, row.id);
-                  if (current?.value.activity.activityId === record.activity.activityId)
+                  if (current?.revision === row.revision)
                     await tx.put(collection, {
                       id: row.id,
                       expectedRevision: current.revision,
@@ -193,11 +196,7 @@ export function createSubagentResults(options: {
               );
             const saved = await storage.transaction(origin, async (tx) => {
               const current = await tx.get<RecordValue>(collection, row.id);
-              if (
-                !current?.value.pending ||
-                current.value.activity.activityId !== record.activity.activityId
-              )
-                return null;
+              if (!current?.value.pending || current.revision !== row.revision) return null;
               return tx.put(collection, {
                 id: row.id,
                 expectedRevision: current.revision,
@@ -235,7 +234,8 @@ export function createSubagentResults(options: {
             let directRequest = false;
             if (record.activity.parentRunId) {
               const turn = await conversations.getRun(origin, record.activity.parentRunId);
-              if (turn.state === 'cancelled') suppressed = 'parent_cancelled';
+              if (turn.state === 'cancelled' || turn.state === 'cancelling')
+                suppressed = 'parent_cancelled';
               if (
                 !suppressed &&
                 record.requestedRunId === record.activity.parentRunId &&
@@ -280,7 +280,7 @@ export function createSubagentResults(options: {
             await storage.transaction(origin, async (tx) => {
               const current = await tx.get<RecordValue>(collection, row.id);
               if (
-                current?.value.activity.activityId !== record.activity.activityId ||
+                current?.revision !== saved.revision ||
                 current.value.result?.nativeId !== result.nativeId
               )
                 return;
@@ -298,10 +298,9 @@ export function createSubagentResults(options: {
             retries.delete(row.id);
           } catch (error) {
             // One inaccessible child must not prevent other completed tasks from returning.
-            const attempts =
-              (backoff?.activityId === record.activity.activityId ? backoff.attempts : 0) + 1;
+            const attempts = (backoff?.activityKey === activityKey ? backoff.attempts : 0) + 1;
             retries.set(row.id, {
-              activityId: record.activity.activityId,
+              activityKey,
               attempts,
               nextRetryAt:
                 attempts < 2
@@ -347,9 +346,18 @@ export function createSubagentResults(options: {
         const existing = await tx.get<RecordValue>(collection, id);
         if (existing && existing.value.context.principalId !== context.principalId)
           throw new ApplicationError('forbidden', 'Subagent owner mismatch');
-        if (existing?.value.activity.activityId === activity.activityId) return;
         // A terminal notification can omit the parent. A new interaction must prove its own origin.
         const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
+        const prior = existing?.value.activity;
+        if (
+          prior?.activityId === activity.activityId &&
+          prior.conversationId === activity.conversationId &&
+          prior.kind === activity.kind &&
+          ((terminal && !activity.parentRunId) ||
+            (prior.parentRunId === activity.parentRunId &&
+              (terminal || !!prior.userRequested === !!activity.userRequested)))
+        )
+          return;
         const previous =
           terminal &&
           existing?.value.pending &&
