@@ -1,0 +1,25 @@
+apps/runtime-service/src/bootstrap/conversations/subagent-results.ts
+  s_8cc84325b436aa::t_c81ca2bdeace04 360-362
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_0c4287882eb765 2965-2967
+packages/model-usage/README.md
+  s_8cc84325b436aa::t_4942a6640474e5 38
+tests/conversations/child-result-budget.integration.test.mjs
+  s_8cc84325b436aa::t_08a9231f391353 26,57-63,175-188,270-271,471-517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d039557fab2e827422f5efa2405450f7300bf03c",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
