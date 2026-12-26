@@ -1,0 +1,19 @@
+tests/desktop/desktop-default-connection.e2e.test.mjs
+  s_8cc84325b436aa::t_56c82927c7644a 767,770-772,917-927
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "442b5b0851f794416934c946c85d24de9794c9ff",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
