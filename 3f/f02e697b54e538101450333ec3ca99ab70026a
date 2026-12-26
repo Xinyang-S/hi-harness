@@ -1,0 +1,21 @@
+packages/storage/src/planners/memory-planner.ts
+  s_8cc84325b436aa::t_a9a1d0402112a3 1843-1845
+tests/memory/recent-window.integration.test.mjs
+  s_8cc84325b436aa::t_a410b163c8ab42 1-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3ff02e697b54e538101450333ec3ca99ab70026a",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
