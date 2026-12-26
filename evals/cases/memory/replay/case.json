@@ -1,0 +1,31 @@
+{
+  "id": "memory.replay",
+  "revision": 1,
+  "suites": ["memory", "offline"],
+  "scope": "stage",
+  "adapter": "memory-replay",
+  "environment": "./environment.json",
+  "dataset": {
+    "id": "memory.replay",
+    "revision": 1,
+    "inputs": "./inputs.jsonl",
+    "labels": "./labels.jsonl"
+  },
+  "grader": {
+    "ref": "memory-replay",
+    "revision": 1,
+    "params": {
+      "memoryId": "dispatch",
+      "versions": {
+        "initial": { "revision": 1, "content": "The dispatch desk is at Alder." },
+        "corrected": { "revision": 2, "content": "The dispatch desk is at Birch." },
+        "deleted": { "revision": 2 },
+        "peer": { "revision": 1, "content": "The dispatch desk is at Cedar." }
+      }
+    }
+  },
+  "window": {
+    "deadlineMs": 15000,
+    "observeUntilMs": 15000
+  }
+}

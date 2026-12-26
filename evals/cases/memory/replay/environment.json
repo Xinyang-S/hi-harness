@@ -1,0 +1,8 @@
+{
+  "builder": "memory-replay",
+  "id": "dispatch",
+  "content": "The dispatch desk is at Alder.",
+  "peerContent": "The dispatch desk is at Cedar.",
+  "query": "dispatch",
+  "originalQuery": "alder"
+}
