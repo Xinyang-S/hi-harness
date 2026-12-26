@@ -176,7 +176,9 @@ export function createSubagentResults(options: {
     const result = await readChild(row.value, parent, (id) => {
       inputId = id;
     });
-    if (!inputId || inputId === row.value.inputId || closed) return;
+    // Close waits for this observation. Keep evidence from a read already
+    // in flight so a queued status can be reconciled after restart.
+    if (!inputId || inputId === row.value.inputId) return;
     if (result && result.nativeId === row.value.lastDeliveredRunId) return;
     // Bind a changed input at the status that observed it. A later replay
     // on another parent cannot claim the same input before the next poll.

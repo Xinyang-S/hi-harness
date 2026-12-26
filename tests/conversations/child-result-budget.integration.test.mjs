@@ -1518,3 +1518,48 @@ for (const human of [true, false]) {
     assert.deepEqual(f.errors, []);
   });
 }
+
+for (const owner of ['user', 'event', 'cancelled']) {
+  test('shutdown preserves accepted child statuses, next owner=' + owner, async (t) => {
+    const human = owner === 'user';
+    const f = await fixture(t, human ? 'event' : owner === 'cancelled' ? 'cancel-event' : 'main');
+    const status = (parentRunId, userRequested) =>
+      f.observe('started', {
+        activityIdKind: 'status',
+        activityId: 'running',
+        parentRunId,
+        userRequested,
+      });
+    f.childInput('first');
+    const read = f.holdRead();
+    const first = status(f.parentRunId, !human);
+    await read.started.promise;
+    const second = await f.redelegate(human);
+    f.childInput('second');
+    const next = status(second, human);
+    if (owner === 'cancelled') await f.cancel(1);
+    f.childResult('result');
+    const terminal = f.observe('completed');
+    // All notifications arrived before shutdown. Finish the first read
+    // after close has stopped accepting observations.
+    const restart = f.reopen();
+    read.resolve(null);
+    await Promise.all([first, next, terminal, restart]);
+    assert.equal((await f.turns()).length, 2);
+    await f.resume();
+    await f.resume();
+    if (owner === 'cancelled') {
+      assert.equal((await f.turns()).length, 2);
+    } else {
+      await t.waitFor(async () => {
+        const reply = (await f.turns())[2];
+        assert.ok(reply?.reason || reply?.state === 'succeeded');
+      });
+      const turns = await f.turns();
+      assert.equal(turns.length, 3);
+      if (human) assert.equal(turns[2].state, 'succeeded');
+      else assert.equal(turns[2].reason, 'background_budget_exhausted');
+    }
+    assert.deepEqual(f.errors, []);
+  });
+}
