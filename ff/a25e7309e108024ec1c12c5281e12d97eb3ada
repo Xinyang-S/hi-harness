@@ -1,0 +1,51 @@
+apps/runtime-service/src/bootstrap/application.ts
+  s_8cc84325b436aa::t_2df14a35262bb9 161,900,902
+docs/guides/runtime-model.md
+  s_8cc84325b436aa::t_054dacdb277274 102-105
+docs/zh/guides/runtime-model.md
+  s_8cc84325b436aa::t_828d10659e3fc7 104-107
+packages/contracts/src/background-budget.ts
+  s_8cc84325b436aa::t_88586cbaadbd9c 72-73
+packages/contracts/src/chat.ts
+  s_8cc84325b436aa::t_222e488d21437c 163-169
+packages/contracts/src/model-usage.ts
+  s_8cc84325b436aa::t_429edf5a79ccc4 30-35
+packages/conversations/README.md
+  s_8cc84325b436aa::t_c41fa1f0f0b4ad 197,199
+packages/conversations/src/api.ts
+  s_8cc84325b436aa::t_54c0648c3a9c24 81-82
+packages/conversations/src/ports.ts
+  s_8cc84325b436aa::t_8c3110eb6d11f5 180
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_34df8688234e91 235-241,250-257,278-279,282-289,459,461-462,1295-1297,1299-1313,1315-1324,1327,2790-2797,2929,2967,2974,3003,3031
+packages/goals/src/edit-notifications.ts
+  s_8cc84325b436aa::t_5a28d0221f45df 59,270
+packages/goals/src/task-confirmation.ts
+  s_8cc84325b436aa::t_ea8184a407dd3a 56
+packages/model-usage/README.md
+  s_8cc84325b436aa::t_25dcdaf34df329 38
+packages/model-usage/src/budget.ts
+  s_8cc84325b436aa::t_ab74230784103c 143,279-282,287
+packages/model-usage/tests/background-budget.integration.test.mjs
+  s_8cc84325b436aa::t_1c65d019a44dd7 133-134,198,226
+tests/conversations/conversation-runtime.integration.test.mjs
+  s_8cc84325b436aa::t_b15f67f21f4d1e 13-17,70,115,183-292
+tests/goals/task-decision-delivery.integration.test.mjs
+  s_8cc84325b436aa::t_bd278b4a072637 8,10-18,35,38-45,76,104,177-205,207-248,250-256,258-346,384-434,569-570,573-574,650-653
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ffa25e7309e108024ec1c12c5281e12d97eb3ada",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
