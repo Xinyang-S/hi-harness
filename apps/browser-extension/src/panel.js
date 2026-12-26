@@ -95,12 +95,47 @@ const picker = modelPicker($('modelPicker'), $('modelMenu'), {
     closeSessions();
   },
 });
+function writeDraft(slot, update) {
+  // Serialize receipt cleanup with edits from every panel that shares this draft.
+  writing = writing.catch(() => {}).then(() => navigator.locks.request(slot, update));
+  return writing;
+}
 function saveDraft() {
   if (!draft || !owner) return writing;
   const k = 'draft:' + keyFor(prefs.binding, dest),
     value = structuredClone(draft);
-  writing = writing.catch(() => {}).then(() => session.set({ [k]: value }));
-  return writing;
+  return writeDraft(k, () => session.set({ [k]: value }));
+}
+function clearSentDraft(slot, sent) {
+  return writeDraft(slot, async () => {
+    const saved = (await session.get(slot))[slot],
+      previous = saved?.pending;
+    if (
+      previous?.op !== sent.op ||
+      (previous.data.payload?.id ?? previous.data.id) !== (sent.data.payload?.id ?? sent.data.id)
+    )
+      return;
+    if (mainCommand(sent.op) && saved.images?.length)
+      await session.set({ [slot]: { ...blank(), images: saved.images } });
+    else await session.remove(slot);
+  });
+}
+function pendingReceipt() {
+  const request = draft?.pending;
+  if (
+    !draft?.sending &&
+    request?.op === 'send' &&
+    request.data.owner === owner &&
+    request.data.payload?.id
+  )
+    return 'send:' + owner + ':' + request.data.payload.id;
+}
+function reconcileReceipt(slot, entry) {
+  if (!entry?.receipt?.accepted || slot !== pendingReceipt()) return;
+  const sent = draft.pending;
+  draft = blank();
+  editor();
+  void clearSentDraft('draft:' + keyFor(prefs.binding, dest), sent).catch(err);
 }
 function blank() {
   return { text: '' };
@@ -172,6 +207,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'session' && selectionDraftSlot && changes[selectionDraftSlot]) {
     selectionDrafts = changes[selectionDraftSlot].newValue ?? [];
     render();
+  }
+  if (area === 'session') {
+    const slot = pendingReceipt();
+    if (slot) reconcileReceipt(slot, changes[slot]?.newValue);
   }
   const route = changes['browser-target:' + owner]?.newValue;
   if (area === 'session' && route && prefs?.binding) void reflectRoute(route).catch(err);
@@ -364,6 +403,9 @@ async function loadDraft() {
   draft = data[k] || blank();
   draft.sending = false;
   editor();
+  // The worker may have saved the receipt before this panel loaded the pending draft.
+  const slot = pendingReceipt();
+  if (slot) reconcileReceipt(slot, (await session.get(slot))[slot]);
 }
 let rendered = new Map(),
   reported = new Set(),
@@ -1262,31 +1304,18 @@ $('composer').onsubmit = async (e) => {
       outgoing.phase = 'received';
       render(true);
     }
-    if (owner === scope && draft === current) {
-      draft = blank();
-      if (mainCommand(sent.op)) draft.images = current.images;
-      const cleared = draft;
-      await saveDraft();
-      if (owner !== scope || draft !== cleared) return;
-      editor();
-      if (to && !same && !settingsOpen && !showingActions) {
-        // Delivery has succeeded. Navigation must never put this message back in the outbox.
-        await switchTo(to, false, from).catch(() => {
-          if (owner === scope && draft === cleared)
-            status(t(to.kind === 'main' ? 'sentToMain' : 'sentToSide'));
-        });
-      }
-    } else {
-      const saved = (await session.get(sourceSlot))[sourceSlot],
-        previous = saved?.pending;
-      if (
-        previous?.op === sent.op &&
-        (previous.data.payload?.id ?? previous.data.id) === (sent.data.payload?.id ?? sent.data.id)
-      ) {
-        if (mainCommand(sent.op) && saved.images?.length)
-          await session.set({ [sourceSlot]: { ...blank(), images: saved.images } });
-        else await session.remove(sourceSlot);
-      }
+    const cleared = blank();
+    if (mainCommand(sent.op)) cleared.images = current.images;
+    if (owner === scope && draft === current) draft = cleared;
+    await clearSentDraft(sourceSlot, sent).catch(err);
+    if (owner !== scope || draft !== cleared) return;
+    editor();
+    if (to && !same && !settingsOpen && !showingActions) {
+      // Delivery has succeeded. Navigation must never put this message back in the outbox.
+      await switchTo(to, false, from).catch(() => {
+        if (owner === scope && draft === cleared)
+          status(t(to.kind === 'main' ? 'sentToMain' : 'sentToSide'));
+      });
     }
   } catch (ex) {
     if (outgoing && outgoing.message.clientMessageId === sent.data.payload?.id) {
