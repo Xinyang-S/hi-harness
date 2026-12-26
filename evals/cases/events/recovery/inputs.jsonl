@@ -1,0 +1,2 @@
+{"id":"confirmed","input":{"loseAck":false,"event":{"request_id":"release-review","timestamp":"2026-10-30T10:00:00Z","client":{"os":"service","app":"webhook","detail":{}},"body":{"text":"Review the release checklist for payments."}}}}
+{"id":"lost-ack","input":{"loseAck":true,"event":{"request_id":"release-review","timestamp":"2026-10-30T10:00:00Z","client":{"os":"service","app":"webhook","detail":{}},"body":{"text":"Review the release checklist for payments."}}}}

@@ -1,0 +1,17 @@
+{
+  "builder": "event-recovery",
+  "snapshot": {
+    "routing_rules": [
+      {
+        "target": { "type": "goal_session", "id": "payments" },
+        "title": "Payments release",
+        "description": "Review the payments release checklist.",
+        "progress": "",
+        "todo": []
+      }
+    ],
+    "subscriptions": { "subscribed": [], "available": [] },
+    "user_profile": "I own the payments release."
+  },
+  "mergeWindowMs": 0
+}

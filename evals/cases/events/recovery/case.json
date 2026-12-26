@@ -1,0 +1,22 @@
+{
+  "id": "events.recovery",
+  "revision": 1,
+  "suites": ["events", "offline"],
+  "scope": "stage",
+  "adapter": "event-recovery",
+  "environment": "./environment.json",
+  "dataset": {
+    "id": "events.recovery",
+    "revision": 1,
+    "inputs": "./inputs.jsonl",
+    "labels": "./labels.jsonl"
+  },
+  "grader": {
+    "ref": "event-recovery",
+    "revision": 1
+  },
+  "window": {
+    "deadlineMs": 15000,
+    "observeUntilMs": 15000
+  }
+}
