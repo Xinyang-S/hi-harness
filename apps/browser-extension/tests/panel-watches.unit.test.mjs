@@ -34,7 +34,9 @@ test('renewing a shared temporary chat watch on first send', async (t) => {
       },
     },
   };
-  const { watchPanel, clearPanelWatches } = await import('../src/panel-watches.js');
+  const { watchPanel, refreshPendingSidechat, clearPanelWatches } = await import(
+    '../src/panel-watches.js'
+  );
   t.after(() => {
     clearPanelWatches();
     delete globalThis.chrome;
@@ -64,7 +66,8 @@ test('renewing a shared temporary chat watch on first send', async (t) => {
         assert.equal(requests.length, 1);
         const initial = requests.shift();
         if (!beforeSnapshot) initial.reply(empty);
-        // The panel requests a new generation on the worker's first-send notification.
+        // The worker invalidates the snapshot before notifying both panels.
+        refreshPendingSidechat(binding, dest);
         await first.watch(2);
         await second.watch(2);
         if (beforeSnapshot) initial.reply(empty);
@@ -93,9 +96,62 @@ test('renewing a shared temporary chat watch on first send', async (t) => {
       },
     );
   }
+  await t.test('a panel still joining takes over when the original panel closes', async (t) => {
+    const first = panel(),
+      second = panel();
+    await first.watch(1);
+    const initial = requests.shift();
+    initial.reply(empty);
+    const joining = second.watch(1);
+    refreshPendingSidechat(binding, dest);
+    const renewed = second.watch(2);
+    const pending = Promise.withResolvers();
+    t.mock.method(chrome.storage.local, 'get', () => pending.promise, { times: 1 });
+    const closing = first.watch(2);
+    await Promise.all([joining, renewed]);
+    first.close();
+    pending.resolve({ binding });
+    await closing;
+    initial.reply(empty, false);
+    await setImmediate();
+    assert.equal(requests.length, 1, 'the remaining panel should renew the watch once');
+    assert.deepEqual(second.messages, []);
+    const live = requests.shift();
+    const page = { ...empty, sidechat: { conversationId: 'created' } };
+    live.reply(page);
+    const reply = { ...page, messages: [{ id: 'reply' }] };
+    live.reply(reply);
+    assert.deepEqual(second.messages, [
+      { type: 'snapshot', generation: 2, data: page },
+      { type: 'snapshot', generation: 2, data: reply },
+    ]);
+    second.close();
+    assert.equal(live.port.closed, true);
+  });
+  await t.test(
+    'a receipt for another chat or binding leaves the shared snapshot intact',
+    async () => {
+      const first = panel(),
+        second = panel();
+      await first.watch(1);
+      const initial = requests.shift();
+      initial.reply(empty);
+      refreshPendingSidechat(binding, { ...dest, key: '22222222-2222-4222-8222-222222222222' });
+      refreshPendingSidechat({ ...binding, grant: 'previous' }, dest);
+      await second.watch(1);
+      assert.deepEqual(second.messages, [{ type: 'snapshot', generation: 1, data: empty }]);
+      initial.reply(empty, false);
+      await setImmediate();
+      assert.equal(requests.length, 0);
+      assert.equal(initial.port.closed, true);
+      first.close();
+      second.close();
+    },
+  );
   await t.test('closing the last panel cancels a pending renewal', async () => {
     const last = panel();
     await last.watch(1);
+    refreshPendingSidechat(binding, dest);
     await last.watch(2);
     const initial = requests.shift();
     initial.reply(empty);

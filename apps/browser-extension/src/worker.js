@@ -12,7 +12,7 @@ import {
   pageUrl,
 } from './shared.js';
 import { request as nativeRequest, nativeClient } from './native.js';
-import { clearPanelWatches, watchPanel } from './panel-watches.js';
+import { clearPanelWatches, refreshPendingSidechat, watchPanel } from './panel-watches.js';
 import { clearSelectionWatches, followSelection } from './selection-watches.js';
 const request = (op, binding, data, update) =>
   stateChannel && binding?.grant && binding.grant === channelGrant
@@ -737,6 +737,7 @@ async function handle(m, s) {
       profileId: d.profileId,
       model: d.model,
     });
+    refreshPendingSidechat(b, target);
     announce('sidechatSelection');
     return result;
   }
@@ -919,7 +920,10 @@ async function handle(m, s) {
         )
         .catch(() => {});
     }
-    if (input.destination.kind === 'temporary') announce('sent');
+    if (input.destination.kind === 'temporary') {
+      refreshPendingSidechat(b, input.destination);
+      announce('sent');
+    }
     return showAcceptedSelection(result);
   }
   if (m.op === 'todo' || m.op === 'remember') {

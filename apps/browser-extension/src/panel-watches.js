@@ -37,6 +37,7 @@ async function listen(watch, binding, dest) {
       if (watches.get(watch.key) !== watch) return;
       const id = data.sidechat?.conversationId;
       if (watch.refresh && !id) return;
+      watch.refresh = false;
       const previous = watch.snapshot;
       watch.snapshot = data;
       if (id && previous?.sidechat?.conversationId !== id && dest.kind === 'temporary')
@@ -64,6 +65,13 @@ async function listen(watch, binding, dest) {
   } finally {
     close(watch);
   }
+}
+// Invalidate before notifying panels. A joining panel may still be reading its binding.
+export function refreshPendingSidechat(binding, dest) {
+  const watch = watches.get(keyFor(binding, dest));
+  if (!watch || watch.grant !== binding.grant || watch.snapshot?.sidechat?.conversationId) return;
+  watch.refresh = true;
+  watch.snapshot = undefined;
 }
 export function clearPanelWatches() {
   bindingRevision++;
@@ -95,14 +103,6 @@ export function watchPanel(port, validDest) {
       current = undefined;
     }
     if (current) {
-      if (
-        m.dest.kind === 'temporary' &&
-        current.members.has(port) &&
-        !current.snapshot?.sidechat?.conversationId
-      ) {
-        current.refresh = true;
-        current.snapshot = undefined;
-      }
       current.members.set(port, m.generation);
       if (current.snapshot) send(current, port, { type: 'snapshot', data: current.snapshot });
       return;
