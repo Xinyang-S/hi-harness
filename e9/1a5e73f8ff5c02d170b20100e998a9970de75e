@@ -1,0 +1,25 @@
+apps/runtime-service/src/bootstrap/conversations/subagent-results.ts
+  s_8cc84325b436aa::t_df632d4372f59c 121-172,219-225,228-238,242,708,743,745,751-752
+packages/harness-driver-opencode/src/adapters/acp-history.ts
+  s_8cc84325b436aa::t_a8a09dd5ec42f7 197,200,212-219
+packages/harness-driver-opencode/tests/acp-history.unit.test.mjs
+  s_8cc84325b436aa::t_77707983f85e9b 534-568
+tests/conversations/child-result-budget.integration.test.mjs
+  s_8cc84325b436aa::t_fda8ff0e1ff1db 1262,1264,1271,1281,1337-1353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e91a5e73f8ff5c02d170b20100e998a9970de75e",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
