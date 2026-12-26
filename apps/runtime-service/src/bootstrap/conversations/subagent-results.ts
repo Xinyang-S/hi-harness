@@ -22,6 +22,9 @@ type RecordValue = {
   repeatedStart?: boolean;
   /** A start observed while the previous native result still awaits its receipt. */
   nextStart?: RuntimeSubagentActivity;
+  /** A reusable running status alone cannot prove a second native input. */
+  inputId?: string;
+  candidate?: { runId: string; userRequested: boolean };
   /** A terminal update has its own ID. Keep the start identity for replay detection. */
   start?: ActivityIdentity;
   /** Keep just the previous start while polling its successor. */
@@ -48,6 +51,17 @@ function sameActivity(previous: ActivityIdentity, next: ActivityIdentity) {
     previous.conversationId === next.conversationId &&
     previous.kind === next.kind &&
     (!previous.nativeTurnId || !next.nativeTurnId || previous.nativeTurnId === next.nativeTurnId)
+  );
+}
+
+function repeatedStart(prior: RuntimeSubagentActivity, next: RuntimeSubagentActivity) {
+  // Once a terminal status closed the previous delegation, a different
+  // parent can legitimately start this child again. History may lag behind.
+  return !(
+    next.activityIdKind === 'status' &&
+    next.parentRunId &&
+    next.parentRunId !== prior.parentRunId &&
+    (prior.kind === 'completed' || prior.kind === 'interrupted')
   );
 }
 
@@ -117,7 +131,7 @@ export function createSubagentResults(options: {
       const consume = async (rows: IterableIterator<StoredRecord<RecordValue>>) => {
         for (const row of rows) {
           if (closed) return;
-          const record = row.value;
+          let record = row.value;
           if (!record.pending || record.context.principalId !== context.principalId) continue;
           // OpenCode can reuse a running notification ID for the next parent run.
           const activityKey = JSON.stringify([
@@ -155,6 +169,10 @@ export function createSubagentResults(options: {
                     )) ?? 'native') === 'native'
                 : false);
             let missingThread = false;
+            let inputId: string | undefined;
+            const onInput = (id: string) => {
+              inputId = id;
+            };
             const result =
               record.result ??
               (await runtimes
@@ -162,9 +180,13 @@ export function createSubagentResults(options: {
                   origin,
                   record.activity.profileId,
                   record.activity.childThreadId,
-                  nativeSession
-                    ? { nativeSession: true, parentThreadId: record.activity.parentThreadId }
-                    : undefined,
+                  {
+                    ...(nativeSession && {
+                      nativeSession: true,
+                      parentThreadId: record.activity.parentThreadId,
+                    }),
+                    onInput,
+                  },
                 )
                 .catch((error: unknown) => {
                   if (error instanceof ApplicationError && error.code === 'not_found') {
@@ -173,13 +195,26 @@ export function createSubagentResults(options: {
                   }
                   throw error;
                 }));
-            // An OpenCode running status is reused for each delegation. Its
-            // history returns null while the latest input is awaiting a reply.
+            // Do not change a known owner on a duplicate running status.
+            // A different native input proves a new delegation on this child.
+            if (inputId && record.inputId && inputId !== record.inputId && record.candidate) {
+              const { candidate, requestedRunId: _previous, ...rest } = record;
+              record = {
+                ...rest,
+                inputId,
+                activity: {
+                  ...record.activity,
+                  parentRunId: candidate.runId,
+                  userRequested: candidate.userRequested,
+                },
+                ...(candidate.userRequested && { requestedRunId: candidate.runId }),
+              };
+            }
             const repeatedResult =
               record.repeatedStart &&
-              (result
-                ? result.status === 'unknown' || result.nativeId === record.lastDeliveredRunId
-                : record.activity.activityIdKind !== 'status');
+              (!result ||
+                result.status === 'unknown' ||
+                result.nativeId === record.lastDeliveredRunId);
             if (missingThread || repeatedResult) {
               // A repeated start alone cannot keep a completed parent polling forever.
               // While the parent is running the child may still produce a second result.
@@ -223,6 +258,18 @@ export function createSubagentResults(options: {
               continue;
             }
             if (!result || result.status === 'unknown') {
+              if (inputId && (record !== row.value || !record.inputId)) {
+                const observed = { ...record, inputId };
+                await storage.transaction(origin, async (tx) => {
+                  const current = await tx.get<RecordValue>(collection, row.id);
+                  if (current?.revision === row.revision)
+                    await tx.put(collection, {
+                      id: row.id,
+                      expectedRevision: current.revision,
+                      value: observed,
+                    });
+                });
+              }
               retries.delete(row.id);
               outstanding = true;
               continue;
@@ -270,7 +317,7 @@ export function createSubagentResults(options: {
               return tx.put(collection, {
                 id: row.id,
                 expectedRevision: current.revision,
-                value: { ...current.value, result, resultPath: path },
+                value: { ...record, result, resultPath: path },
               });
             });
             if (!saved) continue;
@@ -385,9 +432,10 @@ export function createSubagentResults(options: {
                       pending: true,
                       // Only a reused start can be retired as a replay. A distinct
                       // interaction may still be running after the parent finishes.
-                      ...(sameActivity(start, next) && {
-                        repeatedStart: true,
-                      }),
+                      ...(sameActivity(start, next) &&
+                        repeatedStart(current.value.activity, next) && {
+                          repeatedStart: true,
+                        }),
                       lastDeliveredRunId: result.nativeId,
                     }
                   : settled,
@@ -441,6 +489,7 @@ export function createSubagentResults(options: {
       const id = digest(
         incoming.profileId + ':' + incoming.parentThreadId + ':' + incoming.childThreadId,
       );
+      let firstStatus = false;
       const write = storage.transaction(context, async (tx) => {
         let activity = incoming;
         const existing = await tx.get<RecordValue>(collection, id);
@@ -449,6 +498,7 @@ export function createSubagentResults(options: {
         // A terminal notification can omit the parent. A new interaction must prove its own origin.
         const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
         const prior = existing?.value.activity;
+        firstStatus = !prior && activity.activityIdKind === 'status';
         // A delayed native item can arrive during a different platform Run.
         // Its current host origin cannot replace a delegation we already know.
         const receipt =
@@ -537,6 +587,27 @@ export function createSubagentResults(options: {
         // After the parent finishes, the execution layer no longer attaches an origin.
         // An unbound replay cannot supersede the recorded delegation or a saved result.
         if ((matchesPrior || matchesStart) && !activity.parentRunId) return;
+        if (
+          matchesPrior &&
+          activity.activityIdKind === 'status' &&
+          activity.parentRunId &&
+          prior.parentRunId !== activity.parentRunId &&
+          existing?.value.pending &&
+          !existing.value.result
+        ) {
+          await tx.put(collection, {
+            id,
+            expectedRevision: existing.revision,
+            value: {
+              ...existing.value,
+              candidate: {
+                runId: activity.parentRunId,
+                userRequested: activity.userRequested === true,
+              },
+            },
+          });
+          return;
+        }
         const repeated =
           matchesPrior &&
           prior.parentRunId === activity.parentRunId &&
@@ -623,7 +694,11 @@ export function createSubagentResults(options: {
             ...(existing?.value.deliveredStart && {
               deliveredStart: existing.value.deliveredStart,
             }),
-            ...(matchesStart && existing?.value.lastDeliveredRunId && { repeatedStart: true }),
+            ...(previous?.inputId && { inputId: previous.inputId }),
+            ...(previous?.candidate && { candidate: previous.candidate }),
+            ...(matchesStart &&
+              existing?.value.lastDeliveredRunId &&
+              repeatedStart(prior, activity) && { repeatedStart: true }),
             ...(existing?.value.lastDeliveredRunId
               ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }
               : {}),
@@ -635,7 +710,9 @@ export function createSubagentResults(options: {
         if (closed) return;
         contexts.set(key, structuredClone(context));
         pending.observe(key, id);
-        if (incoming.kind === 'completed' || incoming.kind === 'interrupted') await drain(context);
+        // Capture the first input identity before a later status reuses its ID.
+        if (firstStatus || incoming.kind === 'completed' || incoming.kind === 'interrupted')
+          await drain(context);
       });
       observations.add(work);
       try {

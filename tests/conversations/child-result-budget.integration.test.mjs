@@ -35,6 +35,7 @@ async function fixture(t, purpose = 'main') {
   let verify;
   let running;
   let pendingRead;
+  let childInput;
   let offline = false;
   async function open() {
     storage = await openSqliteStorage({ dataRoot });
@@ -109,7 +110,8 @@ async function fixture(t, purpose = 'main') {
         },
       },
       runtimes: {
-        async readSubagentResult() {
+        async readSubagentResult(_context, _profile, _child, options) {
+          if (childInput) options?.onInput?.(childInput);
           if (pendingRead) {
             const read = pendingRead;
             pendingRead = undefined;
@@ -200,6 +202,9 @@ async function fixture(t, purpose = 'main') {
         userAction: 'task_confirmation',
         trigger: { kind: 'platform', sourceId: 'confirmation', summary: 'Confirmed' },
       });
+    },
+    childInput(id) {
+      childInput = id;
     },
     childResult(nativeId) {
       result = { nativeId, status: 'completed', text: 'Findings' };
@@ -1252,3 +1257,80 @@ for (const lost of [false, true]) {
     assert.equal(f.isIdle(), true);
   });
 }
+
+for (const firstUser of [true, false]) {
+  for (const changed of [true, false]) {
+    test(
+      'a running status needs new input to change its owner, user=' +
+        firstUser +
+        ', changed=' +
+        changed,
+      async (t) => {
+        const f = await fixture(t, firstUser ? 'main' : 'event');
+        const item = { activityIdKind: 'status', activityId: 'running' };
+        f.childInput('first');
+        await f.observe('started', {
+          ...item,
+          parentRunId: f.parentRunId,
+          userRequested: firstUser,
+        });
+        await f.resume();
+        const parentRunId = await f.redelegate(!firstUser);
+        await f.observe('started', { ...item, parentRunId, userRequested: !firstUser });
+        await f.reopen();
+        if (changed) f.childInput('second');
+        await f.observe('completed');
+        await f.resume();
+        await t.waitFor(async () => {
+          const turn = (await f.turns())[2];
+          assert.ok(turn?.reason || turn?.state === 'succeeded');
+        });
+        const user = changed ? !firstUser : firstUser;
+        const turn = (await f.turns())[2];
+        if (user) assert.equal(turn.state, 'succeeded');
+        else assert.equal(turn.reason, 'background_budget_exhausted');
+        assert.deepEqual(f.errors, []);
+      },
+    );
+  }
+}
+
+for (const lost of [false, true]) {
+  test('a stale idle result cannot retire a new running status, lost=' + lost, async (t) => {
+    const f = await fixture(t);
+    const running = { activityIdKind: 'status', activityId: 'running', userRequested: true };
+    await f.observe('started', { ...running, parentRunId: f.parentRunId });
+    if (lost) f.loseReceipt();
+    await f.observe('completed');
+    await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+    const parentRunId = await f.redelegate(true, 2);
+    await f.observe('started', { ...running, parentRunId });
+    await f.reopen();
+    await f.resume();
+    await f.resume();
+    assert.equal(f.isIdle(), false);
+    f.childResult('two');
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[3]?.state, 'succeeded'));
+    assert.deepEqual(f.errors, lost ? ['lost receipt'] : []);
+    assert.equal(f.isIdle(), true);
+  });
+}
+
+test('a provisional running replay with empty history can retire after a lost receipt', async (t) => {
+  const f = await fixture(t);
+  const running = { activityIdKind: 'status', activityId: 'running', userRequested: true };
+  await f.observe('started', { ...running, parentRunId: f.parentRunId });
+  f.loseReceipt();
+  f.childResult('one');
+  await f.resume();
+  await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+  await f.observe('started', { ...running, parentRunId: (await f.turns())[1].runId });
+  f.clearHistory();
+  await f.reopen();
+  await f.resume();
+  await f.resume();
+  assert.equal(f.isIdle(), true);
+  assert.equal((await f.turns()).length, 2);
+  assert.deepEqual(f.errors, ['lost receipt']);
+});

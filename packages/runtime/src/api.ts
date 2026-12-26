@@ -305,7 +305,7 @@ export interface ConfiguredRuntimeHost extends RuntimeHost {
     context: RequestContext,
     profileId: string,
     childThreadId: string,
-    options?: { nativeSession?: boolean; parentThreadId?: string },
+    options?: { nativeSession?: boolean; parentThreadId?: string; onInput?: (id: string) => void },
   ): Promise<import('@hi-harness/harness-adapter').RunResult | null>;
   invalidateManagedCredentials(kind: RuntimeProfile['kind']): Promise<void>;
   invalidateManagedEntry(

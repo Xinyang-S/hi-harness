@@ -1232,7 +1232,7 @@ export function createRuntimeHost(
       const profile = authorized(context, profileId);
       const translate = async (harness: Harness) => {
         try {
-          return await harness.readSubagentResult(childThreadId);
+          return await harness.readSubagentResult(childThreadId, readOptions?.onInput);
         } catch (error) {
           if (error instanceof WorkspaceError && error.code === 'unavailable')
             throw new ApplicationError('not_found', 'Subagent thread not found');

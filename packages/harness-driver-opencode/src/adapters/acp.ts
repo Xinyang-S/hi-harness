@@ -112,8 +112,8 @@ export class OpenCodeAcpDriver extends AcpDriver {
       this.childListeners.delete(listener);
     };
   }
-  readSubagentResult(id: string): Promise<RunResult | null> {
-    return childResult(this.nativeOptions, id);
+  readSubagentResult(id: string, onInput?: (id: string) => void): Promise<RunResult | null> {
+    return childResult(this.nativeOptions, id, onInput);
   }
 
   protected override instructionHistory(id: string) {

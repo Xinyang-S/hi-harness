@@ -192,6 +192,7 @@ function terminalStatus(outcome: string | undefined): RunResult['status'] {
 export async function childResult(
   options: OpenCodeAcpOptions,
   id: string,
+  onInput?: (id: string) => void,
 ): Promise<RunResult | null> {
   let terminal: Message | undefined;
   const replies: string[] = [];
@@ -200,10 +201,16 @@ export async function childResult(
     skip: 0,
     size: 8,
   })) {
+    // A child status can repeat across parent turns. Report only the native
+    // input ID when this read reaches it, even if no result exists yet.
+    if (row.type === 'user') {
+      onInput?.(row.id);
+      break;
+    }
     if (!terminal) {
       if (row.type !== 'idle') return null;
       terminal = row;
-    } else if (row.type === 'idle' || row.type === 'user') break;
+    } else if (row.type === 'idle') break;
     else {
       const reply = visibleMessage(row);
       if (reply) replies.push(reply.text);

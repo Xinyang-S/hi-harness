@@ -425,9 +425,12 @@ export class Harness {
     this.active();
     return this.driver.subscribeSubagents?.(listener);
   }
-  async readSubagentResult(nativeId: string): Promise<RunResult | null> {
+  async readSubagentResult(
+    nativeId: string,
+    onInput?: (id: string) => void,
+  ): Promise<RunResult | null> {
     this.active();
-    return (await this.driver.readSubagentResult?.(nativeId)) ?? null;
+    return (await this.driver.readSubagentResult?.(nativeId, onInput)) ?? null;
   }
   async reconcilePersisted(nativeId: string, runId: string): Promise<RunResult | undefined> {
     this.active();
