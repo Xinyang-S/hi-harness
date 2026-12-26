@@ -381,6 +381,53 @@ function ProgressContinuation({
   );
 }
 
+export function useGoalTaskSelection() {
+  const [selectedGoalTask, setSelectedGoalTask] = useState<{
+    taskId: string;
+    title: string;
+    scrollTop: number;
+    openerTaskId?: string | undefined;
+    snapshot?: Task;
+    sourceGoalId?: string;
+  }>();
+  const [restoreGoalTask, setRestoreGoalTask] = useState<{
+    taskId: string;
+    scrollTop: number;
+    seq: number;
+  }>();
+
+  function onSelectTask(task: Task, scrollTop?: number) {
+    setSelectedGoalTask((current) => ({
+      taskId: task.taskId,
+      title: task.title,
+      snapshot: task,
+      // The sheet pager changes the detail without replacing the list row that opened it.
+      openerTaskId: scrollTop === undefined ? current?.openerTaskId : task.taskId,
+      scrollTop: scrollTop ?? current?.scrollTop ?? 0,
+    }));
+  }
+
+  function onBackToGoal(reason?: 'deleted' | 'create') {
+    setSelectedGoalTask(undefined);
+    if (selectedGoalTask && !reason) {
+      setRestoreGoalTask((prev) => ({
+        taskId: selectedGoalTask.openerTaskId ?? selectedGoalTask.taskId,
+        scrollTop: selectedGoalTask.scrollTop,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    }
+  }
+
+  return {
+    selectedGoalTask,
+    setSelectedGoalTask,
+    restoreGoalTask,
+    setRestoreGoalTask,
+    onSelectTask,
+    onBackToGoal,
+  };
+}
+
 export function GoalRuntimeDetail({
   onRuleSaved,
   conversation,
@@ -414,7 +461,7 @@ export function GoalRuntimeDetail({
   onCloseManagement(): void;
   activeTaskId: string;
   selectedTaskSnapshot?: Task | undefined;
-  onSelectTask(task: Task, scrollTop: number): void;
+  onSelectTask(task: Task, scrollTop?: number): void;
   onOpenReportTask(taskId: string, title: string): void;
   onBackToGoal(reason?: 'deleted' | 'create'): void;
   onActiveTaskTitleChange(title: string): void;
@@ -1160,7 +1207,7 @@ export function GoalRuntimeDetail({
                     }
                     onSelect={(item) => {
                       setAddingTask(false);
-                      onSelectTask(item, 0);
+                      onSelectTask(item);
                     }}
                     onBack={() => (activeTaskId ? onBackToGoal() : setAddingTask(false))}
                     onSaved={(result) => {
@@ -1639,18 +1686,14 @@ function PersonalAgentApp({
   const [goalHistory, setGoalHistory] = useState(false);
   const [goalListCollapsed, setGoalListCollapsed] = useState(false);
   const [goalManaging, setGoalManaging] = useState(false);
-  const [selectedGoalTask, setSelectedGoalTask] = useState<{
-    taskId: string;
-    title: string;
-    scrollTop: number;
-    snapshot?: Task;
-    sourceGoalId?: string;
-  }>();
-  const [restoreGoalTask, setRestoreGoalTask] = useState<{
-    taskId: string;
-    scrollTop: number;
-    seq: number;
-  }>();
+  const {
+    selectedGoalTask,
+    setSelectedGoalTask,
+    restoreGoalTask,
+    setRestoreGoalTask,
+    onSelectTask,
+    onBackToGoal,
+  } = useGoalTaskSelection();
   const [selection, setSelectedIdea] = useState<{
     idea: IdeaView;
     scope: string;
@@ -2429,19 +2472,7 @@ function PersonalAgentApp({
       title={selectedGoalTask && page !== 'goals' ? selectedGoalTask.title : selectedGoal.title}
       className="prd-dialog goal-detail-dialog"
       focusTitleOnOpen
-      onBack={
-        selectedGoalTask && page !== 'goals'
-          ? () => {
-              const prevTask = selectedGoalTask;
-              setSelectedGoalTask(undefined);
-              setRestoreGoalTask((prev) => ({
-                taskId: prevTask.taskId,
-                scrollTop: prevTask.scrollTop,
-                seq: (prev?.seq ?? 0) + 1,
-              }));
-            }
-          : undefined
-      }
+      onBack={selectedGoalTask && page !== 'goals' ? () => onBackToGoal() : undefined}
       backLabel={t('desktop.task.backToGoal')}
       onClose={fromItems ? () => show('todo') : closeGoalDetail}
       actions={selectedGoalTask || page === 'goals' ? undefined : goalActions(selectedGoal, true)}
@@ -2526,25 +2557,8 @@ function PersonalAgentApp({
         selectedTaskSnapshot={selectedGoalTask?.snapshot}
         restoreTask={restoreGoalTask}
         onOpenReportTask={(taskId, title) => setSelectedGoalTask({ taskId, title, scrollTop: 0 })}
-        onSelectTask={(task, scrollTop) => {
-          setSelectedGoalTask({
-            taskId: task.taskId,
-            title: task.title,
-            scrollTop,
-            snapshot: task,
-          });
-        }}
-        onBackToGoal={(reason) => {
-          const prevTask = selectedGoalTask;
-          setSelectedGoalTask(undefined);
-          if (prevTask && !reason) {
-            setRestoreGoalTask((prev) => ({
-              taskId: prevTask.taskId,
-              scrollTop: prevTask.scrollTop,
-              seq: (prev?.seq ?? 0) + 1,
-            }));
-          }
-        }}
+        onSelectTask={onSelectTask}
+        onBackToGoal={onBackToGoal}
         onActiveTaskTitleChange={(title) => {
           setSelectedGoalTask((current) =>
             current && current.title !== title ? { ...current, title } : current,

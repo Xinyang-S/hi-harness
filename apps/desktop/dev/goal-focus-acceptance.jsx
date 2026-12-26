@@ -1,5 +1,5 @@
 import { preserveNewerGoals, useGoalPages } from '../src/renderer/pages/goals/goal-pages';
-import { GoalRuntimeDetail } from '../src/renderer/app/App';
+import { GoalRuntimeDetail, useGoalTaskSelection } from '../src/renderer/app/App';
 import { ItemsPage } from '../src/renderer/pages/goals/items-page';
 import { client } from '../src/renderer/host/chat-client';
 import { useState } from 'react';
@@ -227,6 +227,15 @@ async function verifyWorkspace() {
       nextAction: 'Publish',
     },
   };
+  const tasks = [
+    ...Array.from({ length: 24 }, (_, index) => ({
+      ...pending,
+      taskId: 'review-' + index,
+      title: 'Review section ' + (index + 1),
+    })),
+    pending,
+    item,
+  ];
   const report = {
     updateId: 'first',
     seq: 12,
@@ -283,10 +292,10 @@ async function verifyWorkspace() {
       ),
     previewGoalSchedule: async () => ({ upcoming: [] }),
     goalScheduleRuns: async () => page([]),
-    taskCounts: async () =>
-      page([item, pending].map(({ worker, state }) => ({ state, worker, count: 1 }))),
-    tasks: async () => page([item, pending]),
+    taskCounts: async () => page(tasks.map(({ worker, state }) => ({ state, worker, count: 1 }))),
+    tasks: async () => page(tasks),
     task: async () => pending,
+    taskProgress: async () => page([]),
     allTasks: async (_cursor, _limit, _filter, { state }) =>
       page(state === pending.state ? [pending] : []),
   });
@@ -314,7 +323,8 @@ async function verifyWorkspace() {
   }
   const drafts = new Map();
   function Workspace({ latestDelta }) {
-    const [id, select] = useState('');
+    const { selectedGoalTask, restoreGoalTask, onSelectTask, onBackToGoal } =
+      useGoalTaskSelection();
     return (
       <GoalDetailFrame
         inline
@@ -337,10 +347,11 @@ async function verifyWorkspace() {
             view: () => null,
             onChange: () => {},
           }}
-          activeTaskId={id}
-          onSelectTask={(task) => select(task.taskId)}
+          activeTaskId={selectedGoalTask?.taskId ?? ''}
+          onSelectTask={onSelectTask}
+          restoreTask={restoreGoalTask}
           onActiveTaskTitleChange={() => {}}
-          onBackToGoal={() => select('')}
+          onBackToGoal={onBackToGoal}
         />
       </GoalDetailFrame>
     );
@@ -362,7 +373,7 @@ async function verifyWorkspace() {
   await waitFor('button.goal-complete');
   if (
     !find('.goal-page-detail-head h2 button') ||
-    !find('.goal-tabs small')?.textContent.includes('0 / 2')
+    !find('.goal-tabs small')?.textContent.includes('0 / ' + tasks.length)
   )
     throw Error('Missing inline goal editor or completion count');
   const progressTab = '.goal-tabs button:nth-child(5)';
@@ -463,6 +474,12 @@ async function verifyWorkspace() {
   click('.goal-tabs button');
   if (!find('button.goal-complete')?.getClientRects().length)
     throw Error('Returning from a schedule lost the task list');
+  const opener = find('.goal-task-row[data-state=open]');
+  const taskPanel = opener.closest('.goal-task-panel');
+  taskPanel.scrollTop = taskPanel.scrollHeight;
+  const listOffset = taskPanel.scrollTop;
+  if (!listOffset) throw Error('Expected a scrollable task list');
+  opener.focus();
   click('.goal-task-row[data-state=open]');
   await waitFor('.workspace-sheet .sheet-nav');
   verifyDetail('.goal-task-row[data-state=open]', '.workspace-sheet');
@@ -478,6 +495,19 @@ async function verifyWorkspace() {
   if (side.scrollTop !== 0) throw Error('Switching tasks should reset the detail scroll position');
   side.style.maxHeight = '';
   click('.workspace-sheet .workspace-return');
+  await waitFor('.goal-task-row:focus');
+  if (document.activeElement !== opener || taskPanel.scrollTop !== listOffset)
+    throw Error('Paging through details lost the original task row or list scroll position');
+  taskPanel.scrollTop = 0;
+  const first = find('.goal-task-row');
+  flushSync(() => first.click());
+  const close = await waitFor('.workspace-sheet .workspace-return');
+  flushSync(() =>
+    close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  );
+  await waitFor('.goal-task-row:focus');
+  if (document.activeElement !== first || taskPanel.scrollTop !== 0)
+    throw Error('Escape did not return to the newly selected task');
   click('.goal-detail-tasks .goal-add-task');
   await waitFor('.goal-workspace .workspace-sheet .sheet-title');
   const items = (state) => (
