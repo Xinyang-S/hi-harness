@@ -1,0 +1,25 @@
+docs/developers/source-dev.md
+  s_8cc84325b436aa::t_81307c0c0dcc95 215-219
+docs/zh/developers/source-dev.md
+  s_8cc84325b436aa::t_dc395aa11e9349 215-219
+packages/client-sdk/src/cli.ts
+  s_8cc84325b436aa::t_bcd681c51677ce 35,239-283,539-542
+packages/client-sdk/tests/attention-cli.integration.test.mjs
+  s_8cc84325b436aa::t_57f1d1caa0d0e8 1-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "da97f9483baae7cd55a78e5ae19d3491dcdbb1a8",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
