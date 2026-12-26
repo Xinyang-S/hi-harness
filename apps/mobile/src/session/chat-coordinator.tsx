@@ -212,17 +212,26 @@ function matchesHistoryAnchor(
   );
 }
 
-// A recovered window can be wider than the next live read. Keep its earlier
-// cursor only when the previous suffix matches the new page by ID.
-function historyPrefixLength(previous: ChatSnapshot, incoming: ChatSnapshot): number {
+// Return the old prefix to keep when the windows overlap continuously by ID.
+// Zero means the incoming snapshot already covers the loaded history. Only a
+// missing overlap invalidates the paging limit when recovering a subscription.
+function historyPrefixLength(previous: ChatSnapshot, incoming: ChatSnapshot): number | undefined {
   const first = incoming.messages[0];
-  if (!first || incoming.hasEarlier === false) return 0;
-  const start = previous.messages.findIndex((message) => message.id === first.id);
-  if (start <= 0) return 0;
-  for (let i = start + 1; i < previous.messages.length; i++) {
-    if (previous.messages[i]?.id !== incoming.messages[i - start]?.id) return 0;
+  const oldest = previous.messages[0];
+  if (!first || !oldest) return;
+  let prefix = previous.messages.findIndex((message) => message.id === first.id);
+  let offset = 0;
+  if (prefix < 0) {
+    // A send receipt can start earlier than even the user's expanded window.
+    offset = incoming.messages.findIndex((message) => message.id === oldest.id);
+    if (offset < 0) return;
+    prefix = 0;
   }
-  return start;
+  if (prefix > 0 && incoming.hasEarlier === false) return;
+  for (let i = prefix; i < previous.messages.length; i++) {
+    if (previous.messages[i]?.id !== incoming.messages[offset + i - prefix]?.id) return;
+  }
+  return prefix;
 }
 
 function readPersistedDraft(scopeKey: string, conversationKey: string): string {
@@ -567,7 +576,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       setHistory((loaded) => {
         const prev = loaded.snapshot;
         const nextSnap: ChatSnapshot = { ...incoming };
-        let prefix = 0;
+        let prefix: number | undefined;
         if (
           prev?.conversationId === incoming.conversationId &&
           (pagingOnOpen || loaded.limit > historyPageSize) &&
@@ -575,7 +584,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         ) {
           prefix = historyPrefixLength(prev, incoming);
         }
-        if (prev && prefix > 0) {
+        if (prev && prefix) {
           nextSnap.messages = mergeEarlierMessages(
             prev.messages.slice(0, prefix),
             incoming.messages,
@@ -585,7 +594,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
           if (prev.nativeWindow) nextSnap.nativeWindow = prev.nativeWindow;
           nextSnap.hasEarlier = prev.hasEarlier ?? false;
         }
-        const limit = opening && !prefix ? historyPageSize : loaded.limit;
+        const limit = opening && prefix === undefined ? historyPageSize : loaded.limit;
         return { snapshot: nextSnap, limit, cacheWrite };
       });
 

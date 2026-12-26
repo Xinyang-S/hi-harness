@@ -33,6 +33,19 @@ test('chat recovery keeps Runtime selection explicit and resumes live replies', 
     messages: [{ id: String(revision), text: 'Latest reply', role: 'assistant' }],
     events: [],
   });
+  function historyPage(id, limit, before = historyTail + 1) {
+    const firstSeq = Math.max(1, before - limit);
+    return {
+      ...snapshot(id),
+      messageWindow: { firstSeq, lastSeq: before - 1 },
+      hasEarlier: firstSeq > 1,
+      messages: Array.from({ length: before - firstSeq }, (_, i) => ({
+        id: String(firstSeq + i),
+        role: 'assistant',
+        text: 'Reply',
+      })),
+    };
+  }
   const transport = {
     async request(path, method, body) {
       const [route] = path.split('?');
@@ -41,7 +54,7 @@ test('chat recovery keeps Runtime selection explicit and resumes live replies', 
         if (writeResult) return writeResult;
         throw new Error('Unexpected Runtime change');
       }
-      if (route.startsWith('/v1/chat/conversations/') || route === goal) reads.push(route);
+      if (route.startsWith('/v1/chat/conversations/') || route === goal) reads.push(path);
       if (route === failPath) throw new Error('Temporary read failure');
       if (route === '/v1/runtime-profiles') return [{ profileId: 'first', availability: 'ready' }];
       if (route.endsWith('/models')) return [];
@@ -50,21 +63,14 @@ test('chat recovery keeps Runtime selection explicit and resumes live replies', 
       if (route === main || route === goal)
         return { conversationId: route === main ? 'a' : 'b', runtimeProfileId: 'selected' };
       if (route === '/v1/chat/conversations/a' || route === '/v1/chat/conversations/b') {
-        if (delayedRead && !historyTail) return delayedRead.promise;
-        const result = snapshot(route.at(-1));
-        if (historyTail) {
-          const params = new URLSearchParams(path.split('?')[1]);
-          const firstAfter = Number(params.get('beforeSeq')) || historyTail + 1;
-          const firstSeq = Math.max(1, firstAfter - Number(params.get('limit')));
-          result.messageWindow = { firstSeq, lastSeq: firstAfter - 1 };
-          result.hasEarlier = firstSeq > 1;
-          result.messages = Array.from({ length: firstAfter - firstSeq }, (_, i) => ({
-            id: String(firstSeq + i),
-            role: 'assistant',
-            text: 'Reply',
-          }));
-          if (delayedRead) await delayedRead.promise;
-        }
+        if (!historyTail) return delayedRead ? delayedRead.promise : snapshot(route.at(-1));
+        const params = new URLSearchParams(path.split('?')[1]);
+        const result = historyPage(
+          route.at(-1),
+          Number(params.get('limit')),
+          Number(params.get('beforeSeq')) || undefined,
+        );
+        if (delayedRead) await delayedRead.promise;
         return result;
       }
       throw new Error('Unexpected request: ' + path);
@@ -308,6 +314,64 @@ test('chat recovery keeps Runtime selection explicit and resumes live replies', 
         assert.deepEqual(writes, []);
       },
     );
+  }
+
+  for (const scenario of ['pending', 'failed', 'same start', 'broken', 'disjoint']) {
+    await t.test('live history after a wider send receipt (' + scenario + ')', async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      t.after(() => {
+        delayedRead = undefined;
+        historyTail = undefined;
+      });
+      historyTail = scenario === 'same start' ? 80 : 5000;
+      const gate = Promise.withResolvers();
+      if (scenario === 'pending') {
+        await act(async () => chat.openMainChat());
+        writes.length = 0;
+        delayedRead = gate;
+        await act(async () => chat.openMainChat());
+        delayedRead = undefined;
+        assert.equal(chat.loading, true);
+      } else {
+        await failedOpen('a', true);
+      }
+      await act(async () => chat.loadEarlierMessages());
+      assert.equal(chat.snapshot.messages.length, 80);
+      historyTail += scenario === 'disjoint' ? 300 : 1;
+      writeResult = historyPage('a', 200);
+      if (scenario === 'broken') writeResult.messages.at(-10).id = 'replacement';
+      await act(async () => assert.equal(await chat.sendMessage({ text: 'Hello' }), true));
+      if (scenario === 'pending') await act(async () => gate.resolve());
+      assert.equal(watches.size, 1);
+      const [watch] = watches;
+      historyTail++;
+      await act(async () => {
+        watch.onEvent({ type: 'invalidate', conversationIds: ['a'] });
+        t.mock.timers.tick(50);
+      });
+      const covered = scenario !== 'broken' && scenario !== 'disjoint';
+      const params = new URLSearchParams(reads.at(-1).split('?')[1]);
+      assert.equal(params.get('limit'), covered ? '80' : '40');
+      const first = covered ? writeResult.messageWindow.firstSeq : historyTail - 39;
+      const ids = Array.from({ length: historyTail - first + 1 }, (_, i) => String(first + i));
+      assert.deepEqual(
+        chat.snapshot.messages.map((m) => m.id),
+        ids,
+      );
+      for (const key of ['a', 'main']) {
+        const row = db
+          .prepare('SELECT snapshot_json FROM scoped_snapshots WHERE conversation_id = ?')
+          .get(key);
+        assert.deepEqual(JSON.parse(row.snapshot_json).messages, chat.snapshot.messages);
+      }
+      if (first > 1) {
+        await act(async () => chat.loadEarlierMessages());
+        assert.equal(chat.snapshot.messages[0].id, String(first - 40));
+        assert.equal(chat.snapshot.messages.length, ids.length + 40);
+      }
+      assert.deepEqual([...watches], [watch]);
+      assert.equal(writes.length, 1);
+    });
   }
 
   for (const recover of ['retry', 'approval']) {
