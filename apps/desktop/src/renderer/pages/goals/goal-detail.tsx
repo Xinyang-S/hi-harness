@@ -11,7 +11,7 @@ import {
 } from './task-status.js';
 import { TaskStatusChip } from './task-status-chip.js';
 import { TaskConfirmationPanel } from '../chat/cards/task-confirmation.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GoalEditResult } from '@hi-harness/client-sdk';
 import { TextArea } from '@heroui/react/textarea';
 import { TaskEditor, TaskConditions, type TaskActions } from './goal-task-editor.js';
@@ -249,6 +249,12 @@ export function GoalRules({
   );
 }
 
+export interface GoalTaskRestore {
+  taskId: string;
+  openerTaskId?: string | undefined;
+  scrollTop: number;
+}
+
 export function GoalTaskPreviewList({
   inline = false,
   selectedId,
@@ -278,36 +284,36 @@ export function GoalTaskPreviewList({
   onMore?: (() => void) | undefined;
   onReload?: (() => void) | undefined;
   onSelectTask(task: Task, scrollTop: number): void;
-  restoreTask?: { taskId: string; scrollTop: number; seq: number } | undefined;
+  restoreTask?: GoalTaskRestore | undefined;
 }) {
   const sectionRef = useRef<HTMLElement>(null);
-  const restoredSeqRef = useRef(0);
 
-  useEffect(() => {
-    if (!restoreTask || restoreTask.seq <= restoredSeqRef.current) return;
-    if (!tasks.some((item) => item.taskId === restoreTask.taskId)) return;
-    const frame = requestAnimationFrame(() => {
-      const section = sectionRef.current;
-      if (!section?.isConnected) return;
-      restoredSeqRef.current = restoreTask.seq;
-      const scroller = findScrollParent(section);
-      if (scroller === window) {
-        window.scrollTo({ top: restoreTask.scrollTop, behavior: 'instant' as ScrollBehavior });
-      } else {
-        (scroller as HTMLElement).scrollTop = restoreTask.scrollTop;
-      }
-      const selector = `[data-goal-task-row="${CSS.escape(restoreTask.taskId)}"]`;
-      section.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [restoreTask, tasks]);
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    if (!restoreTask || !section) return;
+    // Resolve once against the rows present at close. Later pages must not reclaim focus.
+    const { taskId, openerTaskId, scrollTop } = restoreTask;
+    const findRow = (id: string) =>
+      section.querySelector<HTMLButtonElement>(`[data-goal-task-row="${CSS.escape(id)}"]`);
+    const row = (openerTaskId ? findRow(openerTaskId) : null) ?? findRow(taskId);
+    const scroller = findScrollParent(section);
+    scroller.scrollTo({ top: scrollTop, behavior: 'instant' });
+    const target = row ?? section.closest<HTMLElement>('[role="tabpanel"]') ?? section;
+    target.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [restoreTask]);
 
   const ordered = orderedGoalTasks(tasks);
   const done = counts?.reduce((n, row) => n + (row.state === 'done' ? row.count : 0), 0);
   const total = counts?.reduce((n, row) => n + row.count, 0);
 
   return (
-    <section ref={sectionRef} className="goal-detail-tasks" aria-label={t('desktop.task.title')}>
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      className="goal-detail-tasks"
+      aria-label={t('desktop.task.title')}
+    >
       {!inline && (
         <div className="goal-section-heading">
           <h3>{t('desktop.task.title')}</h3>

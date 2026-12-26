@@ -227,7 +227,8 @@ async function verifyWorkspace() {
       nextAction: 'Publish',
     },
   };
-  const tasks = [
+  let tasksVersion = 1;
+  let tasks = [
     ...Array.from({ length: 24 }, (_, index) => ({
       ...pending,
       taskId: 'review-' + index,
@@ -293,8 +294,15 @@ async function verifyWorkspace() {
     previewGoalSchedule: async () => ({ upcoming: [] }),
     goalScheduleRuns: async () => page([]),
     taskCounts: async () => page(tasks.map(({ worker, state }) => ({ state, worker, count: 1 }))),
-    tasks: async () => page(tasks),
-    task: async () => pending,
+    tasks: async (_goalId, cursor, limit) => {
+      const start = Number(cursor ?? 0);
+      const end = start + limit;
+      return {
+        items: tasks.slice(start, end),
+        nextCursor: end < tasks.length ? String(end) : undefined,
+      };
+    },
+    task: async (id) => tasks.find((task) => task.taskId === id),
     taskProgress: async () => page([]),
     allTasks: async (_cursor, _limit, _filter, { state }) =>
       page(state === pending.state ? [pending] : []),
@@ -336,6 +344,8 @@ async function verifyWorkspace() {
       >
         <GoalRuntimeDetail
           latestDelta={latestDelta}
+          versions={{ tasksVersion: String(tasksVersion) }}
+          selectedTaskSnapshot={selectedGoalTask?.snapshot}
           goalId={goal.goalId}
           state={goal.state}
           agentName="Sam"
@@ -369,8 +379,18 @@ async function verifyWorkspace() {
         </div>,
       ),
     );
+  async function loadMoreTasks() {
+    await waitFor('.goal-detail-task-more');
+    click('.goal-detail-task-more');
+    await waitFor('button.goal-complete');
+  }
+  async function refreshTasks() {
+    tasksVersion++;
+    renderWorkspace();
+    await waitFor('.goal-detail-task-more');
+  }
   renderWorkspace();
-  await waitFor('button.goal-complete');
+  await loadMoreTasks();
   if (
     !find('.goal-page-detail-head h2 button') ||
     !find('.goal-tabs small')?.textContent.includes('0 / ' + tasks.length)
@@ -508,6 +528,57 @@ async function verifyWorkspace() {
   await waitFor('.goal-task-row:focus');
   if (document.activeElement !== first || taskPanel.scrollTop !== 0)
     throw Error('Escape did not return to the newly selected task');
+
+  async function expectVisibleTask(id) {
+    const row = await waitFor('.goal-task-row:focus');
+    const bounds = row.getBoundingClientRect();
+    const panel = taskPanel.getBoundingClientRect();
+    if (
+      row.dataset.goalTaskRow !== id ||
+      !bounds.height ||
+      bounds.top < panel.top ||
+      bounds.bottom > panel.bottom
+    )
+      throw Error('Expected visible focus on ' + id);
+  }
+  taskPanel.scrollTop = listOffset;
+  click('.goal-task-row[data-state=open]');
+  taskPanel.style.maxHeight = '150px';
+  click('.workspace-sheet .workspace-return');
+  await expectVisibleTask(item.taskId);
+  taskPanel.style.maxHeight = '';
+
+  click('[data-goal-task-row="review-20"]');
+  click('.workspace-sheet .sheet-pager button:first-of-type');
+  await refreshTasks();
+  click('.workspace-sheet .workspace-return');
+  await expectVisibleTask('review-19');
+
+  // Open another detail before the second page resolves.
+  click('.goal-detail-task-more');
+  click('[data-goal-task-row="review-10"]');
+  const offset = taskPanel.scrollTop;
+  await waitFor('button.goal-complete');
+  if (
+    document.activeElement !== find('.workspace-sheet .workspace-return') ||
+    taskPanel.scrollTop !== offset
+  )
+    throw Error('A reloaded page moved focus or scroll away from the new selection');
+  click('.workspace-sheet .workspace-return');
+  await expectVisibleTask('review-10');
+
+  click('.goal-task-row[data-state=open]');
+  await refreshTasks();
+  click('.workspace-sheet .workspace-return');
+  await waitFor('.goal-task-panel:focus');
+  await loadMoreTasks();
+  taskPanel.scrollTop = 0;
+  click('.goal-task-row');
+  click('.workspace-sheet .sheet-pager button:last-of-type');
+  tasks = tasks.slice(1);
+  await refreshTasks();
+  click('.workspace-sheet .workspace-return');
+  await expectVisibleTask('review-1');
   click('.goal-detail-tasks .goal-add-task');
   await waitFor('.goal-workspace .workspace-sheet .sheet-title');
   const items = (state) => (

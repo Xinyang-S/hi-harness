@@ -91,6 +91,7 @@ import {
   GoalRules,
   GoalTaskPreviewList,
   GoalTasks,
+  type GoalTaskRestore,
 } from '../pages/goals/goal-detail.js';
 import { ItemsPage } from '../pages/goals/items-page.js';
 import { WideGoalLayout } from '../pages/goals/goal-heading.js';
@@ -390,13 +391,10 @@ export function useGoalTaskSelection() {
     snapshot?: Task;
     sourceGoalId?: string;
   }>();
-  const [restoreGoalTask, setRestoreGoalTask] = useState<{
-    taskId: string;
-    scrollTop: number;
-    seq: number;
-  }>();
+  const [restoreGoalTask, setRestoreGoalTask] = useState<GoalTaskRestore>();
 
   function onSelectTask(task: Task, scrollTop?: number) {
+    setRestoreGoalTask(undefined);
     setSelectedGoalTask((current) => ({
       taskId: task.taskId,
       title: task.title,
@@ -410,11 +408,8 @@ export function useGoalTaskSelection() {
   function onBackToGoal(reason?: 'deleted' | 'create') {
     setSelectedGoalTask(undefined);
     if (selectedGoalTask && !reason) {
-      setRestoreGoalTask((prev) => ({
-        taskId: selectedGoalTask.openerTaskId ?? selectedGoalTask.taskId,
-        scrollTop: selectedGoalTask.scrollTop,
-        seq: (prev?.seq ?? 0) + 1,
-      }));
+      const { taskId, openerTaskId, scrollTop } = selectedGoalTask;
+      setRestoreGoalTask({ taskId, openerTaskId, scrollTop });
     }
   }
 
@@ -465,7 +460,7 @@ export function GoalRuntimeDetail({
   onOpenReportTask(taskId: string, title: string): void;
   onBackToGoal(reason?: 'deleted' | 'create'): void;
   onActiveTaskTitleChange(title: string): void;
-  restoreTask?: { taskId: string; scrollTop: number; seq: number } | undefined;
+  restoreTask?: GoalTaskRestore | undefined;
 }) {
   useDesktopLanguage();
   const [loadedGoal, setGoal] = useState<FullGoal>();
