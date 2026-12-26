@@ -150,6 +150,36 @@ test('mobile history paging follows the selected conversation and its current wi
       await chat.refreshCurrentChat();
       t.mock.timers.tick(100);
     });
+  const cached = (id) =>
+    JSON.parse(
+      db.prepare('SELECT snapshot_json FROM scoped_snapshots WHERE conversation_id = ?').get(id)
+        .snapshot_json,
+    );
+  const assertWindow = (snapshot, id, start, end) => {
+    assert.equal(snapshot.conversationId, id);
+    assert.equal(snapshot.messageWindow.firstSeq, start);
+    assert.deepEqual(
+      snapshot.messages.map((message) => message.id),
+      Array.from({ length: end - start + 1 }, (_, i) => id + '-' + (start + i)),
+    );
+  };
+  async function reopen(id, width) {
+    await open(id);
+    if (width === 80) {
+      await load();
+      await act(async () => reads.at(-1).resolve(page(id, 4921)));
+      await refresh();
+    }
+    assertWindow(cached(id), id, 5001 - width, 5000);
+    await open('other');
+    const fresh = Promise.withResolvers();
+    latest.set(id, fresh.promise);
+    await open(id);
+    assert.equal(chat.loading, true);
+    assertWindow(chat.snapshot, id, 5001 - width, 5000);
+    return fresh;
+  }
+
   for (const width of [40, 80]) {
     for (const [first, batched] of [
       ['window', false],
@@ -158,84 +188,161 @@ test('mobile history paging follows the selected conversation and its current wi
       ['page', true],
     ]) {
       const timing = batched ? 'one batch' : 'separate batches';
-      await t.test(
-        `a stale page cannot extend a new window (${width} cached, ${first} first, ${timing})`,
-        async () => {
-          const id = `cached-${width}-${first}-${batched}`;
-          await open(id);
-          if (width === 80) {
+      for (const start of [4961, 4962, 5000, 5041]) {
+        const overlap = Math.max(0, 5001 - start);
+        await t.test(
+          `opening with ${width} cached and ${overlap} shared messages (${first} first, ${timing})`,
+          async () => {
+            const id = `cached-${width}-${first}-${batched}-${start}`;
+            const fresh = await reopen(id, width);
             await load();
-            await act(async () => reads.at(-1).resolve(page(id, 4921)));
-            await refresh();
-          }
-          await open('other');
-          const fresh = Promise.withResolvers();
-          latest.set(id, fresh.promise);
-          await open(id);
-          assert.equal(chat.snapshot.messages.length, width);
-          assert.equal(chat.snapshot.messages[0].id, id + '-' + (5001 - width));
-          await load();
-          const old = reads.at(-1);
-          assert.equal(old.id, id);
-          const update = () => fresh.resolve(page(id, 5041));
-          const finish = () => old.resolve(page(id, old.before - 40));
-          const [firstRead, secondRead] = first === 'window' ? [update, finish] : [finish, update];
-          if (batched) {
-            await act(async () => {
-              firstRead();
-              secondRead();
-            });
-          } else {
-            await act(async () => firstRead());
-            await act(async () => secondRead());
-          }
-          assert.equal(chat.snapshot.messages[0].id, id + '-5041');
-          assert.equal(chat.snapshot.messages.length, 40);
-          assert.equal(chat.loadingEarlier, false);
+            const old = reads.at(-1);
+            assert.equal(old.id, id);
+            assert.equal(old.before, 5001 - width);
+            const oldest = old.before - 40;
+            const incoming = page(id, start);
+            if (overlap === 40 && width === 80) {
+              incoming.messages = structuredClone(chat.snapshot.messages.slice(-40));
+            } else {
+              incoming.messages[0].text = 'Edited';
+              incoming.messages.at(-1).text = 'Latest reply';
+            }
+            const update = () => fresh.resolve(incoming);
+            const finish = () => old.resolve(page(id, oldest));
+            const [firstRead, secondRead] =
+              first === 'window' ? [update, finish] : [finish, update];
+            if (batched) {
+              await act(async () => {
+                firstRead();
+                secondRead();
+              });
+            } else {
+              await act(async () => firstRead());
+              if (first === 'page') {
+                assertWindow(chat.snapshot, id, oldest, 5000);
+                assert.equal(chat.loadingEarlier, false);
+              }
+              await act(async () => secondRead());
+            }
+            assert.equal(chat.loadingEarlier, false);
+            for (const snapshot of [chat.snapshot, cached(id)]) {
+              assertWindow(snapshot, id, overlap ? oldest : start, start + 39);
+              assert.deepEqual(snapshot.messages.slice(-40), incoming.messages);
+            }
+            if (overlap) {
+              await load();
+              assert.equal(reads.at(-1).before, oldest);
+              await act(async () => reads.at(-1).resolve(page(id, oldest - 40)));
+              assertWindow(chat.snapshot, id, oldest - 40, start + 39);
+              return;
+            }
 
-          for (let before = 5041; before >= 4921; before -= 40) {
-            await load();
-            assert.equal(reads.at(-1).before, before);
-            await act(async () => reads.at(-1).resolve(page(id, before - 40)));
-            assert.equal(chat.snapshot.messages[0].id, id + '-' + (before - 40));
-            assert.equal(chat.snapshot.messages.length, 5081 - (before - 40));
-          }
-          latest.set(id, 5081);
-          await refresh();
-          assert.ok(
-            latestLimit <= 200,
-            `Requested ${latestLimit} messages after four earlier pages`,
-          );
-          assert.equal(chat.snapshot.messages.at(-1).id, id + '-5081');
-        },
-      );
+            for (let before = 5041; before >= 4921; before -= 40) {
+              await load();
+              assert.equal(reads.at(-1).before, before);
+              await act(async () => reads.at(-1).resolve(page(id, before - 40)));
+              assertWindow(chat.snapshot, id, before - 40, 5080);
+            }
+            latest.set(id, 5081);
+            await refresh();
+            assert.ok(
+              latestLimit <= 200,
+              `Requested ${latestLimit} messages after four earlier pages`,
+            );
+            assert.equal(chat.snapshot.messages.at(-1).id, id + '-5081');
+          },
+        );
+      }
     }
   }
 
-  for (const first of ['window', 'page']) {
-    await t.test(
-      `a matching cursor keeps the requested page and the newest reply (${first} first)`,
-      async () => {
-        const id = 'stable-' + first;
-        await open(id);
-        await open('other');
-        const fresh = Promise.withResolvers();
-        latest.set(id, fresh.promise);
-        await open(id);
-        assert.equal(chat.snapshot.messages.at(-1).text, 'Reply 5000');
-        await load();
-        const updated = page(id, 4961);
-        updated.messages.at(-1).text = 'Edited';
-        const finish = () => reads.at(-1).resolve(page(id, 4921));
-        if (first === 'page') await act(async () => finish());
-        await act(async () => fresh.resolve(updated));
-        if (first === 'window') await act(async () => finish());
-        assert.equal(chat.snapshot.messages.length, 80);
-        assert.equal(chat.snapshot.messages.at(-1).text, 'Edited');
-        assert.equal(chat.snapshot.messageWindow.firstSeq, 4921);
-      },
-    );
-  }
+  await t.test('a normal reopen without paging still starts at the latest page', async () => {
+    const id = 'no-paging';
+    const fresh = await reopen(id, 80);
+    await act(async () => fresh.resolve(page(id, 4961)));
+    assertWindow(chat.snapshot, id, 4961, 5000);
+    assertWindow(cached(id), id, 4961, 5000);
+  });
+
+  await t.test('a reused sequence number does not join a page to unrelated messages', async () => {
+    const id = 'replaced';
+    const fresh = await reopen(id, 40);
+    await load();
+    const old = reads.at(-1);
+    const replacement = page(id, 4961);
+    replacement.messages = page('new', 4961).messages;
+    await act(async () => {
+      fresh.resolve(replacement);
+      old.resolve(page(id, 4921));
+    });
+    assert.deepEqual(chat.snapshot.messages, replacement.messages);
+    assert.deepEqual(cached(id).messages, replacement.messages);
+    await load();
+    assert.equal(reads.at(-1).before, 4961);
+    const next = { ...page('new', 4921), conversationId: id };
+    await act(async () => reads.at(-1).resolve(next));
+    assert.deepEqual(chat.snapshot.messages, [...next.messages, ...replacement.messages]);
+  });
+
+  await t.test(
+    'a page for a different conversation cannot advance the selected cursor',
+    async () => {
+      const id = 'selected';
+      await open(id);
+      await load();
+      await act(async () => reads.at(-1).resolve(page('unrelated', 4921)));
+      assertWindow(chat.snapshot, id, 4961, 5000);
+      assert.equal(chat.loadingEarlier, false);
+      await load();
+      assert.equal(reads.at(-1).before, 4961);
+      await act(async () => reads.at(-1).resolve(page(id, 4921)));
+      assertWindow(chat.snapshot, id, 4921, 5000);
+    },
+  );
+
+  await t.test('one matching ID cannot bridge a break in the cached suffix', async () => {
+    const id = 'broken';
+    const fresh = await reopen(id, 80);
+    await load();
+    await act(async () => reads.at(-1).resolve(page(id, 4881)));
+    const changed = page(id, 4961);
+    changed.messages[10].id = 'replacement';
+    await act(async () => fresh.resolve(changed));
+    assert.deepEqual(chat.snapshot.messages, changed.messages);
+    assert.deepEqual(cached(id).messages, changed.messages);
+    await load();
+    assert.equal(reads.at(-1).before, 4961);
+    await act(async () => reads.at(-1).resolve(page(id, 4921)));
+  });
+
+  await t.test(
+    'switching away and back discards both previous reads without unlocking a new one',
+    async () => {
+      const id = 'switch';
+      const previous = await reopen(id, 80);
+      await load();
+      const old = reads.at(-1);
+      await open('different');
+      const active = Promise.withResolvers();
+      latest.set(id, active.promise);
+      await open(id);
+      await load();
+      const current = reads.at(-1);
+      assert.notEqual(current, old);
+      await act(async () => {
+        previous.resolve(page(id, 4962));
+        old.resolve(page(id, 4881));
+      });
+      assert.equal(chat.loadingEarlier, true);
+      assertWindow(chat.snapshot, id, 4921, 5000);
+      assertWindow(cached(id), id, 4921, 5000);
+      assertWindow(cached('different'), 'different', 4961, 5000);
+      await act(async () => current.resolve(page(id, 4881)));
+      await act(async () => active.resolve(page(id, 4961)));
+      assertWindow(chat.snapshot, id, 4881, 5000);
+      assertWindow(cached(id), id, 4881, 5000);
+    },
+  );
 
   await t.test('retrying a failed open releases the previous page request', async () => {
     await open('retry');

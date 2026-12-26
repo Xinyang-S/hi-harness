@@ -57,12 +57,18 @@ export interface OptimisticUserMessage {
 type PageState = { cursor?: string | undefined; pending?: boolean; failed?: boolean };
 type SidechatPaging = { active: PageState; archived: PageState };
 const emptyPaging: SidechatPaging = { active: {}, archived: {} };
-type HistoryAnchor = { conversationId: string; cursor: HistoryPageCursor };
-const historyPageSize = 40;
-const emptyHistory: { snapshot: ChatSnapshot | null; limit: number } = {
-  snapshot: null,
-  limit: historyPageSize,
+type HistoryAnchor = {
+  conversationId: string;
+  firstMessageId: string | undefined;
+  cursor: HistoryPageCursor;
 };
+const historyPageSize = 40;
+type HistoryState = {
+  snapshot: ChatSnapshot | null;
+  limit: number;
+  cache?: { scopeKey: string; main: boolean } | undefined;
+};
+const emptyHistory: HistoryState = { snapshot: null, limit: historyPageSize };
 
 export interface ChatCoordinatorValue {
   readonly client: ChatClientInstance | null;
@@ -176,14 +182,24 @@ function writeCachedSnapshot(scopeKey: string, conversationKey: string, snap: Ch
 function historyAnchor(snapshot: ChatSnapshot | null): HistoryAnchor | null {
   if (!snapshot) return null;
   const cursor = selectHistoryPageCursor(snapshot);
-  return cursor && { conversationId: snapshot.conversationId, cursor };
+  return (
+    cursor && {
+      conversationId: snapshot.conversationId,
+      firstMessageId: snapshot.messages[0]?.id,
+      cursor,
+    }
+  );
 }
 
 function matchesHistoryAnchor(
   snapshot: ChatSnapshot | null,
   anchor: HistoryAnchor,
 ): snapshot is ChatSnapshot {
-  if (snapshot?.conversationId !== anchor.conversationId) return false;
+  if (
+    snapshot?.conversationId !== anchor.conversationId ||
+    snapshot.messages[0]?.id !== anchor.firstMessageId
+  )
+    return false;
   const next = selectHistoryPageCursor(snapshot);
   return (
     next !== null &&
@@ -192,6 +208,19 @@ function matchesHistoryAnchor(
     anchor.cursor.beforeMessageId === next.beforeMessageId &&
     anchor.cursor.nativeCursor === next.nativeCursor
   );
+}
+
+// Opening reads only the newest page. A wider cache can have a different cursor even
+// when the entire new page matches its tail. Keep only a contiguous overlap by ID.
+function openingPrefixLength(previous: ChatSnapshot, incoming: ChatSnapshot): number {
+  const first = incoming.messages[0];
+  if (!first || incoming.hasEarlier === false) return 0;
+  const start = previous.messages.findIndex((message) => message.id === first.id);
+  if (start <= 0) return 0;
+  for (let i = start + 1; i < previous.messages.length; i++) {
+    if (previous.messages[i]?.id !== incoming.messages[i - start]?.id) return 0;
+  }
+  return start;
 }
 
 function readPersistedDraft(scopeKey: string, conversationKey: string): string {
@@ -260,11 +289,22 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
 
   const clientRef = useRef<ChatClientInstance | null>(null);
   const watchSubRef = useRef<ChatSubscription | null>(null);
-  // Only expose the limit of a committed history window to the SDK watch.
+  const earlierRequest = useRef<number | null>(null);
+  // The SDK and the offline cache must see the same committed window, even when
+  // the opening read and a page load finish in one React batch.
   const loadedLimitRef = useRef(history.limit);
   useLayoutEffect(() => {
     loadedLimitRef.current = history.limit;
-  }, [history.limit]);
+    const { snapshot, cache } = history;
+    if (!snapshot || !cache) return;
+    writeCachedSnapshot(cache.scopeKey, snapshot.conversationId, snapshot);
+    if (snapshot.purpose === 'main' || cache.main) {
+      writeCachedSnapshot(cache.scopeKey, 'main', snapshot);
+    }
+    if (snapshot.goalId) {
+      writeCachedSnapshot(cache.scopeKey, `goal:${snapshot.goalId}`, snapshot);
+    }
+  }, [history]);
   const snapshotRef = useRef<ChatSnapshot | null>(null);
   snapshotRef.current = snapshot;
   const targetRef = useRef<ActiveChatTarget>(target);
@@ -505,49 +545,38 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   }, [checkError, session, refreshSidechats]);
 
   const applyLiveSnapshot = useCallback(
-    (
-      incoming: ChatSnapshot,
-      expectedEpoch: number,
-      expectedTargetSeq: number,
-      openingAnchor?: HistoryAnchor | null,
-    ) => {
+    (incoming: ChatSnapshot, expectedEpoch: number, expectedTargetSeq: number, opening = false) => {
       if (!scopeGuardRef.current.isEpochActive(expectedEpoch)) return;
       if (!scopeGuardRef.current.isTargetRequestCurrent(expectedEpoch, expectedTargetSeq)) {
         return;
       }
       const scopeKey = currentScopeKeyRef.current;
-      // A page can finish against the cached cursor before the opening read returns.
-      const replaceCache = openingAnchor && !matchesHistoryAnchor(incoming, openingAnchor);
+      const cache = scopeKey ? { scopeKey, main: targetRef.current.kind === 'main' } : undefined;
+      const pagingOnOpen = opening && earlierRequest.current === expectedTargetSeq;
       setHistory((loaded) => {
-        const { snapshot: prev, limit } = replaceCache ? emptyHistory : loaded;
-        // Preserve already-loaded earlier history pages if live refresh returned only latest window
-        const messages =
-          prev &&
-          prev.conversationId === incoming.conversationId &&
-          prev.messages.length > incoming.messages.length &&
-          limit > historyPageSize
-            ? mergeEarlierMessages(
-                prev.messages.slice(0, prev.messages.length - incoming.messages.length),
-                incoming.messages,
-              )
-            : incoming.messages;
-        const nextSnap: ChatSnapshot = { ...incoming, messages };
-        if (prev && messages !== incoming.messages) {
+        const prev = loaded.snapshot;
+        const nextSnap: ChatSnapshot = { ...incoming };
+        let prefix = 0;
+        if (
+          prev?.conversationId === incoming.conversationId &&
+          (pagingOnOpen || loaded.limit > historyPageSize)
+        ) {
+          prefix = opening
+            ? openingPrefixLength(prev, incoming)
+            : prev.messages.length - incoming.messages.length;
+        }
+        if (prev && prefix > 0) {
+          nextSnap.messages = mergeEarlierMessages(
+            prev.messages.slice(0, prefix),
+            incoming.messages,
+          );
           nextSnap.runs = mergeRunSummaries(prev.runs, incoming.runs);
           if (prev.messageWindow) nextSnap.messageWindow = prev.messageWindow;
           if (prev.nativeWindow) nextSnap.nativeWindow = prev.nativeWindow;
           nextSnap.hasEarlier = prev.hasEarlier ?? false;
         }
-        if (scopeKey) {
-          writeCachedSnapshot(scopeKey, incoming.conversationId, nextSnap);
-          if (incoming.purpose === 'main' || targetRef.current.kind === 'main') {
-            writeCachedSnapshot(scopeKey, 'main', nextSnap);
-          }
-          if (incoming.goalId) {
-            writeCachedSnapshot(scopeKey, `goal:${incoming.goalId}`, nextSnap);
-          }
-        }
-        return { snapshot: nextSnap, limit };
+        const limit = opening && !prefix ? historyPageSize : loaded.limit;
+        return { snapshot: nextSnap, limit, cache };
       });
 
       // Clear any optimistic messages that are now reflected in server snapshot
@@ -582,7 +611,6 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
             : chatTarget.conversationId;
       const scopeKey = currentScopeKeyRef.current;
       const cached = scopeKey ? readCachedSnapshot(scopeKey, cacheKey) : null;
-      const openingAnchor = historyAnchor(cached);
       setHistory(cached ? { snapshot: cached, limit: historyPageSize } : emptyHistory);
 
       const c = clientRef.current;
@@ -642,7 +670,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         }
 
         if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-        applyLiveSnapshot(initialSnap, epoch, reqSeq, openingAnchor);
+        applyLiveSnapshot(initialSnap, epoch, reqSeq, true);
 
         // Open real-time WSS invalidation subscription via @hi-harness/client-sdk watchChat
         let lastUpdate = lastSidechatUpdate(initialSnap.events);
@@ -762,7 +790,6 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
     return snapshotRef.current;
   }, [appState, session, target]);
 
-  const earlierRequest = useRef<number | null>(null);
   const loadEarlierMessages = useCallback(async () => {
     const c = clientRef.current;
     const anchor = historyAnchor(currentTargetSnapshot());
@@ -772,16 +799,23 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
     // Both history controls can fire before React commits their disabled state.
     if (earlierRequest.current === seq) return;
     earlierRequest.current = seq;
+    const pagingOnOpen = !watchSubRef.current;
     setLoadingEarlier(true);
     try {
       const page = await c.get(anchor.conversationId, historyPageSize, anchor.cursor);
-      if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)) return;
+      if (
+        page.conversationId !== anchor.conversationId ||
+        !scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)
+      )
+        return;
       // A fresh window may already be queued in this same batch. Only count a page we prepend.
       setHistory((loaded) => {
         const prev = loaded.snapshot;
         if (!matchesHistoryAnchor(prev, anchor)) return loaded;
         return {
           limit: loaded.limit + historyPageSize,
+          // Include a late page in the opening cache without caching every ordinary prepend.
+          cache: pagingOnOpen ? loaded.cache : undefined,
           snapshot: {
             ...prev,
             messages: mergeEarlierMessages(page.messages, prev.messages),
