@@ -150,6 +150,8 @@ export interface RuntimeProfileConfiguration extends RuntimeProfile {
   }>;
 }
 export interface RuntimeSubagentActivity {
+  /** The driver identifies a native input item, not a reusable child status. */
+  stableItemId?: true;
   /** Native parent turn reported by the driver, independent of the active platform Run. */
   nativeTurnId?: string;
   profileId: string;

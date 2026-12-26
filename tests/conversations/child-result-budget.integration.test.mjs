@@ -1139,3 +1139,65 @@ for (const nativeTurnId of ['original', undefined]) {
     },
   );
 }
+
+for (const kind of ['started', 'interacted']) {
+  for (const initialTurn of [undefined, 'original']) {
+    test(
+      'an unversioned replay of a stable ' + kind + ' keeps its event owner, turn ' + initialTurn,
+      async (t) => {
+        const f = await fixture(t, 'event');
+        const item = { activityId: 'original-item', stableItemId: true };
+        const event = { parentRunId: f.parentRunId, userRequested: false };
+        await f.observe(kind, { ...item, ...event, nativeTurnId: initialTurn });
+        await f.observe('interacted', {
+          ...event,
+          activityId: 'steer',
+          nativeTurnId: 'original',
+          stableItemId: true,
+        });
+        await f.reopen();
+        const parentRunId = await f.redelegate(true);
+        await f.observe(kind, { ...item, parentRunId, userRequested: true });
+        await f.reopen();
+        await f.observe('completed', { nativeTurnId: 'original' });
+        await f.resume();
+        await t.waitFor(async () => {
+          const turn = (await f.turns())[2];
+          assert.ok(turn?.reason || turn?.state === 'succeeded');
+        });
+        assert.equal((await f.turns())[2].reason, 'background_budget_exhausted');
+        assert.deepEqual(
+          f.submissions.map((call) => call.source),
+          ['background', 'user'],
+        );
+        assert.deepEqual(f.errors, []);
+      },
+    );
+  }
+}
+
+for (const stableItemId of [true, undefined]) {
+  test('a reused item can identify a new delegation, stable=' + stableItemId, async (t) => {
+    const f = await fixture(t, 'event');
+    await f.observe('started', {
+      stableItemId,
+      parentRunId: f.parentRunId,
+      userRequested: false,
+      nativeTurnId: stableItemId && 'first',
+    });
+    const parentRunId = await f.redelegate(true);
+    await f.observe('started', {
+      stableItemId,
+      parentRunId,
+      userRequested: true,
+      nativeTurnId: stableItemId && 'second',
+    });
+    await f.observe('completed');
+    await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['background', 'user', 'user'],
+    );
+    assert.deepEqual(f.errors, []);
+  });
+}

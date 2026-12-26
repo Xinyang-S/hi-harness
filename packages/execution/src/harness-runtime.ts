@@ -102,6 +102,10 @@ export async function createHarnessRuntime(
       void options
         .onSubagentActivity?.(trusted, {
           ...activity,
+          ...(profile.kind === 'codex' &&
+          (activity.kind === 'started' || activity.kind === 'interacted')
+            ? { stableItemId: true as const }
+            : {}),
           profileId: profile.profileId,
           conversationId: owner.conversationId,
           ...(origin && (activity.kind === 'started' || activity.kind === 'interacted')

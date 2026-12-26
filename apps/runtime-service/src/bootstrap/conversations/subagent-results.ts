@@ -60,12 +60,16 @@ const queueKey = (context: RequestContext) =>
   JSON.stringify([dataScopeKey(context.scope), context.principalId]);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
-// Keep stable native receipts out of the pending-child scan. Drivers without
-// a turn ID can reuse an item ID for distinct work within the same parent.
+// Keep stable native receipts out of the pending-child scan. OpenCode can
+// reuse a status ID for separate inputs, even within the same parent.
 const activityReceipts = 'runtime-subagent-observed-activities';
-function activityReceipt(id: string, principal: string, activity: ActivityIdentity) {
-  if (!activity.nativeTurnId) return;
-  const { conversationId, nativeTurnId, activityId, kind } = activity;
+function activityReceipt(
+  id: string,
+  principal: string,
+  activity: ActivityIdentity,
+  nativeTurnId: string | null,
+) {
+  const { conversationId, activityId, kind } = activity;
   return digest(JSON.stringify([id, principal, conversationId, nativeTurnId, activityId, kind]));
 }
 
@@ -445,13 +449,23 @@ export function createSubagentResults(options: {
         const prior = existing?.value.activity;
         // A delayed native item can arrive during a different platform Run.
         // Its current host origin cannot replace a delegation we already know.
-        const receipt = activityReceipt(id, context.principalId, activity);
+        const receipt =
+          activity.nativeTurnId || activity.stableItemId
+            ? activityReceipt(id, context.principalId, activity, activity.nativeTurnId ?? null)
+            : undefined;
         if (receipt && (await tx.get(activityReceipts, receipt))) return;
         // Record each stable item with the observation it identifies. A child
         // can receive several inputs before returning a single native result.
         async function rememberActivity() {
           if (receipt)
             await tx.put(activityReceipts, { id: receipt, expectedRevision: null, value: true });
+          // A replay can omit the turn even when the original item included
+          // it. Only unversioned inputs consult this additional receipt.
+          if (activity.stableItemId && activity.nativeTurnId) {
+            const item = activityReceipt(id, context.principalId, activity, null);
+            if (!(await tx.get(activityReceipts, item)))
+              await tx.put(activityReceipts, { id: item, expectedRevision: null, value: true });
+          }
         }
         if (!terminal && existing && prior?.conversationId === activity.conversationId) {
           const { start, nextStart, deliveredStart, lastDeliveredRunId, pending } = existing.value;

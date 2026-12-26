@@ -3401,7 +3401,12 @@ for (const outcome of ['accepted', 'rejected', 'unknown']) {
     const observed = [];
     const run = await bindConversationRun(runtimes, {
       async onSubagentActivity(_context, activity) {
-        observed.push([activity.activityId, activity.parentRunId, activity.userRequested]);
+        observed.push([
+          activity.activityId,
+          activity.parentRunId,
+          activity.userRequested,
+          activity.stableItemId,
+        ]);
       },
       acknowledge(notify) {
         notify({ kind: 'interacted', nativeTurnId: 'previous', activityId: 'old' });
@@ -3419,11 +3424,11 @@ for (const outcome of ['accepted', 'rejected', 'unknown']) {
     const expected =
       outcome !== 'accepted' ? [undefined, undefined] : [runtimes.calls[0].runId, true];
     assert.deepEqual(observed, [
-      ['old', undefined, undefined],
-      ['first', ...expected],
-      ['second', ...expected],
-      ['unversioned', ...expected],
-      ['done', undefined, undefined],
+      ['old', undefined, undefined, true],
+      ['first', ...expected, true],
+      ['second', ...expected, true],
+      ['unversioned', ...expected, true],
+      ['done', undefined, undefined, undefined],
     ]);
   });
 }
