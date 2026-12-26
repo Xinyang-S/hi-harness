@@ -1312,32 +1312,29 @@ export function createManagedConversationService(
     }
     if (goalState !== 'paused') return candidate;
 
-    // A deferred turn waits on the Goal. Its previous account pause must not
-    // obscure a denial on the reply that can still run in this conversation.
-    const clearPause = isBackgroundPauseReason(candidate.view.reason);
-    return transaction(
-      context,
-      async (state) => {
-        const unfinished = await state.work({ conversationId, unfinished: true });
-        if (clearPause) {
-          const deferred = unfinished.find((item) => item.view.turnId === candidate.view.turnId);
-          if (deferred?.phase === 'queued' && isBackgroundPauseReason(deferred.view.reason))
-            await update(state, deferred, { reason: '' });
+    return transaction(context, async (state) => {
+      const unfinished = await state.work({ conversationId, unfinished: true });
+      const active = unfinished.find((item) => item.phase !== 'queued');
+      if (active) return dispatchWork(active);
+
+      // Only the first eligible turn can run. Other turns deferred by this Goal
+      // must not mask its admission result with an earlier account pause.
+      let eligible: Work | undefined;
+      for (const item of unfinished) {
+        const paused = needsAdmission(item.trigger) && isBackgroundPauseReason(item.view.reason);
+        if (eligible && !paused) continue;
+        if (
+          !item.trigger ||
+          item.trigger.kind === 'human' ||
+          (await state.message(conversationId, item.view.messageId))?.replyToRunId
+        ) {
+          eligible ??= item;
+        } else if (paused) {
+          await update(state, item, { reason: '' });
         }
-        const active = unfinished.find((item) => item.phase !== 'queued');
-        if (active) return dispatchWork(active);
-        for (const item of unfinished) {
-          if (
-            !item.trigger ||
-            item.trigger.kind === 'human' ||
-            (await state.message(conversationId, item.view.messageId))?.replyToRunId
-          )
-            return dispatchWork(item);
-        }
-        return null;
-      },
-      clearPause,
-    );
+      }
+      return dispatchWork(eligible);
+    });
   }
   async function advance(context: RequestContext, conversationId: string) {
     const expiry = pending.get(key(context))?.expires[conversationId];

@@ -4,7 +4,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
-import { createConversationService } from '../../packages/conversations/dist/index.js';
+import {
+  createConversationService,
+  createRuntimeConversationService,
+} from '../../packages/conversations/dist/index.js';
 import { createTaskConfirmationService, notifyGoalEdit } from '../../packages/goals/dist/index.js';
 import { createGoalToolService } from '../../packages/tools/dist/index.js';
 import {
@@ -274,8 +277,18 @@ test('a decision respects manual pause across restart, then passes an exhausted 
   });
 });
 
-test('a reply reminder selected for a paused Goal checks its own quota after a task decision', async (t) => {
+for (const extra of ['none', 'earlier event', 'second decision', 'later event']) {
+  test(
+    'a reply reminder selected for a paused Goal checks its own quota after a task decision (extra: ' +
+      extra +
+      ')',
+    (t) => checkPausedGoal(t, extra),
+  );
+}
+
+async function checkPausedGoal(t, extra) {
   let budget;
+  let denials = 0;
   const submitted = [];
   const deniedRequests = new Set();
   const f = await fixture(t, (storage) => {
@@ -299,7 +312,10 @@ test('a reply reminder selected for a paused Goal checks its own quota after a t
       goalState: async (ctx, id) => (await storage.goals.get(ctx.scope, id)).state,
       async canStartBackground(ctx, mode) {
         const admission = await budget.checkAdmission(ctx, mode);
-        if (admission.reason === 'background_budget_exhausted') deniedRequests.add(ctx.requestId);
+        if (admission.reason === 'background_budget_exhausted') {
+          deniedRequests.add(ctx.requestId);
+          denials++;
+        }
         return admission;
       },
       pollIntervalMs: 20,
@@ -308,12 +324,27 @@ test('a reply reminder selected for a paused Goal checks its own quota after a t
   await exhaustBudget(f.storage, context);
   const { cycleStart } = await budget.update(context, { paused: true });
   const { conversationId } = f.target;
+  const event = () =>
+    f.conversations.deliver(context, {
+      conversationId,
+      clientMessageId: 'event',
+      text: 'Check',
+      wake: 'now',
+      trigger: { kind: 'event', sourceId: 'automatic', summary: 'Check' },
+    });
+  if (extra === 'earlier event') await event();
   const decisions = createTaskConfirmationService(f.storage, f.conversations);
   const receipt = await decisions.respond(context, f.task.taskId, f.reply);
   assert.equal(receipt.delivery, 'delivered');
-  const turns = async () => (await f.conversations.snapshot(context, conversationId)).turns;
-  const [confirmation] = await turns();
-  assert.equal(confirmation.reason, 'background_paused_by_user');
+  const ids = ['task-confirmation:' + f.reply.confirmationId];
+  if (extra === 'second decision') {
+    ids.push(...(await queueDecisions(f, 1, f.goal)));
+    await decisions.flush(context);
+  }
+  const snapshot = () => f.conversations.snapshot(context, conversationId);
+  const turns = async () => (await snapshot()).turns;
+  const deferred = await turns();
+  for (const turn of deferred) assert.equal(turn.reason, 'background_paused_by_user');
   const changeGoal = async (goal, state) => {
     const result = await f.storage.goals.update(context.scope, {
       goalId: goal.goalId,
@@ -331,15 +362,20 @@ test('a reply reminder selected for a paused Goal checks its own quota after a t
     text: 'Show the note',
   });
   const byId = async (id) => (await turns()).find((turn) => turn.turnId === id);
-  await t.waitFor(async () => assert.equal((await turns()).length, 3), { timeout: 5000 });
+  await t.waitFor(async () => assert.equal((await turns()).length, deferred.length + 2), {
+    timeout: 5000,
+  });
   assert.equal((await byId(direct.turnId)).state, 'succeeded');
   const reminder = (await turns()).find(
-    (turn) => ![direct.turnId, confirmation.turnId].includes(turn.turnId),
+    (turn) =>
+      direct.turnId !== turn.turnId && !deferred.some((item) => item.turnId === turn.turnId),
   );
   await t.waitFor(
     async () => assert.equal((await byId(reminder.turnId)).reason, 'background_paused_by_user'),
     { timeout: 5000 },
   );
+  // This arrival is behind the eligible reply and the initial candidate is already clean.
+  if (extra === 'later event') deferred.push((await event()).turn);
   assert.equal((await budget.snapshot(context)).pausedThisCycle, false);
   await budget.update(context, { paused: false });
   await t.waitFor(
@@ -348,26 +384,65 @@ test('a reply reminder selected for a paused Goal checks its own quota after a t
   );
   assert.deepEqual([...deniedRequests], [chat.requestId]);
   assert.equal((await byId(reminder.turnId)).state, 'queued');
-  assert.equal((await byId(confirmation.turnId)).state, 'queued');
-  assert.equal((await byId(confirmation.turnId)).backgroundPause, undefined);
+  const cursor = (await snapshot()).cursor;
+  const previousDenials = denials;
+  await t.waitFor(() => assert.ok(denials >= previousDenials + 2), { timeout: 5000 });
+  assert.equal((await snapshot()).cursor, cursor, 'polling must not rewrite an unchanged pause');
+  await f.conversations.close();
+  const reader = createRuntimeConversationService({
+    storage: f.storage,
+    runtimeProfileId: 'test',
+    runtimes: {
+      list: () => [
+        { profileId: 'test', kind: 'codex', hostId: 'local', defaultPermission: 'auto' },
+      ],
+      close: async () => {},
+    },
+  });
+  try {
+    const view = await reader.chat.get(context, conversationId);
+    assert.equal(view.backgroundPause?.reason, 'background_budget_exhausted');
+    assert.equal(view.backgroundPauseReason, 'background_budget_exhausted');
+  } finally {
+    await reader.close();
+  }
+  await f.reopen();
+  for (const item of deferred) {
+    const turn = await byId(item.turnId);
+    assert.equal(turn.state, 'queued');
+    assert.equal(turn.backgroundPause, undefined);
+  }
   assert.deepEqual(submitted, ['direct']);
   assert.equal(await budget.claimPauseNotification(context, cycleStart), true);
   assert.equal(await budget.claimPauseNotification(context, cycleStart), false);
 
   await changeGoal(paused, 'active');
-  await t.waitFor(async () => assert.equal((await byId(confirmation.turnId)).state, 'succeeded'), {
-    timeout: 5000,
-  });
-  const id = 'task-confirmation:' + f.reply.confirmationId;
-  assert.deepEqual(submitted, ['direct', id]);
+  await f.conversations.resume(context);
+  await t.waitFor(
+    async () =>
+      assert.equal(
+        (await turns()).filter((turn) => turn.state === 'succeeded').length,
+        ids.length + 1,
+      ),
+    {
+      timeout: 5000,
+    },
+  );
+  assert.deepEqual(submitted, ['direct', ...ids]);
   assert.equal((await byId(reminder.turnId)).reason, 'background_budget_exhausted');
   await budget.update(context, { limit: 200_000_000 });
-  await t.waitFor(async () => assert.equal((await byId(reminder.turnId)).state, 'succeeded'), {
-    timeout: 5000,
-  });
-  assert.deepEqual(submitted, ['direct', id, 'hh.reply-reminder']);
-  assert.equal((await turns()).length, 3);
-});
+  await t.waitFor(
+    async () => assert.ok((await turns()).every((turn) => turn.state === 'succeeded')),
+    {
+      timeout: 5000,
+    },
+  );
+  const background = ['hh.reply-reminder'];
+  if (extra === 'earlier event') background.unshift('automatic');
+  if (extra === 'later event') background.push('automatic');
+  assert.deepEqual(submitted, ['direct', ...ids, ...background]);
+  assert.equal((await turns()).length, deferred.length + 2);
+}
 
 test('a saved decision waits for its own Run and background events cannot steer it', async (t) => {
   const sources = [];
