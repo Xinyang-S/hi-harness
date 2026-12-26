@@ -34,6 +34,7 @@ import type {
   RunFailureReason,
   Snapshot,
 } from './api.js';
+import { AcpTransportError } from './acp-session-driver.js';
 import { serveAcpTools } from './driver-acp-tools.js';
 import {
   AcpInstructions,
@@ -341,6 +342,7 @@ export class AcpDriver implements DriverPort {
       return stopping;
     };
     void connection.closed.then(stop);
+    const initialization = this.deadline();
     const ready = connection.agent
       .request(
         'initialize',
@@ -352,7 +354,7 @@ export class AcpDriver implements DriverPort {
           },
           clientInfo: { name: 'hi-harness', version: '1' },
         },
-        this.deadline(),
+        initialization,
       )
       .then((response) => {
         if (
@@ -366,7 +368,13 @@ export class AcpDriver implements DriverPort {
         return response;
       })
       .catch(async () => {
+        const timedOut = initialization.cancellationSignal.aborted;
         await stop();
+        if (timedOut)
+          throw new AcpTransportError(
+            'runtime_timeout',
+            `${this.name} ACP initialization timed out after ${this.timeoutMs} ms`,
+          );
         throw new Error(this.name + ' ACP initialization failed');
       });
     const native: AcpProcess = { connection, ready, stop };
@@ -379,7 +387,12 @@ export class AcpDriver implements DriverPort {
     info: HarnessInfo;
     canListHistory: boolean;
   }> {
-    const initialized = await native.ready.catch(() => undefined);
+    let unavailableReason = this.name + ' ACP connection unavailable';
+    const initialized = await native.ready.catch((error: unknown) => {
+      if (error instanceof AcpTransportError && error.reason === 'runtime_timeout')
+        unavailableReason = error.message;
+      return undefined;
+    });
     const caps = initialized?.agentCapabilities;
     const available = !!initialized && !native.connection.signal.aborted;
     return {
@@ -388,7 +401,7 @@ export class AcpDriver implements DriverPort {
         name: this.name,
         version: available ? initialized.agentInfo!.version : null,
         availability: available ? 'ready' : 'unavailable',
-        ...(!available ? { unavailableReason: this.name + ' ACP connection unavailable' } : {}),
+        ...(!available ? { unavailableReason } : {}),
         capabilities: this.extendCapabilities(
           {
             ...this.capabilities,

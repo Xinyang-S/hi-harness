@@ -12,6 +12,10 @@ Use the adapter when your application needs an agent runtime directly. Use the c
 | `run`                                   | Session ID, input text and optional run options.                               | A `RunResult`. Handle `completed`, `failed`, `cancelled` and `unknown`.                     |
 | `getSession`, `closeSession`, `dispose` | The session or harness owned by the caller.                                    | Inspect an uncertain outcome before closing the session. Release the harness when finished. |
 
+## Check ACP startup in DeepSeek Harness and OpenCode 2.x
+
+If the CLI misses the ACP initialization deadline, `describe()` returns `availability: 'unavailable'`. Its `unavailableReason` identifies the handshake and the time limit (15 seconds by default, or the driver's `timeoutMs`). Check how long the CLI takes to start on the Runtime host. This check happens before any model request.
+
 ## Transfer paginated history
 
 Call `await source.transferConversation(target, nativeId, { model })` to create a new conversation with the visible history in chronological order. A driver returns the newest page first, with messages ordered from oldest to newest within each page. For example, if a correction appears on the newest page and the original instruction on an older page, the target receives the instruction before the correction. The transfer itself makes no model request.

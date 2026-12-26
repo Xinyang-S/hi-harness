@@ -21,8 +21,28 @@ function fixture(t, name = 'test-acp', overrides = {}) {
 
 test('ACP validates peer identity before starting conversations', async (t) => {
   const harness = fixture(t, 'wrong executable');
-  assert.equal((await harness.describe()).availability, 'unavailable');
+  const info = await harness.describe();
+  assert.equal(info.availability, 'unavailable');
+  assert.equal(info.unavailableReason, 'fixture ACP connection unavailable');
   await assert.rejects(harness.createConversation(), /unavailable/i);
+});
+
+test('ACP reports an expired initialization deadline to callers sharing the handshake', async (t) => {
+  const harness = fixture(t, 'test-acp', {
+    commandArgs: ['-e', 'process.stdin.resume()'],
+    timeoutMs: 150,
+  });
+  const reason = 'fixture ACP initialization timed out after 150 ms';
+  const [info, { actions }] = await Promise.all([
+    harness.describe(),
+    harness.describeActions(),
+    assert.rejects(harness.listModels(), { reason: 'runtime_timeout', message: reason }),
+  ]);
+  assert.equal(info.availability, 'unavailable');
+  assert.equal(info.unavailableReason, reason);
+  assert.deepEqual(actions.createConversation.reasons, [
+    { capability: 'session.create', kind: 'unavailable', message: reason },
+  ]);
 });
 
 test('ACP routes ordered text, tool updates and native approval to the pending turn', async (t) => {

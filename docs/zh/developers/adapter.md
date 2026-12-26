@@ -12,6 +12,10 @@
 | `run`                                   | 会话 ID、输入文本和可选执行参数。          | 返回 `RunResult`，处理 `completed`、`failed`、`cancelled` 和 `unknown`。 |
 | `getSession`、`closeSession`、`dispose` | 调用方持有的会话或实例。                   | 结果不确定时先查询会话，使用完毕后释放实例。                             |
 
+## 检查 DeepSeek Harness 和 OpenCode 2.x 的 ACP 启动情况
+
+如果 CLI 未在时限内完成 ACP 初始化，`describe()` 会返回 `availability: 'unavailable'`。`unavailableReason` 会指出握手超时并给出时限（默认 15 秒，也可由驱动的 `timeoutMs` 指定）。请检查 CLI 在 Runtime 所在主机上的启动耗时。此时尚未发起模型请求。
+
 ## 迁移分页历史
 
 调用 `await source.transferConversation(target, nativeId, { model })` 创建新会话，按时间顺序带入可见历史。驱动先返回最新一页，每页内的消息从早到晚排列。例如，用户在最新一页更正了前一页的要求，目标会话会先收到原要求，再收到更正。迁移本身不会调用模型。
