@@ -64,6 +64,12 @@ const projectConfigs = z.object({
   next_cursor: z.string().nullish(),
 });
 const accountFile = z.object({ project: z.string(), account: z.string() });
+const connectedAccount = z.object({
+  status: z.string(),
+  toolkit: z.object({ slug: z.string() }),
+  alias: z.string().nullish(),
+  word_id: z.string().nullish(),
+});
 const githubProfile = z.object({ login: z.string().trim().min(1) });
 async function pages<T>(
   read: (
@@ -381,16 +387,38 @@ export const channelPlugin: ChannelPluginFactory = {
               let subscriptions: ChannelSettings['subscriptions'] = [];
               const titles = new Map<string, string>();
               const writes = new Set<Promise<unknown>>();
+              const startup = new AbortController();
+              function accountClient(timeout: number) {
+                const signal = AbortSignal.any([
+                  host.signal,
+                  startup.signal,
+                  AbortSignal.timeout(timeout),
+                ]);
+                // The SDK detaches its request signal at headers. Keep the body cancellable
+                // while retaining the client's credentials, redirect policy and retry budget.
+                const client = sdk.getClient().withOptions({
+                  transport: {
+                    async send(request) {
+                      const response = await fetch(request.url, request);
+                      const body = response.body?.pipeThrough(new TransformStream(), { signal });
+                      return new Response(body, response);
+                    },
+                  },
+                });
+                return { client, signal };
+              }
               async function githubAccountLabel(connectedAccountId: string) {
                 try {
-                  const { status, data } = await sdk.tools.proxyExecute(
+                  const { client, signal } = accountClient(5000);
+                  const { status, data } = await client.tools.proxy(
                     {
                       endpoint: 'https://api.github.com/user',
                       method: 'GET',
-                      connectedAccountId,
-                      userId: user,
+                      connected_account_id: connectedAccountId,
+                      user_id: user,
+                      parameters: [],
                     },
-                    { signal: AbortSignal.any([host.signal, AbortSignal.timeout(5000)]) },
+                    { signal, maxRetries: 0 },
                   );
                   const profile = githubProfile.safeParse(data);
                   if (status === 200 && profile.success) return '@' + profile.data.login;
@@ -533,13 +561,17 @@ export const channelPlugin: ChannelPluginFactory = {
                 async start() {
                   linked = await account(project.id);
                   if (linked) {
-                    const current = await sdk.connectedAccounts.get(linked);
+                    const { client, signal } = accountClient(30000);
+                    const current = connectedAccount.parse(
+                      await client.connectedAccounts.retrieve(linked, { signal }),
+                    );
+                    signal.throwIfAborted();
                     if (current.status !== 'ACTIVE' || current.toolkit.slug.toLowerCase() !== id)
                       throw new ChannelError('unauthorized');
                     const label =
                       id === 'github'
                         ? githubAccountLabel(linked)
-                        : current.alias || current.wordId || undefined;
+                        : current.alias || current.word_id || undefined;
                     [accountLabel] = await Promise.all([label, reconcile()]);
                   } else {
                     const info = await metadata(project);
@@ -550,6 +582,7 @@ export const channelPlugin: ChannelPluginFactory = {
                 async stop() {
                   stopped = true;
                   clearTimeout(retry);
+                  startup.abort();
                   await sdk.triggers.unsubscribe();
                   await pending;
                   await sdk.triggers.unsubscribe();
