@@ -254,6 +254,8 @@ export class AcpClient {
       () => undefined,
       () => undefined,
     );
+    // A peer can close its input while it is still running. Write errors arrive on stdin.
+    child.stdin.on('error', () => void this.stop().catch(() => {}));
     child.stdout.on('data', (chunk: Buffer) => this.handleStdout(chunk));
     child.stderr.resume();
     child.on('error', (error) => this.failAll(error));
@@ -267,6 +269,7 @@ export class AcpClient {
   get alive(): boolean {
     return (
       !this.stopped &&
+      this.process.stdin.writable &&
       this.process.exitCode === null &&
       this.process.signalCode === null &&
       !this.process.killed
@@ -384,7 +387,7 @@ export class AcpClient {
   }
 
   private write(payload: Record<string, unknown>): void {
-    if (this.stopped || this.process.stdin.destroyed) return;
+    if (!this.alive) return;
     this.process.stdin.write(JSON.stringify(payload) + '\n');
   }
 
