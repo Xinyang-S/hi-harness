@@ -95,29 +95,39 @@ const picker = modelPicker($('modelPicker'), $('modelMenu'), {
     closeSessions();
   },
 });
-function writeDraft(slot, update) {
-  // Serialize receipt cleanup with edits from every panel that shares this draft.
-  writing = writing.catch(() => {}).then(() => navigator.locks.request(slot, update));
-  return writing;
+function canEditDraft() {
+  return !!draft && !draft.pending && !draft.sending;
 }
-function saveDraft() {
-  if (!draft || !owner) return writing;
-  const k = 'draft:' + keyFor(prefs.binding, dest),
-    value = structuredClone(draft);
+function writeDraft(slot, update) {
+  // Serialize edits across panels. Only the caller of the failed operation should reject.
+  const result = writing.then(() => navigator.locks.request(slot, update));
+  writing = result.catch(() => {});
+  return result;
+}
+function draftValue() {
+  const value = structuredClone(draft);
   // Only this panel owns the in-flight call. Other panels can recover the pending request.
   delete value.sending;
-  return writeDraft(k, () => session.set({ [k]: value }));
+  return value;
 }
-function clearSentDraft(slot, sent) {
+function saveDraft() {
+  if (!owner || !canEditDraft()) return writing;
+  const slot = 'draft:' + keyFor(prefs.binding, dest);
+  const value = draftValue();
+  return writeDraft(slot, () => session.set({ [slot]: value }));
+}
+function clearPendingDraft(slot, request, replacement) {
   return writeDraft(slot, async () => {
     const saved = (await session.get(slot))[slot],
       previous = saved?.pending;
     if (
-      previous?.op !== sent.op ||
-      (previous.data.payload?.id ?? previous.data.id) !== (sent.data.payload?.id ?? sent.data.id)
+      previous?.op !== request.op ||
+      (previous.data.payload?.id ?? previous.data.id) !==
+        (request.data.payload?.id ?? request.data.id)
     )
       return;
-    if (mainCommand(sent.op) && saved.images?.length)
+    if (replacement) await session.set({ [slot]: replacement });
+    else if (mainCommand(request.op) && saved.images?.length)
       await session.set({ [slot]: { ...blank(), images: saved.images } });
     else await session.remove(slot);
   });
@@ -137,7 +147,7 @@ function reconcileReceipt(slot, entry) {
   const sent = draft.pending;
   draft = blank();
   editor();
-  void clearSentDraft('draft:' + keyFor(prefs.binding, dest), sent).catch(err);
+  void clearPendingDraft('draft:' + keyFor(prefs.binding, dest), sent).catch(err);
 }
 async function checkStoredReceipt() {
   const slot = pendingReceipt();
@@ -259,11 +269,10 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
   }
 });
 $('omitPage').onclick = () => {
-  if (draft) {
-    draft.omitPage = true;
-    void saveDraft();
-    editor();
-  }
+  if (!canEditDraft()) return;
+  draft.omitPage = true;
+  void saveDraft().catch(err);
+  editor();
 };
 let uploading, trayKey, preparing;
 function draftCommand(d) {
@@ -296,7 +305,7 @@ function paintImages() {
           ? null
           : () => {
               draft.images = draft.images.filter((i) => i.token !== image.token);
-              void saveDraft();
+              void saveDraft().catch(err);
               editor();
             },
       ),
@@ -355,18 +364,19 @@ $('composer').addEventListener('paste', (e) => {
   }
 });
 function editor() {
+  const editable = canEditDraft();
   paintImages();
   picker.update(
     viewKey,
     sidechatState,
     dest.kind === 'temporary' && !!owner && !draftCommand(draft),
-    online && !draft?.pending && !draft?.sending,
+    online && editable,
   );
   pageChip();
   const command = draftCommand(draft);
   $('commandTarget').hidden = !command || mainCommand(command);
   $('commandTarget').value = commandTarget(draft).kind;
-  $('commandTarget').disabled = !!draft?.pending || !!draft?.sending;
+  $('commandTarget').disabled = !editable;
   $('mainTarget').hidden = !mainCommand(command);
   if ($('text').value !== (draft?.text || '')) $('text').value = draft?.text || '';
   $('text').placeholder = t(command ? command + 'Hint' : 'message');
@@ -394,7 +404,7 @@ function editor() {
         command &&
         (draft?.passage?.quote || (mainCommand(command) && currentTab && !draft?.omitPage))
       ));
-  $('text').disabled = $('remove').disabled = !!draft?.pending || !!draft?.sending;
+  $('text').disabled = $('remove').disabled = $('omitPage').disabled = !editable;
   $('discard').hidden = !draft?.pending || !!draft.sending;
 }
 async function loadDraft() {
@@ -410,7 +420,9 @@ async function loadDraft() {
   draft.sending = false;
   editor();
   // The worker may have saved the receipt before this panel loaded the pending draft.
-  await checkStoredReceipt();
+  await checkStoredReceipt().catch(() => {
+    console.warn('Could not check the saved send receipt. The pending draft can still be retried.');
+  });
 }
 let rendered = new Map(),
   reported = new Set(),
@@ -931,7 +943,8 @@ async function reflectRoute({ dest: next, temporary }) {
     delete draft.command;
     delete draft.intent;
     delete draft.commandTarget;
-    if (!(dest.kind === 'temporary' && carrySelection.next.kind === 'new')) void saveDraft();
+    if (!(dest.kind === 'temporary' && carrySelection.next.kind === 'new'))
+      void saveDraft().catch(err);
   }
   const view = keyFor(prefs.binding, next);
   dest = next;
@@ -966,7 +979,7 @@ async function consumeIncoming() {
     return;
   if (keyFor(prefs.binding, next) !== keyFor(prefs.binding, dest)) await switchTo(next);
   if (settingsOpen) await settings(false);
-  if (incoming.action === 'sent') return;
+  if (incoming.action === 'sent' || !canEditDraft()) return;
   if (incoming.taskReference) {
     draft.taskReference = incoming.taskReference;
     draft.omitPage = true;
@@ -1027,7 +1040,8 @@ async function pairing() {
 }
 async function refresh() {
   const rev = ++refreshRevision;
-  await saveDraft();
+  // Edits are already queued. Re-saving a local copy could replace another panel's draft.
+  await writing;
   windowId = (await chrome.windows.getCurrent()).id;
   const routeKey = 'open-connection:' + windowId;
   const [current, route] = await Promise.all([call('prefs', { windowId }), session.get(routeKey)]);
@@ -1226,30 +1240,33 @@ $('thread').addEventListener('keydown', (e) => {
   }
 });
 $('text').oninput = (e) => {
-  if (!draft) return;
+  if (!canEditDraft()) return;
   draft.text = e.target.value;
-  void saveDraft();
+  void saveDraft().catch(err);
   editor();
 };
 $('commandTarget').onchange = () => {
+  if (!canEditDraft()) return;
   draft.commandTarget = $('commandTarget').value;
-  void saveDraft();
+  void saveDraft().catch(err);
   editor();
 };
 $('remove').onclick = () => {
+  if (!canEditDraft()) return;
   preparing = undefined;
   delete draft.taskReference;
   delete draft.passage;
   delete draft.command;
   delete draft.intent;
   delete draft.commandTarget;
-  void saveDraft();
+  void saveDraft().catch(err);
   editor();
 };
 $('discard').onclick = () => {
   if (!draft?.pending || draft.sending) return;
+  const request = draft.pending;
   delete draft.pending;
-  void saveDraft();
+  void clearPendingDraft('draft:' + keyFor(prefs.binding, dest), request, draftValue()).catch(err);
   editor();
 };
 $('composer').onsubmit = async (e) => {
@@ -1260,7 +1277,8 @@ $('composer').onsubmit = async (e) => {
   const current = draft,
     scope = owner,
     from = dest;
-  if (!current.pending) {
+  let requestSaved = !!current.pending;
+  if (!requestSaved) {
     const id = crypto.randomUUID();
     current.pending = {
       op: 'send',
@@ -1302,9 +1320,14 @@ $('composer').onsubmit = async (e) => {
     };
     render();
   }
-  await saveDraft();
   editor();
   try {
+    // A retry already has a saved request and must not write it over another panel's edits.
+    if (!requestSaved) {
+      const value = draftValue();
+      await writeDraft(sourceSlot, () => session.set({ [sourceSlot]: value }));
+      requestSaved = true;
+    }
     await call(sent.op, sent.data);
     if (outgoing && outgoing.message.clientMessageId === sent.data.payload?.id) {
       outgoing.phase = 'received';
@@ -1313,7 +1336,7 @@ $('composer').onsubmit = async (e) => {
     const cleared = blank();
     if (mainCommand(sent.op)) cleared.images = current.images;
     if (owner === scope && draft === current) draft = cleared;
-    await clearSentDraft(sourceSlot, sent).catch(err);
+    await clearPendingDraft(sourceSlot, sent).catch(err);
     if (owner !== scope || draft !== cleared) return;
     editor();
     if (to && !same && !settingsOpen && !showingActions) {
@@ -1329,6 +1352,7 @@ $('composer').onsubmit = async (e) => {
       render(true);
     }
     current.sending = false;
+    if (!requestSaved) delete current.pending;
     if (draft !== current || owner !== scope) return;
     // The worker can persist acceptance before losing its reply. The request was saved
     // before dispatch, so writing it again here would overwrite edits in another panel.
@@ -1349,7 +1373,7 @@ $('text').onkeydown = (e) => {
     delete draft.command;
     delete draft.intent;
     delete draft.commandTarget;
-    void saveDraft();
+    void saveDraft().catch(err);
     editor();
     return;
   }

@@ -19,6 +19,8 @@ const binding = { instance: 'fixture', scope: 'agent' };
 const slot = 'draft:fixture/agent/temporary/chat';
 const receipt = (id) => 'send:fixture/agent:' + id;
 const accepted = { receipt: { accepted: true } };
+const mainSlot = 'draft:fixture/agent/main';
+const mainRoute = { dest: { kind: 'main' }, temporary: dest };
 
 class Observer {
   observe() {}
@@ -30,10 +32,14 @@ function profile() {
   const saved = {};
   const listeners = [];
   const sends = [];
+  const watches = [];
   const locks = new Map();
   function request(key, run) {
     const next = (locks.get(key) ?? Promise.resolve()).then(run);
-    locks.set(key, next);
+    locks.set(
+      key,
+      next.catch(() => {}),
+    );
     return next;
   }
   const session = {
@@ -59,7 +65,7 @@ function profile() {
     windows: { getCurrent: async () => ({ id: listeners.length }), onFocusChanged: unused },
     i18n: { getUILanguage: () => 'en' },
     runtime: {
-      async sendMessage({ op }) {
+      async sendMessage({ op, data }) {
         if (op === 'send') {
           const send = Promise.withResolvers();
           sends.push(send);
@@ -67,16 +73,19 @@ function profile() {
         }
         if (op === 'prefs')
           return { ok: true, data: { binding, dest, temporary: dest, lang: 'en' } };
+        if (op === 'choose') return { ok: true, data: { dest: data.dest, temporary: dest } };
         assert.equal(op, 'currentPage');
-        return { ok: true };
+        return { ok: true, data: { title: 'Source', host: 'example.test', tabId: 7 } };
       },
       connect() {
         let receive;
         return {
           onDisconnect: unused,
           onMessage: { addListener: (fn) => (receive = fn) },
-          postMessage: ({ generation }) =>
-            receive({ type: 'snapshot', generation, data: { messages: [] } }),
+          postMessage({ generation, dest }) {
+            watches.push(dest.kind);
+            receive({ type: 'snapshot', generation, data: { messages: [] } });
+          },
         };
       },
     },
@@ -106,7 +115,22 @@ function profile() {
     await tick();
     return (id) => document.getElementById(id);
   }
-  return { open, saved, session, sends, closePanels: () => listeners.splice(0) };
+  function refreshBinding() {
+    for (const listener of listeners)
+      listener(
+        { binding: { oldValue: binding, newValue: { ...binding, label: 'Updated' } } },
+        'local',
+      );
+  }
+  return {
+    open,
+    saved,
+    session,
+    sends,
+    watches,
+    refreshBinding,
+    closePanels: () => listeners.splice(0),
+  };
 }
 
 function type(panel, text) {
@@ -273,4 +297,123 @@ test('a failed receipt lookup leaves the saved request available for retry', asy
   assert.equal(first('submit').title, 'retry');
   assert.equal(first('submit').disabled, false);
   assert.equal(saved[slot].pending.data.payload.id, id);
+});
+
+for (const action of ['cancel', 'accept']) {
+  test(`a sender cannot remove the page over a replacement draft after ${action}`, async () => {
+    const { first, open, session, send, submitted, id } = await sending();
+    const second = await open();
+    assert.equal(first('currentPage').hidden, false);
+    if (action === 'accept') await session.set({ [receipt(id)]: accepted });
+    else second('discard').onclick();
+    type(second, 'replacement');
+    await tick();
+    const disabled = first('omitPage').disabled;
+    first('omitPage').onclick();
+    await tick();
+    if (action === 'cancel') await session.set({ [receipt(id)]: accepted });
+    send.resolve({ ok: true, data: { accepted: true } });
+    await submitted;
+    assert.equal((await open())('text').value, 'replacement');
+    assert.equal(disabled, true);
+    assert.equal(first('omitPage').disabled, false);
+    second('omitPage').click();
+    assert.equal(second('currentPage').hidden, true);
+  });
+}
+
+test('a receipt read error during startup keeps the watch and retry available', async () => {
+  const { open, session, id, watches, closePanels } = await sending();
+  closePanels();
+  const get = session.get;
+  session.get = async (key) => {
+    if (key === receipt(id)) {
+      session.get = get;
+      throw Error('Storage unavailable');
+    }
+    return get(key);
+  };
+  const restored = await open();
+  assert.deepEqual(watches, ['temporary', 'temporary']);
+  assert.equal(restored('text').value, 'question');
+  assert.equal(restored('submit').title, 'retry');
+  assert.equal(restored('submit').disabled, false);
+  await session.set({ [receipt(id)]: accepted });
+  assert.equal(restored('text').disabled, false);
+});
+
+for (const route of ['click', 'broadcast']) {
+  test(`a failed cleanup does not block a later conversation switch by ${route}`, async () => {
+    const { first, session, send, submitted, id } = await sending();
+    await session.set({ [receipt(id)]: accepted, [mainSlot]: { text: 'saved main' } });
+    const get = session.get;
+    session.get = async (key) => {
+      if (key === slot) {
+        session.get = get;
+        throw Error('Storage unavailable');
+      }
+      return get(key);
+    };
+    send.resolve({ ok: true, data: { accepted: true } });
+    await submitted;
+    assert.notEqual(first('status').textContent, '');
+    if (route === 'click') first('mainChat').click();
+    else await session.set({ 'browser-target:fixture/agent': mainRoute });
+    await tick();
+    assert.equal(first('text').value, 'saved main');
+  });
+}
+
+for (const action of ['discard', 'retry']) {
+  test(`a stale panel cannot overwrite another panel's edit on ${action}`, async () => {
+    const { first, open, send, submitted, session, id, sends } = await sending();
+    const second = await open();
+    const stale = await open();
+    second('discard').onclick();
+    type(second, 'replacement');
+    await tick();
+    const retry =
+      action === 'retry'
+        ? stale('composer').onsubmit({ preventDefault() {} })
+        : stale('discard').onclick();
+    await tick();
+    await session.set({ [receipt(id)]: accepted });
+    send.resolve({ ok: true, data: { accepted: true } });
+    await submitted;
+    sends[1]?.resolve({ ok: true, data: { accepted: true } });
+    await retry;
+    assert.equal(first('text').disabled, false);
+    assert.equal((await open())('text').value, 'replacement');
+  });
+}
+
+test('a failed pre-dispatch save leaves the editor usable without sending', async () => {
+  const { open, session, sends } = profile();
+  const first = await open();
+  type(first, 'question');
+  await tick();
+  const set = session.set;
+  session.set = async () => {
+    session.set = set;
+    throw Error('Storage unavailable');
+  };
+  await first('composer').onsubmit({ preventDefault() {} });
+  assert.equal(sends.length, 0);
+  assert.equal(first('text').disabled, false);
+  assert.equal(first('text').value, 'question');
+  assert.notEqual(first('status').textContent, '');
+  type(first, 'edited');
+  await tick();
+  assert.equal((await open())('text').value, 'edited');
+});
+
+test('refreshing the binding does not write the local pending copy over another edit', async () => {
+  const { first, refreshBinding, session, send, submitted, id } = await sending();
+  await session.set({ [slot]: { text: 'replacement' } });
+  refreshBinding();
+  await tick();
+  await session.set({ [receipt(id)]: accepted });
+  send.resolve({ ok: true, data: { accepted: true } });
+  await submitted;
+  assert.equal(first('text').value, 'replacement');
 });
