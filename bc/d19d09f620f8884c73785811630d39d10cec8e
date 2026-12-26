@@ -1,0 +1,23 @@
+apps/runtime-service/README.md
+  s_8cc84325b436aa::t_43de0f184c08fd 86-89
+apps/runtime-service/src/bootstrap/events/event-routing.ts
+  s_8cc84325b436aa::t_e6f1aadbebbf36 6,12,243-254,358-360,371
+tests/events/event-pages.integration.test.mjs
+  s_8cc84325b436aa::t_e87f4e349aa22f 114-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "bcd19d09f620f8884c73785811630d39d10cec8e",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
