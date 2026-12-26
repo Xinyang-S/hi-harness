@@ -36,7 +36,7 @@ async function until(read, predicate) {
   }
   throw Error('Timed out waiting for question state');
 }
-async function fixture(t) {
+async function fixture(t, { sidechat = false } = {}) {
   const dir = await mkdtemp(tmpdir() + '/hh-user-input-');
   const storage = await openSqliteStorage({ dataRoot: dir });
   const interrupted = new Set();
@@ -49,6 +49,7 @@ async function fixture(t) {
     profiles: [
       {
         profileId: 'codex',
+        sidechat,
         kind: 'codex',
         hostId: 'test',
         driver: {
@@ -95,12 +96,22 @@ async function fixture(t) {
                 calls.runs++;
                 const nativeId = randomUUID();
                 execution.started(nativeId);
+                const other =
+                  sidechat &&
+                  execution.requestUserInput({
+                    id: 'additional',
+                    callId: 'additional-call',
+                    questions,
+                  });
+                calls.expire = () => execution.expireUserInput('additional');
                 const answers = await execution.requestUserInput({
                   id: 'question',
                   callId: 'call',
                   questions,
                 });
+                if (other) await other;
                 calls.answers.push(answers);
+                if (calls.afterAnswer) await calls.afterAnswer.promise;
                 const text = '收到：' + JSON.stringify(answers);
                 execution.emit({ type: 'text.replace', itemId: 'final', text });
                 return {
@@ -152,13 +163,23 @@ async function fixture(t) {
     await storage.close();
     await rm(dir, { recursive: true, force: true });
   });
-  const chat = await client.main('codex');
+  const chat = sidechat
+    ? await client.createHistoryDraft('codex', 'question-draft')
+    : await client.main('codex');
   await client.send(chat.conversationId, '询问汇总偏好', 'start');
   const pending = await until(
     () => client.get(chat.conversationId),
-    (s) => s.userInputRequests?.length === 1 && s.messages.some((m) => m.userInputRequest),
+    (s) =>
+      s.userInputRequests?.length === (sidechat ? 2 : 1) &&
+      s.messages.filter((m) => m.userInputRequest).length === (sidechat ? 2 : 1),
   );
-  return { client, bundle, calls, id: chat.conversationId, request: pending.userInputRequests[0] };
+  return {
+    client,
+    bundle,
+    calls,
+    id: chat.conversationId,
+    request: pending.userInputRequests.find((q) => q.id === 'question'),
+  };
 }
 
 test('real gateway/SDK question answers preserve interleaved chat order, once-only delivery and original run identity', async (t) => {
@@ -223,4 +244,38 @@ test('real gateway/SDK question answers preserve interleaved chat order, once-on
     /http_409/,
   );
   assert.equal(f.calls.answers.length, 1);
+});
+
+test('a sidechat needs attention until every question is answered or expires', async (t) => {
+  const f = await fixture(t, { sidechat: true });
+  const status = async () =>
+    (await f.client.sidechats({ onlyId: f.id, limit: 1 })).sessions[0]?.status;
+  const before = await status();
+  const answers = { frequency: { answers: ['Weekly'] }, scope: { answers: ['Project A'] } };
+  f.calls.afterAnswer = Promise.withResolvers();
+  try {
+    await f.client.respondUserInput(f.id, f.request.runId, f.request.id, answers);
+    const remaining = await until(
+      () => f.client.get(f.id),
+      (s) => s.userInputRequests.length === 1,
+    );
+    assert.equal(remaining.userInputRequests[0].id, 'additional');
+    assert.equal(await status(), 'attention');
+    f.calls.expire();
+    await until(
+      () => f.client.get(f.id),
+      (s) => s.userInputRequests.length === 0,
+    );
+    assert.equal(await status(), 'running');
+  } finally {
+    f.calls.expire();
+    f.calls.afterAnswer.resolve();
+  }
+  const done = await until(
+    () => f.client.get(f.id),
+    (s) => s.status === 'succeeded',
+  );
+  assert.equal(done.userInputRequests.length, 0);
+  assert.equal(before, 'attention');
+  assert.equal(await status(), 'review');
 });

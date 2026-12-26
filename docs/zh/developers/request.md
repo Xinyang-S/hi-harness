@@ -67,7 +67,7 @@ v1.3.0 支持通过以下接口分别管理 Antigravity 和 Gemini CLI 的 Gemin
 
 旁聊首轮和自动续跑沿用派发任务时主聊本轮的权限。可以从返回的 `permission` 查看实际权限。执行器不支持指定模式时，Runtime 会改用 `ask`，并返回 `permissionFallback: "ask"`。如果也不支持 `ask`，任务不会入队。
 
-在 `GET /v1/chat/sidechats` 中按 `conversationId` 查找该任务。由 hi harness 创建的旁聊带有 `sidechatOrigin: "hh"`、执行器类型 `runtimeKind` 和显示名称 `sourceLabel`。从入队到执行中，状态为 `running`。等待审批、失败或结果未知时为 `attention`。成功后 24 小时内为 `review`，之后为 `done`。取消的任务和空闲草稿也显示为 `done`。打开回到列表顶部的旁聊会清除侧栏提示，Runtime 状态保持不变。
+在 `GET /v1/chat/sidechats` 中按 `conversationId` 查找该任务。由 hi harness 创建的旁聊带有 `sidechatOrigin: "hh"`、执行器类型 `runtimeKind` 和显示名称 `sourceLabel`。从入队到执行中，状态为 `running`。等待审批、还有问题需要回答、失败或结果未知时为 `attention`。最后一个问题得到回答或过期后，如果任务还在执行且无需审批，状态会回到 `running`。成功后 24 小时内为 `review`，之后为 `done`。取消的任务和空闲草稿也显示为 `done`。打开回到列表顶部的旁聊会清除侧栏提示，Runtime 状态保持不变。
 
 由主聊派发的旁聊还带有 `handoff`，记录任务结果送到了哪一步：
 

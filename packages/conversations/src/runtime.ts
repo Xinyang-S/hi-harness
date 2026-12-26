@@ -173,6 +173,40 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 const now = () => new Date().toISOString();
 const sidechatReviewWindowMs = 24 * 60 * 60_000;
 
+function pendingQuestions(
+  detail: ConversationRunDetail | undefined,
+  messages: readonly Pick<MessageView, 'userInputReply'>[],
+) {
+  const questions = new Map<string, import('@hi-harness/contracts').RuntimeUserInputRequest>();
+  if (detail && ['running', 'awaiting_approval'].includes(detail.run.status)) {
+    for (const event of detail.events) {
+      if (event.type === 'user_input_required') questions.set(event.request.id, event.request);
+      if (event.type === 'user_input_resolved') questions.delete(event.requestId);
+    }
+    for (const { userInputReply } of messages)
+      if (userInputReply?.runId === detail.run.runId) questions.delete(userInputReply.requestId);
+  }
+  return questions;
+}
+
+async function waitingForInput(tx: StorageTransaction, runId: string) {
+  // Use the request index before loading live events. Most runs never ask a question.
+  const [request] = await tx.conversationRows<MessageView>({
+    kind: 'messages',
+    requestRunId: runId,
+    limit: 1,
+  });
+  if (!request) return false;
+  const detail = await getRunDetail(tx, runId);
+  const replies = await tx.conversationRows<MessageView>({ kind: 'messages', replyRunId: runId });
+  return (
+    pendingQuestions(
+      detail?.value,
+      replies.map((row) => row.value),
+    ).size > 0
+  );
+}
+
 async function sidechatActivity(
   tx: StorageTransaction,
   session: SidechatSummary,
@@ -203,6 +237,8 @@ async function sidechatActivity(
     if (run?.conversationId === conversationId) {
       state = run.status;
       updatedAt = run.endedAt ?? updatedAt;
+      if (state === 'running' && (await waitingForInput(tx, current.runId)))
+        return { status: 'attention', updatedAt };
     }
   }
   // A stopped turn may leave a question without a reply. An earlier
@@ -2096,16 +2132,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       }
     }
     const latestRun = details.find((detail) => detail.run.runId === latest?.runId);
-    const questions = new Map<string, import('@hi-harness/contracts').RuntimeUserInputRequest>();
-    if (latestRun && ['running', 'awaiting_approval'].includes(latestRun.run.status)) {
-      for (const event of latestRun.events) {
-        if (event.type === 'user_input_required') questions.set(event.request.id, event.request);
-        if (event.type === 'user_input_resolved') questions.delete(event.requestId);
-      }
-      for (const m of messages)
-        if (m.userInputReply?.runId === latestRun.run.runId)
-          questions.delete(m.userInputReply.requestId);
-    }
+    const questions = pendingQuestions(latestRun, messages);
     const terminal = latestRun?.events.filter((event) => event.type === 'terminal').at(-1);
     const failureReason =
       latestRun?.run.failureReason ??

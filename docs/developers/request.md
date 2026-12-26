@@ -67,7 +67,7 @@ Main Chat can call `sidechat_dispatch` with a task such as `{"harness":"codex","
 
 The first turn and its automatic continuations use the permission of the Main Chat run that dispatched the worker. Check the returned `permission`. If the worker cannot apply the requested mode, it falls back to `ask` and returns `permissionFallback: "ask"`. If that fallback is unavailable, dispatch stops before the task enters the queue.
 
-Find the same `conversationId` in `GET /v1/chat/sidechats`. The managed row has `sidechatOrigin: "hh"`, a `runtimeKind` and a display `sourceLabel`. Its status is `running` from queue acceptance through execution, `attention` for a pending approval, failure or unknown outcome, and `review` for 24 hours after success. Older successes, cancelled turns and idle drafts show `done`. Opening a returned thread clears its sidebar badge without changing the Runtime status.
+Find the same `conversationId` in `GET /v1/chat/sidechats`. The managed row has `sidechatOrigin: "hh"`, a `runtimeKind` and a display `sourceLabel`. Its status is `running` from queue acceptance through execution, `attention` for a pending approval, unanswered question, failure or unknown outcome, and `review` for 24 hours after success. When the last question is answered or expires, an active run returns to `running` unless it still needs approval. Older successes, cancelled turns and idle drafts show `done`. Opening a returned thread clears its sidebar badge without changing the Runtime status.
 
 For a dispatched sidechat, `handoff` tracks the turn that Main Chat requested. Later questions in the same sidechat do not replace that result.
 
