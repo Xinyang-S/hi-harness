@@ -453,34 +453,35 @@ export function createSubagentResults(options: {
           if (receipt)
             await tx.put(activityReceipts, { id: receipt, expectedRevision: null, value: true });
         }
-        if (
-          !terminal &&
-          activity.nativeTurnId &&
-          existing &&
-          prior?.conversationId === activity.conversationId
-        ) {
+        if (!terminal && existing && prior?.conversationId === activity.conversationId) {
           const { start, nextStart, deliveredStart, lastDeliveredRunId, pending } = existing.value;
           const latest = nextStart ?? start ?? prior;
           const parent = nextStart ? nextStart.parentRunId : prior.parentRunId;
           // One platform run owns one native turn. An old item can arrive
           // while its successor is active, even on rows predating receipts.
           const sameParent = !activity.parentRunId || parent === activity.parentRunId;
+          const sameTurn = !!activity.nativeTurnId && latest.nativeTurnId === activity.nativeTurnId;
           const differentTurn =
             pending &&
             parent &&
             sameParent &&
             latest.nativeTurnId &&
-            latest.nativeTurnId !== activity.nativeTurnId;
-          // An interaction also proves the initial start already happened.
+            activity.nativeTurnId &&
+            !sameTurn;
+          // An interaction proves the child has started. A late, unbound start
+          // cannot replace a pending input, even on drivers that omit turn IDs.
+          const afterInput = latest.kind === 'interacted' && sameParent;
+          const unboundReplay =
+            afterInput && !activity.parentRunId && pending && (!existing.value.result || nextStart);
           const lateStart =
             activity.kind === 'started' &&
-            ((latest.kind === 'interacted' &&
-              sameParent &&
-              latest.nativeTurnId === activity.nativeTurnId) ||
-              (lastDeliveredRunId &&
+            (unboundReplay ||
+              (afterInput && sameTurn) ||
+              (activity.nativeTurnId &&
+                lastDeliveredRunId &&
                 (prior.nativeTurnId === activity.nativeTurnId ||
                   deliveredStart?.nativeTurnId === activity.nativeTurnId ||
-                  (latest.kind === 'interacted' && sameParent))));
+                  afterInput)));
           if (differentTurn || lateStart) {
             await rememberActivity();
             return;
@@ -493,7 +494,7 @@ export function createSubagentResults(options: {
             activity.userRequested === undefined &&
             pending &&
             parent &&
-            latest.nativeTurnId === activity.nativeTurnId
+            sameTurn
           ) {
             const userRequested = nextStart
               ? nextStart.userRequested === true
@@ -535,7 +536,7 @@ export function createSubagentResults(options: {
           if (!terminal) {
             // With no reliable turn ID an input cannot claim user usage, but
             // overwriting the queued delegation must not drop its cancellation.
-            if (activity.kind === 'interacted' && !activity.parentRunId && next?.parentRunId)
+            if (!activity.parentRunId && next?.parentRunId)
               activity = { ...activity, parentRunId: next.parentRunId, userRequested: false };
             await rememberActivity();
             await tx.put(collection, {
