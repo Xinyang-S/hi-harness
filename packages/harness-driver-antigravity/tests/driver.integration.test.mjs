@@ -33,14 +33,26 @@ import { AntigravityDriver } from '../dist/index.js';
 
 const fixture = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/mock-acp.mjs');
 
-function createScriptedHarness(overrides = {}) {
+// Short turn deadlines exercise idle, cancellation and steering behavior. Give the
+// real Node fixture a separate startup budget before those operations begin.
+class TimedTurnDriver extends AntigravityDriver {
+  launchClient(options) {
+    return super.launchClient({ ...options, handshakeTimeoutMs: 5_000 });
+  }
+}
+
+function createScriptedHarness({ turnTimeoutMs, ...overrides } = {}) {
   // Pass mock script path as the first argument to node, avoiding injecting `acp` before the script.
-  return createHarness('antigravity', {
+  const options = {
     cwd: process.cwd(),
     command: process.execPath,
     commandArgs: [fixture, 'acp'],
     ...overrides,
-  });
+  };
+  if (turnTimeoutMs !== undefined) {
+    return new Harness(new TimedTurnDriver({ ...options, timeoutMs: turnTimeoutMs }));
+  }
+  return createHarness('antigravity', options);
 }
 
 async function waitForEvent(handle, predicate) {
@@ -332,8 +344,8 @@ test('child hooks keep only the owning turn alive across a silent ACP stream and
   mkdirSync(join(plugins, 'user-plugin'), { recursive: true });
   const hooks = join(agents, 'hooks.json');
   writeFileSync(hooks, '{ "mine": {} }');
-  const a = createScriptedHarness({ cwd, timeoutMs: 1100 });
-  const b = createScriptedHarness({ cwd, timeoutMs: 1100 });
+  const a = createScriptedHarness({ cwd, turnTimeoutMs: 1100 });
+  const b = createScriptedHarness({ cwd, turnTimeoutMs: 1100 });
   t.after(() => Promise.all([a.dispose(), b.dispose()]));
   const goal = { ...options, purpose: 'goal' };
   const [first, second] = await Promise.all([
@@ -367,7 +379,7 @@ test(
     const { cwd, agents, plugins, options } = activityWorkspace(t);
     const other = activityWorkspace(t);
     const [first, a, b, independent] = [cwd, cwd, cwd, other.cwd].map((directory) =>
-      createScriptedHarness({ cwd: directory, timeoutMs: 1100 }),
+      createScriptedHarness({ cwd: directory, turnTimeoutMs: 1100 }),
     );
     t.after(() => Promise.all([first, a, b, independent].map((h) => h.dispose())));
     const session = await first.createConversation(options);
@@ -467,7 +479,7 @@ test('unfinished hook connections cannot starve fresh subagent activity', async 
 
 test('only explicit managed workspaces get hooks and cancellation removes temporary files', async (t) => {
   const { cwd, agents, plugins, options } = activityWorkspace(t);
-  const harness = createScriptedHarness({ cwd, timeoutMs: 500 });
+  const harness = createScriptedHarness({ cwd, turnTimeoutMs: 500 });
   t.after(() => harness.dispose());
   await harness.describe();
   await harness.listModels();
@@ -541,7 +553,7 @@ test('failure during session startup releases the observer', async (t) => {
 });
 
 test('Antigravity driver quarantines session when cancellation times out', async (t) => {
-  const harness = createScriptedHarness({ timeoutMs: 250 });
+  const harness = createScriptedHarness({ turnTimeoutMs: 250 });
   t.after(() => harness.dispose());
 
   const session = await harness.createConversation();
@@ -555,7 +567,7 @@ test('Antigravity driver quarantines session when cancellation times out', async
 
   await assert.rejects(() => harness.run(session.id, 'AFTER_TIMEOUT'), /Native session not bound/);
 
-  const harness2 = createScriptedHarness({ timeoutMs: 250 });
+  const harness2 = createScriptedHarness({ turnTimeoutMs: 250 });
   t.after(() => harness2.dispose());
   const recovered = await harness2.resumeSession(receipt);
   const afterRecover = await harness2.run(recovered.id, 'RECOVERED');
@@ -940,7 +952,7 @@ test('Antigravity driver reports unknown when transport drops or steer acknowled
 
   await t.test('steer acknowledgement timeout leaves active run alive', async (st) => {
     const harness = createScriptedHarness({
-      timeoutMs: 250,
+      turnTimeoutMs: 250,
       env: { ...process.env, MOCK_ACP_HANG_STEER: '1' },
     });
     st.after(() => harness.dispose());
@@ -960,7 +972,7 @@ test('Antigravity driver reports unknown when transport drops or steer acknowled
 });
 
 async function startSteeringCase(t) {
-  const harness = createScriptedHarness({ timeoutMs: 550 });
+  const harness = createScriptedHarness({ turnTimeoutMs: 550 });
   t.after(() => harness.dispose());
   const session = await harness.createConversation();
   const handle = harness.startRun(session.id, 'STEERABLE');
