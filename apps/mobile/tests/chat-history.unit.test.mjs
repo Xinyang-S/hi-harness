@@ -30,9 +30,12 @@ test('mobile history paging follows the selected conversation and its current wi
   installTestStorage(t, db);
   const reads = [];
   const latest = new Map();
-  let latestLimit;
+  let latestLimit, sync;
   const transport = {
-    connect: () => ({ close() {} }),
+    connect(callbacks) {
+      sync = callbacks;
+      return { close() {} };
+    },
     async request(path) {
       const { pathname, searchParams } = new URL(path, 'https://example.test');
       if (pathname === '/v1/runtime-profiles') return [];
@@ -180,13 +183,14 @@ test('mobile history paging follows the selected conversation and its current wi
     return fresh;
   }
 
+  const orders = [
+    ['window', false],
+    ['window', true],
+    ['page', false],
+    ['page', true],
+  ];
   for (const width of [40, 80]) {
-    for (const [first, batched] of [
-      ['window', false],
-      ['window', true],
-      ['page', false],
-      ['page', true],
-    ]) {
+    for (const [first, batched] of orders) {
       const timing = batched ? 'one batch' : 'separate batches';
       for (const start of [4961, 4962, 5000, 5041]) {
         const overlap = Math.max(0, 5001 - start);
@@ -255,6 +259,80 @@ test('mobile history paging follows the selected conversation and its current wi
       }
     }
   }
+
+  const changes = db.prepare('SELECT total_changes() AS count');
+  for (const [first, batched] of orders) {
+    const timing = batched ? 'one batch' : 'separate batches';
+    await t.test(
+      `a live edit survives paging and an offline reopen (${first} first, ${timing})`,
+      async () => {
+        const id = `live-${first}-${batched}`;
+        await open(id);
+        assert.equal(cached(id).cursor, '5000');
+        const writes = changes.get().count;
+        await load();
+        const older = reads.at(-1);
+        assert.equal(older.before, 4961);
+        const live = Promise.withResolvers();
+        latest.set(id, live.promise);
+        latestLimit = undefined;
+        await act(async () => {
+          sync.onEvent({ type: 'invalidate', conversationIds: [id] });
+          t.mock.timers.tick(100);
+        });
+        assert.equal(latestLimit, 40);
+        const updated = page(id, 4961);
+        updated.cursor = '5001';
+        updated.messages.at(-1).text = 'Final reply';
+        const update = () => live.resolve(updated);
+        const finish = () => older.resolve(page(id, 4921));
+        const [one, two] = first === 'window' ? [update, finish] : [finish, update];
+        if (batched) {
+          await act(async () => {
+            one();
+            two();
+          });
+        } else {
+          await act(async () => one());
+          await act(async () => two());
+        }
+        const rendered = chat.snapshot;
+        assertWindow(rendered, id, 4921, 5000);
+        const persisted = cached(id);
+        await load();
+        await act(async () => reads.at(-1).resolve(page(id, 4881)));
+        assertWindow(chat.snapshot, id, 4881, 5000);
+        const writeCount = changes.get().count - writes;
+
+        await open('other');
+        const offline = Promise.withResolvers();
+        latest.set(id, offline.promise);
+        await open(id);
+        await act(async () => offline.reject(new Error('offline')));
+        assert.equal(chat.chatError, 'offline');
+        for (const snapshot of [rendered, persisted, chat.snapshot]) {
+          assert.equal(snapshot.cursor, '5001');
+          assert.equal(snapshot.messages.at(-1).text, 'Final reply');
+        }
+        assert.equal(writeCount, 1, 'only the live refresh should write to SQLite');
+      },
+    );
+  }
+
+  await t.test(
+    'edits with an unchanged sync cursor still update both main chat cache keys',
+    async () => {
+      await act(async () => chat.openMainChat());
+      const edited = page('home', 4961);
+      assert.equal(edited.cursor, chat.snapshot.cursor);
+      edited.messages.at(-1).text = 'Edited again';
+      latest.set('home', edited);
+      await refresh();
+      for (const snapshot of [chat.snapshot, cached('home'), cached('main')]) {
+        assert.equal(snapshot.messages.at(-1).text, 'Edited again');
+      }
+    },
+  );
 
   await t.test('a normal reopen without paging still starts at the latest page', async () => {
     const id = 'no-paging';

@@ -66,7 +66,8 @@ const historyPageSize = 40;
 type HistoryState = {
   snapshot: ChatSnapshot | null;
   limit: number;
-  cache?: { scopeKey: string; main: boolean } | undefined;
+  // Each refresh creates a distinct write, even if the sync cursor is unchanged.
+  cacheWrite?: { scopeKey: string; main: boolean } | undefined;
 };
 const emptyHistory: HistoryState = { snapshot: null, limit: historyPageSize };
 
@@ -293,16 +294,18 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   // The SDK and the offline cache must see the same committed window, even when
   // the opening read and a page load finish in one React batch.
   const loadedLimitRef = useRef(history.limit);
+  const lastCacheWrite = useRef<HistoryState['cacheWrite']>(undefined);
   useLayoutEffect(() => {
     loadedLimitRef.current = history.limit;
-    const { snapshot, cache } = history;
-    if (!snapshot || !cache) return;
-    writeCachedSnapshot(cache.scopeKey, snapshot.conversationId, snapshot);
-    if (snapshot.purpose === 'main' || cache.main) {
-      writeCachedSnapshot(cache.scopeKey, 'main', snapshot);
+    const { snapshot, cacheWrite } = history;
+    if (!snapshot || !cacheWrite || cacheWrite === lastCacheWrite.current) return;
+    lastCacheWrite.current = cacheWrite;
+    writeCachedSnapshot(cacheWrite.scopeKey, snapshot.conversationId, snapshot);
+    if (snapshot.purpose === 'main' || cacheWrite.main) {
+      writeCachedSnapshot(cacheWrite.scopeKey, 'main', snapshot);
     }
     if (snapshot.goalId) {
-      writeCachedSnapshot(cache.scopeKey, `goal:${snapshot.goalId}`, snapshot);
+      writeCachedSnapshot(cacheWrite.scopeKey, `goal:${snapshot.goalId}`, snapshot);
     }
   }, [history]);
   const snapshotRef = useRef<ChatSnapshot | null>(null);
@@ -551,7 +554,9 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         return;
       }
       const scopeKey = currentScopeKeyRef.current;
-      const cache = scopeKey ? { scopeKey, main: targetRef.current.kind === 'main' } : undefined;
+      const cacheWrite = scopeKey
+        ? { scopeKey, main: targetRef.current.kind === 'main' }
+        : undefined;
       const pagingOnOpen = opening && earlierRequest.current === expectedTargetSeq;
       setHistory((loaded) => {
         const prev = loaded.snapshot;
@@ -576,7 +581,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
           nextSnap.hasEarlier = prev.hasEarlier ?? false;
         }
         const limit = opening && !prefix ? historyPageSize : loaded.limit;
-        return { snapshot: nextSnap, limit, cache };
+        return { snapshot: nextSnap, limit, cacheWrite };
       });
 
       // Clear any optimistic messages that are now reflected in server snapshot
@@ -814,8 +819,10 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         if (!matchesHistoryAnchor(prev, anchor)) return loaded;
         return {
           limit: loaded.limit + historyPageSize,
-          // Include a late page in the opening cache without caching every ordinary prepend.
-          cache: pagingOnOpen ? loaded.cache : undefined,
+          // Carry a pending refresh through this batch. Only a late opening page
+          // needs another write if the refresh has already committed.
+          cacheWrite:
+            pagingOnOpen && loaded.cacheWrite ? { ...loaded.cacheWrite } : loaded.cacheWrite,
           snapshot: {
             ...prev,
             messages: mergeEarlierMessages(page.messages, prev.messages),
