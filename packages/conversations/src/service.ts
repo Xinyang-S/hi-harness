@@ -152,6 +152,7 @@ function dispatchWork(work: Work | undefined) {
     forceFullHistory: work.forceFullHistory,
     dispatchPermission: work.dispatchPermission,
     enqueuedAt: work.enqueuedAt,
+    subagentParentTurnId: work.subagentParentTurnId,
     view: {
       turnId: work.view.turnId,
       messageId: work.view.messageId,
@@ -636,6 +637,7 @@ export function createManagedConversationService(
       conversationId: string;
       clientMessageId: string;
       trigger?: RunTrigger;
+      subagentParentTurnId?: string;
     },
     message: MessageView,
     background?: BackgroundRunPolicy,
@@ -654,6 +656,7 @@ export function createManagedConversationService(
       view,
       origin: structuredClone(context),
       enqueuedAt: Date.now(),
+      ...(input.subagentParentTurnId && { subagentParentTurnId: input.subagentParentTurnId }),
       ...(dispatchPermission !== undefined ? { dispatchPermission } : {}),
       clientMessageId: input.clientMessageId,
       ...(input.trigger ? { trigger: structuredClone(input.trigger) } : {}),
@@ -896,6 +899,9 @@ export function createManagedConversationService(
           {
             conversationId: input.conversationId,
             clientMessageId: delivery.steer.clientMessageId,
+            ...(delivery.steer.subagentParentTurnId && {
+              subagentParentTurnId: delivery.steer.subagentParentTurnId,
+            }),
             ...(delivery.steer.trigger ? { trigger: delivery.steer.trigger } : {}),
           },
           message,
@@ -1379,6 +1385,21 @@ export function createManagedConversationService(
         }
       }
       if (pause) return;
+    }
+    // The receipt can precede cancellation. The queue serializes this continuation
+    // behind its parent, so recheck the settled parent before preparing a new run.
+    const parentTurnId = next.subagentParentTurnId;
+    if (next.phase === 'queued' && parentTurnId) {
+      const parent = await read(context, (state) => state.get('conversation-work', parentTurnId));
+      if (
+        !parent ||
+        parent.view.conversationId !== conversationId ||
+        parent.cancelRequested ||
+        parent.view.state === 'cancelled'
+      ) {
+        await service.cancelTurn(context, conversationId, next.view.turnId);
+        return;
+      }
     }
     return tracedSpan(
       'conversation.turn',
@@ -2984,6 +3005,9 @@ export function createManagedConversationService(
                 steer: {
                   wake: input.wake,
                   clientMessageId: input.clientMessageId,
+                  ...(delivery.subagentParentTurnId && {
+                    subagentParentTurnId: delivery.subagentParentTurnId,
+                  }),
                   ...(delivery.trigger ? { trigger: structuredClone(delivery.trigger) } : {}),
                 },
               }

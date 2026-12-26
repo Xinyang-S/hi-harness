@@ -31,6 +31,8 @@ async function fixture(t, purpose = 'main') {
     loseReceipt = false;
   const errors = [];
   let cancellation;
+  let verify;
+  let running;
   let pendingRead;
   async function open() {
     storage = await openSqliteStorage({ dataRoot });
@@ -55,9 +57,15 @@ async function fixture(t, purpose = 'main') {
           if (cancellation) await cancellation.promise;
           return execution.cancel(ctx, runId);
         },
-        submit(ctx, request) {
+        async submit(ctx, request) {
           submissions.push({ trigger: request.trigger, source });
-          return execution.submit(ctx, request);
+          const update = await execution.submit(ctx, request);
+          if (purpose === 'pending' && submissions.length === 1) running = update;
+          return update;
+        },
+        async reconcile(ctx, runId) {
+          if (running?.runId === runId) return running;
+          return execution.reconcile(ctx, runId);
         },
       },
     });
@@ -66,6 +74,10 @@ async function fixture(t, purpose = 'main') {
       directory: join(dataRoot, 'results'),
       conversations: {
         ...queue,
+        async humanInputsForRun(...args) {
+          await verify?.();
+          return queue.humanInputsForRun(...args);
+        },
         async deliver(...args) {
           const receipt = await queue.deliver(...args);
           if (loseReceipt) {
@@ -130,7 +142,10 @@ async function fixture(t, purpose = 'main') {
     await queue.send(context, input);
   }
   await t.waitFor(async () =>
-    assert.equal((await turns())[0].state, purpose === 'cancel' ? 'running' : 'succeeded'),
+    assert.equal(
+      (await turns())[0].state,
+      purpose === 'cancel' || purpose === 'pending' ? 'running' : 'succeeded',
+    ),
   );
   const parentRunId = (await turns())[0].runId;
   assert.ok(parentRunId);
@@ -178,6 +193,12 @@ async function fixture(t, purpose = 'main') {
         read.resolve({ nativeId: 'older', status: 'completed', text: 'Earlier result' });
         await poll;
       };
+    },
+    finishParent() {
+      running = undefined;
+    },
+    beforeVerification(callback) {
+      verify = callback;
     },
     async cancelWhile(work) {
       cancellation = Promise.withResolvers();
@@ -373,4 +394,54 @@ test('a child result cannot wake a parent while cancellation is pending', async 
   await f.resume();
   assert.equal((await f.turns()).length, 1);
   assert.deepEqual(f.errors, []);
+});
+
+for (const ordering of ['queued', 'paused', 'verifying']) {
+  test('cancelling a delegation stops its pending continuation: ' + ordering, async (t) => {
+    const f = await fixture(t, 'cancel');
+    await f.observe('started', { parentRunId: f.parentRunId, userRequested: true });
+    if (ordering === 'paused') await f.budget.update(context, { paused: true });
+    if (ordering === 'verifying') f.beforeVerification(() => f.cancel());
+    await f.observe('completed');
+    if (ordering !== 'verifying') {
+      assert.equal((await f.turns())[1].state, 'queued');
+      await f.cancel();
+    }
+    if (ordering === 'paused') {
+      await f.reopen();
+      await f.budget.update(context, { paused: false });
+    }
+    await f.resume();
+    await t.waitFor(async () =>
+      assert.ok((await f.turns())[1]?.state === 'cancelled' || f.submissions.length > 1),
+    );
+    await f.reopen();
+    await f.resume();
+    assert.equal(f.submissions.length, 1);
+    assert.deepEqual(
+      (await f.turns()).map((turn) => turn.state),
+      ['cancelled', 'cancelled'],
+    );
+    assert.deepEqual(f.errors, []);
+  });
+}
+
+test('a pending continuation runs once if its parent finishes normally', async (t) => {
+  const f = await fixture(t, 'pending');
+  await f.observe('started', { parentRunId: f.parentRunId, userRequested: true });
+  await f.observe('completed');
+  assert.deepEqual(
+    (await f.turns()).map((turn) => turn.state),
+    ['running', 'queued'],
+  );
+  f.finishParent();
+  await f.resume();
+  await t.waitFor(async () => assert.equal((await f.turns())[1].state, 'succeeded'));
+  await f.reopen();
+  await f.resume();
+  assert.deepEqual(
+    f.submissions.map((call) => call.source),
+    ['user', 'user'],
+  );
+  assert.equal(f.submissions[1].trigger.userAction, 'subagent_result');
 });

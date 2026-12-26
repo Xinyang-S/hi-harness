@@ -38,6 +38,7 @@ export type Delivery = {
     wake: 'now' | 'next';
     clientMessageId: string;
     trigger?: RunTrigger;
+    subagentParentTurnId?: string;
   };
 };
 export interface ActiveSteering {
@@ -52,6 +53,7 @@ export interface Work {
   origin: RequestContext;
   clientMessageId: string;
   enqueuedAt?: number;
+  subagentParentTurnId?: string;
   /** Permission confirmed by Main for this worker turn only. */
   dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null;
   phase: 'queued' | 'dispatching' | 'submitted' | 'blocked' | 'settled';

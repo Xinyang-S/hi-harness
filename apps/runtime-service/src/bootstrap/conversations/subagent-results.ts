@@ -231,7 +231,7 @@ export function createSubagentResults(options: {
               continue;
             }
             let suppressed = goal && goal.state !== 'active' ? 'goal_inactive' : undefined;
-            let directRequest = false;
+            let subagentParentTurnId: string | undefined;
             if (record.activity.parentRunId) {
               const turn = await conversations.getRun(origin, record.activity.parentRunId);
               if (turn.state === 'cancelled' || turn.state === 'cancelling')
@@ -246,7 +246,8 @@ export function createSubagentResults(options: {
                   parent.conversationId,
                   record.requestedRunId,
                 );
-                directRequest = inputs.some((message) => message.messageId === turn.messageId);
+                if (inputs.some((message) => message.messageId === turn.messageId))
+                  subagentParentTurnId = turn.turnId;
               }
             }
             const id = 'subagent-' + digest(row.id + result.nativeId);
@@ -255,7 +256,10 @@ export function createSubagentResults(options: {
                 conversationId: parent.conversationId,
                 clientMessageId: id,
                 wake: 'now',
-                ...(directRequest && { userAction: 'subagent_result' as const }),
+                ...(subagentParentTurnId && {
+                  userAction: 'subagent_result' as const,
+                  subagentParentTurnId,
+                }),
                 displayText: '',
                 sourceRef: `subagent:${record.activity.childThreadId}:${result.nativeId}`,
                 trigger: {

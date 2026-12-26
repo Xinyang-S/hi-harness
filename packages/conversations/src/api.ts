@@ -78,6 +78,8 @@ export interface DeliverMessageInput {
   /** Queue this delivery after the active turn when it needs its own trigger and reply. */
   steer?: false;
   trigger?: RunTrigger;
+  /** Host-only. Do not start a queued child continuation if this parent was cancelled. */
+  subagentParentTurnId?: string;
   /** Host-only attribution for a saved platform action. Keep it outside the delivery identity. */
   userAction?: Extract<RunTrigger, { kind: 'platform' }>['userAction'];
   sourceRef?: string;
