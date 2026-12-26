@@ -479,12 +479,6 @@ async function main([group, command, ...args]: string[]) {
     console.log(usage);
     return;
   }
-  if (group === 'status') {
-    if ((command !== undefined && command !== '--json') || args.length)
-      throw new Error('Usage: ' + statusUsage);
-    console.log(JSON.stringify(await serviceStatus()));
-    return;
-  }
   if (group === 'account') {
     if (command === 'register') {
       console.log(JSON.stringify(await accountRegister(args)));
@@ -495,6 +489,12 @@ async function main([group, command, ...args]: string[]) {
       return;
     }
     throw new Error('Unknown account command. Run hh --help for usage.');
+  }
+  if (group === 'status') {
+    if ((command !== undefined && command !== '--json') || args.length)
+      throw new Error('Usage: ' + statusUsage);
+    console.log(JSON.stringify(await serviceStatus()));
+    return;
   }
   if (group === 'device') {
     console.log(JSON.stringify(await deviceCommand(command, args)));

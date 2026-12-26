@@ -49,48 +49,6 @@ async function serve(t, responses) {
   };
 }
 
-test('status reads the selected Gateway without printing identity or extra fields', async (t) => {
-  const external = { protocolVersion: 1, execution: 'external', persistence: 'sqlite' };
-  const unconfigured = { protocolVersion: 1, execution: 'unconfigured', persistence: 'injected' };
-  const run = await serve(t, [
-    ['GET', '/v1/status', { ...external, scope: { accountId: 'private' }, secret: token }],
-    ['GET', '/v1/status', unconfigured],
-  ]);
-  assert.deepEqual(await run('status', '--json'), external);
-  assert.deepEqual(await run('status'), unconfigured);
-});
-
-test('status rejects invalid responses and keeps Gateway errors private', async (t) => {
-  const error = { code: token, message: 'private', requestId: 'private' };
-  const run = await serve(t, [
-    ['GET', '/v1/status', { protocolVersion: 1, execution: token, persistence: 'sqlite' }],
-    ['GET', '/v1/status', undefined],
-    ['GET', '/v1/status', { error }, undefined, 401],
-  ]);
-  const invalid = { code: 1, stdout: '', stderr: /^Invalid Gateway status response\s*$/ };
-  await assert.rejects(run('status'), invalid);
-  await assert.rejects(run('status', '--json'), invalid);
-  await assert.rejects(run('status', '--json'), {
-    code: 1,
-    stdout: '',
-    stderr: /^Gateway request failed \(HTTP 401\)\s*$/,
-  });
-});
-
-test('status help and argument checks work without a configured Gateway', async () => {
-  const env = { ...process.env, HH_URL: '', HH_API_TOKEN: '' };
-  const run = (...args) => execute(process.execPath, [cli, 'status', ...args], { env });
-  assert.match((await run('--help')).stdout, /hh status \[--json\]/);
-  for (const args of [['extra'], ['--unknown'], ['--json', 'extra']]) {
-    await assert.rejects(run(...args), {
-      code: 1,
-      stdout: '',
-      stderr: /^Usage: hh status \[--json\]\s*$/,
-    });
-  }
-  await assert.rejects(run('--json'), { code: 1, stdout: '', stderr: /HH_URL is required/ });
-});
-
 const sourcePath = '/v1/chat/conversations/source';
 const userMessage = { id: 'message-id', role: 'user', clientMessageId: 'request-id' };
 const generated = {
@@ -143,6 +101,48 @@ test('generation verifies the exact source message across wiki pages', async (t)
       entries: [generated],
     },
   );
+});
+
+test('status reads the selected Gateway without printing identity or extra fields', async (t) => {
+  const external = { protocolVersion: 1, execution: 'external', persistence: 'sqlite' };
+  const unconfigured = { protocolVersion: 1, execution: 'unconfigured', persistence: 'injected' };
+  const run = await serve(t, [
+    ['GET', '/v1/status', { ...external, scope: { accountId: 'private' }, secret: token }],
+    ['GET', '/v1/status', unconfigured],
+  ]);
+  assert.deepEqual(await run('status', '--json'), external);
+  assert.deepEqual(await run('status'), unconfigured);
+});
+
+test('status rejects invalid responses and keeps Gateway errors private', async (t) => {
+  const error = { code: token, message: 'private', requestId: 'private' };
+  const run = await serve(t, [
+    ['GET', '/v1/status', { protocolVersion: 1, execution: token, persistence: 'sqlite' }],
+    ['GET', '/v1/status', undefined],
+    ['GET', '/v1/status', { error }, undefined, 401],
+  ]);
+  const invalid = { code: 1, stdout: '', stderr: /^Invalid Gateway status response\s*$/ };
+  await assert.rejects(run('status'), invalid);
+  await assert.rejects(run('status', '--json'), invalid);
+  await assert.rejects(run('status', '--json'), {
+    code: 1,
+    stdout: '',
+    stderr: /^Gateway request failed \(HTTP 401\)\s*$/,
+  });
+});
+
+test('status help and argument checks work without a configured Gateway', async () => {
+  const env = { ...process.env, HH_URL: '', HH_API_TOKEN: '' };
+  const run = (...args) => execute(process.execPath, [cli, 'status', ...args], { env });
+  assert.match((await run('--help')).stdout, /hh status \[--json\]/);
+  for (const args of [['extra'], ['--unknown'], ['--json', 'extra']]) {
+    await assert.rejects(run(...args), {
+      code: 1,
+      stdout: '',
+      stderr: /^Usage: hh status \[--json\]\s*$/,
+    });
+  }
+  await assert.rejects(run('--json'), { code: 1, stdout: '', stderr: /HH_URL is required/ });
 });
 
 test('recall preserves partial results and Chat reads only the run started by its message', async (t) => {
