@@ -1,0 +1,21 @@
+packages/channel-host/src/host.ts
+  s_8cc84325b436aa::t_668c7121e94701 209-225,709,757
+tests/runtime/connection-lifecycle.integration.test.mjs
+  s_8cc84325b436aa::t_339011dcef72db 127-214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b5f352e0078155af19150b6f2edb617ce1dfd467",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
