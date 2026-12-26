@@ -343,26 +343,30 @@ function selectHistory(
   if (!steering && skippedResults.length && used < budget) {
     for (const line of kept) reserved += renderedLineLength(line.text) - line.text.length;
   }
-  let tools: ReturnType<typeof indexCalls> | undefined;
-  for (const { line, result } of skippedResults) {
-    if (used + reserved >= budget) break;
-    const header = headers[line.run]!;
-    if (!kept.has(header)) continue;
-    if (tools?.header !== header) tools = indexCalls(ordered[line.run]!, header, lines);
-    const call = tools.calls.get(result.callId);
-    if (!call || call.result !== result || !kept.has(call.line)) continue;
-    const id = `callId=${JSON.stringify(result.callId).replaceAll('<', '\\u003c')}`;
-    const binding = tools.names.get(reminderLiteral(result.name + ' '))! > 1 ? ` (${id})` : '';
-    const text = `tool: [${outcome(result)} (${id}, output omitted)]`;
-    const remaining = lines.length - kept.size - 1;
-    const prefixSize = remaining ? notice(remaining).length + 1 : 0;
-    const rendered = renderedLineLength(text);
-    if (used + reserved + binding.length + rendered + prefixSize > budget) continue;
-    call.line.text += binding;
-    line.text = text;
-    kept.add(line);
-    used += binding.length + rendered + 1;
+  function addReceipts() {
+    let tools: ReturnType<typeof indexCalls> | undefined;
+    for (const { line, result } of skippedResults) {
+      if (used + reserved >= budget) break;
+      if (kept.has(line)) continue;
+      const header = headers[line.run]!;
+      if (!kept.has(header)) continue;
+      if (tools?.header !== header) tools = indexCalls(ordered[line.run]!, header, lines);
+      const call = tools.calls.get(result.callId);
+      if (!call || call.result !== result || !kept.has(call.line)) continue;
+      const id = `callId=${JSON.stringify(result.callId).replaceAll('<', '\\u003c')}`;
+      const binding = tools.names.get(reminderLiteral(result.name + ' '))! > 1 ? ` (${id})` : '';
+      const text = `tool: [${outcome(result)} (${id}, output omitted)]`;
+      const remaining = lines.length - kept.size - 1;
+      const prefixSize = remaining ? notice(remaining).length + 1 : 0;
+      const rendered = renderedLineLength(text);
+      if (used + reserved + binding.length + rendered + prefixSize > budget) continue;
+      call.line.text += binding;
+      line.text = text;
+      kept.add(line);
+      used += binding.length + rendered + 1;
+    }
   }
+  addReceipts();
   // Make room for the actual count only on overflow. Human messages and
   // accepted inputs take precedence over this optional reminder.
   const noticeFits = () => used + notice(lines.length - kept.size).length <= budget;
@@ -373,6 +377,9 @@ function selectHistory(
       used -= size(line);
       if (noticeFits()) break;
     }
+    // Dropping a long message for the notice can leave room for a
+    // receipt. Its call and header must still be in the final selection.
+    if (noticeFits()) addReceipts();
   }
   const omitted = lines.length - kept.size;
   return [

@@ -990,6 +990,30 @@ test('the final history budget includes accepted steering labels and separators 
   }
 });
 
+test('a compact receipt uses space freed by the omission notice in Main and Goal', async (t) => {
+  const { restoredHistory, restoredHistoryMaxChars } = await import('../dist/index.js');
+  const compile = await historyCompiler(t);
+  const follow = steering(1, 'Leave the report in draft.');
+  const call = exportCall('job');
+  const note = (size) => ({
+    role: 'assistant',
+    origin: { kind: 'agent' },
+    content: [{ type: 'text', text: 'B'.repeat(size) }],
+  });
+  const label = '\nUser input during execution (accepted, execution unconfirmed; do not replay): ';
+  const base = restoredHistory([recordedRun([note(0), call])]);
+  const size = restoredHistoryMaxChars - base.length - label.length - follow.text.length;
+  const runs = [recordedRun([note(size), call, exportResult('job', true, 70_000)])];
+  for (const purpose of ['main', 'goal']) {
+    const { instruction } = await compile(runs, [follow], purpose);
+    assert.ok(instruction.includes('user: ' + constraint));
+    assert.ok(instruction.includes(label + follow.text));
+    assert.doesNotMatch(instruction, /B{100}|x{100}/);
+    assert.match(instruction, /1 older or longer records omitted/);
+    assert.match(instruction, /export_report failed.*job.*omitted/);
+  }
+});
+
 test('receipt space accounts for the final reminder escaping in Main and Goal', async (t) => {
   const { restoredHistory, restoredHistoryMaxChars } = await import('../dist/index.js');
   const compile = await historyCompiler(t);
