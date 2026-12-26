@@ -140,11 +140,12 @@ test(
   },
 );
 
-test(
-  'a replacement host releases pending work before the old socket closes',
-  { timeout: 10000 },
-  async (t) => {
-    const { url, hostUrl, hostToken, stats } = await setup(t);
+for (const disconnectFirst of [false, true]) {
+  const name = disconnectFirst
+    ? 'an admin disconnect releases pending work before the old socket closes'
+    : 'a replacement host releases pending work before the old socket closes';
+  test(name, { timeout: 10000 }, async (t) => {
+    const { url, hostUrl, hostToken, adminToken, stats } = await setup(t);
     const connect = () => new WebSocket(hostUrl, { headers: auth(hostToken) });
     const previous = connect();
     await once(previous, 'open');
@@ -170,8 +171,17 @@ test(
     // Hold the old socket's close handshake open while the new host takes over.
     previous.pause();
     const previousClosed = once(previous, 'close');
-    const current = connect();
+    let current;
     try {
+      if (disconnectFirst) {
+        const disconnected = await fetch(url + '/api/hosts/' + hostId + '/disconnect', {
+          method: 'POST',
+          headers: auth(adminToken),
+        });
+        assert.deepEqual(await disconnected.json(), { ok: true, disconnected: true });
+        assert.equal(stats().summary.onlineHosts, 0);
+      }
+      current = connect();
       await once(current, 'open');
       assert.equal(stats().summary.activeStreams, 0);
       assert.equal(stats().summary.onlineDevices, 0);
@@ -189,8 +199,8 @@ test(
     const { reqId, envelope } = JSON.parse((await forwarded)[0]);
     current.send(JSON.stringify({ kind: 'rpc_res', reqId, status: 200, envelope }));
     assert.equal((await next).status, 200);
-  },
-);
+  });
+}
 
 test('recent activity is bounded and expires independently from hourly rollups', async (t) => {
   const { createAnalytics } = await import('../dist/analytics.js');

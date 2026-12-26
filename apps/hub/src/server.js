@@ -303,10 +303,10 @@ export async function startHubRelayServer({
     if (req.method === 'POST' && kickMatch) {
       const target = hostEntries.get(kickMatch[1]);
       if (target) {
+        target.detach();
         try {
           target.ws.close();
         } catch {}
-        hostEntries.delete(kickMatch[1]);
       }
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true, disconnected: Boolean(target) }));
