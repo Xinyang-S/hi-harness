@@ -45,13 +45,13 @@ for await (const line of createInterface({ input: process.stdin })) {
       success: false,
       error: 'Native command rejected',
     });
-  const done = () => {
+  const done = (text = 'done') => {
     streaming = false;
     send({
       type: 'message_end',
       message: {
         role: 'assistant',
-        content: [{ type: 'text', text: 'done' }],
+        content: [{ type: 'text', text }],
         stopReason: 'stop',
         usage: { input: 1, cacheRead: 0, cacheWrite: 0, output: 1, totalTokens: 2 },
       },
@@ -112,6 +112,12 @@ for await (const line of createInterface({ input: process.stdin })) {
       if (mode === 'finish-during-abort') done();
       break;
     case 'steer':
+      if (mode === 'steer-inherited-output') {
+        ok({ disposition: 'queued' });
+        done('x'.repeat(70000) + '-done');
+        process.stdout.write('', () => process.exit(0));
+        break;
+      }
       pending.push(cmd.message);
       if (mode === 'steer-consumed') {
         setTimeout(() => {
