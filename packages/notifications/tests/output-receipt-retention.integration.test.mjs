@@ -31,7 +31,10 @@ async function fixture(t) {
   const storage = await openSqliteStorage({ dataRoot });
   const state = { time: now, pages: [], errors: [], scheduled: [] };
   const service = createOutputService({
-    now: () => new Date(state.time),
+    now() {
+      if (state.clockError) throw state.clockError;
+      return new Date(state.time);
+    },
     onError: (error) => state.errors.push(error),
     schedule: (_ctx, _key, at) => state.scheduled.push(at),
     cancel() {},
@@ -156,4 +159,43 @@ test('completed receipt scans are scoped and resume after elapsed time or a cloc
   await service.resume(context);
   assert.equal(await get('stale'), null);
   assert.deepEqual(state.errors, []);
+});
+
+test('completed scans for empty agents cannot evict a pending receipt cursor', async (t) => {
+  const { service, storage, state, get } = await fixture(t);
+  await storage.transaction(context, async (tx) => {
+    for (let i = 0; i < 5000; i++) await put(tx, 'prefix-' + i, { createdAt: boundary });
+    await put(tx, 'tail');
+  });
+  const emptyAgent = (i) => ({ ...context, scope: { ...context.scope, agentId: 'empty-' + i } });
+  await service.resume(context);
+  assert.equal(state.pages.length, 50);
+  assert.ok(await get('tail'));
+  for (let i = 0; i < 256; i++) await service.resume(emptyAgent(i));
+
+  await service.resume(context);
+  assert.equal(await get('tail'), null);
+  assert.equal(state.pages.length, 50 + 256 + 1);
+
+  // Only the oldest cooldown should have been evicted to keep the cache bounded.
+  await service.resume(emptyAgent(1));
+  await service.resume(emptyAgent(255));
+  assert.equal(state.pages.length, 50 + 256 + 1);
+  await service.resume(emptyAgent(0));
+  assert.equal(state.pages.length, 50 + 256 + 2);
+  assert.deepEqual(state.errors, []);
+});
+
+test('a receipt clock error is reported once without interrupting resume or delaying retry', async (t) => {
+  const { service, storage, state, get } = await fixture(t);
+  await storage.transaction(context, (tx) => put(tx, 'stale'));
+  const error = new Error('Clock unavailable');
+  state.clockError = error;
+  await service.resume(context);
+  assert.deepEqual(state.errors, [error]);
+  assert.ok(await get('stale'));
+  state.clockError = undefined;
+  await service.resume(context);
+  assert.equal(await get('stale'), null);
+  assert.deepEqual(state.errors, [error]);
 });
