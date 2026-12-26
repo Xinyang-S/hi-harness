@@ -1,0 +1,21 @@
+packages/plugin-sdk/src/channel-worker.ts
+  s_8cc84325b436aa::t_01cab7c8c6d0c1 96-97,115-118,314-317,329,331-336,338-342,344-347,349,376,394,410
+packages/plugin-sdk/tests/channel-worker.integration.test.mjs
+  s_8cc84325b436aa::t_e57ed060b2d94d 1-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "377f1ac3f5e07502c2e3e6fde25301dd6a779b11",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
