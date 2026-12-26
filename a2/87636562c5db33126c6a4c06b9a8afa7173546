@@ -1,0 +1,16 @@
+apps/runtime-service/src/bootstrap/conversations/subagent-results.ts
+  h_3ede942b52c2ec 152-166,176-180,183,252,636,746,748-758
+tests/conversations/child-result-budget.integration.test.mjs
+  h_3ede942b52c2ec 218,220,237-241,1359-1411
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a287636562c5db33126c6a4c06b9a8afa7173546",
+  "prompts": {},
+  "humans": {
+    "h_3ede942b52c2ec": {
+      "author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
