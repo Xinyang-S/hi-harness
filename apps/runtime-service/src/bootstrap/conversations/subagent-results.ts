@@ -474,10 +474,13 @@ export function createSubagentResults(options: {
           // An interaction also proves the initial start already happened.
           const lateStart =
             activity.kind === 'started' &&
-            lastDeliveredRunId &&
-            (prior.nativeTurnId === activity.nativeTurnId ||
-              deliveredStart?.nativeTurnId === activity.nativeTurnId ||
-              (latest.kind === 'interacted' && sameParent));
+            ((latest.kind === 'interacted' &&
+              sameParent &&
+              latest.nativeTurnId === activity.nativeTurnId) ||
+              (lastDeliveredRunId &&
+                (prior.nativeTurnId === activity.nativeTurnId ||
+                  deliveredStart?.nativeTurnId === activity.nativeTurnId ||
+                  (latest.kind === 'interacted' && sameParent))));
           if (differentTurn || lateStart) {
             await rememberActivity();
             return;
@@ -530,6 +533,10 @@ export function createSubagentResults(options: {
           )
             return;
           if (!terminal) {
+            // With no reliable turn ID an input cannot claim user usage, but
+            // overwriting the queued delegation must not drop its cancellation.
+            if (activity.kind === 'interacted' && !activity.parentRunId && next?.parentRunId)
+              activity = { ...activity, parentRunId: next.parentRunId, userRequested: false };
             await rememberActivity();
             await tx.put(collection, {
               id,

@@ -1045,37 +1045,76 @@ for (const missingOwner of [false, true]) {
   );
 }
 
-for (const phase of ['before', 'after']) {
-  test('a delayed input respects event cancellation ' + phase + ' the first receipt', async (t) => {
-    const f = await fixture(t, 'cancel-event');
-    await f.observe('started', {
-      parentRunId: f.parentRunId,
-      userRequested: true,
-      nativeTurnId: 'initial',
-    });
-    f.loseReceipt();
-    await f.observe('completed', { nativeTurnId: 'initial' });
-    await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
-    const parentRunId = await f.redelegate(false, 2);
-    const nativeTurnId = 'next';
-    await f.observe('interacted', {
-      parentRunId,
-      nativeTurnId,
-      activityId: 'first-input',
-      userRequested: false,
-    });
-    await f.cancel(2);
-    if (phase === 'after') await f.resume();
-    await f.observe('interacted', { nativeTurnId, activityId: 'late-input' });
-    await f.reopen();
-    f.childResult('two');
-    await f.resume();
-    await f.resume();
-    assert.equal(f.isIdle(), true);
-    assert.deepEqual(f.errors, ['lost receipt']);
-    assert.deepEqual(
-      (await f.turns()).map((turn) => turn.state),
-      ['succeeded', 'succeeded', 'cancelled'],
-    );
-  });
+for (const [phase, nativeTurnId, lateTurnId] of [
+  ['before', 'next', 'next'],
+  ['after', 'next', 'next'],
+  ['before', 'next', undefined],
+  ['before', undefined, undefined],
+  ['after', undefined, undefined],
+]) {
+  test(
+    'a delayed input respects event cancellation ' +
+      phase +
+      ' the first receipt, turns ' +
+      nativeTurnId +
+      '/' +
+      lateTurnId,
+    async (t) => {
+      const f = await fixture(t, 'cancel-event');
+      await f.observe('started', {
+        parentRunId: f.parentRunId,
+        userRequested: true,
+        nativeTurnId: 'initial',
+      });
+      f.loseReceipt();
+      await f.observe('completed', { nativeTurnId: 'initial' });
+      await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+      const parentRunId = await f.redelegate(false, 2);
+      await f.observe('interacted', {
+        parentRunId,
+        nativeTurnId,
+        activityId: 'first-input',
+        userRequested: false,
+      });
+      await f.cancel(2);
+      if (phase === 'after') await f.resume();
+      await f.observe('interacted', { nativeTurnId: lateTurnId, activityId: 'late-input' });
+      await f.reopen();
+      f.childResult('two');
+      await f.resume();
+      await f.resume();
+      assert.equal(f.isIdle(), true);
+      assert.deepEqual(f.errors, ['lost receipt']);
+      assert.deepEqual(
+        (await f.turns()).map((turn) => turn.state),
+        ['succeeded', 'succeeded', 'cancelled'],
+      );
+    },
+  );
 }
+
+test('a late start cannot erase a verified interaction before the first child result', async (t) => {
+  const f = await fixture(t);
+  const nativeTurnId = 'original';
+  await f.observe('interacted', {
+    nativeTurnId,
+    activityId: 'first-input',
+    parentRunId: f.parentRunId,
+    userRequested: true,
+  });
+  await f.reopen();
+  await f.observe('started', { nativeTurnId, activityId: 'late-start' });
+  await f.reopen();
+  await f.observe('completed', { nativeTurnId });
+  await f.resume();
+  await t.waitFor(async () => {
+    const turn = (await f.turns())[1];
+    assert.ok(turn?.reason || turn?.state === 'succeeded');
+  });
+  assert.equal((await f.turns())[1].state, 'succeeded');
+  assert.deepEqual(
+    f.submissions.map((request) => request.source),
+    ['user', 'user'],
+  );
+  assert.deepEqual(f.errors, []);
+});
