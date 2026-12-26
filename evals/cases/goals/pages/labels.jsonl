@@ -1,0 +1,1 @@
+{"id":"same-title","checks":[{"stage":"goal-create","unitId":"board","predicate":"distinct","expected":true},{"stage":"goal-pages","unitId":"board","predicate":"exactly-once","expected":true},{"stage":"task","unitId":"board","predicate":"consistent","expected":true}]}

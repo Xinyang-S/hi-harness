@@ -1,0 +1,26 @@
+{
+  "id": "goals.pages",
+  "revision": 1,
+  "suites": ["goals", "offline"],
+  "scope": "e2e",
+  "adapter": "goal-pages",
+  "environment": "./environment.json",
+  "dataset": {
+    "id": "goals.pages",
+    "revision": 1,
+    "inputs": "./inputs.jsonl",
+    "labels": "./labels.jsonl"
+  },
+  "grader": {
+    "ref": "goal-pages",
+    "revision": 1,
+    "params": {
+      "title": "Release checklist",
+      "descriptions": ["Check the installer.", "Check the changelog.", "Check the handbook."]
+    }
+  },
+  "window": {
+    "deadlineMs": 15000,
+    "observeUntilMs": 15000
+  }
+}
