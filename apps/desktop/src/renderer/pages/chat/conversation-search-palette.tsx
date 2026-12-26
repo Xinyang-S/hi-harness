@@ -1,5 +1,13 @@
 import { useBackdropDismiss } from '../../ui/use-backdrop-dismiss.js';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { createChatClient } from '@hi-harness/client-sdk';
 import type {
@@ -33,6 +41,12 @@ function formatRelTime(iso: string | undefined): string {
   if (hrs < 24) return t('desktop.sidechats.hours', { count: hrs });
   const days = Math.floor(hrs / 24);
   return t('desktop.sidechats.days', { count: days });
+}
+
+interface BrowsePosition {
+  x: number;
+  y: number;
+  anchor: { row: Element; top: number } | undefined;
 }
 
 interface RemoteHitsState<T> {
@@ -79,13 +93,14 @@ export function ConversationSearchPalette({
   const resultsRef = useRef<HTMLDivElement>(null);
   const activeRow = useRef<HTMLButtonElement>(null);
   const optionFocused = useRef(false);
+  const browsing = useRef<BrowsePosition | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const backdrop = useBackdropDismiss(onClose);
 
   useEffect(() => {
     setQuery('');
     setScope('all');
-    setActiveKey(undefined);
+    navigateTo();
     setWorkspace(undefined);
     if (!open) return;
     let disposed = false;
@@ -207,9 +222,26 @@ export function ConversationSearchPalette({
   // Snippets add a second line. The parent recreates goals even when the rows are unchanged.
   const rowLines = hits.map((hit) => (hit.snippet ? 2 : 1)).join('');
 
+  function rememberScrollAnchor(event?: MouseEvent) {
+    const point = event ? { x: event.clientX, y: event.clientY } : browsing.current;
+    if (!point) return;
+    const list = resultsRef.current;
+    const row = list?.ownerDocument.elementFromPoint(point.x, point.y)?.closest('[role="option"]');
+    browsing.current = {
+      ...point,
+      anchor:
+        row && list?.contains(row) ? { row, top: row.getBoundingClientRect().top } : undefined,
+    };
+  }
+
+  function navigateTo(key?: string) {
+    browsing.current = null;
+    setActiveKey(key);
+  }
+
   function changeQuery(value: string) {
     setQuery(value);
-    setActiveKey(undefined);
+    navigateTo();
   }
 
   useLayoutEffect(() => {
@@ -222,7 +254,14 @@ export function ConversationSearchPalette({
         inputRef.current?.focus({ preventScroll: true });
       }
     }
-    row?.scrollIntoView({ block: 'nearest' });
+    // A manual scroll leaves the keyboard selection intact. Keep the row under
+    // the pointer in place even when previews change the height of earlier rows.
+    const list = resultsRef.current;
+    const position = browsing.current;
+    if (!position) row?.scrollIntoView({ block: 'nearest' });
+    else if (position.anchor && list?.contains(position.anchor.row)) {
+      list.scrollTop += position.anchor.row.getBoundingClientRect().top - position.anchor.top;
+    }
   }, [open, query, scope, activeIndex, selectedKey, rowLines]);
 
   useLayoutEffect(() => {
@@ -233,7 +272,7 @@ export function ConversationSearchPalette({
       const previous = height;
       height = list.clientHeight;
       const row = activeRow.current;
-      if (!row || height >= previous) return;
+      if (browsing.current || !row || height >= previous) return;
       // Reveal a row clipped by the resize, but leave a manually scrolled list alone.
       const bottom = row.getBoundingClientRect().bottom - list.getBoundingClientRect().top;
       if (bottom > height && bottom <= previous + 1) row.scrollIntoView({ block: 'nearest' });
@@ -248,7 +287,12 @@ export function ConversationSearchPalette({
       'aria-selected': active,
       className: active ? 'conv-search-row is-active' : 'conv-search-row',
       ref: active ? activeRow : undefined,
-      onMouseMove: () => setActiveKey(key),
+      onMouseMove: (event: MouseEvent<HTMLButtonElement>) => {
+        if (browsing.current && browsing.current.anchor?.row !== event.currentTarget) {
+          rememberScrollAnchor(event);
+        }
+        setActiveKey(key);
+      },
       onFocus: () => {
         optionFocused.current = true;
         setActiveKey(key);
@@ -273,14 +317,16 @@ export function ConversationSearchPalette({
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Escape') {
+    if (event.key === 'Tab') {
+      browsing.current = null;
+    } else if (event.key === 'Escape') {
       event.preventDefault();
       onClose();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!keys.length) return;
       const next = event.key === 'ArrowDown' ? activeIndex + 1 : Math.max(0, activeIndex) - 1;
-      setActiveKey(keys[(next + keys.length) % keys.length]);
+      navigateTo(keys[(next + keys.length) % keys.length]);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (activeIndex < 0) return;
@@ -339,7 +385,14 @@ export function ConversationSearchPalette({
           )}
         </div>
 
-        <div ref={resultsRef} className="conv-search-body" role="listbox">
+        <div
+          ref={resultsRef}
+          className="conv-search-body"
+          role="listbox"
+          onScroll={() => rememberScrollAnchor()}
+          onWheel={rememberScrollAnchor}
+          onPointerDown={rememberScrollAnchor}
+        >
           {quickActions.length > 0 && (
             <div className="conv-search-group">
               <div className="conv-search-group-label">{t('desktop.search.quickActions')}</div>
@@ -444,7 +497,7 @@ export function ConversationSearchPalette({
                 onClick={() => {
                   if (item.id !== scope) {
                     setScope(item.id);
-                    setActiveKey(undefined);
+                    navigateTo();
                   }
                 }}
               >

@@ -439,6 +439,41 @@ test('an empty search response leaves the list in place after choosing a result'
     assert.equal(refreshed.scrolled, undefined);
   }));
 
+test('scrolling the results pauses automatic reveals until the next navigation', () =>
+  withSearchPalette(async ({ render, settleRecall }) => {
+    render().input.onChange({ target: { value: 'rollout' } });
+    render().focusOption(1);
+    const selected = render();
+    assert.equal(selected.scrolled, 1);
+    selected.wheel();
+    await settleRecall();
+    const ranked = render();
+    assert.deepEqual(ranked.selected, [0]);
+    assert.equal(ranked.scrolled, undefined);
+    ranked.press('ArrowDown');
+    assert.equal(render().scrolled, 1);
+  }));
+
+test('a longer list keeps the row under the pointer in place until the query changes', () =>
+  withSearchPalette(async ({ render }) => {
+    render().input.onChange({ target: { value: 'roll' } });
+    let top = 100;
+    const pointed = { getBoundingClientRect: () => ({ top }) };
+    const list = {
+      scrollTop: 180,
+      ownerDocument: { elementFromPoint: () => ({ closest: () => pointed }) },
+      contains: (row) => row === pointed,
+    };
+    render().wheel(list);
+    top += 20;
+    const goals = [{ goalId: 'new', title: 'rollout' }];
+    const updated = render(true, goals);
+    assert.equal(updated.scrolled, undefined);
+    assert.equal(list.scrollTop, 200);
+    updated.input.onChange({ target: { value: 'rollout' } });
+    assert.equal(render(true, goals).scrolled, 0);
+  }));
+
 test('Enter follows the best match until the user selects a row', () =>
   withSearchPalette(async ({ render, opened, settleRecall }) => {
     render().input.onChange({ target: { value: 'rollout' } });
@@ -661,10 +696,12 @@ async function withSearchPalette(run) {
       const options = [];
       let input;
       let onKeyDown;
+      let list;
       const walk = (node) => {
         if (!node || typeof node !== 'object') return;
         if (Array.isArray(node)) return node.forEach(walk);
         if (node.type === 'input') input = node.props;
+        if (node.props?.role === 'listbox') list = node.props;
         if (node.props?.role === 'option') options.push(node.props);
         if (typeof node.props?.onKeyDown === 'function') onKeyDown = node.props.onKeyDown;
         walk(node.props?.children);
@@ -699,6 +736,10 @@ async function withSearchPalette(run) {
         input,
         focused,
         scrolled,
+        wheel(viewport) {
+          if (viewport) list.ref.current = viewport;
+          list.onWheel({ clientX: 20, clientY: 40 });
+        },
         focusOption: (index) => options[index].onFocus(),
         selected: options.flatMap((row, index) => (row['aria-selected'] ? [index] : [])),
         press: (key) =>

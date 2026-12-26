@@ -126,7 +126,7 @@ Press Ctrl+K or Command+K and search for a term in two side chat titles. Select 
 
 Tab to a result and press ↓. Check that focus follows the highlight and that Enter and Space open the same chat in separate trials. In a long list, press ↑ from the search field to select the last result. Check that it stays visible when previews load and that typing another letter brings the new top result into view. If a focused result drops out of the list, focus should return to the search field. While no result is selected, Enter should leave the search open.
 
-Scroll down with the mouse wheel while remote search is pending. Hold the pointer still and let the search return no additional matches. Check that the same chat stays under the pointer and that clicking opens it.
+Scroll down with the mouse wheel while remote search is pending. Hold the pointer still. Try an empty response, a match added at the end, and previews added above the pointer without reordering the chats. In each case, check that the same chat stays under the pointer and that clicking opens it. Repeat the scroll and press ↓ to bring the next selection into view.
 
 Open a goal with unread messages. Check that the goal row and the **Conversation** tab both show a red dot until you read the conversation. Select an entry in **Tasks** or **Schedules**. On wide screens, the details should open beside the list. On narrow screens, the details should stay in the same tab. Close the details and check that the list retains its position. In **Tracking rules**, edit a rule and dismiss the dialog with the mouse. Focus should return to the edit button without a ring. Tab navigation should still show the focus indicator.
 
