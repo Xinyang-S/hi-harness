@@ -170,7 +170,8 @@ export type RunTrigger =
         | 'goal_edit'
         | 'task_edit'
         | 'restart_reply'
-        | 'reply_reminder';
+        | 'reply_reminder'
+        | 'subagent_result';
     }
   | { kind: 'session'; conversationId: string; summary: string; runId?: string };
 /** 消息真实来源；role 记录对话职责，origin 记录来自谁，由平台赋值。 */

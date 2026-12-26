@@ -105,6 +105,8 @@ If the app restarts while answering a message you sent in Main Chat, a side chat
 
 If Main Chat or a goal finishes working on your message without sending a reply, the app can make one more attempt to deliver it. That attempt counts toward user usage, including messages confirmed for the current turn. A follow-up that the assistant might still process in the next turn is left out of the retry. A manual pause still holds it. This does not change the quota for the original run.
 
+If a run started by your message delegates work to a native subagent, the turn that handles its result counts toward user usage when the app can verify the original request. This applies in Main Chat, side chats and goals. Manual pauses still apply. Automatic tasks and results with no verified request use the background quota.
+
 Changes you make on the Goals or Tasks page update the conversation without starting a new run. An edit never changes which quota applies to work already in progress.
 
 ## Harness setup by provider

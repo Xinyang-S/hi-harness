@@ -15,6 +15,8 @@ type RecordValue = {
   context: RequestContext;
   pending: boolean;
   lastDeliveredRunId?: string;
+  /** Older rows could inherit userRequested across unrelated interactions on the same thread. */
+  requestedRunId?: string;
   result?: RunResult;
   resultPath?: string;
   suppressed?: string;
@@ -230,9 +232,22 @@ export function createSubagentResults(options: {
               continue;
             }
             let suppressed = goal && goal.state !== 'active' ? 'goal_inactive' : undefined;
+            let directRequest = false;
             if (record.activity.parentRunId) {
               const turn = await conversations.getRun(origin, record.activity.parentRunId);
               if (turn.state === 'cancelled') suppressed = 'parent_cancelled';
+              if (
+                !suppressed &&
+                record.requestedRunId === record.activity.parentRunId &&
+                turn.conversationId === parent.conversationId
+              ) {
+                const inputs = await conversations.humanInputsForRun(
+                  origin,
+                  parent.conversationId,
+                  record.requestedRunId,
+                );
+                directRequest = inputs.some((message) => message.messageId === turn.messageId);
+              }
             }
             const id = 'subagent-' + digest(row.id + result.nativeId);
             if (!suppressed)
@@ -240,6 +255,7 @@ export function createSubagentResults(options: {
                 conversationId: parent.conversationId,
                 clientMessageId: id,
                 wake: 'now',
+                ...(directRequest && { userAction: 'subagent_result' as const }),
                 displayText: '',
                 sourceRef: `subagent:${record.activity.childThreadId}:${result.nativeId}`,
                 trigger: {
@@ -332,6 +348,21 @@ export function createSubagentResults(options: {
         if (existing && existing.value.context.principalId !== context.principalId)
           throw new ApplicationError('forbidden', 'Subagent owner mismatch');
         if (existing?.value.activity.activityId === activity.activityId) return;
+        // A terminal notification can omit the parent. A new interaction must prove its own origin.
+        const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
+        const previous =
+          terminal &&
+          existing?.value.pending &&
+          existing.value.activity.conversationId === activity.conversationId
+            ? existing.value
+            : undefined;
+        // Preserve cancellation checks even when an interaction cannot establish usage ownership.
+        const parentRunId = activity.parentRunId ?? existing?.value.activity.parentRunId;
+        const userRequested =
+          activity.userRequested ??
+          (parentRunId === previous?.activity.parentRunId &&
+            previous?.activity.userRequested === true);
+        const requestedRunId = terminal ? previous?.requestedRunId : activity.parentRunId;
         await tx.put(collection, {
           id,
           expectedRevision: existing?.revision ?? null,
@@ -339,15 +370,15 @@ export function createSubagentResults(options: {
             context: existing?.value.context ?? context,
             activity: {
               ...activity,
-              userRequested:
-                activity.userRequested ?? existing?.value.activity.userRequested ?? false,
+              userRequested,
               ...(activity.nativeSession || existing?.value.activity.nativeSession
                 ? { nativeSession: true }
                 : {}),
-              ...(!activity.parentRunId && existing?.value.activity.parentRunId
-                ? { parentRunId: existing.value.activity.parentRunId }
-                : {}),
+              ...(parentRunId ? { parentRunId } : {}),
             },
+            ...(userRequested && requestedRunId && parentRunId === requestedRunId
+              ? { requestedRunId }
+              : {}),
             pending: true,
             ...(existing?.value.lastDeliveredRunId
               ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }

@@ -31,7 +31,8 @@ export function modelUsageSourceForTrigger(trigger: RunTrigger | undefined): Mod
         trigger.userAction === 'goal_edit' ||
         trigger.userAction === 'task_edit' ||
         trigger.userAction === 'restart_reply' ||
-        trigger.userAction === 'reply_reminder'
+        trigger.userAction === 'reply_reminder' ||
+        trigger.userAction === 'subagent_result'
         ? 'user'
         : 'background';
     case 'event':

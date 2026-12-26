@@ -156,6 +156,10 @@ Pet 目录合并发行内置资源与 dataRoot 下账号隔离的导入资源；
 
 原生子 Agent 回投由 `bootstrap/conversations/subagent-results.ts` 接入会话队列。当前仅 Codex 提供原生活动与结果读取：观察到子任务后按账号/Agent、父子线程保存归属，最终回答先写入 `dataRoot/subagent-results/` 的系统维护目录，再用稳定消息键投递所属会话；空闲唤醒、运行中追加与未知投递沿既有队列语义。已确认投递不代表用户已读。
 
+For native subagent results, the host saves the parent run ID at delegation or interaction time. A new parent turn counts toward user usage only when that run began with a verified human message in the same conversation. Older receipts without the binding use the background quota. The trigger stays platform-owned, manual pauses still apply and missing child token counts remain unknown.
+
+原生子 Agent 受托或接收追加任务时，宿主记录父运行 ID。只有核实同一会话的父运行由用户消息直接发起后，处理结果的新一轮才计入用户用量。没有该记录的旧回执仍受后台额度限制。触发来源仍是平台，手动暂停继续生效，子 Agent 未上报的用量保留为未知。
+
 已观察且持久化的待处理记录在该 Agent 恢复时补收，并每 5 秒只读核对；不重新执行调查。重复完成回执不重复投递，暂停 Goal 保留结果等待恢复，终态 Goal 或原始父 Run 已取消时保留结果但不自动唤醒。进程退出不保证原生子任务继续执行；没有终态的任务保留待核实，不推断完成。系统维护的结果文件不要求模型创建索引。临时子线程的 Skill/cwd 和 hi harness 工具继承未因此得到保证，需分别验收。其他 Runtime 不自动启用此能力。
 
 会话 Prompt transform 在事件批次解析和目标过滤之后运行。主聊、旁聊与 Goal 会话自动召回当前账号的共享本地记忆并与通知一起注入；Goal 不再按 Goal ID 隔离记忆。旁聊只转换本轮输入和事件材料，通过 nativeInstruction 送入原生会话，不携带 hi harness 主聊的人设与历史。转换不改写 MessageView 或聊天气泡；完整与 continuation 使用同一次召回。原生 subagent 不新增独立召回或工具装配。
