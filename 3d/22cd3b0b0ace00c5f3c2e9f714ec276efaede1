@@ -1,0 +1,23 @@
+packages/harness-driver-pi/src/adapters/pi-rpc.ts
+  s_8cc84325b436aa::t_68e02faa2e4472 37,39,51-55,61,104,127-129,279
+packages/harness-driver-pi/tests/fixtures/pi-rpc.mjs
+  s_8cc84325b436aa::t_1b1097fbf3dfa0 2,80-87,92-97
+packages/harness-driver-pi/tests/rpc.integration.test.mjs
+  s_8cc84325b436aa::t_9a6eabf22eb062 72-73,181-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3d22cd3b0b0ace00c5f3c2e9f714ec276efaede1",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
