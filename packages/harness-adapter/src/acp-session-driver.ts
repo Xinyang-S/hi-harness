@@ -213,6 +213,7 @@ export interface AcpStartOptions {
 }
 
 const maxFrameBytes = 16 * 1024 * 1024;
+const disconnectGraceMs = 500;
 const maxMcpBodyBytes = 2 * 1024 * 1024;
 const MCP_SERVER_NAME = 'hh';
 
@@ -254,8 +255,12 @@ export class AcpClient {
       () => undefined,
       () => undefined,
     );
-    // A peer can close its input while it is still running. Write errors arrive on stdin.
-    child.stdin.on('error', () => void this.stop().catch(() => {}));
+    // Settle pending requests immediately, but let the peer drain stdin and finish cleanup.
+    const disconnected = () =>
+      void this.shutdown('runtime_connection_lost', disconnectGraceMs).catch(() => {});
+    child.stdin.on('error', disconnected);
+    child.stdout.once('end', disconnected);
+    child.stdout.on('error', disconnected);
     child.stdout.on('data', (chunk: Buffer) => this.handleStdout(chunk));
     child.stderr.resume();
     child.on('error', (error) => this.failAll(error));
@@ -315,9 +320,9 @@ export class AcpClient {
   }
 
   private handleStdout(chunk: Buffer): void {
+    if (this.stopped) return;
     this.buffer = Buffer.concat([this.buffer, chunk]);
     if (this.buffer.length > maxFrameBytes) {
-      this.buffer = Buffer.alloc(0);
       this.failAll(new AcpTransportError('runtime_connection_lost', 'ACP frame exceeded limit'));
       void this.stop().catch(() => {});
       return;
@@ -430,28 +435,35 @@ export class AcpClient {
     });
   }
 
-  async stop(
+  stop(
     reason: 'runtime_timeout' | 'runtime_connection_lost' = 'runtime_connection_lost',
   ): Promise<void> {
+    return this.shutdown(reason, 0);
+  }
+
+  private async shutdown(reason: AcpTransportError['reason'], graceMs: number): Promise<void> {
     if (this.stopped) return this.closedPromise;
     this.stopped = true;
+    this.buffer = Buffer.alloc(0);
     this.failAll(new AcpTransportError(reason));
     try {
       this.process.stdin.end();
     } catch {}
-    if (this.process.exitCode === null && this.process.signalCode === null) {
+    const signal = (name: NodeJS.Signals) => {
+      if (this.process.exitCode !== null || this.process.signalCode !== null) return;
       try {
-        this.process.kill('SIGTERM');
+        this.process.kill(name);
       } catch {}
-      const timer = setTimeout(() => {
-        if (this.process.exitCode === null && this.process.signalCode === null) {
-          try {
-            this.process.kill('SIGKILL');
-          } catch {}
-        }
-      }, 2_000);
+    };
+    let terminate: ReturnType<typeof setTimeout> | undefined;
+    if (graceMs) terminate = setTimeout(() => signal('SIGTERM'), graceMs);
+    else signal('SIGTERM');
+    const force = setTimeout(() => signal('SIGKILL'), graceMs + 2_000);
+    try {
       await this.closedPromise;
-      clearTimeout(timer);
+    } finally {
+      clearTimeout(terminate);
+      clearTimeout(force);
     }
     return this.closedPromise;
   }
