@@ -164,7 +164,7 @@ async function createFixture(t, mockServer, options = {}) {
           createScopedSecretStore(rawSecrets, ctx, 'notifications', 'voice-call').delete(key),
       },
       now: () => harness.now,
-      verificationCooldownMs: options.verificationCooldownMs ?? 0,
+      verificationCooldownMs: 0,
       statusPollDelaysMs: [50],
       getOutputSettings: async () => harness.outputQuiet,
       resolveRun: async (_ctx, runId) => harness.runMap.get(runId) ?? null,
@@ -182,6 +182,7 @@ async function createFixture(t, mockServer, options = {}) {
       cancel(_ctx, key) {
         harness.scheduled.delete(key);
       },
+      ...options,
     });
   }
 
@@ -522,6 +523,109 @@ test('P2: restart recovers pending calls without redialing dialing calls AND res
   assert.ok(
     history.items.some((item) => item.callId === placed.callId && item.state === 'answered'),
   );
+});
+
+test('resume leaves a live dispatch dialing until its provider responds', async (t) => {
+  const mockServer = await startMockVoiceServer(t);
+  const fx = await createFixture(t, mockServer);
+  await fx.setupVerifiedWebhook();
+
+  const webhook = fx.service.registry.get('webhook');
+  const { placeCall } = webhook;
+  let duringDispatch;
+  t.mock.method(webhook, 'placeCall', async (config, input, signal) => {
+    await fx.service.resume(context);
+    duringDispatch = await fx.service.getCall(context, input.callId);
+    return placeCall(config, input, signal);
+  });
+
+  const result = await fx.service.scheduleCall(context, {
+    category: 'urgent_alert',
+    dedupeKey: 'alert:live-dispatch',
+  });
+  assert.equal(duringDispatch.state, 'dialing');
+  assert.equal(result.state, 'placed');
+  assert.equal(result.reason, undefined);
+  assert.equal(result.completedAt, undefined);
+  assert.deepEqual(
+    fx.harness.outcomes.map((record) => record.state),
+    ['placed'],
+  );
+  assert.equal(mockServer.state.calls.filter((call) => call.payload.kind === 'alert').length, 1);
+});
+
+async function placePollingTestCall(t, options) {
+  const mockServer = await startMockVoiceServer(t);
+  const fx = await createFixture(t, mockServer, options);
+  await fx.setupVerifiedWebhook(
+    '+14155550199',
+    '/voice-webhook',
+    `${mockServer.baseUrl}/voice-status/{providerCallId}`,
+  );
+  mockServer.state.webhookStatus = 'placed';
+  const call = await fx.service.sendTestCall(context);
+  return { fx, mockServer, call };
+}
+
+test('resume preserves the first status deadline and the retry delay for a placed call', async (t) => {
+  const { fx, mockServer, call } = await placePollingTestCall(t, { statusPollDelaysMs: [50, 100] });
+  const start = +fx.harness.now;
+  async function advanceTo(ms) {
+    fx.harness.now = new Date(start + ms);
+    await fx.service.resume(context);
+    await fx.fireDueTimers();
+  }
+
+  await advanceTo(40);
+  await advanceTo(50);
+  assert.equal(mockServer.state.statusPolls.length, 1);
+  mockServer.state.webhookStatus = 'answered';
+  await advanceTo(100);
+  assert.equal(mockServer.state.statusPolls.length, 1);
+  await advanceTo(150);
+  assert.equal(mockServer.state.statusPolls.length, 2);
+  assert.equal((await fx.service.getCall(context, call.callId)).state, 'answered');
+  assert.equal(fx.harness.scheduled.size, 0);
+});
+
+test('resume during the last status request does not start another polling cycle', async (t) => {
+  const { fx, mockServer } = await placePollingTestCall(t);
+  const webhook = fx.service.registry.get('webhook');
+  const { fetchStatus } = webhook;
+  t.mock.method(webhook, 'fetchStatus', async (...args) => {
+    await fx.service.resume(context);
+    return fetchStatus(...args);
+  });
+  for (let i = 0; i < 2; i++) {
+    fx.harness.now = new Date(+fx.harness.now + 50);
+    await fx.fireDueTimers();
+  }
+  assert.equal(mockServer.state.statusPolls.length, 1);
+  assert.equal((await fx.service.listCalls(context, { state: 'active' })).items.length, 0);
+  assert.equal(fx.harness.scheduled.size, 0);
+});
+
+test('a poll that finishes while resume is loading calls stays retired', async (t) => {
+  const { fx, mockServer } = await placePollingTestCall(t);
+
+  // Let the last poll retire the call between reading the active list and restoring timers.
+  const transaction = fx.storage.transaction.bind(fx.storage);
+  t.mock.method(
+    fx.storage,
+    'transaction',
+    async (...args) => {
+      const result = await transaction(...args);
+      fx.harness.now = new Date(+fx.harness.now + 50);
+      await fx.fireDueTimers();
+      return result;
+    },
+    { times: 1 },
+  );
+
+  await fx.service.resume(context);
+  fx.harness.now = new Date(+fx.harness.now + 50);
+  await fx.fireDueTimers();
+  assert.equal(mockServer.state.statusPolls.length, 1);
 });
 
 test('deduplicates repeated approval events, omits sensitive text, enforces quiet hours, and cancels on approval_resolved or kill switch', async (t) => {

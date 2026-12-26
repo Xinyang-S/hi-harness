@@ -209,8 +209,8 @@ function timerKey(context: RequestContext, callId: string): string {
   return `${dataScopeKey(context.scope)}:voice-call:${callId}`;
 }
 
-function statusTimerKey(context: RequestContext, callId: string, attempt: number): string {
-  return `${dataScopeKey(context.scope)}:voice-call-status:${callId}:${attempt}`;
+function statusTimerKey(context: RequestContext, callId: string): string {
+  return `${dataScopeKey(context.scope)}:voice-call-status:${callId}`;
 }
 
 function toPublicRecord(record: StoredCallRecord): VoiceCallRecord {
@@ -361,12 +361,6 @@ export function createVoiceCallService(
   function cancelTimer(context: RequestContext, key: string): void {
     scheduledTimers.delete(key);
     deps.cancel(context, key);
-  }
-
-  function cancelStatusPollTimers(context: RequestContext, callId: string): void {
-    for (let attempt = 0; attempt < statusPollDelaysMs.length; attempt++) {
-      cancelTimer(context, statusTimerKey(context, callId, attempt));
-    }
   }
 
   function getRegisteredProvider(id: string): VoiceCallProvider | undefined {
@@ -812,6 +806,11 @@ export function createVoiceCallService(
     }
   }
 
+  function hasStatusPoll(context: RequestContext, callId: string): boolean {
+    const key = statusTimerKey(context, callId);
+    return scheduledTimers.has(key) || inFlight.has(key);
+  }
+
   function scheduleStatusPoll(
     context: RequestContext,
     callId: string,
@@ -821,11 +820,13 @@ export function createVoiceCallService(
     attempt: number,
   ): void {
     if (closed || attempt >= statusPollDelaysMs.length) return;
+    // Only the running poll may arm a retry. Repeated resumes must preserve its deadline.
+    if (attempt === 0 && hasStatusPoll(context, callId)) return;
     const provider = getRegisteredProvider(providerId);
     if (!provider?.fetchStatus) return;
     const delayMs = statusPollDelaysMs[attempt]!;
     const atIso = new Date(+now() + delayMs).toISOString();
-    scheduleTimer(context, statusTimerKey(context, callId, attempt), atIso, async () => {
+    scheduleTimer(context, statusTimerKey(context, callId), atIso, async () => {
       const settings = await readStoredSettings(context);
       const runtime = await resolveProviderRuntime(context, settings.provider);
       if (
@@ -1417,7 +1418,7 @@ export function createVoiceCallService(
               (record.providerId !== stored.provider?.id ||
                 record.providerTargetFingerprint !== stored.provider?.targetFingerprint)
             ) {
-              cancelStatusPollTimers(context, record.callId);
+              cancelTimer(context, statusTimerKey(context, record.callId));
               stalePlacedIds.push(record.callId);
             }
           }
@@ -2036,9 +2037,11 @@ export function createVoiceCallService(
       ]);
       const currentTime = +now();
       const retiredIds: string[] = [];
+      let missingPolls: Map<string, () => void> | undefined;
       for (const record of active) {
         if (record.state === 'dialing') {
-          // A call in dialing state across a restart has an unknown external outcome; never redial.
+          // Gateway authentication also calls resume while this service is still dialing.
+          if (inFlight.has(timerKey(context, record.callId))) continue;
           const updated = await tx(context, async (t) => {
             const row = await t.get<StoredCallRecord>(REQUESTS_COLLECTION, record.callId);
             if (!row || row.value.state !== 'dialing') return null;
@@ -2080,19 +2083,32 @@ export function createVoiceCallService(
           record.providerTargetFingerprint &&
           record.providerCallId
         ) {
-          scheduleStatusPoll(
-            context,
-            record.callId,
-            record.providerId,
-            record.providerTargetFingerprint,
-            record.providerCallId,
-            0,
-          );
+          const { callId, providerId, providerTargetFingerprint, providerCallId } = record;
+          if (!inFlight.has(timerKey(context, callId)) && !hasStatusPoll(context, callId)) {
+            missingPolls ??= new Map();
+            missingPolls.set(callId, () =>
+              scheduleStatusPoll(
+                context,
+                callId,
+                providerId,
+                providerTargetFingerprint,
+                providerCallId,
+                0,
+              ),
+            );
+          }
           continue;
         }
         retiredIds.push(record.callId);
       }
       await retireFromActiveIndex(context, retiredIds);
+      if (missingPolls && !closed) {
+        // A final poll can retire a still-placed call while resume is reading its snapshot.
+        const index = await tx(context, (t) =>
+          t.get<CallIdIndex>(ACTIVE_INDEX_COLLECTION, context.principalId),
+        );
+        for (const id of index?.value.ids ?? []) missingPolls.get(id)?.();
+      }
     },
 
     isIdle: () => inFlight.size === 0,
