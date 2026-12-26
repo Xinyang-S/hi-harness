@@ -1,0 +1,23 @@
+apps/browser-extension/src/panel-watches.js
+  s_8cc84325b436aa::t_89fa571b2774c3 40,69-75
+apps/browser-extension/src/worker.js
+  s_8cc84325b436aa::t_affa70c8d5d9ea 15,740,923-926
+apps/browser-extension/tests/panel-watches.unit.test.mjs
+  s_8cc84325b436aa::t_dd105bf9285d3b 37-39,69-70,99-150,154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0a4812c4f6f6ce0ca4143befcdd791f6037ded08",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
