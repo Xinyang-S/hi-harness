@@ -1,0 +1,21 @@
+apps/desktop/src/renderer/pages/memory/embedding-progress.ts
+  s_8cc84325b436aa::t_09d6ad56065962 16,25,47-50,64-66,68,79
+apps/desktop/src/renderer/pages/memory/embedding-progress.unit.test.ts
+  s_8cc84325b436aa::t_78aabcdc1a4d5d 222-223,227,233,237-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b740958180bd24ba4eec5d8252843871df8a39b9",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
