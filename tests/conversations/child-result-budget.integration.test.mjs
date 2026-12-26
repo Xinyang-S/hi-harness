@@ -1477,3 +1477,44 @@ for (const human of [true, false]) {
     );
   }
 }
+
+for (const human of [true, false]) {
+  test('a poll cannot deliver ahead of a queued child status, next user=' + human, async (t) => {
+    const f = await fixture(t, human ? 'event' : 'main');
+    const status = (parentRunId, userRequested) =>
+      f.observe('started', {
+        activityIdKind: 'status',
+        activityId: 'running',
+        parentRunId,
+        userRequested,
+      });
+    f.childInput('first');
+    const read = f.holdRead();
+    const first = status(f.parentRunId, !human);
+    await read.started.promise;
+    const second = await f.redelegate(human);
+    f.childInput('second');
+    const next = status(second, human);
+    f.childResult('reply');
+    const completed = f.observe('completed');
+    // The timer can see the latest result while the driver still owes the
+    // first read. It must not settle it using the original parent.
+    let before;
+    try {
+      await f.resume();
+      before = await f.turns();
+    } finally {
+      read.resolve(null);
+      await Promise.all([first, next, completed]);
+    }
+    assert.equal(before.length, 2);
+    await f.resume();
+    await t.waitFor(async () => {
+      const reply = (await f.turns())[2];
+      if (human) assert.equal(reply?.state, 'succeeded');
+      else assert.equal(reply?.reason, 'background_budget_exhausted');
+    });
+    assert.equal((await f.turns()).length, 3);
+    assert.deepEqual(f.errors, []);
+  });
+}

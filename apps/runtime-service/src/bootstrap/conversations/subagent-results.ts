@@ -241,6 +241,12 @@ export function createSubagentResults(options: {
                 }
                 throw error;
               }));
+            // A poll can see a newer result while this child's status reads
+            // are still establishing its parent. Let other children progress.
+            if (captures.has(JSON.stringify([key, row.id]))) {
+              outstanding = true;
+              continue;
+            }
             // Do not change a known owner on a duplicate running status.
             // A different native input proves a new delegation on this child.
             // Older readers expose only the terminal result. Keep their
