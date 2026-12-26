@@ -3393,40 +3393,39 @@ async function bindConversationRun(runtimes, { onSubagentActivity, acknowledge }
   };
 }
 
-for (const rejected of [false, true]) {
-  test(
-    'early subagent activity checks the native turn on ' + (rejected ? 'rejection' : 'acceptance'),
-    async (t) => {
-      const runtimes = fakeRuntimes();
-      const side = await titleFixture(t, { runtimes });
-      await side.finishTurn('Hello');
-      const observed = [];
-      const run = await bindConversationRun(runtimes, {
-        async onSubagentActivity(_context, activity) {
-          observed.push([activity.activityId, activity.parentRunId, activity.userRequested]);
-        },
-        acknowledge(notify) {
-          notify({ kind: 'interacted', nativeTurnId: 'previous', activityId: 'old' });
-          notify({ kind: 'interacted', nativeTurnId: 'current', activityId: 'first' });
-          notify({ kind: 'interacted', nativeTurnId: 'current', activityId: 'second' });
-          notify({ kind: 'started', activityId: 'unversioned' });
-          notify({ kind: 'completed', activityId: 'done' });
-          if (rejected) throw new Error('dispatch rejected');
-          return { nativeRunId: 'current' };
-        },
-      });
-      t.after(() => run.finish());
-      await eventually(() => observed.length === 5);
-      const expected = rejected ? [undefined, undefined] : [runtimes.calls[0].runId, true];
-      assert.deepEqual(observed, [
-        ['old', undefined, undefined],
-        ['first', ...expected],
-        ['second', ...expected],
-        ['unversioned', ...expected],
-        ['done', undefined, undefined],
-      ]);
-    },
-  );
+for (const outcome of ['accepted', 'rejected', 'unknown']) {
+  test('early subagent activity checks the native turn on ' + outcome, async (t) => {
+    const runtimes = fakeRuntimes();
+    const side = await titleFixture(t, { runtimes });
+    await side.finishTurn('Hello');
+    const observed = [];
+    const run = await bindConversationRun(runtimes, {
+      async onSubagentActivity(_context, activity) {
+        observed.push([activity.activityId, activity.parentRunId, activity.userRequested]);
+      },
+      acknowledge(notify) {
+        notify({ kind: 'interacted', nativeTurnId: 'previous', activityId: 'old' });
+        notify({ kind: 'interacted', nativeTurnId: 'current', activityId: 'first' });
+        notify({ kind: 'interacted', nativeTurnId: 'current', activityId: 'second' });
+        notify({ kind: 'started', activityId: 'unversioned' });
+        notify({ kind: 'completed', activityId: 'done' });
+        if (outcome === 'rejected') throw new Error('dispatch rejected');
+        if (outcome === 'unknown') return { status: 'unknown', nativeRunId: null };
+        return { status: 'accepted', nativeRunId: 'current' };
+      },
+    });
+    t.after(() => run.finish());
+    await eventually(() => observed.length === 5);
+    const expected =
+      outcome !== 'accepted' ? [undefined, undefined] : [runtimes.calls[0].runId, true];
+    assert.deepEqual(observed, [
+      ['old', undefined, undefined],
+      ['first', ...expected],
+      ['second', ...expected],
+      ['unversioned', ...expected],
+      ['done', undefined, undefined],
+    ]);
+  });
 }
 
 for (const [saved, defaultPermission, expected] of [

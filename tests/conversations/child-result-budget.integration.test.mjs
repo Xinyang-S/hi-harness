@@ -1008,3 +1008,30 @@ for (const [kind, replayCurrent] of [
     },
   );
 }
+
+for (const missingOwner of [false, true]) {
+  test(
+    'a delayed same-turn interaction requires a recorded owner, missing=' + missingOwner,
+    async (t) => {
+      const f = await fixture(t);
+      const nativeTurnId = 'original';
+      await f.observe('started', { parentRunId: f.parentRunId, userRequested: true, nativeTurnId });
+      if (missingOwner) await f.legacy();
+      await f.reopen();
+      await f.redelegate(true);
+      await f.observe('interacted', { nativeTurnId, activityId: 'late-input' });
+      await f.reopen();
+      await f.observe('completed', { nativeTurnId, activityId: 'result' });
+      await f.resume();
+      if (missingOwner) {
+        await t.waitFor(async () =>
+          assert.equal((await f.turns())[2]?.reason, 'background_budget_exhausted'),
+        );
+      } else {
+        await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+        assert.equal(f.submissions[2].source, 'user');
+      }
+      assert.deepEqual(f.errors, []);
+    },
+  );
+}

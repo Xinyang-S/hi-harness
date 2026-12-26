@@ -110,18 +110,19 @@ export async function createHarnessRuntime(
         })
         .catch((error) => options.onSubagentError?.(error));
     };
-    const match = (nativeId: string | null) =>
-      activity.nativeTurnId && activity.nativeTurnId !== nativeId ? undefined : active;
-    // Old items can arrive before the new turn is acknowledged. Hold all
-    // notifications in arrival order, including terminals without a turn ID.
-    if (run && !run.receipt.nativeRunId) {
-      void run.handle.accepted.then(
-        (receipt) => deliver(match(receipt.nativeRunId)),
-        () => deliver(),
-      );
-    } else {
-      deliver(run && match(run.receipt.nativeRunId));
-    }
+    if (!run) return deliver();
+    // A rejected dispatch may resolve with unknown status and no native ID.
+    // Use the original receipt even for notifications arriving after startup.
+    void run.handle.accepted.then(
+      (receipt) => {
+        const matches =
+          receipt.status === 'accepted' &&
+          receipt.nativeRunId &&
+          (!activity.nativeTurnId || receipt.nativeRunId === activity.nativeTurnId);
+        deliver(matches ? active : undefined);
+      },
+      () => deliver(),
+    );
   });
   const native = (handle: RuntimeRunHandle) => {
     const run = runs.get(handle.runId);

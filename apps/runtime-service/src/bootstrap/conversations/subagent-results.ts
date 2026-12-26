@@ -429,13 +429,14 @@ export function createSubagentResults(options: {
   }, 5000);
   timer.unref();
   return {
-    async observe(context: RequestContext, activity: RuntimeSubagentActivity) {
+    async observe(context: RequestContext, incoming: RuntimeSubagentActivity) {
       if (closed) return;
       const key = queueKey(context);
       const id = digest(
-        activity.profileId + ':' + activity.parentThreadId + ':' + activity.childThreadId,
+        incoming.profileId + ':' + incoming.parentThreadId + ':' + incoming.childThreadId,
       );
       const write = storage.transaction(context, async (tx) => {
+        let activity = incoming;
         const existing = await tx.get<RecordValue>(collection, id);
         if (existing && existing.value.context.principalId !== context.principalId)
           throw new ApplicationError('forbidden', 'Subagent owner mismatch');
@@ -480,6 +481,21 @@ export function createSubagentResults(options: {
           if (differentTurn || lateStart) {
             await rememberActivity();
             return;
+          }
+          // An additional input can first arrive after its parent stopped.
+          // The same pending native turn can prove its original user binding.
+          if (
+            activity.kind === 'interacted' &&
+            !activity.parentRunId &&
+            activity.userRequested === undefined &&
+            pending &&
+            parent &&
+            latest.nativeTurnId === activity.nativeTurnId &&
+            (nextStart
+              ? nextStart.userRequested === true
+              : prior.userRequested === true && existing.value.requestedRunId === parent)
+          ) {
+            activity = { ...activity, parentRunId: parent, userRequested: true };
           }
         }
         const matchesPrior = prior && sameActivity(prior, activity);
@@ -582,7 +598,7 @@ export function createSubagentResults(options: {
         if (closed) return;
         contexts.set(key, structuredClone(context));
         pending.observe(key, id);
-        if (activity.kind === 'completed' || activity.kind === 'interrupted') await drain(context);
+        if (incoming.kind === 'completed' || incoming.kind === 'interrupted') await drain(context);
       });
       observations.add(work);
       try {
