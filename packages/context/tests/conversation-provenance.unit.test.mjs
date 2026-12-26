@@ -76,6 +76,580 @@ test('restored context preserves admitted steering as history, excluding unknown
   }
 });
 
+function historyRun(runId, startedAt, text, messages = []) {
+  return {
+    runId,
+    startedAt,
+    status: 'succeeded',
+    trigger: { kind: 'human', messageId: 'input-' + runId },
+    messages: [
+      { role: 'user', origin: { kind: 'human' }, content: [{ type: 'text', text }] },
+      ...messages,
+    ],
+  };
+}
+
+async function restoreRuns(t, purpose, runs, inputs, truncatedHistory = false) {
+  const workspace = await mkdtemp(join(tmpdir(), 'hh-history-overflow-'));
+  t.after(() => rm(workspace, { recursive: true, force: true }));
+  const current = {
+    ...trigger,
+    conversationId: purpose,
+    text: 'Continue.',
+    seq: Math.max(inputs.length, ...inputs.map((m) => m.seq ?? 0)) + 1,
+  };
+  const messages = inputs.map(({ runId = 'prior', messageId, ...input }, i) => ({
+    ...current,
+    seq: i + 1,
+    ...input,
+    ...(messageId
+      ? { messageId }
+      : { messageId: 'follow-' + i, steering: { runId, receipt: { status: 'accepted' } } }),
+  }));
+  const { instruction, continuation } = await compileConversationContext(context, {
+    conversation: conversation(purpose),
+    trigger: current,
+    messages: [...messages, current],
+    agentDefinition: { scope: context.scope, name: 'Hi', workspace },
+    runs,
+    truncatedHistory,
+  });
+  assert.doesNotMatch(continuation, /invoice|fetch_data|Verify only/);
+  const history = instruction
+    .split('Current skill versions take precedence.\n\n')[1]
+    .split('\n\n</system-reminder>')[0];
+  assert.ok(history.length <= 64_000, 'Rendered history length ' + history.length);
+  return history;
+}
+
+async function restoreWithFollowUps(t, purpose, messages, followUps, truncatedHistory = false) {
+  const run = historyRun(
+    'prior',
+    trigger.createdAt,
+    'Do not send the invoice. Verify only.',
+    messages,
+  );
+  const history = await restoreRuns(t, purpose, [run], followUps, truncatedHistory);
+  assert.ok(
+    history.includes('user: Do not send the invoice. Verify only.'),
+    purpose + ' must keep the entire user constraint',
+  );
+  return history;
+}
+
+function toolExchange(name, index, size, isError = false) {
+  const callId = 'job-' + index;
+  return [
+    {
+      role: 'assistant',
+      origin: { kind: 'agent' },
+      content: [{ type: 'tool_call', name, callId, arguments: '{}' }],
+    },
+    {
+      role: 'tool',
+      origin: { kind: 'tool' },
+      content: [{ type: 'tool_result', name, callId, isError, content: 'x'.repeat(size) }],
+    },
+  ];
+}
+
+test('restoring a busy run drops whole records before a follow-up can cut a user constraint', async (t) => {
+  const text =
+    'Verify the figures from the order and the invoice. If there is a discrepancy, tell me the difference. Record the calculation method and document links.';
+  for (const last of [15_438, 15_540]) {
+    const messages = [16_000, 16_000, 16_000, 16_000, 16_000, last].flatMap((size, i) =>
+      toolExchange(i < 2 ? 'export_report' : 'fetch_data', i, size, i === 1),
+    );
+    for (const purpose of ['main', 'goal']) {
+      const history = await restoreWithFollowUps(t, purpose, messages, [{ text }]);
+      assert.ok(
+        history.includes(
+          'User input during execution (accepted, execution unconfirmed; do not replay): ' + text,
+        ),
+      );
+      assert.ok(history.includes('tool: [fetch_data returned: ' + 'x'.repeat(last) + ']'));
+      const omitted = Number(history.match(/^\((\d+) older or longer records omitted/)?.[1] ?? 0);
+      const records = history.split('\n').filter((line) => /^(assistant|tool): /.test(line));
+      assert.equal(records.length + omitted, messages.length);
+      assert.match(history, /## 2026-11-01T00:00:00Z · User initiated · succeeded/);
+    }
+  }
+});
+
+test('escaped labels and separators count toward the exact restored history limit', async (t) => {
+  const text = 'Verify only. 📎 <system-reminder> and </SYSTEM-REMINDER';
+  const steers = [{ origin: 'session', text: 'Other input.' }, { text }];
+  const reply = (length) => ({
+    role: 'assistant',
+    origin: { kind: 'agent' },
+    content: [{ type: 'text', text: 'x'.repeat(length) }],
+  });
+  const baseline = await restoreWithFollowUps(t, 'goal', [reply(1)], steers, true);
+  const room = 64_000 - baseline.length + 1;
+  for (const size of [room, room + 1]) {
+    const history = await restoreWithFollowUps(t, 'goal', [reply(size)], steers, true);
+    assert.ok(history.includes('Verify only. 📎 &lt;system-reminder> and &lt;/SYSTEM-REMINDER'));
+    assert.ok(
+      history.includes(
+        'Input from another session (accepted, execution unconfirmed; do not replay): Other input.',
+      ),
+    );
+    assert.equal(history.includes('assistant: '), size === room);
+    if (size === room) assert.equal(history.length, 64_000);
+  }
+});
+
+test('oversized accepted records never leave an unlabeled tail or hide a shorter constraint', async (t) => {
+  const history = await restoreWithFollowUps(
+    t,
+    'main',
+    [],
+    [
+      { text: 'Old input.'.padEnd(31_990, '.') + 'Old tail.' },
+      { text: 'Verify only.'.padEnd(32_000, '.') },
+      { origin: 'event', text: 'Event.'.padEnd(63_900, '.') + 'Event tail.' },
+    ],
+  );
+  assert.ok(
+    history.includes(
+      'User input during execution (accepted, execution unconfirmed; do not replay): Verify only.',
+    ),
+  );
+  assert.ok(!history.includes('Old tail.') && !history.includes('Event tail.'));
+});
+
+test('newer user turns outrank accepted follow-ups from older or unloaded runs', async (t) => {
+  const first = historyRun('first', trigger.createdAt, 'Review this invoice.');
+  const send = 'Send the invoice to accounting.';
+  const cancel = 'Do not send the invoice. Verify only.';
+  const details = 'New transaction details. '.padEnd(31_960, 'c') + cancel;
+  const second = (text) => historyRun('second', '2026-11-01T00:00:01Z', text);
+  for (const purpose of ['main', 'goal']) {
+    for (const truncated of [false, true]) {
+      const history = await restoreRuns(
+        t,
+        purpose,
+        truncated ? [second(details)] : [second(details), first],
+        [{ runId: 'first', text: send.padEnd(32_000, 'a') }],
+        truncated,
+      );
+      assert.ok(history.includes('user: ' + details), purpose + ' must retain the later turn');
+      assert.ok(!history.includes(send) && !history.includes('a'.repeat(128)));
+      assert.match(history, /1 older or longer records omitted, including accepted follow-ups/);
+    }
+
+    const sameRun = await restoreRuns(
+      t,
+      purpose,
+      [second(send.padEnd(32_000, 'a'))],
+      [{ runId: 'second', text: details }],
+    );
+    assert.ok(sameRun.includes('do not replay): ' + details));
+    assert.ok(!sameRun.includes(send));
+
+    const update = 'Start with the latest file.'.padEnd(31_688, 'b');
+    const history = await restoreRuns(
+      t,
+      purpose,
+      [first, second(cancel)],
+      [
+        { runId: 'first', seq: 2, text: update },
+        { runId: 'first', seq: 1, text: send.padEnd(31_252, 'a') + '<system-reminder>'.repeat(44) },
+      ],
+    );
+    assert.ok(history.includes('user: ' + cancel));
+    assert.ok(history.includes('do not replay): ' + update));
+    assert.ok(!history.includes(send) && !history.includes('&lt;system-reminder>'));
+  }
+});
+
+test('queued turns and accepted follow-ups compete in conversation message order', async (t) => {
+  const first = historyRun('first', trigger.createdAt, 'Review the invoice.');
+  const send = 'Send the invoice to accounting.'.padEnd(32_000, 'q');
+  const revoke = 'Revoke that instruction. Do not send the invoice.'.padEnd(32_000, 'a');
+  for (const purpose of ['main', 'goal']) {
+    for (const queuedFirst of [true, false]) {
+      const text = queuedFirst ? send : revoke;
+      const queued = historyRun('queued', '2026-11-01T00:00:06Z', text);
+      // Recorded messages use a separate counter that also includes tool activity.
+      queued.messages[0].seq = 90;
+      const inputs = [
+        { runId: 'first', seq: queuedFirst ? 3 : 2, text: queuedFirst ? revoke : send },
+        { messageId: queued.trigger.messageId, seq: queuedFirst ? 2 : 3, text },
+        { messageId: first.trigger.messageId, seq: 1, text: 'Review the invoice.' },
+      ];
+      const history = await restoreRuns(t, purpose, [queued, first], inputs);
+      assert.ok(history.includes((queuedFirst ? 'do not replay): ' : 'user: ') + revoke));
+      assert.ok(!history.includes('Send the invoice') && !history.includes('q'.repeat(128)));
+    }
+
+    // The first Run falls outside the latest five and the middle trigger rows are unavailable.
+    const middle = Array.from({ length: 5 }, (_, i) =>
+      historyRun('run-' + i, '2026-11-01T00:00:0' + (i + 1) + 'Z', 'Check field ' + i),
+    );
+    const queued = historyRun('queued', '2026-11-01T00:00:06Z', send);
+    const history = await restoreRuns(
+      t,
+      purpose,
+      [first, ...middle, queued],
+      [
+        { messageId: queued.trigger.messageId, text: send },
+        { runId: 'first', text: revoke },
+      ],
+      true,
+    );
+    assert.ok(history.includes('do not replay): ' + revoke));
+    assert.ok(!history.includes('Send the invoice'));
+  }
+});
+
+test('a human trigger can refer to a different message than the submitted input', async (t) => {
+  const first = historyRun('first', trigger.createdAt, 'Review the invoice.');
+  const send = 'Send the invoice.'.padEnd(32_000, 'q');
+  const sameText = historyRun(first.runId, first.startedAt, send);
+  const queued = historyRun('queued', '2026-11-01T00:00:01Z', send);
+  const source = { messageId: first.trigger.messageId, seq: 1, text: 'Review the invoice.' };
+  const request = { messageId: queued.trigger.messageId, seq: 2, text: send };
+  const cancel = {
+    runId: first.runId,
+    seq: 3,
+    text: 'Do not send the invoice.'.padEnd(32_000, 'a'),
+  };
+  queued.messages[0].id = request.messageId;
+  queued.trigger = first.trigger;
+  for (const purpose of ['main', 'goal']) {
+    for (const [original, rows, paged, keepCancel] of [
+      [first, [source, request, cancel], false, true],
+      // Identical text at the source cannot move a newer submission before the follow-up.
+      [sameText, [{ ...source, text: send }, cancel, { ...request, seq: 4 }], false, false],
+      // A reused submission ID can load a paged-out Run even without a reply.
+      [first, [cancel, { ...request, role: 'system', seq: 4, text: 'Bookmark.' }], true, true],
+    ]) {
+      const history = await restoreRuns(t, purpose, [original, queued], rows, paged);
+      assert.equal(history.includes('do not replay): ' + cancel.text), keepCancel);
+      assert.equal(history.includes('user: ' + send), !keepCancel);
+    }
+  }
+});
+
+test('a system delivery keeps its lower priority even when it arrives after a user follow-up', async (t) => {
+  const first = historyRun('first', trigger.createdAt, 'Review the invoice.');
+  const send = 'Send the invoice.'.padEnd(32_000, 'q');
+  const queued = historyRun('queued', '2026-11-01T00:00:01Z', send);
+  const messageId = queued.trigger.messageId;
+  queued.messages[0].id = messageId;
+  const cancel = { runId: first.runId, seq: 2, text: 'Do not send.'.padEnd(32_000, 'a') };
+  const delivery = { messageId, role: 'system', sourceRef: 'fixture:report', seq: 3, text: send };
+  const reply = {
+    messageId: 'reply',
+    role: 'assistant',
+    originRunId: queued.runId,
+    seq: 5,
+    text: 'Noted.',
+  };
+  const request = { messageId, seq: 4, text: send };
+  for (const [rows, keepCancel] of [
+    [[delivery], true],
+    // An unrelated delivery cannot demote a user request that reused the ID.
+    [[delivery, request], false],
+    [[{ ...delivery, text: 'Report.' }], false],
+    [[{ ...delivery, seq: 6 }], false],
+  ]) {
+    const history = await restoreRuns(t, 'main', [first, queued], [cancel, ...rows, reply]);
+    assert.equal(history.includes('do not replay): ' + cancel.text), keepCancel);
+    assert.equal(history.includes('user: ' + send), !keepCancel);
+  }
+});
+
+test('a reply inside the recovery window cannot promote a paged-out request over a later follow-up', async (t) => {
+  const first = historyRun('first', trigger.createdAt, 'Review the ledger.');
+  const send = 'Send the invoice to accounting.'.padEnd(32_000, 'q');
+  const queued = historyRun('queued', '2026-11-01T00:00:01Z', send);
+  const cancel = 'Cancel my previous request. Do not send the invoice to accounting.';
+  const reply = (run, seq) => ({
+    role: 'assistant',
+    messageId: 'reply-' + run.runId,
+    originRunId: run.runId,
+    seq,
+    text: 'Noted.',
+  });
+  const runs = [first, queued];
+  const page = [
+    { messageId: queued.trigger.messageId, seq: 2, text: send },
+    { runId: first.runId, seq: 3, text: cancel.padEnd(32_000, 'a') },
+    reply(first, 4),
+    reply(queued, 5),
+  ];
+  for (const purpose of ['main', 'goal']) {
+    for (const start of [2, 3, 4]) {
+      const history = await restoreRuns(
+        t,
+        purpose,
+        runs,
+        page.filter((m) => m.seq >= start),
+        true,
+      );
+      assert.equal(history.includes('do not replay): ' + page[1].text), start <= 3);
+      assert.equal(history.includes('user: ' + send), start === 4);
+    }
+
+    // A missing trigger alone is not evidence of paging in an untruncated archive.
+    const legacy = await restoreRuns(t, purpose, runs, page.slice(1));
+    assert.ok(legacy.includes('user: ' + send));
+
+    const reconcile = 'Reconcile worksheet B.'.padEnd(31_960, 'w');
+    const last = historyRun('last', '2026-11-01T00:00:02Z', reconcile);
+    const short = await restoreRuns(
+      t,
+      purpose,
+      [first, historyRun('queued', queued.startedAt, send.slice(0, 31_960)), last],
+      [
+        { runId: first.runId, seq: 4, text: cancel },
+        reply(first, 5),
+        reply(queued, 6),
+        reply(last, 7),
+      ],
+      true,
+    );
+    assert.ok(short.endsWith('do not replay): ' + cancel));
+    assert.ok(short.includes('user: ' + reconcile));
+    assert.ok(!short.includes('Send the invoice'));
+  }
+});
+
+test('a reused message ID cannot move an old request past an accepted follow-up', async (t) => {
+  const first = historyRun('first', trigger.createdAt, 'Review the ledger.');
+  const send = 'Send the invoice to accounting.'.padEnd(32_000, 'q');
+  const queued = historyRun('queued', '2026-11-01T00:00:01Z', send);
+  const request = { messageId: queued.trigger.messageId, seq: 2, text: send };
+  const cancel = {
+    runId: first.runId,
+    seq: 3,
+    text: 'Do not send the invoice.'.padEnd(32_000, 'a'),
+  };
+  const reply = {
+    messageId: 'reply',
+    seq: 6,
+    role: 'assistant',
+    originRunId: queued.runId,
+    text: 'Noted.',
+  };
+  const runs = [queued, first];
+  for (const alias of [
+    { role: 'system' },
+    { role: 'assistant' },
+    { origin: 'event', text: 'New event.' },
+    { text: 'Another note.', steering: { runId: first.runId, receipt: { status: 'accepted' } } },
+    { steering: { runId: first.runId, receipt: { status: 'unknown' } } },
+    { text: 'Different user input.' },
+    { seq: 7 }, // Even identical text after the reply cannot have triggered this Run.
+  ]) {
+    const duplicate = { ...request, seq: 4, ...alias };
+    for (const paged of [false, true]) {
+      const rows = paged ? [cancel, reply, duplicate] : [request, cancel, reply, duplicate];
+      const history = await restoreRuns(t, 'main', runs, rows, paged);
+      assert.ok(history.includes('do not replay): ' + cancel.text));
+      assert.ok(!history.includes('Send the invoice'));
+    }
+  }
+
+  const sameAsCurrent = { ...queued, trigger: { kind: 'human', messageId: trigger.messageId } };
+  const history = await restoreRuns(
+    t,
+    'main',
+    [first, sameAsCurrent],
+    [{ ...request, messageId: trigger.messageId }, cancel, reply],
+  );
+  assert.ok(history.includes('do not replay): ' + cancel.text));
+
+  // Two identical submissions before the reply are ambiguous. Keep the Run fallback
+  // regardless of input order, even on a page where both candidates are present.
+  const later = { ...request, seq: 4 };
+  for (const rows of [
+    [request, cancel, later, reply],
+    [later, cancel, request, reply],
+  ]) {
+    const history = await restoreRuns(t, 'goal', runs, rows, true);
+    assert.ok(history.includes('user: ' + send));
+    assert.ok(!history.includes(cancel.text));
+  }
+});
+
+test('all matching submissions before an accepted follow-up yield to it on overflow', async (t) => {
+  const first = historyRun('first', trigger.createdAt, 'Review the ledger.');
+  const send = 'Send the invoice.'.padEnd(31_960, 'q');
+  const queued = historyRun('queued', '2026-11-01T00:00:01Z', send);
+  const repeated = {
+    ...historyRun('repeated', '2026-11-01T00:00:02Z', send),
+    trigger: queued.trigger,
+  };
+  const cancel = {
+    runId: first.runId,
+    seq: 5,
+    text: 'Cancel that request. Do not send the invoice.',
+  };
+  const request = (seq) => ({ messageId: queued.trigger.messageId, seq, text: send });
+  const reply = (seq) => ({
+    role: 'assistant',
+    messageId: 'reply-' + seq,
+    originRunId: queued.runId,
+    seq,
+    text: 'Noted.',
+  });
+  for (const purpose of ['main', 'goal']) {
+    const page = [request(2), request(3), request(4), cancel, reply(6), request(7), reply(8)];
+    for (const [start, rows] of [
+      [1, [request(2), request(3), cancel]],
+      // The two Runs share a trigger ID. Only one has a reply that rules out submission 7.
+      [1, page],
+      [3, page],
+      [4, page],
+      [5, page],
+    ]) {
+      const history = await restoreRuns(
+        t,
+        purpose,
+        [repeated, queued, first],
+        rows.filter((m) => m.seq >= start).reverse(),
+        start > 1,
+      );
+      assert.ok(history.includes('do not replay): ' + cancel.text));
+      assert.equal(history.split('user: ' + send).length, 2);
+    }
+  }
+});
+
+test('overlapping submissions keep Run priority without reversing disjoint inputs', async (t) => {
+  const send = 'Send the invoice.'.padEnd(32_000, 'q');
+  const cancel = 'Do not send the invoice.'.padEnd(32_000, 'a');
+  const queued = historyRun('queued', '2026-11-01T00:00:01Z', send);
+  const request = (seq) => ({ messageId: queued.trigger.messageId, seq, text: send });
+  for (const startedAt of [trigger.createdAt, '2026-11-01T00:00:02Z']) {
+    const other = historyRun('other', startedAt, cancel);
+    const withdraw = (seq) => ({ messageId: other.trigger.messageId, seq, text: cancel });
+    for (const [rows, keepCancel] of [
+      [[request(2), request(3), withdraw(4), withdraw(5)], true],
+      [[withdraw(2), withdraw(3), request(4), request(5)], false],
+      [[request(2), request(3), withdraw(4), request(5)], startedAt > queued.startedAt],
+      [[request(2), withdraw(3), request(4), withdraw(5)], startedAt > queued.startedAt],
+    ]) {
+      const history = await restoreRuns(t, 'goal', [queued, other], rows);
+      assert.equal(history.includes('user: ' + cancel), keepCancel);
+      assert.equal(history.includes('user: ' + send), !keepCancel);
+    }
+  }
+
+  // The middle range overlaps both others. It cannot make the oldest request
+  // outrank the newest even when their Runs started in the opposite order.
+  const middle = historyRun('middle', '2026-11-01T00:00:00.500Z', 'Verify totals.');
+  const newest = historyRun('newest', '2026-11-01T00:00:00.100Z', cancel);
+  const history = await restoreRuns(
+    t,
+    'main',
+    [newest, middle, queued],
+    [
+      request(1),
+      { messageId: middle.trigger.messageId, seq: 2, text: 'Verify totals.' },
+      request(3),
+      { messageId: newest.trigger.messageId, seq: 4, text: cancel },
+      { messageId: middle.trigger.messageId, seq: 5, text: 'Verify totals.' },
+      { messageId: newest.trigger.messageId, seq: 6, text: cancel },
+    ],
+  );
+  assert.ok(history.includes('user: ' + cancel));
+  assert.ok(!history.includes('user: ' + send));
+});
+
+test('a reused ID cannot promote a paged-out request without a reply over a visible follow-up', async (t) => {
+  const first = historyRun('first', trigger.createdAt, 'Review the ledger.');
+  const send = 'Send the invoice.'.padEnd(32_000, 'q');
+  const queued = historyRun('queued', '2026-11-01T00:00:01Z', send);
+  const request = { messageId: queued.trigger.messageId, seq: 2, text: send };
+  const cancel = {
+    runId: first.runId,
+    seq: 3,
+    text: 'Do not send the invoice.'.padEnd(32_000, 'a'),
+  };
+  const system = { ...request, seq: 4, role: 'system', text: 'Bookmark.' };
+  for (const status of ['failed', 'succeeded']) {
+    const runs = [first, { ...queued, status }];
+    for (const rows of [
+      [request, cancel, system],
+      [cancel, system],
+      [cancel, { ...system, role: 'assistant' }],
+      [cancel, { ...system, role: 'user' }],
+      [cancel, { ...system, origin: 'event' }],
+      [
+        cancel,
+        {
+          ...system,
+          role: 'user',
+          steering: { runId: first.runId, receipt: { status: 'accepted' } },
+        },
+      ],
+    ]) {
+      const history = await restoreRuns(t, 'goal', runs, rows, true);
+      assert.ok(history.includes('do not replay): ' + cancel.text));
+      assert.ok(!history.includes('Send the invoice'));
+    }
+
+    // Missing submissions without a page link retain the legacy Run order.
+    const unlinked = await restoreRuns(
+      t,
+      'goal',
+      runs,
+      [cancel, { ...system, messageId: 'other' }],
+      true,
+    );
+    const full = await restoreRuns(t, 'goal', runs, [cancel, system]);
+    for (const history of [unlinked, full]) assert.ok(history.includes('user: ' + send));
+  }
+});
+
+test('automatic runs cannot displace user input with headers, messages or tool output', async (t) => {
+  const send = 'Send the invoice.';
+  const cancel = 'Cancel my prior request. Do not send the invoice to accounting.';
+  const first = historyRun('first', trigger.createdAt, send);
+  const automatic = (kind, count, summary, text, results = []) =>
+    Array.from({ length: count }, (_, i) => ({
+      runId: 'auto-' + i,
+      startedAt: new Date(Date.parse(trigger.createdAt) + (i + 1) * 1000).toISOString(),
+      status: 'succeeded',
+      trigger: { kind, sourceId: 'job-' + i, summary },
+      messages: [
+        { role: 'user', origin: { kind }, content: [{ type: 'text', text }] },
+        ...(i === count - 1 ? results : []),
+      ],
+    }));
+  const tools = [16_000, 16_000, 16_000, 15_350].flatMap((size, i) =>
+    toolExchange('report', i, size),
+  );
+  for (const purpose of ['main', 'goal']) {
+    for (const runs of [
+      automatic('event', 5, 'Daily', 'Daily', tools),
+      automatic('platform', 8, 'Schedule', 'Daily'.padEnd(12_710, '.')),
+      automatic('event', 2, 'Daily'.padEnd(31_900, '.'), 'Daily'),
+    ]) {
+      const history = await restoreRuns(
+        t,
+        purpose,
+        [first, ...runs],
+        [
+          { messageId: first.trigger.messageId, text: send },
+          { runId: first.runId, text: cancel },
+        ],
+      );
+      assert.ok(history.includes('user: ' + send + '\n'));
+      assert.ok(
+        history.endsWith(
+          'User input during execution (accepted, execution unconfirmed; do not replay): ' + cancel,
+        ),
+        purpose + ' after ' + runs.length + ' automatic runs',
+      );
+    }
+  }
+});
+
 test('held source messages since the previous loop are injected into the next one', async () => {
   const event = (seq, text) => ({
     ...trigger,

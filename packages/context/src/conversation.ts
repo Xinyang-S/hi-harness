@@ -8,7 +8,12 @@ import { createPromptService } from '@hi-harness/prompts';
 import { enabledSkills, type Skill } from '@hi-harness/skills';
 import { ensureMemory, isCurrentAgentDefault, memoryFiles, memoryMaxChars } from './memory.js';
 import { readEnterpriseContext } from './enterprise-context.js';
-import { reminderLiteral, restoredHistoryWithSteering, writeTranscript } from './transcript.js';
+import {
+  reminderLiteral,
+  restoredHistoryWithSteering,
+  type TriggerPosition,
+  writeTranscript,
+} from './transcript.js';
 import { goalEditNotice } from './goal-edit-notice.js';
 import {
   goalContextSnapshot,
@@ -129,7 +134,7 @@ export async function compileConversationContext(
     () => {
       const earlier = input.messages.filter(
         (m) =>
-          m.messageId !== input.trigger.messageId &&
+          (m.messageId !== input.trigger.messageId || m.seq !== input.trigger.seq) &&
           (!m.steering || m.steering.receipt.status === 'accepted'),
       );
       // Held source deliveries join the next loop; queued triggers are excluded by the caller.
@@ -150,8 +155,8 @@ export async function compileConversationContext(
               m.seq > input.binding!.acceptedThroughSeq,
           )
         : [];
-      const pendingIds = new Set([...queued, ...pendingHuman].map((m) => m.messageId));
-      const historyMessages = earlier.filter((m) => !pendingIds.has(m.messageId));
+      const pending = new Set([...queued, ...pendingHuman]);
+      const historyMessages = earlier.filter((m) => !pending.has(m));
       return { queued, pendingHuman, historyMessages };
     },
     {
@@ -834,10 +839,18 @@ export async function compileConversationContext(
                       runs,
                       historyMessages
                         .filter((m) => m.steering)
-                        .map(
-                          (m) =>
-                            `${m.origin === 'event' ? 'Event update' : m.origin === 'session' ? 'Input from another session' : 'User input during execution'} (accepted, execution unconfirmed; do not replay): ${m.text}`,
-                        ),
+                        .sort((a, b) => a.seq - b.seq)
+                        .map((m) => ({
+                          runId: m.steering!.runId,
+                          seq: m.seq,
+                          human: messageSource(m) === 'human',
+                          text: `${m.origin === 'event' ? 'Event update' : m.origin === 'session' ? 'Input from another session' : 'User input during execution'} (accepted, execution unconfirmed; do not replay): ${m.text}`,
+                        })),
+                      triggerPositions(
+                        runs,
+                        historyMessages,
+                        input.truncatedHistory ? input.messages : undefined,
+                      ),
                     ),
                   ),
                 },
@@ -855,6 +868,76 @@ export async function compileConversationContext(
           );
     return history;
   }
+}
+
+function triggerPositions(
+  runs: readonly ConversationRun[],
+  messages: readonly MessageView[],
+  recoveryPage?: readonly MessageView[],
+) {
+  // Legacy IDs can repeat. The Run records the submitted text, and its first
+  // reply bounds which matching submissions could have started it.
+  const replies = new Map<string, number>();
+  type Matches = { users: number[]; firstSystem: number };
+  const inputs = new Map<string, Map<string, Matches>>();
+  const repeated: number[][] = [];
+  for (const m of messages) {
+    if (m.role === 'assistant' && m.originRunId)
+      replies.set(m.originRunId, Math.min(replies.get(m.originRunId) ?? Infinity, m.seq));
+    const systemDelivery = m.role === 'system' && m.sourceRef && !m.origin;
+    if (m.steering || (!systemDelivery && messageSource(m) !== 'human')) continue;
+    let byText = inputs.get(m.messageId);
+    if (!byText) {
+      byText = new Map();
+      inputs.set(m.messageId, byText);
+    }
+    let matches = byText.get(m.text);
+    if (!matches) {
+      matches = { users: [], firstSystem: Infinity };
+      byText.set(m.text, matches);
+    }
+    if (systemDelivery) matches.firstSystem = Math.min(matches.firstSystem, m.seq);
+    else {
+      if (matches.users.length === 1) repeated.push(matches.users);
+      matches.users.push(m.seq);
+    }
+  }
+  // Several Runs can share a group but have different reply cutoffs.
+  for (const seqs of repeated) seqs.sort((a, b) => a - b);
+  // Recovery loads Runs by every ID on the page, including pending inputs.
+  // A reused ID can bring back a Run even if it produced no reply.
+  const pageIds = recoveryPage && new Set(recoveryPage.map((m) => m.messageId));
+  const positions = new Map<string, TriggerPosition>();
+  for (const run of runs) {
+    const submitted = run.messages[0];
+    if (run.trigger.kind !== 'human' || submitted?.origin.kind !== 'human') continue;
+    const { content } = submitted;
+    if (content.length !== 1 || content[0]?.type !== 'text') continue;
+    // The first record identifies the submission. An explicit trigger can name another message.
+    const messageId = submitted.id || run.trigger.messageId;
+    const reply = replies.get(run.runId) ?? Infinity;
+    const matches = inputs.get(messageId)?.get(content[0].text);
+    const seqs = matches?.users;
+    if (!seqs?.length || seqs[0]! >= reply) {
+      // A delivery with a source reference can start a human-triggered Run.
+      // If only system rows match, keep it out of the user input budget.
+      if (matches && matches.firstSystem < reply) positions.set(run.runId, 'system');
+      else if (pageIds && (replies.has(run.runId) || pageIds.has(messageId)))
+        positions.set(run.runId, 'before-window');
+      continue;
+    }
+    // Bound the possible submissions without rescanning a shared group per Run.
+    let low = 1;
+    let high = seqs.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (seqs[mid]! < reply) low = mid + 1;
+      else high = mid;
+    }
+    const first = seqs[0]!;
+    positions.set(run.runId, low === 1 ? first : { first, last: seqs[low - 1]! });
+  }
+  return positions;
 }
 
 function messageSource(message: MessageView): 'human' | 'event' | 'session' | 'platform' {

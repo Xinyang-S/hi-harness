@@ -123,7 +123,10 @@ const triggerLabel = (run: ConversationRun) =>
 interface Line {
   run: number;
   order: number;
-  human: boolean;
+  seq?: number;
+  lastSeq?: number;
+  beforeWindow?: true;
+  kind: 'human' | 'header' | 'other';
   text: string;
   result?: ToolResult;
 }
@@ -176,13 +179,15 @@ function renderedLineLength(text: string) {
   return text.includes('<') ? reminderLiteral(text + '\n').length - 1 : text.length;
 }
 
+export type TriggerPosition = number | { first: number; last: number } | 'before-window' | 'system';
+type FollowUp = { runId: string; seq: number; human: boolean; text: string };
+
 export function restoredHistoryWithSteering(
   runs: readonly ConversationRun[],
-  steering: readonly string[],
+  steering: readonly FollowUp[],
+  triggerPositions: ReadonlyMap<string, TriggerPosition>,
 ): string {
-  const suffix = steering.length ? '\n' + steering.join('\n') : '';
-  const history = selectHistory(runs, restoredHistoryMaxChars, renderedLineLength(suffix));
-  return (history + suffix).slice(-restoredHistoryMaxChars);
+  return selectHistory(runs, restoredHistoryMaxChars, steering, triggerPositions);
 }
 
 /**
@@ -194,20 +199,60 @@ export function restoredHistory(
   runs: readonly ConversationRun[],
   budget = restoredHistoryMaxChars,
 ): string {
-  return selectHistory(runs, budget, 0);
+  return selectHistory(runs, budget);
 }
 
-function selectHistory(runs: readonly ConversationRun[], budget: number, reserved: number): string {
+// Only disjoint submission ranges establish precedence. Overlap is not
+// transitive, so a pairwise sort with a Run tie-breaker would be inconsistent.
+function submissionOrder(candidates: Line[]) {
+  const inputs = candidates.filter((line) => line.seq !== undefined);
+  if (!inputs.some((line) => line.lastSeq !== undefined))
+    return inputs.sort((a, b) => b.seq! - a.seq!);
+
+  // A line is eligible when no other input is provably newer. Keep the
+  // first eligible line in Run order. A tree of endpoint maxima lets us
+  // find and remove it in logarithmic time even with many repeated IDs.
+  const base = 2 ** Math.ceil(Math.log2(inputs.length));
+  const first = new Float64Array(base * 2).fill(-Infinity);
+  const last = new Float64Array(base * 2).fill(-Infinity);
+  const update = (i: number) => {
+    first[i] = Math.max(first[2 * i]!, first[2 * i + 1]!);
+    last[i] = Math.max(last[2 * i]!, last[2 * i + 1]!);
+  };
+  inputs.forEach((line, i) => {
+    first[base + i] = line.seq!;
+    last[base + i] = line.lastSeq ?? line.seq!;
+  });
+  for (let i = base - 1; i > 0; i--) update(i);
+  const ordered: Line[] = [];
+  while (ordered.length < inputs.length) {
+    const latestStart = first[1]!;
+    let i = 1;
+    while (i < base) i = last[2 * i]! >= latestStart ? 2 * i : 2 * i + 1;
+    ordered.push(inputs[i - base]!);
+    first[i] = -Infinity;
+    last[i] = -Infinity;
+    for (i = Math.floor(i / 2); i > 0; i = Math.floor(i / 2)) update(i);
+  }
+  return ordered;
+}
+
+function selectHistory(
+  runs: readonly ConversationRun[],
+  budget: number,
+  steering?: readonly FollowUp[],
+  triggerPositions?: ReadonlyMap<string, TriggerPosition>,
+): string {
   const ordered = [...runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   const recentFrom = Math.max(0, ordered.length - restoredRunsInFull);
   const lines: Line[] = [];
   const headers: Line[] = [];
   ordered.forEach((run, index) => {
     const recent = index >= recentFrom;
-    const header = {
+    const header: Line = {
       run: index,
       order: lines.length,
-      human: true,
+      kind: 'header',
       text: `## ${run.startedAt} · ${triggerLabel(run)} · ${run.status}`,
     };
     lines.push(header);
@@ -217,7 +262,17 @@ function selectHistory(runs: readonly ConversationRun[], budget: number, reserve
       let text = `${message.role}: ${message.content.map(contentText).join(' ')}`;
       if (!recent && !human && text.length > earlierMessageMaxChars)
         text = text.slice(0, earlierMessageMaxChars) + '…';
-      const line: Line = { run: index, order: lines.length, human, text };
+      const line: Line = { run: index, order: lines.length, kind: human ? 'human' : 'other', text };
+      if (human && run.trigger.kind === 'human' && message === run.messages[0]) {
+        const position = triggerPositions?.get(run.runId);
+        if (position === 'system') line.kind = 'other';
+        else if (position === 'before-window') line.beforeWindow = true;
+        else if (typeof position === 'number') line.seq = position;
+        else if (position) {
+          line.seq = position.first;
+          line.lastSeq = position.last;
+        }
+      }
       const [part] = message.content;
       if (
         message.role === 'tool' &&
@@ -229,34 +284,63 @@ function selectHistory(runs: readonly ConversationRun[], budget: number, reserve
       lines.push(line);
     }
   });
-  const size = (line: Line) => line.text.length + 1;
+  // Keep follow-ups at the end in delivery order. Use the owning Run as a fallback
+  // when trigger rows are missing from the loaded history.
+  const records = lines.length;
+  if (steering?.length) {
+    const runIndex = new Map(ordered.map((run, index) => [run.runId, index]));
+    for (const { runId, seq, human, text } of steering) {
+      lines.push({
+        run: runIndex.get(runId) ?? -1,
+        order: lines.length,
+        kind: human ? 'human' : 'other',
+        text,
+        ...(human && { seq }),
+      });
+    }
+  }
+  // The standalone summary budgets raw records. The prompt budgets the rendered
+  // text, with one separator between records and no trailing separator.
+  const rendered = steering !== undefined;
+  const limit = rendered ? budget + 1 : budget;
+  const size = ({ text }: Line) =>
+    (rendered && text.length <= budget ? renderedLineLength(text) : text.length) + 1;
+  // Budget user input across all Runs before any header or automated work.
+  // The standalone summary keeps its original recent-Run priority.
+  const priority = (line: Line) => {
+    if (rendered && line.kind === 'human') return line.beforeWindow ? 1 : 0;
+    const group = line.run >= recentFrom ? 2 : 4;
+    return line.kind === 'other' ? group + 1 : group;
+  };
+  const candidates = [...lines].sort(
+    (a, b) => priority(a) - priority(b) || b.run - a.run || b.order - a.order,
+  );
+  // A queued turn can start after a later follow-up. Order comparable inputs
+  // by submission, leaving unmapped inputs in their Run positions.
+  const submitted = submissionOrder(candidates);
+  let next = 0;
   const kept = new Set<Line>();
   const skippedResults: { line: Line; result: ToolResult }[] = [];
   let used = 0;
-  const take = (candidates: Line[]) => {
-    for (const line of candidates) {
-      if (used + size(line) > budget) {
-        if (line.result) skippedResults.push({ line, result: line.result });
-        continue;
-      }
-      kept.add(line);
-      used += size(line);
+  for (const candidate of candidates) {
+    const line = candidate.seq === undefined ? candidate : submitted[next++]!;
+    const length = size(line);
+    if (used + length > limit) {
+      if (line.result) skippedResults.push({ line, result: line.result });
+      continue;
     }
-  };
-  const newestFirst = (a: Line, b: Line) => b.order - a.order;
-  const recent = lines.filter((line) => line.run >= recentFrom);
-  const earlier = lines.filter((line) => line.run < recentFrom);
-  // Recent loops: human messages first, then everything else, both newest first.
-  take(recent.filter((line) => line.human).sort(newestFirst));
-  take(recent.filter((line) => !line.human).sort(newestFirst));
-  // Earlier loops fill what is left, again preferring humans and newer lines.
-  take(earlier.filter((line) => line.human).sort(newestFirst));
-  take(earlier.filter((line) => !line.human).sort(newestFirst));
+    kept.add(line);
+    used += length;
+  }
+  const missingFollowUps = lines.slice(records).some((line) => !kept.has(line));
   const notice = (count: number) =>
-    `(${count} older or longer records omitted. See the transcript file.)`;
+    missingFollowUps
+      ? `(${count} older or longer records omitted, including accepted follow-ups.)`
+      : `(${count} older or longer records omitted. See the transcript file.)`;
   // Keep the original message selection. Only add a receipt if its binding,
   // the remaining omission notice and all accepted steering fit together.
-  if (skippedResults.length && used + reserved < budget) {
+  let reserved = 0;
+  if (!steering && skippedResults.length && used < budget) {
     for (const line of kept) reserved += renderedLineLength(line.text) - line.text.length;
   }
   let tools: ReturnType<typeof indexCalls> | undefined;
@@ -279,9 +363,20 @@ function selectHistory(runs: readonly ConversationRun[], budget: number, reserve
     kept.add(line);
     used += binding.length + rendered + 1;
   }
+  // Make room for the actual count only on overflow. Human messages and
+  // accepted inputs take precedence over this optional reminder.
+  const noticeFits = () => used + notice(lines.length - kept.size).length <= budget;
+  if (rendered && kept.size < lines.length && !noticeFits()) {
+    for (const line of [...kept].reverse()) {
+      if (line.kind !== 'other' || line.order >= records) continue;
+      kept.delete(line);
+      used -= size(line);
+      if (noticeFits()) break;
+    }
+  }
   const omitted = lines.length - kept.size;
   return [
-    ...(omitted ? [notice(omitted)] : []),
+    ...(omitted && (!rendered || noticeFits()) ? [notice(omitted)] : []),
     ...lines.filter((line) => kept.has(line)).map((line) => line.text),
   ].join('\n');
 }

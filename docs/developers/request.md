@@ -32,6 +32,12 @@ The Gateway resolves uploaded attachment IDs on the Runtime host. The conversati
 
 For runtimes that accept image blocks or image links, a turn can include up to eight distinct images of up to 20 MiB each. Inline images have a combined limit of 40 MiB before Base64 encoding. If preparation rejects a new image, correct the attachment and send again. When delivery is uncertain, retrying the same message ID checks the original execution without replaying it.
 
+## Resume work after a new native session starts
+
+When Main Chat or a goal restores recorded runs, the history section has a shared limit of 64,000 UTF-16 code units. Recent user messages and accepted follow-ups compete for that space with tool output. The host gives recent user input priority and drops whole records that do not fit. For example, a large tool result can be left out so that “Do not send the invoice” stays intact.
+
+An accepted follow-up may still be unprocessed. Check the saved conversation before repeating an action. If the user inputs alone exceed the limit, some older inputs can be absent from the restored history.
+
 ## Format an assistant reply
 
 Desktop, Web and mobile render Markdown in assistant replies. They preserve line breaks in prose and support six heading levels, bold, italics, strikethrough, quotes, horizontal rules, nested lists, read-only task lists, aligned tables, HTTP(S) links and inline or fenced code. On mobile, link labels support inline formatting, and an escaped pipe in a table code span displays as a single pipe. User messages keep their original formatting characters. Raw HTML does not run.

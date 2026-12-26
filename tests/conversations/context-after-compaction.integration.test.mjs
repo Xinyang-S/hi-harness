@@ -304,6 +304,39 @@ test('a runtime switch restores one oversized tool receipt after repeated compac
   assert.equal(f.sentInstructions.length, 4);
 });
 
+for (const origin of ['default', 'human']) {
+  test(`a sourced delivery with a ${origin} trigger cannot crowd out a later user cancellation`, async (t) => {
+    const f = await fixture(t);
+    const { conversationId } = f.conversation;
+    const { conversations } = f.bundle;
+    const finish = await f.holdTurn('Check this invoice.');
+    const [first] = (await conversations.history(context, conversationId, { limit: 1 })).items;
+    const delivery = await conversations.deliver(context, {
+      conversationId,
+      clientMessageId: randomUUID(),
+      text: 'Submit the invoice.'.padEnd(32_000, 'q'),
+      sourceRef: 'fixture:report',
+      ...(origin === 'human' && { trigger: { kind: 'human', messageId: first.messageId } }),
+      wake: 'now',
+      steer: false,
+    });
+    assert.equal(delivery.message.role, 'system');
+    assert.equal(delivery.status, 'queued');
+    const cancel = 'Do not submit the invoice.'.padEnd(32_000, 'w');
+    await f.steer(cancel);
+    await finish();
+    await eventually(async () =>
+      (await conversations.snapshot(context)).turns.some(
+        (turn) => turn.turnId === delivery.turn.turnId && turn.state === 'succeeded',
+      ),
+    );
+    await f.restart();
+    const restored = await f.runTurn(conversationId, 'Continue.');
+    assert.ok(restored.includes('do not replay): ' + cancel));
+    assert.doesNotMatch(restored, /Submit the invoice|q{100}/);
+  });
+}
+
 test('accepted receipt arriving after compaction cannot restore the pre-compaction snapshots', async (t) => {
   const f = await fixture(t);
   const finish = await f.holdTurn('ORIGINAL_LATE_RECEIPT_REQUEST');
