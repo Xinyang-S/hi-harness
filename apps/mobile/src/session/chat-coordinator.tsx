@@ -54,6 +54,7 @@ export interface OptimisticUserMessage {
   readonly quoteText?: string | undefined;
 }
 
+type OpeningChat = { conversationId?: string };
 type PageState = { cursor?: string | undefined; pending?: boolean; failed?: boolean };
 type SidechatPaging = { active: PageState; archived: PageState };
 const emptyPaging: SidechatPaging = { active: {}, archived: {} };
@@ -211,9 +212,9 @@ function matchesHistoryAnchor(
   );
 }
 
-// Opening reads only the newest page. A wider cache can have a different cursor even
-// when the entire new page matches its tail. Keep only a contiguous overlap by ID.
-function openingPrefixLength(previous: ChatSnapshot, incoming: ChatSnapshot): number {
+// A recovered window can be wider than the next live read. Keep its earlier
+// cursor only when the previous suffix matches the new page by ID.
+function historyPrefixLength(previous: ChatSnapshot, incoming: ChatSnapshot): number {
   const first = incoming.messages[0];
   if (!first || incoming.hasEarlier === false) return 0;
   const start = previous.messages.findIndex((message) => message.id === first.id);
@@ -290,7 +291,9 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
 
   const clientRef = useRef<ChatClientInstance | null>(null);
   const watchSubRef = useRef<ChatSubscription | null>(null);
-  const earlierRequest = useRef<number | null>(null);
+  const openingRef = useRef<OpeningChat | null>(null);
+  const earlierRequest = useRef<HistoryAnchor | null>(null);
+  const snapshotVersion = useRef(0);
   // The SDK and the offline cache must see the same committed window, even when
   // the opening read and a page load finish in one React batch.
   const loadedLimitRef = useRef(history.limit);
@@ -298,6 +301,10 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     loadedLimitRef.current = history.limit;
     const { snapshot, cacheWrite } = history;
+    if (earlierRequest.current && !matchesHistoryAnchor(snapshot, earlierRequest.current)) {
+      earlierRequest.current = null;
+      setLoadingEarlier(false);
+    }
     if (!snapshot || !cacheWrite || cacheWrite === lastCacheWrite.current) return;
     lastCacheWrite.current = cacheWrite;
     writeCachedSnapshot(cacheWrite.scopeKey, snapshot.conversationId, snapshot);
@@ -312,8 +319,6 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   snapshotRef.current = snapshot;
   const targetRef = useRef<ActiveChatTarget>(target);
   targetRef.current = target;
-  const profilesRef = useRef<ChatProfile[]>(profiles);
-  profilesRef.current = profiles;
   const scopeGuardRef = useRef<AsyncScopeGuard>(new AsyncScopeGuard());
   scopeGuardRef.current.setEpoch(session?.epoch ?? null);
 
@@ -339,13 +344,14 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   useLayoutEffect(() => {
-    const prev = clientRef.current;
     clientRef.current = client;
     return () => {
       watchSubRef.current?.close();
       watchSubRef.current = null;
+      clientRef.current = null;
+      openingRef.current = null;
+      earlierRequest.current = null;
       client?.close();
-      if (prev && prev !== client) prev.close();
     };
   }, [client]);
 
@@ -547,28 +553,27 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
     }
   }, [checkError, session, refreshSidechats]);
 
-  const applyLiveSnapshot = useCallback(
-    (incoming: ChatSnapshot, expectedEpoch: number, expectedTargetSeq: number, opening = false) => {
-      if (!scopeGuardRef.current.isEpochActive(expectedEpoch)) return;
-      if (!scopeGuardRef.current.isTargetRequestCurrent(expectedEpoch, expectedTargetSeq)) {
-        return;
-      }
+  const commitSnapshot = useCallback(
+    (incoming: ChatSnapshot, expectedEpoch: number, expectedTargetSeq: number) => {
+      if (!scopeGuardRef.current.isTargetRequestCurrent(expectedEpoch, expectedTargetSeq))
+        return false;
+      snapshotVersion.current++;
+      const opening = !watchSubRef.current;
       const scopeKey = currentScopeKeyRef.current;
       const cacheWrite = scopeKey
         ? { scopeKey, main: targetRef.current.kind === 'main' }
         : undefined;
-      const pagingOnOpen = opening && earlierRequest.current === expectedTargetSeq;
+      const pagingOnOpen = opening && earlierRequest.current !== null;
       setHistory((loaded) => {
         const prev = loaded.snapshot;
         const nextSnap: ChatSnapshot = { ...incoming };
         let prefix = 0;
         if (
           prev?.conversationId === incoming.conversationId &&
-          (pagingOnOpen || loaded.limit > historyPageSize)
+          (pagingOnOpen || loaded.limit > historyPageSize) &&
+          (opening || prev.messages.length > incoming.messages.length)
         ) {
-          prefix = opening
-            ? openingPrefixLength(prev, incoming)
-            : prev.messages.length - incoming.messages.length;
+          prefix = historyPrefixLength(prev, incoming);
         }
         if (prev && prefix > 0) {
           nextSnap.messages = mergeEarlierMessages(
@@ -594,89 +599,34 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         );
       }
       setChatError(null);
+      return true;
     },
     [],
   );
 
-  const resolveConversationAndWatch = useCallback(
-    async (chatTarget: ActiveChatTarget) => {
-      watchSubRef.current?.close();
-      watchSubRef.current = null;
-      setChatError(null);
+  const reportChatError = useCallback(
+    (error: unknown) => {
+      checkError(error);
+      setLoading(false);
+      setSyncState('disconnected');
+      setChatError(error instanceof Error ? error.message : 'Unable to load conversation');
+    },
+    [checkError],
+  );
 
-      const reqSeq = scopeGuardRef.current.beginTargetRequest();
-      setLoadingEarlier(false);
-
-      // Immediately show cached snapshot if available (zero blank flash + offline viewing)
-      const cacheKey =
-        chatTarget.kind === 'main'
-          ? 'main'
-          : chatTarget.kind === 'goal'
-            ? `goal:${chatTarget.goalId}`
-            : chatTarget.conversationId;
-      const scopeKey = currentScopeKeyRef.current;
-      const cached = scopeKey ? readCachedSnapshot(scopeKey, cacheKey) : null;
-      setHistory(cached ? { snapshot: cached, limit: historyPageSize } : emptyHistory);
-
+  const applyLiveSnapshot = useCallback(
+    (initialSnap: ChatSnapshot, epoch: number, reqSeq: number) => {
       const c = clientRef.current;
       const activeSession = session;
-      if (!c || !activeSession || isOfflineBrowsing) {
-        setLoading(false);
-        setSyncState('disconnected');
-        return;
-      }
+      if (!c || !activeSession) return;
+      if (!commitSnapshot(initialSnap, epoch, reqSeq) || watchSubRef.current) return;
+      const current = () => scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq);
 
-      const epoch = activeSession.epoch;
+      // A successful command from cache can supersede a failed or still pending opening read.
+      openingRef.current = null;
+      setLoading(false);
       setSyncState('connecting');
-      setLoading(true);
       try {
-        let initialSnap: ChatSnapshot;
-
-        if (chatTarget.kind === 'main') {
-          try {
-            const info = await c.mainConversation();
-            if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-            initialSnap = await c.get(info.conversationId, historyPageSize, { paged: true });
-          } catch (err) {
-            if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-            if (isAuthError(err)) throw err;
-            // Create main conversation lazily using first available runtime profile
-            const availableProfiles =
-              profilesRef.current.length > 0
-                ? profilesRef.current
-                : await c.profiles(undefined, 'selection').catch(() => []);
-            if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-            const ready =
-              availableProfiles.find((p) => p.availability === 'ready') ?? availableProfiles[0];
-            if (!ready) {
-              // No runtime profile yet; fall back to Gateway core main conversation if any
-              const mainConv = await activeSession.transport.gateway.main();
-              if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-              initialSnap = await c.get(mainConv.conversationId, historyPageSize, { paged: true });
-            } else {
-              initialSnap = await c.main(ready.profileId);
-            }
-          }
-        } else if (chatTarget.kind === 'goal') {
-          try {
-            const info = await c.goalConversationInfo(chatTarget.goalId);
-            if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-            initialSnap = await c.get(info.conversationId, historyPageSize, { paged: true });
-          } catch (err) {
-            if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-            if (isAuthError(err)) throw err;
-            const ready =
-              profilesRef.current.find((p) => p.availability === 'ready') ?? profilesRef.current[0];
-            if (!ready) throw err;
-            initialSnap = await c.goalConversation(chatTarget.goalId, ready.profileId);
-          }
-        } else {
-          initialSnap = await c.get(chatTarget.conversationId, historyPageSize, { paged: true });
-        }
-
-        if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-        applyLiveSnapshot(initialSnap, epoch, reqSeq, true);
-
         // Open real-time WSS invalidation subscription via @hi-harness/client-sdk watchChat
         let lastUpdate = lastSidechatUpdate(initialSnap.events);
         const subscription = c.watch(initialSnap.conversationId, {
@@ -684,11 +634,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
           paged: true,
           limit: () => loadedLimitRef.current,
           onSnapshot: (updated) => {
-            applyLiveSnapshot(updated, epoch, reqSeq);
-            if (
-              chatTarget.kind !== 'main' ||
-              !scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)
-            )
+            if (!commitSnapshot(updated, epoch, reqSeq) || targetRef.current.kind !== 'main')
               return;
             const key = lastSidechatUpdate(updated.events);
             if (key && key !== lastUpdate) {
@@ -697,10 +643,10 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
             }
           },
           onState: (state) => {
-            if (scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) setSyncState(state);
+            if (current()) setSyncState(state);
           },
           onError: (err) => {
-            if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
+            if (!current()) return;
             if (
               err.message.includes('unauthorized') ||
               err.message.includes('device_revoked') ||
@@ -710,29 +656,59 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
             }
           },
         });
-        if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) {
+        if (!current()) {
           subscription.close();
           return;
         }
         watchSubRef.current = subscription;
       } catch (error) {
-        if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) return;
-        checkError(error);
-        setSyncState('disconnected');
-        setChatError(error instanceof Error ? error.message : 'Unable to load conversation');
-      } finally {
-        if (scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq)) setLoading(false);
+        // A connection failure must not turn an accepted send into a retryable message.
+        if (current()) reportChatError(error);
       }
     },
-    [
-      applyLiveSnapshot,
-      checkError,
-      handleAuthInvalidated,
-      isOfflineBrowsing,
-      session,
-      refreshSidechats,
-    ],
+    [commitSnapshot, handleAuthInvalidated, refreshSidechats, reportChatError, session],
   );
+
+  const refreshCurrentChat = useCallback(async () => {
+    if (client !== clientRef.current || target !== targetRef.current) return;
+    if (watchSubRef.current) {
+      watchSubRef.current.refresh();
+      return;
+    }
+    // Retrying an open retires old page reads while leaving pending commands valid.
+    earlierRequest.current = null;
+    setLoadingEarlier(false);
+    if (!client || !session || isOfflineBrowsing) {
+      setLoading(false);
+      setSyncState('disconnected');
+      return;
+    }
+
+    const epoch = session.epoch;
+    const reqSeq = scopeGuardRef.current.currentTargetRequest();
+    const opening: OpeningChat = {};
+    openingRef.current = opening;
+    const pending = () =>
+      openingRef.current === opening && scopeGuardRef.current.isTargetRequestCurrent(epoch, reqSeq);
+    setSyncState('connecting');
+    setLoading(true);
+    try {
+      // Metadata reads create missing chats. Opening by profile would change the saved Runtime.
+      const info =
+        target.kind === 'main'
+          ? await client.mainConversation()
+          : target.kind === 'goal'
+            ? await client.goalConversationInfo(target.goalId)
+            : target;
+      if (!pending()) return;
+      // A removed Runtime can prevent the first snapshot. Keep the ID for an explicit switch.
+      if (target.kind !== 'conversation') opening.conversationId = info.conversationId;
+      const initialSnap = await client.get(info.conversationId, historyPageSize, { paged: true });
+      if (pending()) applyLiveSnapshot(initialSnap, epoch, reqSeq);
+    } catch (error) {
+      if (pending()) reportChatError(error);
+    }
+  }, [applyLiveSnapshot, client, isOfflineBrowsing, reportChatError, session, target]);
 
   // Hydrate cached workspace lists immediately for instant startup & offline browsing
   useEffect(() => {
@@ -756,17 +732,27 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
     void refreshWorkspaceLists();
   }, [refreshWorkspaceLists, session]);
 
-  // Catch up on foreground resume (background/lock-screen recovery)
-  useEffect(() => {
-    if (foregroundCount === 0 || !session) return;
-    watchSubRef.current?.refresh();
-    void refreshWorkspaceLists();
-  }, [foregroundCount, refreshWorkspaceLists, session]);
-
+  // Start a new visit when the target or account changes.
   useLayoutEffect(() => {
+    watchSubRef.current?.close();
+    watchSubRef.current = null;
+    openingRef.current = null;
+    scopeGuardRef.current.beginTargetRequest();
     setOptimisticSends([]);
-    void resolveConversationAndWatch(target);
-  }, [resolveConversationAndWatch, target]);
+    setChatError(null);
+    const cached = currentScopeKey ? readCachedSnapshot(currentScopeKey, draftTargetKey) : null;
+    setHistory(cached ? { snapshot: cached, limit: historyPageSize } : emptyHistory);
+    void refreshCurrentChat();
+  }, [currentScopeKey, draftTargetKey, refreshCurrentChat]);
+
+  const lastForeground = useRef(foregroundCount);
+  useEffect(() => {
+    if (lastForeground.current === foregroundCount) return;
+    lastForeground.current = foregroundCount;
+    if (!session) return;
+    void refreshCurrentChat();
+    void refreshWorkspaceLists();
+  }, [foregroundCount, refreshCurrentChat, refreshWorkspaceLists, session]);
 
   const openMainChat = useCallback(() => setTarget({ kind: 'main' }), []);
   const openGoalChat = useCallback(
@@ -779,14 +765,6 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       setTarget({ kind: 'conversation', conversationId, ...(title ? { title } : {}) }),
     [],
   );
-
-  const refreshCurrentChat = useCallback(async () => {
-    if (watchSubRef.current) {
-      watchSubRef.current.refresh();
-      return;
-    }
-    await resolveConversationAndWatch(targetRef.current);
-  }, [resolveConversationAndWatch]);
 
   // A retained handler must never page or send using another target's snapshot.
   const currentTargetSnapshot = useCallback(() => {
@@ -802,17 +780,15 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
     const epoch = session.epoch;
     const seq = scopeGuardRef.current.currentTargetRequest();
     // Both history controls can fire before React commits their disabled state.
-    if (earlierRequest.current === seq) return;
-    earlierRequest.current = seq;
+    if (earlierRequest.current) return;
+    earlierRequest.current = anchor;
+    const pending = () =>
+      earlierRequest.current === anchor && scopeGuardRef.current.isTargetRequestCurrent(epoch, seq);
     const pagingOnOpen = !watchSubRef.current;
     setLoadingEarlier(true);
     try {
       const page = await c.get(anchor.conversationId, historyPageSize, anchor.cursor);
-      if (
-        page.conversationId !== anchor.conversationId ||
-        !scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)
-      )
-        return;
+      if (page.conversationId !== anchor.conversationId || !pending()) return;
       // A fresh window may already be queued in this same batch. Only count a page we prepend.
       setHistory((loaded) => {
         const prev = loaded.snapshot;
@@ -834,16 +810,36 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         };
       });
     } catch (error) {
-      if (scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)) {
+      if (pending()) {
         checkError(error);
       }
     } finally {
-      if (scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)) {
+      if (pending()) {
         earlierRequest.current = null;
         setLoadingEarlier(false);
       }
     }
   }, [checkError, currentTargetSnapshot, session]);
+
+  const beginSnapshotCommand = useCallback(
+    (epoch: number) => {
+      const seq = scopeGuardRef.current.currentTargetRequest();
+      const version = snapshotVersion.current;
+      const current = () => scopeGuardRef.current.isTargetRequestCurrent(epoch, seq);
+      return {
+        current,
+        commit(receipt: ChatSnapshot) {
+          if (!current()) return false;
+          // A read that finished during the command may already contain its final reply.
+          // Reconcile from the server without replacing that read or replaying the command.
+          if (snapshotVersion.current !== version) void refreshCurrentChat();
+          else applyLiveSnapshot(receipt, epoch, seq);
+          return true;
+        },
+      };
+    },
+    [applyLiveSnapshot, refreshCurrentChat],
+  );
 
   const sendMessage = useCallback<ChatCoordinatorValue['sendMessage']>(
     async ({ text, quote, quotePreviewText, references, attachmentIds, retryClientMessageId }) => {
@@ -854,7 +850,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       if (!c || !current || !activeSession || (!trimmed && !attachmentIds?.length)) return false;
 
       const epoch = activeSession.epoch;
-      const seq = scopeGuardRef.current.currentTargetRequest();
+      const command = beginSnapshotCommand(epoch);
       const clientMessageId = retryClientMessageId ?? makeClientMessageId();
       setOptimisticSends((prev) => [
         ...prev.filter((item) => item.clientMessageId !== clientMessageId),
@@ -878,8 +874,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
           attachmentIds?.length ? attachmentIds : undefined,
         );
         if (!scopeGuardRef.current.isEpochActive(epoch)) return false;
-        if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)) return true;
-        applyLiveSnapshot(updated, epoch, seq);
+        if (!command.commit(updated)) return true;
         setOptimisticSends((prev) =>
           prev.filter((item) => item.clientMessageId !== clientMessageId),
         );
@@ -902,13 +897,13 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
           failedAt: new Date().toISOString(),
           errorMessage,
         });
-        if (scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)) {
+        if (command.current()) {
           setFailedSends(appState.getFailedSends(draftTargetKey));
         }
         return false;
       }
     },
-    [appState, applyLiveSnapshot, checkError, draftTargetKey, currentTargetSnapshot, session],
+    [appState, beginSnapshotCommand, checkError, draftTargetKey, currentTargetSnapshot, session],
   );
 
   const retryFailedSend = useCallback(
@@ -944,7 +939,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       const activeSession = session;
       const trimmed = text.trim();
       if (!c || !current?.runId || !activeSession || !trimmed) return false;
-      const seq = scopeGuardRef.current.currentTargetRequest();
+      const command = beginSnapshotCommand(activeSession.epoch);
       try {
         const updated = await c.steer(
           current.conversationId,
@@ -952,43 +947,47 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
           trimmed,
           makeClientMessageId(),
         );
-        if (!scopeGuardRef.current.isTargetRequestCurrent(activeSession.epoch, seq)) return false;
-        applyLiveSnapshot(updated, activeSession.epoch, seq);
-        return true;
+        return command.commit(updated);
       } catch (error) {
         if (scopeGuardRef.current.isEpochActive(activeSession.epoch)) checkError(error);
         return false;
       }
     },
-    [applyLiveSnapshot, checkError, currentTargetSnapshot, session],
+    [beginSnapshotCommand, checkError, currentTargetSnapshot, session],
+  );
+
+  // Approvals and interrupts acknowledge the command without returning an updated snapshot.
+  const runAndRefresh = useCallback(
+    async (command: (client: ChatClientInstance, conversationId: string) => Promise<void>) => {
+      const current = currentTargetSnapshot();
+      if (!client || client !== clientRef.current || !current || !session) return;
+      const seq = scopeGuardRef.current.currentTargetRequest();
+      await command(client, current.conversationId);
+      if (scopeGuardRef.current.isTargetRequestCurrent(session.epoch, seq)) {
+        void refreshCurrentChat();
+      }
+    },
+    [client, refreshCurrentChat, currentTargetSnapshot, session],
   );
 
   const interruptRun = useCallback(async () => {
-    const c = clientRef.current;
-    const current = snapshotRef.current;
-    if (!c || !current) return;
     try {
-      await c.interrupt(current.conversationId);
-      watchSubRef.current?.refresh();
+      await runAndRefresh((c, id) => c.interrupt(id));
     } catch (error) {
       checkError(error);
     }
-  }, [checkError]);
+  }, [checkError, runAndRefresh]);
 
   const respondApproval = useCallback(
     async (approvalId: string, decision: 'allow' | 'deny' | 'allow-always') => {
-      const c = clientRef.current;
-      const current = snapshotRef.current;
-      if (!c || !current) return;
       try {
-        await c.respondApproval(current.conversationId, approvalId, decision);
-        watchSubRef.current?.refresh();
+        await runAndRefresh((c, id) => c.respondApproval(id, approvalId, decision));
       } catch (error) {
         checkError(error);
         throw error;
       }
     },
-    [checkError],
+    [checkError, runAndRefresh],
   );
 
   const respondUserInput = useCallback(
@@ -997,17 +996,16 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       const current = snapshotRef.current;
       const activeSession = session;
       if (!c || !current || !activeSession) return;
-      const seq = scopeGuardRef.current.currentTargetRequest();
+      const command = beginSnapshotCommand(activeSession.epoch);
       try {
         const updated = await c.respondUserInput(current.conversationId, runId, requestId, answers);
-        if (!scopeGuardRef.current.isTargetRequestCurrent(activeSession.epoch, seq)) return;
-        applyLiveSnapshot(updated, activeSession.epoch, seq);
+        command.commit(updated);
       } catch (error) {
         if (scopeGuardRef.current.isEpochActive(activeSession.epoch)) checkError(error);
         throw error;
       }
     },
-    [applyLiveSnapshot, checkError, session],
+    [beginSnapshotCommand, checkError, session],
   );
 
   const submitCard = useCallback(
@@ -1016,40 +1014,45 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       const current = snapshotRef.current;
       const activeSession = session;
       if (!c || !current || !activeSession) return;
-      const seq = scopeGuardRef.current.currentTargetRequest();
+      const command = beginSnapshotCommand(activeSession.epoch);
       try {
         const updated = await c.submitCard(current.conversationId, response);
-        if (!scopeGuardRef.current.isTargetRequestCurrent(activeSession.epoch, seq)) return;
-        applyLiveSnapshot(updated, activeSession.epoch, seq);
+        command.commit(updated);
       } catch (error) {
         if (scopeGuardRef.current.isEpochActive(activeSession.epoch)) checkError(error);
       }
     },
-    [applyLiveSnapshot, checkError, session],
+    [beginSnapshotCommand, checkError, session],
   );
 
   const selectRuntime = useCallback<ChatCoordinatorValue['selectRuntime']>(
     async (input) => {
       const c = clientRef.current;
-      const current = snapshotRef.current;
+      const conversationId =
+        openingRef.current?.conversationId ?? snapshotRef.current?.conversationId;
       const activeSession = session;
-      if (!c || !current || !activeSession) return false;
-      const seq = scopeGuardRef.current.currentTargetRequest();
+      if (
+        !c ||
+        !conversationId ||
+        !activeSession ||
+        !appState.isEpochCurrent(activeSession.epoch) ||
+        targetRef.current !== target
+      )
+        return false;
+      const command = beginSnapshotCommand(activeSession.epoch);
       try {
-        const updated = await c.selectRuntime(current.conversationId, {
+        const updated = await c.selectRuntime(conversationId, {
           profileId: input.profileId,
           ...(input.model !== undefined ? { model: input.model } : {}),
           ...(input.permission !== undefined ? { permission: input.permission } : {}),
         });
-        if (!scopeGuardRef.current.isTargetRequestCurrent(activeSession.epoch, seq)) return false;
-        applyLiveSnapshot(updated, activeSession.epoch, seq);
-        return updated.profileId === input.profileId;
+        return command.commit(updated) && updated.profileId === input.profileId;
       } catch (error) {
         if (scopeGuardRef.current.isEpochActive(activeSession.epoch)) checkError(error);
         throw error;
       }
     },
-    [applyLiveSnapshot, checkError, session],
+    [appState, beginSnapshotCommand, checkError, session, target],
   );
 
   const createSidechat = useCallback<ChatCoordinatorValue['createSidechat']>(
