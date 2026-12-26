@@ -3340,14 +3340,16 @@ test('a failed idle session close leaves the handoff available to the next turn'
   assert.equal(runtimes.sessions.at(-1).nativeSessionId, undefined);
 });
 
-// Bind the prepared Main request to a live host session with a controlled SDK.
-async function bindMainRun(runtimes) {
+// Bind the prepared conversation request to a live host session with a controlled SDK.
+async function bindConversationRun(runtimes, { onSubagentActivity, acknowledge } = {}) {
+  const nativeId = randomUUID();
+  let notify;
   const result = Promise.withResolvers();
   const host = await createHarnessRuntime({
     context: owner,
     profile: runtimes.list()[0],
     extension: { tools: [] },
-    product: {},
+    product: { onSubagentActivity },
     activeToolNames: async () => [],
     bindSession() {},
     bindRun() {},
@@ -3361,11 +3363,17 @@ async function bindMainRun(runtimes) {
         },
       }),
       describe: async () => ({ availability: 'ready', capabilities: { imageInput: true } }),
-      subscribeSubagents: () => () => {},
-      createConversation: async () => ({ id: randomUUID(), nativeId: randomUUID() }),
+      subscribeSubagents(listener) {
+        notify = (event) =>
+          listener({ parentThreadId: nativeId, childThreadId: 'child', ...event });
+        return () => {};
+      },
+      createConversation: async () => ({ id: randomUUID(), nativeId }),
       sessionVersion: () => undefined,
       startRun: () => ({
-        accepted: Promise.resolve({ nativeRunId: randomUUID() }),
+        accepted: Promise.resolve().then(() =>
+          acknowledge ? acknowledge(notify) : { nativeRunId: randomUUID() },
+        ),
         result: result.promise,
       }),
       getSession: () => ({}),
@@ -3383,6 +3391,42 @@ async function bindMainRun(runtimes) {
       await host.close();
     },
   };
+}
+
+for (const rejected of [false, true]) {
+  test(
+    'early subagent activity checks the native turn on ' + (rejected ? 'rejection' : 'acceptance'),
+    async (t) => {
+      const runtimes = fakeRuntimes();
+      const side = await titleFixture(t, { runtimes });
+      await side.finishTurn('Hello');
+      const observed = [];
+      const run = await bindConversationRun(runtimes, {
+        async onSubagentActivity(_context, activity) {
+          observed.push([activity.activityId, activity.parentRunId, activity.userRequested]);
+        },
+        acknowledge(notify) {
+          notify({ kind: 'interacted', nativeTurnId: 'previous', activityId: 'old' });
+          notify({ kind: 'interacted', nativeTurnId: 'current', activityId: 'first' });
+          notify({ kind: 'interacted', nativeTurnId: 'current', activityId: 'second' });
+          notify({ kind: 'started', activityId: 'unversioned' });
+          notify({ kind: 'completed', activityId: 'done' });
+          if (rejected) throw new Error('dispatch rejected');
+          return { nativeRunId: 'current' };
+        },
+      });
+      t.after(() => run.finish());
+      await eventually(() => observed.length === 5);
+      const expected = rejected ? [undefined, undefined] : [runtimes.calls[0].runId, true];
+      assert.deepEqual(observed, [
+        ['old', undefined, undefined],
+        ['first', ...expected],
+        ['second', ...expected],
+        ['unversioned', ...expected],
+        ['done', undefined, undefined],
+      ]);
+    },
+  );
 }
 
 for (const [saved, defaultPermission, expected] of [
@@ -3411,7 +3455,7 @@ for (const [saved, defaultPermission, expected] of [
       await chat.selectRuntime(owner, conversationId, { profileId: 'codex', permission: saved });
     await chat.append(owner, { conversationId, clientMessageId: 'main', text: 'start' });
     await eventually(() => runtimes.calls.length);
-    const main = await bindMainRun(runtimes);
+    const main = await bindConversationRun(runtimes);
     const tools = dispatchTools(chat, conversations);
     const dispatch = () =>
       tools.invoke(owner, {

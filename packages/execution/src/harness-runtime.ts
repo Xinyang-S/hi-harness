@@ -97,20 +97,31 @@ export async function createHarnessRuntime(
     const owner = JSON.parse(parent.owner) as ContextPack['owner'];
     if (owner.kind !== 'conversation') return;
     const active = toolOrigins.get(parent.session.runtimeSessionId);
-    const nativeId = active && runs.get(active.runId)?.receipt.nativeRunId;
-    // A buffered activity can belong to a previous turn of the same thread.
-    const origin =
-      nativeId && activity.nativeTurnId && nativeId !== activity.nativeTurnId ? undefined : active;
-    void options
-      .onSubagentActivity?.(trusted, {
-        ...activity,
-        profileId: profile.profileId,
-        conversationId: owner.conversationId,
-        ...(origin && (activity.kind === 'started' || activity.kind === 'interacted')
-          ? { parentRunId: origin.runId, userRequested: origin.trigger?.kind === 'human' }
-          : {}),
-      })
-      .catch((error) => options.onSubagentError?.(error));
+    const run = active && runs.get(active.runId);
+    const deliver = (origin?: ToolOrigin) => {
+      void options
+        .onSubagentActivity?.(trusted, {
+          ...activity,
+          profileId: profile.profileId,
+          conversationId: owner.conversationId,
+          ...(origin && (activity.kind === 'started' || activity.kind === 'interacted')
+            ? { parentRunId: origin.runId, userRequested: origin.trigger?.kind === 'human' }
+            : {}),
+        })
+        .catch((error) => options.onSubagentError?.(error));
+    };
+    const match = (nativeId: string | null) =>
+      activity.nativeTurnId && activity.nativeTurnId !== nativeId ? undefined : active;
+    // Old items can arrive before the new turn is acknowledged. Hold all
+    // notifications in arrival order, including terminals without a turn ID.
+    if (run && !run.receipt.nativeRunId) {
+      void run.handle.accepted.then(
+        (receipt) => deliver(match(receipt.nativeRunId)),
+        () => deliver(),
+      );
+    } else {
+      deliver(run && match(run.receipt.nativeRunId));
+    }
   });
   const native = (handle: RuntimeRunHandle) => {
     const run = runs.get(handle.runId);
