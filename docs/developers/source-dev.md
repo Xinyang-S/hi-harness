@@ -206,9 +206,14 @@ On macOS, the Runtime Service appends absolute tool directories from its user’
 
 ## Use the command-line client
 
+Configure the service URL and account as described below. By default, `./hh runtime list` lists configured profiles for the selected Agent without probing them. Add `--probe` to check readiness. This can start matching executors, so use `--kind` to narrow the check. Use a returned `profileId` in place of `codex` with `runtime models` to query its model catalog. For a leading dash, use `--profile=-lab`. Successful queries exit 0 even if a profile is unavailable. Invalid arguments and failed requests write to stderr and exit 1. Neither command changes the model in a conversation.
+
 With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TOKEN` to an account token. Set `HH_AGENT_ID` to select an Agent. Run `./hh` from the Runtime product directory on macOS or `hh.cmd` on Windows. From the repository root, run `pnpm exec tsc --build packages/client-sdk` once and use `pnpm hh` in place of `./hh`.
 
 ```sh
+./hh runtime list
+./hh runtime list --kind codex --probe --json
+./hh runtime models --profile codex
 ./hh memory generate --profile codex --text "Project Cedarviolet uses checklist R17 for each release."
 ./hh memory recall --query "Cedarviolet checklist" --mode keyword
 ./hh chat send --profile codex --text "Which checklist does Project Cedarviolet use?"

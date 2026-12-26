@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import {
+  isRuntimeKind,
   pluginInstallOptions,
   pluginUninstallCommand,
   pluginUninstallOptions,
@@ -34,6 +35,8 @@ const usage = `Usage
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
+  hh runtime list [--kind KIND] [--probe] [--json]        List configured profiles, optionally checking readiness
+  hh runtime models --profile ID [--json]                  List the models offered by a profile
   hh device status
   hh device enable [--host IP] [--port PORT] [--endpoint HTTPS_ORIGIN]...
   hh device disable
@@ -268,6 +271,67 @@ async function rawGatewayJson<T>(
   return result as T;
 }
 
+async function inspectRuntime(command: string | undefined, args: string[]) {
+  function invalid(): never {
+    throw new Error(
+      'Usage: hh runtime list [--kind KIND] [--probe] [--json] or hh runtime models --profile ID [--json]',
+    );
+  }
+  function options() {
+    try {
+      return parseArgs({
+        args,
+        options: {
+          kind: { type: 'string', multiple: true },
+          profile: { type: 'string', multiple: true },
+          probe: { type: 'boolean', multiple: true },
+          json: { type: 'boolean', multiple: true },
+        },
+      });
+    } catch {
+      return invalid();
+    }
+  }
+  const { values } = options();
+  if (Object.values(values).some((entries) => entries.length !== 1)) invalid();
+  const kind = values.kind?.[0];
+  const profile = values.profile?.[0];
+  if (command === 'list') {
+    if (profile !== undefined || (kind !== undefined && !isRuntimeKind(kind))) invalid();
+    const probe = values.probe?.[0] === true;
+    // The selection view may report ready without contacting the executor.
+    const profiles = await clients().chat.profiles(kind, probe ? false : 'selection');
+    return profiles.map(({ profileId, kind, hostId, availability, recovering }) => ({
+      profileId,
+      kind,
+      hostId,
+      ...(probe && { availability, recovering }),
+    }));
+  }
+  if (
+    command !== 'models' ||
+    values.probe ||
+    kind !== undefined ||
+    !profile ||
+    !/^[a-zA-Z0-9_-]{1,100}$/.test(profile)
+  )
+    invalid();
+  const models = await clients().chat.models(profile);
+  return models.map((model) => ({
+    id: model.id,
+    name: model.name,
+    source: model.source,
+    provider: model.provider,
+    configurationId: model.configurationId,
+    accountProviderId: model.accountProviderId,
+    isDefault: model.isDefault,
+    available: model.available,
+    reasoningEffort: model.reasoningEffort,
+    reasoningEfforts: model.reasoningEfforts,
+    defaultReasoningEffort: model.defaultReasoningEffort,
+  }));
+}
+
 function deviceClient(options: { requireAccountToken?: boolean; requireHostCredential?: boolean }) {
   const baseUrl = required(process.env.HH_URL, 'HH_URL');
   const accountToken = process.env.HH_ACCOUNT_TOKEN?.trim();
@@ -469,6 +533,10 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'device') {
     console.log(JSON.stringify(await deviceCommand(command, args)));
+    return;
+  }
+  if (group === 'runtime') {
+    console.log(JSON.stringify(await inspectRuntime(command, args)));
     return;
   }
   if (group === 'plugin') {

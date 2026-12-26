@@ -206,9 +206,14 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 ## 使用命令行客户端
 
+先按下文配置账号和服务地址。默认的 `./hh runtime list` 仅列出当前 Agent 的执行器配置。加上 `--probe` 会检查连接，可能启动匹配的执行器。可先用 `--kind` 缩小范围。用返回的 `profileId` 替换示例中的 `codex`，通过 `runtime models` 查询该执行器的模型。若 ID 以短横线开头，请写成 `--profile=-lab`。查询成功时退出码为 0，即使部分执行器不可用。参数或请求错误时，命令写入标准错误并以 1 退出。查询不会切换会话模型。
+
 启动 Runtime Service 后，将 `HH_URL` 设为服务的 HTTP(S) 地址，将 `HH_API_TOKEN` 设为账号令牌。可通过 `HH_AGENT_ID` 选择 Agent。在 Runtime 产物目录中运行 macOS 的 `./hh` 或 Windows 的 `hh.cmd`。从源码运行时，在仓库根目录先执行一次 `pnpm exec tsc --build packages/client-sdk`，再用 `pnpm hh` 代替 `./hh`。
 
 ```sh
+./hh runtime list
+./hh runtime list --kind codex --probe --json
+./hh runtime models --profile codex
 ./hh memory generate --profile codex --text "Cedarviolet 项目每次发布使用 R17 检查清单。"
 ./hh memory recall --query "Cedarviolet 检查清单" --mode keyword
 ./hh chat send --profile codex --text "Cedarviolet 项目使用哪份检查清单？"
