@@ -1,0 +1,21 @@
+packages/sqlite-store-shared/src/readers/memory-reader.ts
+  s_8cc84325b436aa::t_20d9b0e35bb130 1180-1182,1184,1186-1193
+tests/memory/recent-window-size.integration.test.mjs
+  s_8cc84325b436aa::t_22e984ffab8df4 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d3611c7fdc4c9d7a92375a2cd44225c76ade92e2",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
