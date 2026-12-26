@@ -1,0 +1,37 @@
+apps/desktop/dev/locale-switch-acceptance.jsx
+  s_8cc84325b436aa::t_c5becc0e776c2d 300,312-320,328-340,348,915-917,920-933,935-942,944-951
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  s_8cc84325b436aa::t_1b674ccd87e2ad 3819-3820,8205-8206
+apps/desktop/src/renderer/pages/chat/chat-messages.tsx
+  s_8cc84325b436aa::t_d3fc11388223fa 35,49,67-68,134,137,194-196,239,241-242,492-507
+apps/desktop/src/renderer/pages/chat/chat-timeline.ts
+  s_8cc84325b436aa::t_cbc294463060e9 343-357,364
+apps/desktop/src/renderer/pages/chat/chat-timeline.unit.test.ts
+  s_8cc84325b436aa::t_03b5598498fcd3 9,277-319
+apps/desktop/src/renderer/pages/chat/chat.tsx
+  s_8cc84325b436aa::t_328c2233ea7dc7 116,1362-1364,1366-1416,2928,3577-3578
+apps/desktop/src/renderer/pages/chat/sidechats.tsx
+  s_8cc84325b436aa::t_c06d4777632719 21-26,404
+apps/desktop/tests/sidechats-async.unit.test.mjs
+  s_8cc84325b436aa::t_7bef6d4fb0475b 1126-1177
+docs/developers/source-dev.md
+  s_8cc84325b436aa::t_3f4b7b96062c75 129-130
+docs/zh/developers/source-dev.md
+  s_8cc84325b436aa::t_451051c4d1d54a 129-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5bfa62eb7adbb8c05e4a337b03998bca5a7b4f18",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
