@@ -1,0 +1,29 @@
+docs/developers/request.md
+  s_8cc84325b436aa::t_7ebbdd80d8a4a1 64-69
+docs/zh/developers/request.md
+  s_8cc84325b436aa::t_0753bb8b93563f 64-69
+packages/conversations/README.md
+  s_8cc84325b436aa::t_17085fc87745fa 77-79
+packages/conversations/src/runtime.ts
+  s_8cc84325b436aa::t_5f52ed179ae99f 243-256,483-485
+packages/harness-adapter/tests/fixtures/acp-agent.mjs
+  s_8cc84325b436aa::t_f23b2b88de0e5d 153-159,250-259
+tests/harness/acp-conversation.e2e.test.mjs
+  s_8cc84325b436aa::t_3fd36316ba8c3e 176-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f6a5d62066425a4b493d10b82e499ef297adfc22",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
