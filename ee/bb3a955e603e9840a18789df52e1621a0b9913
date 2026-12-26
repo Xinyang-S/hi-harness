@@ -1,0 +1,25 @@
+docs/guides/runtime-model.md
+  s_8cc84325b436aa::t_508d47adaa16f9 102-103
+docs/zh/guides/runtime-model.md
+  s_8cc84325b436aa::t_eb4f90a35f62e6 104-105
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_3d3a6ee7d92ebb 2808-2810,2813
+tests/conversations/held-receipt-budget.integration.test.mjs
+  s_8cc84325b436aa::t_a819508eafee89 1-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "eebb3a955e603e9840a18789df52e1621a0b9913",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
