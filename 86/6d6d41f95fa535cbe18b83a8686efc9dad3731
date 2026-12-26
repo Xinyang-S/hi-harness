@@ -1,0 +1,33 @@
+evals/adapters/memory-replay.mjs
+  s_8cc84325b436aa::t_e7cd5a45006ac8 1-71
+evals/cases/memory/replay/case.json
+  s_8cc84325b436aa::t_7b1e10234c9d47 1-31
+evals/cases/memory/replay/environment.json
+  s_8cc84325b436aa::t_ce4477d4b473f1 1-8
+evals/cases/memory/replay/inputs.jsonl
+  s_8cc84325b436aa::t_969d520d2022de 1-2
+evals/cases/memory/replay/labels.jsonl
+  s_8cc84325b436aa::t_41c26e14691ca7 1-2
+evals/environments/memory-replay.mjs
+  s_8cc84325b436aa::t_3e17aedd2a0e3c 1-18
+evals/graders/memory-replay.mjs
+  s_8cc84325b436aa::t_f4f963e10832f6 1-52
+evals/tests/memory-replay.test.mjs
+  s_8cc84325b436aa::t_56cedfe042a649 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "866d6d41f95fa535cbe18b83a8686efc9dad3731",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
