@@ -409,6 +409,15 @@ export function Sidechats({
           }
         }
       }
+      if (unread && !anchor && chat.hasEarlier && !chat.nativeWindow && current()) {
+        // Mixed local and native pages can have a sync cursor but no native window.
+        // Without a question to target, open the regular visible history instead.
+        try {
+          view = await client.get(id);
+        } catch {
+          // Keep the newest page available. Reopening the chat retries the regular read.
+        }
+      }
       if (current()) {
         onOpen(view, anchor ?? undefined);
         markSeen(id);
