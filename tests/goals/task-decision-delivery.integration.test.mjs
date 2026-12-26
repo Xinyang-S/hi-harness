@@ -5,9 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createConversationService } from '../../packages/conversations/dist/index.js';
-import { createTaskConfirmationService } from '../../packages/goals/dist/index.js';
+import { createTaskConfirmationService, notifyGoalEdit } from '../../packages/goals/dist/index.js';
 import { createGoalToolService } from '../../packages/tools/dist/index.js';
-import { TaskConfirmationReplySchema } from '../../packages/contracts/dist/index.js';
+import {
+  createBackgroundBudgetService,
+  createModelUsageService,
+  currentModelUsageSource,
+} from '../../packages/model-usage/dist/index.js';
+import {
+  TaskConfirmationReplySchema,
+  goalContactDenial,
+} from '../../packages/contracts/dist/index.js';
 import { createDebugExecution, debugContext } from '../../packages/conversations/dist/debug.js';
 import { startRuntimeService, readConfig } from '../../apps/runtime-service/dist/index.js';
 import { createChatClient, createGatewayClient } from '../../packages/client-sdk/dist/index.js';
@@ -24,14 +32,17 @@ const material = {
   recommendation: '采用单 Agent，影响范围可控。',
   nextAction: '准备隔离测试并验证；不修改线上配置。',
 };
-async function fixture(t, confirmation = material) {
+async function fixture(t, configure = () => ({})) {
   const root = await mkdtemp(join(tmpdir(), 'hh-confirmation-'));
   let storage = await openSqliteStorage({ dataRoot: root });
-  let conversations = createConversationService({
-    storage,
-    runtimeProfileId: 'test',
-    authorizeDispatch: async () => {},
-  });
+  const queue = () =>
+    createConversationService({
+      storage,
+      runtimeProfileId: 'test',
+      authorizeDispatch: async () => {},
+      ...configure(storage),
+    });
+  let conversations = queue();
   t.after(async () => {
     await conversations.close();
     await storage.close();
@@ -62,7 +73,7 @@ async function fixture(t, confirmation = material) {
     input: {
       taskId: task.taskId,
       expectedRevision: task.revision,
-      patch: { confirmation },
+      patch: { confirmation: material },
     },
   });
   assert.equal(result.isError, false);
@@ -90,11 +101,7 @@ async function fixture(t, confirmation = material) {
       await conversations.close();
       await storage.close();
       storage = await openSqliteStorage({ dataRoot: root });
-      conversations = createConversationService({
-        storage,
-        runtimeProfileId: 'test',
-        authorizeDispatch: async () => {},
-      });
+      conversations = queue();
     },
   };
 }
@@ -167,21 +174,176 @@ test('cancelling a goal blocks a new confirmation without changing the task or q
   );
 });
 
-test('lost delivery acknowledgement does not enqueue a second continuation after restart', async (t) => {
-  const f = await fixture(t);
-  const original = f.conversations;
-  const service = createTaskConfirmationService(f.storage, {
-    ...original,
-    deliver: async (...args) => {
-      await original.deliver(...args);
-      throw new Error('reply lost');
+for (const legacy of [false, true]) {
+  test(
+    'lost delivery acknowledgement does not enqueue a second continuation after restart' +
+      (legacy ? ' (legacy receipt)' : ''),
+    async (t) => {
+      const f = await fixture(t);
+      let sent;
+      const original = f.conversations;
+      const service = createTaskConfirmationService(f.storage, {
+        ...original,
+        deliver: async (ctx, input) => {
+          sent = { ...input };
+          if (legacy) delete sent.userAction;
+          await original.deliver(ctx, sent);
+          throw new Error('reply lost');
+        },
+      });
+      const result = await service.respond(context, f.task.taskId, f.reply);
+      assert.equal(result.delivery, 'pending');
+      await f.reopen();
+      await createTaskConfirmationService(f.storage, f.conversations).flush(context);
+      assert.equal((await f.conversations.snapshot(context)).turns.length, 1);
+      assert.deepEqual(
+        await f.storage.tasks.pendingConfirmations(context.scope, context.principalId),
+        [],
+      );
+      await assert.rejects(f.conversations.deliver(context, { ...sent, text: 'Different' }), {
+        code: 'conflict',
+      });
     },
+  );
+}
+
+async function exhaustBudget(storage, ctx) {
+  await createModelUsageService({ store: storage.stats.usage, onError: assert.fail }).record(ctx, {
+    id: 'prior',
+    scenario: 'goal_chat',
+    source: 'background',
+    sessionId: 'other',
+    title: 'Prior',
+    sequence: 1,
+    occurredAt: new Date().toISOString(),
+    usage: { inputTokens: 99_999_999, outputTokens: 1 },
   });
-  const result = await service.respond(context, f.task.taskId, f.reply);
-  assert.equal(result.delivery, 'pending');
+}
+
+test('a decision respects manual pause across restart, then passes an exhausted queue head', async (t) => {
+  let budget;
+  const f = await fixture(t, (storage) => {
+    budget = createBackgroundBudgetService({ storage, usage: storage.stats.usage });
+    return {
+      execution: createDebugExecution(storage, 0),
+      context: debugContext,
+      canStartBackground: budget.checkAdmission,
+      pollIntervalMs: 20,
+    };
+  });
+  await budget.update(context, { paused: true });
+  const { conversationId } = f.target;
+  const automatic = await f.conversations.deliver(context, {
+    conversationId,
+    clientMessageId: 'automatic',
+    text: 'Check the release',
+    wake: 'now',
+    trigger: { kind: 'event', sourceId: 'release', summary: 'Check' },
+  });
+  const service = createTaskConfirmationService(f.storage, f.conversations);
+  await service.respond(context, f.task.taskId, f.reply);
+  const { turn: human } = await f.conversations.send(context, {
+    conversationId,
+    clientMessageId: 'direct',
+    text: 'Show my notes',
+  });
+  await t.waitFor(async () =>
+    assert.equal(
+      (await f.conversations.snapshot(context)).turns.find((item) => item.turnId === human.turnId)
+        ?.state,
+      'succeeded',
+    ),
+  );
   await f.reopen();
-  await createTaskConfirmationService(f.storage, f.conversations).flush(context);
-  assert.equal((await f.conversations.snapshot(context)).turns.length, 1);
+  const snapshot = await f.conversations.snapshot(context);
+  const decision = snapshot.turns.find(
+    (item) => item.turnId !== automatic.turn.turnId && item.turnId !== human.turnId,
+  );
+  assert.equal(decision.reason, 'background_paused_by_user');
+  await exhaustBudget(f.storage, context);
+  await budget.update(context, { paused: false });
+  await f.conversations.resume(context);
+  await t.waitFor(async () => {
+    const { turns } = await f.conversations.snapshot(context);
+    assert.equal(turns.length, 3);
+    assert.equal(turns.find((item) => item.turnId === decision.turnId).state, 'succeeded');
+    assert.equal(
+      turns.find((item) => item.turnId === automatic.turn.turnId).reason,
+      'background_budget_exhausted',
+    );
+  });
+});
+
+test('a saved decision waits for its own Run and background events cannot steer it', async (t) => {
+  const sources = [];
+  const f = await fixture(t, (storage) => ({
+    context: {
+      compile(ctx, input) {
+        sources.push(currentModelUsageSource(ctx));
+        if (input.runTrigger?.kind === 'platform')
+          assert.ok(goalContactDenial(true, input.runTrigger));
+        return debugContext.compile(ctx, input);
+      },
+    },
+    execution: {
+      ...createDebugExecution(storage, 60000),
+      canSteerCurrent: async () => true,
+      steer: async () => ({ status: 'accepted' }),
+    },
+    pollIntervalMs: 20,
+  }));
+  const { conversationId } = f.target;
+  const event = {
+    conversationId,
+    clientMessageId: 'first',
+    text: 'Check now',
+    wake: 'now',
+    trigger: { kind: 'event', sourceId: 'event', summary: 'Check' },
+  };
+  const { turn: first } = await f.conversations.deliver(context, event);
+  const snapshot = () => f.conversations.snapshot(context);
+  await t.waitFor(async () => assert.equal((await snapshot()).turns[0]?.state, 'running'));
+  await createTaskConfirmationService(f.storage, f.conversations).respond(
+    context,
+    f.task.taskId,
+    f.reply,
+  );
+  const queued = (await snapshot()).turns.find((item) => item.turnId !== first.turnId);
+  assert.equal(queued.state, 'queued');
+  await f.conversations.cancelTurn(context, conversationId, first.turnId);
+  const running = () =>
+    snapshot().then((result) => result.turns.find((item) => item.turnId === queued.turnId));
+  await t.waitFor(async () => assert.equal((await running()).state, 'running'));
+  const { runId } = await running();
+  assert.deepEqual(await f.conversations.eventDeliveryAdmission(context, conversationId), {
+    status: 'deferred',
+  });
+  await assert.rejects(
+    f.conversations.deliver(context, {
+      ...event,
+      clientMessageId: 'stale',
+      eventAdmission: { runId },
+    }),
+    /event_target_busy/,
+  );
+  const edit = { title: 'Revised' };
+  await notifyGoalEdit(
+    f.conversations,
+    context,
+    f.goal,
+    'goals_edit',
+    { patch: edit },
+    { ...f.goal, ...edit },
+  );
+  const addition = (await snapshot()).messages.find((item) => item.steering);
+  assert.equal(addition.steering.runId, runId);
+  assert.equal(addition.steering.receipt.status, 'accepted');
+  assert.equal(addition.displayText, '');
+  assert.deepEqual(sources, ['background', 'user', 'user']);
+  assert.equal(
+    (await f.conversations.deliver(context, { ...event, clientMessageId: 'second' })).status,
+    'queued',
+  );
 });
 
 async function queueDecisions(f, count, owner) {
@@ -218,6 +380,57 @@ async function queueDecisions(f, count, owner) {
   }
   return ids;
 }
+
+test('an uncertain decision steer retains its source after restart and a late rejection', async (t) => {
+  let available = false,
+    attempt;
+  const f = await fixture(t, (storage) => ({
+    context: debugContext,
+    execution: {
+      ...createDebugExecution(storage, 60000),
+      canSteerCurrent: async () => true,
+      async steer(_ctx, runId, _text, _pack, options) {
+        attempt = { ...options, runId };
+        return { status: 'unknown' };
+      },
+    },
+    pollIntervalMs: 20,
+    async canStartBackground(_ctx, mode) {
+      if (!available) throw Error('Cannot read pause configuration');
+      return mode === 'pause_only';
+    },
+  }));
+  const decisions = createTaskConfirmationService(f.storage, f.conversations);
+  await decisions.respond(context, f.task.taskId, f.reply);
+  const snapshot = () => f.conversations.snapshot(context);
+  const [first] = (await snapshot()).turns;
+  assert.equal(first.reason, 'background_budget_unavailable');
+  available = true;
+  await t.waitFor(async () => assert.equal((await snapshot()).turns[0].state, 'running'));
+  await queueDecisions(f, 1, f.goal);
+  await decisions.flush(context);
+  assert.equal(
+    (await snapshot()).messages.find((m) => m.steering).steering.receipt.status,
+    'unknown',
+  );
+  await f.reopen();
+  await f.conversations.resume(context);
+  await createTaskConfirmationService(f.storage, f.conversations).flush(context);
+  assert.equal((await snapshot()).turns.length, 1);
+  const rejection = {
+    conversationId: f.target.conversationId,
+    ...attempt,
+    receipt: { status: 'not_supported' },
+  };
+  await f.conversations.applySteerReceipt(context, rejection);
+  await f.conversations.applySteerReceipt(context, rejection);
+  await f.conversations.cancelTurn(context, f.target.conversationId, first.turnId);
+  await t.waitFor(async () => {
+    const { turns } = await snapshot();
+    assert.equal(turns.length, 2);
+    assert.equal(turns.find((turn) => turn.turnId !== first.turnId).state, 'running');
+  });
+});
 
 test('a failed confirmation does not strand other decisions and restart retries only pending work', async (t) => {
   const f = await fixture(t);
@@ -353,10 +566,12 @@ test('an overlapping recovery does not repeat the original decision delivery', a
   assert.equal(calls, 1);
 });
 
-for (const direct of [false, true]) {
+for (const mode of ['saved', 'direct', 'exhausted']) {
+  const direct = mode !== 'saved';
   test(
     'a pending native steer does not block ' +
-      (direct ? 'another confirmation request' : 'another saved decision'),
+      (direct ? 'another confirmation request' : 'another saved decision') +
+      (mode === 'exhausted' ? ' at the quota limit' : ''),
     { timeout: 20000 },
     async (t) => {
       const root = await mkdtemp(join(tmpdir(), 'hh-confirmation-steer-'));
@@ -432,6 +647,10 @@ for (const direct of [false, true]) {
       const principalId = scope.accountId;
       const pending = async () =>
         (await storage.tasks.pendingConfirmations(scope, principalId)).map((x) => x.taskId);
+      if (mode === 'exhausted') {
+        await exhaustBudget(storage, { ...context, scope, principalId });
+        assert.equal((await client.backgroundBudget()).allowed, false);
+      }
       await confirm(first);
       const running = () =>
         storage.transaction({ ...context, scope, principalId }, async (tx) => {

@@ -194,9 +194,9 @@ Goal 的平台补答轮保留原用户问题的最终正文兜底；需要新的
 
 `outputMessages` 按来源会话、Main 和关联 Goal 返回有界的可见消息摘录。宿主按消息归属过滤，隐藏回执不进入门控上下文。按消息索引读取摘录。
 
-模型用量按 Run.trigger 归因（human/session 用户，event/platform 后台），使用 startedAt；上下文编译及追加消息的记忆操作继承当前输入来源。
+模型用量按 Run.trigger 和 startedAt 归属，编译和追加时的记忆操作继承当前输入来源。可信宿主在交付任务确认或手动编辑时传入 userAction。新建轮次或追加时，会话服务把它冻结到 platform 触发器，按用户用量统计，消息仍为 system/platform。交付身份不变，旧队列和历史 Run 保留原归属。
 
-后台准入在新 event/platform Run 编译前检查，拒绝时保留 queued 并记录存储升级等待、预算耗尽或预算读取失败。human/session 可越过尚未派发的后台队首，已派发 Run 继续完成。**版本行为变更**：event/platform 不再追加到运行中的 human/session Run（不限量同样适用）；后台之间仍可追加，但新追加也受预算准入控制。预算查询故障阻止新后台执行，不阻止用户输入或读取已知交付回执。
+新 event/platform 输入在交付和派发时检查准入。带上述标记的输入只检查主动暂停，配置读取失败时仍等待。其他后台输入同时检查额度。human/session 可越过未派发的暂停队首，已核验的用户操作可越过未派发的后台工作。event/platform 不追加到 human/session Run，平台输入也不跨用量来源追加。已派发的 Run 继续完成，既有交付回执仍可读取。
 
 Event receiver 使用 eventDeliveryAdmission 只读判断目标是否空闲或当前后台 Run 可追加；同目标最多允许一个未完成运行，已有排队输入时不再接收新批次。eventAdmission.runId 在 deliver 事务内再次核对，竞态返回 event_target_busy 且不写新输入。已持久化的同身份 deliveryId 返回已接收，预算变化不影响旧回执；用户 Run、不可追加 Run 和准备中的 Run 保持延期。
 

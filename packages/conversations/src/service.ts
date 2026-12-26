@@ -232,10 +232,13 @@ function submittedAttachments(message: MessageView) {
   const body = message.displayText ?? message.text;
   return body.includes('/.hh-attachments/') ? extractAttachmentLinks(body).attachments : [];
 }
-async function selectDispatchWork(state: ConversationRows, conversationId: string) {
-  const { head, preferred } = dispatchCandidates(
-    await state.work({ conversationId, unfinished: true }),
-  );
+async function selectDispatchWork(
+  state: ConversationRows,
+  conversationId: string,
+  checkAdmission: boolean,
+) {
+  const unfinished = await state.work({ conversationId, unfinished: true });
+  const { head, preferred } = dispatchCandidates(unfinished);
   if (
     preferred.length &&
     ((await requireConversation(state, conversationId)).purpose ?? 'main') === 'main'
@@ -243,6 +246,14 @@ async function selectDispatchWork(state: ConversationRows, conversationId: strin
     for (const w of preferred)
       if (w.trigger || humanMessage(await state.message(conversationId, w.view.messageId)))
         return dispatchWork(w);
+  }
+  // Direct inputs can pass a manual pause. A confirmed action can pass queued
+  // automatic work, but still needs its own pause check. Never pass a submitted Run.
+  if (checkAdmission && head?.phase === 'queued' && needsAdmission(head.trigger)) {
+    const direct = unfinished.find((item) => !needsAdmission(item.trigger));
+    if (direct) return dispatchWork(direct);
+    if (backgroundTrigger(head.trigger))
+      return dispatchWork(unfinished.find((item) => !backgroundTrigger(item.trigger)) ?? head);
   }
   return dispatchWork(head);
 }
@@ -264,8 +275,18 @@ export const preparationTimeout = 'Conversation preparation timed out';
 export const unconfirmedExecution = 'Execution ended without a confirmed result';
 export const backgroundExpired = 'background_start_expired';
 export const backgroundBudgetExhausted = 'background_budget_exhausted';
+const needsAdmission = (trigger: RunTrigger | undefined) =>
+  trigger?.kind === 'platform' || trigger?.kind === 'event';
 const backgroundTrigger = (trigger: RunTrigger | undefined) =>
   modelUsageSourceForTrigger(trigger) === 'background';
+// A platform input must not move work between usage sources or interrupt a direct chat.
+// Direct messages retain their existing ability to steer an active Run.
+function canSteerInput(input: RunTrigger | undefined, active: RunTrigger | undefined) {
+  return (
+    !needsAdmission(input) ||
+    (needsAdmission(active) && backgroundTrigger(input) === backgroundTrigger(active))
+  );
+}
 const resultText = (result: ConversationRunUpdate) =>
   result.outputs.map((output) => output.text).join('\n') ||
   result.detail?.run.messages
@@ -435,9 +456,10 @@ export function createManagedConversationService(
       delete work.view.backgroundPause;
     await change(state, { type: 'turn.updated', turn: { ...work.view } });
   }
-  async function checkBackgroundPause(context: RequestContext) {
+  async function checkBackgroundPause(context: RequestContext, trigger?: RunTrigger) {
     try {
-      return backgroundPauseFor(await deps.canStartBackground?.(context));
+      const mode = trigger && !backgroundTrigger(trigger) ? 'pause_only' : undefined;
+      return backgroundPauseFor(await deps.canStartBackground?.(context, mode));
     } catch {
       // The queued-work transition records read failures when the reason changes.
       return { reason: 'background_budget_unavailable' } as const;
@@ -1270,49 +1292,39 @@ export function createManagedConversationService(
   async function advance(context: RequestContext, conversationId: string) {
     const expiry = pending.get(key(context))?.expires[conversationId];
     if (expiry !== undefined && Date.now() >= expiry) await expireQueued(context, conversationId);
-    let next = await read(context, (state) => selectDispatchWork(state, conversationId));
+    let next = await read(context, (state) =>
+      selectDispatchWork(state, conversationId, !!deps.canStartBackground),
+    );
     if (!next || next.phase === 'blocked') return;
-    if (next.phase === 'queued' && backgroundTrigger(next.trigger) && deps.canStartBackground) {
-      // User work must remain runnable even if the budget store is unavailable. Submitted
-      // work is selected ahead of this branch and is never bypassed or interrupted.
-      const user = await read(context, async (state) =>
-        dispatchWork(
-          (await state.work({ conversationId, unfinished: true })).find(
-            (item) => item.phase === 'queued' && !backgroundTrigger(item.trigger),
-          ),
-        ),
-      );
-      if (user) next = user;
-      else {
-        const pause = await checkBackgroundPause(next.origin);
-        if (pause || isBackgroundPauseReason(next.view.reason)) {
-          const turnId = next.view.turnId;
-          const transition = await transaction(context, async (state) => {
-            const current = await state.get('conversation-work', turnId);
-            if (current?.phase !== 'queued') return;
-            const reason = current.view.reason;
-            const previousReason = isBackgroundPauseReason(reason) ? reason : undefined;
-            if (pause) {
-              if (!backgroundPauseChanged(current.view.backgroundPause, pause)) return;
-              await update(state, current, { reason: pause.reason, backgroundPause: pause });
-            } else {
-              if (!previousReason) return;
-              await update(state, current, { reason: '' });
-            }
-            return { previousReason };
-          });
-          if (transition) {
-            if (pause) logBackgroundBlock(turnId, pause, transition.previousReason);
-            else
-              backgroundWorkLog.info('background_work.admitted', {
-                taskType: 'conversation',
-                taskId: turnId,
-                previousReason: transition.previousReason,
-              });
+    if (next.phase === 'queued' && needsAdmission(next.trigger) && deps.canStartBackground) {
+      const pause = await checkBackgroundPause(next.origin, next.trigger);
+      if (pause || isBackgroundPauseReason(next.view.reason)) {
+        const turnId = next.view.turnId;
+        const transition = await transaction(context, async (state) => {
+          const current = await state.get('conversation-work', turnId);
+          if (current?.phase !== 'queued') return;
+          const reason = current.view.reason;
+          const previousReason = isBackgroundPauseReason(reason) ? reason : undefined;
+          if (pause) {
+            if (!backgroundPauseChanged(current.view.backgroundPause, pause)) return;
+            await update(state, current, { reason: pause.reason, backgroundPause: pause });
+          } else {
+            if (!previousReason) return;
+            await update(state, current, { reason: '' });
           }
+          return { previousReason };
+        });
+        if (transition) {
+          if (pause) logBackgroundBlock(turnId, pause, transition.previousReason);
+          else
+            backgroundWorkLog.info('background_work.admitted', {
+              taskType: 'conversation',
+              taskId: turnId,
+              previousReason: transition.previousReason,
+            });
         }
-        if (pause) return;
       }
+      if (pause) return;
     }
     if (
       next.phase === 'queued' &&
@@ -2775,8 +2787,14 @@ export function createManagedConversationService(
       await deps.authorizeDispatch(context);
       const requestKey = digest([input.conversationId, input.clientMessageId]);
       const fingerprint = deliveryFingerprint(context, input);
-      const pause = backgroundTrigger(input.trigger)
-        ? await checkBackgroundPause(context)
+      // Freeze attribution on new work and steer receipts only. Retries still
+      // match the original message and trigger, including pre-upgrade deliveries.
+      const delivery =
+        input.trigger?.kind === 'platform' && input.userAction
+          ? { ...input, trigger: { ...input.trigger, userAction: input.userAction } }
+          : input;
+      const pause = needsAdmission(delivery.trigger)
+        ? await checkBackgroundPause(context, delivery.trigger)
         : undefined;
       const backgroundAllowed = pause === undefined;
       const admitted = await transaction(context, async (state) => {
@@ -2908,7 +2926,7 @@ export function createManagedConversationService(
         const runId =
           input.steer !== false &&
           backgroundAllowed &&
-          (!backgroundTrigger(input.trigger) || backgroundTrigger(work?.trigger)) &&
+          canSteerInput(delivery.trigger, work?.trigger) &&
           !work?.background &&
           work?.phase === 'submitted' &&
           ['running', 'awaiting_approval'].includes(work.view.state)
@@ -2946,14 +2964,14 @@ export function createManagedConversationService(
                 steer: {
                   wake: input.wake,
                   clientMessageId: input.clientMessageId,
-                  ...(input.trigger ? { trigger: structuredClone(input.trigger) } : {}),
+                  ...(delivery.trigger ? { trigger: structuredClone(delivery.trigger) } : {}),
                 },
               }
             : {}),
         });
         const turn =
           status === 'queued'
-            ? await enqueue(state, context, input, message, undefined, pause, dispatchPermission)
+            ? await enqueue(state, context, delivery, message, undefined, pause, dispatchPermission)
             : undefined;
         if (input.sidechatDispatch && turn)
           await state.insert(sidechatHandoffCollection, input.conversationId, {
@@ -2982,7 +3000,7 @@ export function createManagedConversationService(
       if ('pausedTurnId' in admitted && admitted.pausedTurnId && pause)
         logBackgroundBlock(admitted.pausedTurnId, pause);
       if ('queryMessage' in admitted && (input.wake === 'now' || admitted.runId))
-        observeQuery(context, admitted.queryMessage, input.trigger);
+        observeQuery(context, admitted.queryMessage, delivery.trigger);
       if ('runId' in admitted && admitted.runId)
         await orderedInput(context, input.conversationId, async () => {
           const runId = admitted.runId!;
@@ -3010,7 +3028,7 @@ export function createManagedConversationService(
                   trigger,
                   messages: [trigger],
                   runTrigger: admitted.runTrigger!,
-                  inputTrigger: input.trigger ?? { kind: 'human', messageId: trigger.messageId },
+                  inputTrigger: delivery.trigger ?? { kind: 'human', messageId: trigger.messageId },
                   activeRequest: admitted.activeRequest!,
                   ...(binding ? { binding } : {}),
                 };
