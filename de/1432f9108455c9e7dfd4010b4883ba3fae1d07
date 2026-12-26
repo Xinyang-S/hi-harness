@@ -1,0 +1,31 @@
+apps/runtime-service/README.md
+  s_8cc84325b436aa::t_fab825d4b6a286 159-162
+apps/runtime-service/src/bootstrap/conversations/subagent-results.ts
+  s_8cc84325b436aa::t_1e3a04378948c4 18-19,235,239-250,258,351-365,373,377,379-381
+docs/guides/runtime-model.md
+  s_8cc84325b436aa::t_9abb508370b21d 108-109
+docs/zh/guides/runtime-model.md
+  s_8cc84325b436aa::t_7ecaf08b65917b 110-111
+packages/contracts/src/chat.ts
+  s_8cc84325b436aa::t_3b3ac9ccc928af 173-174
+packages/contracts/src/model-usage.ts
+  s_8cc84325b436aa::t_9597e6bb965f0e 34-35
+tests/conversations/child-result-budget.integration.test.mjs
+  s_8cc84325b436aa::t_d5554d26cfac4a 1-278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "de1432f9108455c9e7dfd4010b4883ba3fae1d07",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
