@@ -1,0 +1,23 @@
+evals/cases/memory/replay/case.json
+  s_8cc84325b436aa::t_0a45c1ea465817 3,16,19
+evals/graders/memory-replay.mjs
+  s_8cc84325b436aa::t_07490711e12dc8 3,5-9,25
+evals/tests/memory-replay.test.mjs
+  s_8cc84325b436aa::t_a9a61437c7b826 60-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9b53e06b71bcca104de50aff70ec47d80d4cd66a",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
