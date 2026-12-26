@@ -1,0 +1,23 @@
+apps/runtime-service/src/bootstrap/application.ts
+  s_8cc84325b436aa::t_96e2372802ad2a 142,348
+apps/runtime-service/src/bootstrap/events/local-ingestion.ts
+  s_8cc84325b436aa::t_2fc24ce1a6d4d5 35-68,71,260,267
+apps/runtime-service/tests/deferred-startup.integration.test.mjs
+  s_8cc84325b436aa::t_4ad0d4fe758206 3,11,115-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fe274a994a5060af95ada116b4ea629baed223e6",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
