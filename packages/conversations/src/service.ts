@@ -2813,9 +2813,12 @@ export function createManagedConversationService(
         input.trigger?.kind === 'platform' && input.userAction
           ? { ...input, trigger: { ...input.trigger, userAction: input.userAction } }
           : input;
-      const pause = needsAdmission(delivery.trigger)
-        ? await checkBackgroundPause(context, delivery.trigger)
-        : undefined;
+      // Recording a receipt cannot consume quota. Event admission still checks the active run.
+      const canDispatch = input.wake === 'now' || input.steer !== false || !!input.eventAdmission;
+      const pause =
+        canDispatch && needsAdmission(delivery.trigger)
+          ? await checkBackgroundPause(context, delivery.trigger)
+          : undefined;
       const backgroundAllowed = pause === undefined;
       const admitted = await transaction(context, async (state) => {
         const target = await requireConversation(state, input.conversationId);
