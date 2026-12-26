@@ -1,0 +1,25 @@
+docs/developers/adapter.md
+  s_8cc84325b436aa::t_366d9acaf449f3 15-18
+docs/zh/developers/adapter.md
+  s_8cc84325b436aa::t_a6763c12617172 15-18
+packages/harness-adapter/src/driver-acp.ts
+  s_8cc84325b436aa::t_d11ef56a5d2bed 37,345,357,371,373-377,390-395,404
+packages/harness-adapter/tests/acp.integration.test.mjs
+  s_8cc84325b436aa::t_999b6f00a65ab7 24-26,30-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "404bb6f860487da9acae876c1776fd0fc9e27aeb",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
