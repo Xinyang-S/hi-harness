@@ -1,0 +1,21 @@
+packages/harness-driver-openclaw/src/adapters/openclaw.ts
+  s_8cc84325b436aa::t_b0f60bf453fde2 86-93,583-586,589-614,870,872,876-877,914,930
+packages/harness-driver-openclaw/tests/execution.integration.test.mjs
+  s_8cc84325b436aa::t_41cb9bcfd06622 111-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f9b556ada449e1f58302aab88437e1402851ea71",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
