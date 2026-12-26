@@ -375,16 +375,18 @@ export function createHumanTaskNoticeSync(options: {
     if (active) return active;
     const previous = progress.get(owner);
     const startedAt = now().getTime();
+    const cutoff = startedAt - retentionMs;
+    if (!Number.isFinite(cutoff)) return;
     if (previous && 'completedAt' in previous) {
       const elapsed = startedAt - previous.completedAt;
       if (elapsed >= 0 && elapsed < NOTICE_SWEEP_INTERVAL_MS) return;
     }
     const cursor = previous && 'cursor' in previous ? previous.cursor : undefined;
-    const work = prunePages(context, startedAt - retentionMs, cursor).then((next) => {
+    const work = prunePages(context, cutoff, cursor).then((next) => {
       // Only advance after successful transactions. A capped sweep resumes
       // immediately on the next call instead of rereading the first 5,000 rows.
       progress.delete(owner);
-      progress.set(owner, next ? { cursor: next } : { completedAt: now().getTime() });
+      progress.set(owner, next ? { cursor: next } : { completedAt: startedAt });
       if (progress.size > NOTICE_SWEEP_MAX_OWNERS) progress.delete(progress.keys().next().value!);
     });
     pruning.set(owner, work);

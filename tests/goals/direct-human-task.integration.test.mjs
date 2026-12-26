@@ -1609,6 +1609,11 @@ test('notice retention advances past full pages without rescanning a quiet inbox
     await put(tx, 'tail', stale);
     await put(tx, 'tail-other', stale, 'bob');
   });
+  current = Number.NaN;
+  await sync.resume(context);
+  assert.ok(await get('notice-0'));
+  assert.deepEqual(count, { pending: 1, notices: 0 });
+  current = Date.parse(recent);
   await sync.resume(context);
   assert.ok(await get('tail'));
   assert.equal(count.notices, 50);
@@ -1621,7 +1626,7 @@ test('notice retention advances past full pages without rescanning a quiet inbox
   assert.ok(await get('tail-other'));
   assert.equal(count.notices, 51);
   await Promise.all([sync.resume(context), sync.resume(context)]);
-  assert.deepEqual(count, { pending: 5, notices: 51 });
+  assert.deepEqual(count, { pending: 6, notices: 51 });
   // A clock correction must not suppress maintenance until wall time catches up.
   current--;
   await Promise.all([sync.resume(context), sync.resume(context)]);
