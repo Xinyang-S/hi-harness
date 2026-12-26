@@ -95,6 +95,26 @@ async function startTurn(t, timeoutMs, execution, callTool = async () => null) {
 
 const reply = JSON.stringify({ type: 'result', subtype: 'success', result: '中文答复' }) + '\n';
 
+for (const phase of ['before the first turn', 'between turns']) {
+  test('Claude Code releases inherited pipes after exit ' + phase, async (t) => {
+    const { child, driver, id, exit } = await openSession(t);
+    if (phase === 'between turns') {
+      const sent = once(child.stdin, 'data');
+      const turn = driver.run(id, 'Hello', async () => null);
+      await sent;
+      child.stdout.write(reply);
+      assert.equal((await turn).status, 'completed');
+    }
+
+    // A helper keeps the output descriptors open. The CLI never emits close.
+    exit();
+    await delay(0);
+    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+      assert.equal(stream.destroyed, true);
+    }
+  });
+}
+
 test('Claude Code keeps the first complete result before EOF', { timeout: 1000 }, async (t) => {
   const { child, turn, exit, controller } = await startTurn(t);
   child.stdout.write(reply);
