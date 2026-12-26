@@ -149,6 +149,21 @@ export function createSubagentResults(options: {
     );
   }
 
+  function assignInput(record: RecordValue, inputId: string | undefined): RecordValue {
+    const { candidate, requestedRunId: _previous, ...rest } = record;
+    if (!candidate) return record;
+    return {
+      ...rest,
+      ...(inputId && { inputId }),
+      activity: {
+        ...record.activity,
+        parentRunId: candidate.runId,
+        userRequested: candidate.userRequested,
+      },
+      ...(candidate.userRequested && { requestedRunId: candidate.runId }),
+    };
+  }
+
   async function rememberInput(row: StoredRecord<RecordValue>) {
     // History can already have an idle result when the first status arrives.
     // Observing a start must never await delivery of its own completion.
@@ -158,15 +173,14 @@ export function createSubagentResults(options: {
     await readChild(row.value, parent, (id) => {
       inputId = id;
     });
-    if (!inputId || closed) return;
-    await storage.transaction(context, async (tx) => {
+    if (!inputId || inputId === row.value.inputId || closed) return;
+    // Bind a changed input at the status that observed it. A later replay
+    // on another parent cannot claim the same input before the next poll.
+    const value = row.value.inputId ? assignInput(row.value, inputId) : { ...row.value, inputId };
+    return storage.transaction(context, async (tx) => {
       const current = await tx.get<RecordValue>(collection, row.id);
       if (current?.revision !== row.revision) return;
-      await tx.put(collection, {
-        id: row.id,
-        expectedRevision: current.revision,
-        value: { ...current.value, inputId },
-      });
+      return tx.put(collection, { id: row.id, expectedRevision: current.revision, value });
     });
   }
 
@@ -235,19 +249,7 @@ export function createSubagentResults(options: {
                   result &&
                   result.status !== 'unknown' &&
                   result.nativeId !== record.lastDeliveredRunId;
-            if (record.candidate && reassigned) {
-              const { candidate, requestedRunId: _previous, ...rest } = record;
-              record = {
-                ...rest,
-                ...(inputId && { inputId }),
-                activity: {
-                  ...record.activity,
-                  parentRunId: candidate.runId,
-                  userRequested: candidate.userRequested,
-                },
-                ...(candidate.userRequested && { requestedRunId: candidate.runId }),
-              };
-            }
+            if (record.candidate && reassigned) record = assignInput(record, inputId);
             const repeatedResult =
               record.repeatedStart &&
               (!result ||
@@ -631,7 +633,7 @@ export function createSubagentResults(options: {
           existing?.value.pending &&
           !existing.value.result
         ) {
-          await tx.put(collection, {
+          return tx.put<RecordValue>(collection, {
             id,
             expectedRevision: existing.revision,
             value: {
@@ -642,7 +644,6 @@ export function createSubagentResults(options: {
               },
             },
           });
-          return;
         }
         const repeated =
           matchesPrior &&
@@ -742,13 +743,19 @@ export function createSubagentResults(options: {
         });
         if (!prior && !terminal && activity.activityIdKind === 'status') return saved;
       });
-      const work = write.then(async (firstStatus) => {
-        // A closing bridge leaves the committed row for the next cold scan.
+      const work = write.then(async (status) => {
         if (closed) return;
-        contexts.set(key, structuredClone(context));
-        pending.observe(key, id);
-        // Capture the first input identity before a later status reuses its ID.
-        if (firstStatus) await rememberInput(firstStatus).catch(options.onError);
+        const markPending = () => {
+          contexts.set(key, structuredClone(context));
+          pending.observe(key, id);
+        };
+        markPending();
+        if (status) {
+          const captured = await rememberInput(status).catch(options.onError);
+          // An overlapping poll may lose its revision check to this write.
+          // Keep the scope active until a poll sees the new revision.
+          if (captured && !closed) markPending();
+        }
         if (incoming.kind === 'completed' || incoming.kind === 'interrupted') await drain(context);
       });
       observations.add(work);

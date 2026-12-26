@@ -215,9 +215,9 @@ async function fixture(t, purpose = 'main') {
     get budget() {
       return budget;
     },
-    async redelegate(human, index = 1) {
+    async redelegate(human, index = 1, messageId = 'next') {
       await budget.update(context, { limit: 200_000_000 });
-      const next = { ...input, clientMessageId: 'next' };
+      const next = { ...input, clientMessageId: messageId };
       if (human) await queue.send(context, next);
       else
         await queue.deliver(context, {
@@ -233,6 +233,11 @@ async function fixture(t, purpose = 'main') {
       );
       await budget.update(context, { limit: 100_000_000 });
       return (await turns())[index].runId;
+    },
+    holdRead() {
+      const read = { ...Promise.withResolvers(), started: Promise.withResolvers() };
+      pendingRead = read;
+      return read;
     },
     async delayRead() {
       const read = { ...Promise.withResolvers(), started: Promise.withResolvers() };
@@ -1351,3 +1356,56 @@ test('an idle child history at first status cannot deliver before the start is o
   await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
   assert.deepEqual(f.errors, []);
 });
+
+test('a poll overlapping child input capture cannot retire a pending result', async (t) => {
+  const f = await fixture(t, 'main');
+  f.childInput('input');
+  const capture = f.holdRead();
+  const observed = f.observe('started', {
+    activityIdKind: 'status',
+    activityId: 'running',
+    parentRunId: f.parentRunId,
+    userRequested: true,
+  });
+  await capture.started.promise;
+  const reader = f.holdRead();
+  const polling = f.resume();
+  await reader.started.promise;
+  capture.resolve(null);
+  await observed;
+  f.childResult('reply');
+  reader.resolve({ nativeId: 'reply', status: 'completed', text: 'Findings' });
+  await polling;
+  assert.equal(f.isIdle(), false);
+  await f.resume();
+  await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+  assert.equal((await f.turns()).length, 2);
+  assert.deepEqual(f.errors, []);
+});
+
+for (const human of [false, true]) {
+  test(
+    'a third run replaying the second child status cannot take its result, second human=' + human,
+    async (t) => {
+      const f = await fixture(t, human ? 'main' : 'event');
+      const item = { activityIdKind: 'status', activityId: 'running' };
+      f.childInput('first');
+      await f.observe('started', { ...item, parentRunId: f.parentRunId, userRequested: human });
+      const second = await f.redelegate(human);
+      f.childInput('second');
+      await f.observe('started', { ...item, parentRunId: second, userRequested: human });
+      const third = await f.redelegate(!human, 2, 'third');
+      await f.observe('started', { ...item, parentRunId: third, userRequested: !human });
+      await f.observe('completed');
+      await f.resume();
+      await t.waitFor(async () => {
+        const turn = (await f.turns())[3];
+        assert.ok(turn?.reason || turn?.state === 'succeeded');
+      });
+      const returned = (await f.turns())[3];
+      if (human) assert.equal(returned.state, 'succeeded');
+      else assert.equal(returned.reason, 'background_budget_exhausted');
+      assert.deepEqual(f.errors, []);
+    },
+  );
+}
