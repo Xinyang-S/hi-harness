@@ -25,6 +25,14 @@ type RecordValue = {
   resultPath?: string;
   suppressed?: string;
 };
+function sameActivity(previous: RuntimeSubagentActivity, next: RuntimeSubagentActivity) {
+  return (
+    previous.activityId === next.activityId &&
+    previous.conversationId === next.conversationId &&
+    previous.kind === next.kind
+  );
+}
+
 const collection = 'runtime-subagent-results';
 const baseRetryDelayMs = 5_000;
 const maxRetryDelayMs = 60_000;
@@ -321,7 +329,9 @@ export function createSubagentResults(options: {
                         ? { requestedRunId: next.parentRunId }
                         : {}),
                       pending: true,
-                      repeatedStart: true,
+                      // Only a reused start can be retired as a replay. A distinct
+                      // interaction may still be running after the parent finishes.
+                      ...(sameActivity(current.value.activity, next) && { repeatedStart: true }),
                       lastDeliveredRunId: result.nativeId,
                     }
                   : settled,
@@ -382,15 +392,12 @@ export function createSubagentResults(options: {
         // A terminal notification can omit the parent. A new interaction must prove its own origin.
         const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
         const prior = existing?.value.activity;
-        const sameActivity =
-          prior?.activityId === activity.activityId &&
-          prior.conversationId === activity.conversationId &&
-          prior.kind === activity.kind;
+        const matchesPrior = prior && sameActivity(prior, activity);
         // After the parent finishes, the execution layer no longer attaches an origin.
         // An unbound replay cannot supersede the recorded delegation or a saved result.
-        if (sameActivity && !activity.parentRunId) return;
+        if (matchesPrior && !activity.parentRunId) return;
         const repeated =
-          sameActivity &&
+          matchesPrior &&
           prior.parentRunId === activity.parentRunId &&
           (terminal || !!prior.userRequested === !!activity.userRequested);
         // OpenCode can reuse an activity ID within one parent run. Once polling
@@ -405,14 +412,9 @@ export function createSubagentResults(options: {
           prior?.conversationId === activity.conversationId
         ) {
           const next = existing.value.nextStart;
-          if (
-            next &&
-            next.activityId === activity.activityId &&
-            next.parentRunId === activity.parentRunId &&
-            next.kind === activity.kind
-          )
+          if (next && sameActivity(next, activity) && next.parentRunId === activity.parentRunId)
             return;
-          if (!terminal && activity.parentRunId) {
+          if (!terminal) {
             await tx.put(collection, {
               id,
               expectedRevision: existing.revision,
@@ -459,7 +461,7 @@ export function createSubagentResults(options: {
               : {}),
             pending: true,
             ...(!terminal &&
-              sameActivity &&
+              matchesPrior &&
               existing?.value.lastDeliveredRunId && { repeatedStart: true }),
             ...(existing?.value.lastDeliveredRunId
               ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }

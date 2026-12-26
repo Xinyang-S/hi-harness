@@ -667,3 +667,30 @@ for (const lost of [false, true]) {
     );
   });
 }
+
+for (const kind of ['started', 'interacted']) {
+  test('a distinct child activity stays pending after a late receipt: ' + kind, async (t) => {
+    const f = await fixture(t);
+    const origin = { parentRunId: f.parentRunId, userRequested: true };
+    await f.observe('started', { ...origin, activityId: 'start-one' });
+    f.childResult('one');
+    f.loseReceipt();
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+    await f.observe(kind, { ...origin, activityId: 'action-two' });
+    f.clearHistory();
+    await f.resume();
+    await f.resume();
+    assert.equal(f.isIdle(), false);
+    await f.reopen();
+    f.childResult('two');
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+    assert.deepEqual(f.errors, ['lost receipt']);
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['user', 'user', 'user'],
+    );
+    assert.equal(f.isIdle(), true);
+  });
+}
