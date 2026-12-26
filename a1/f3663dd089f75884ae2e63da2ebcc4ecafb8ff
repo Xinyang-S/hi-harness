@@ -1,0 +1,33 @@
+evals/adapters/event-recovery.mjs
+  s_8cc84325b436aa::t_846b4e43be2e88 1-68
+evals/cases/events/recovery/case.json
+  s_8cc84325b436aa::t_27fec97af9448f 1-22
+evals/cases/events/recovery/environment.json
+  s_8cc84325b436aa::t_bab07c77cbbc9b 1-17
+evals/cases/events/recovery/inputs.jsonl
+  s_8cc84325b436aa::t_39f6b6f29e1cd4 1-2
+evals/cases/events/recovery/labels.jsonl
+  s_8cc84325b436aa::t_4f598751396573 1-2
+evals/environments/event-recovery.mjs
+  s_8cc84325b436aa::t_be5fab8dd05efc 1-15
+evals/graders/event-recovery.mjs
+  s_8cc84325b436aa::t_1a81e989867019 1-81
+evals/tests/event-recovery.test.mjs
+  s_8cc84325b436aa::t_09fcaf7db4288c 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "a1f3663dd089f75884ae2e63da2ebcc4ecafb8ff",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
