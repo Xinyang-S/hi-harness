@@ -2025,12 +2025,31 @@ export function createOutputService(deps: OutputDependencies): OutputService {
   type ReceiptScan = { cursor?: string; completedAt?: number };
   const receiptScans = new Map<string, ReceiptScan>();
   const receiptJobs = new Map<string, Promise<void>>();
+  function rememberReceiptScan(owner: string, scan: ReceiptScan) {
+    if (!scan.cursor && scan.completedAt === undefined) return;
+    receiptScans.set(owner, scan);
+    if (receiptScans.size <= 256) return;
+    // A cooldown saves a read, but evicting a cursor can starve later pages.
+    for (const [key, saved] of receiptScans) {
+      if (saved.completedAt !== undefined) {
+        receiptScans.delete(key);
+        return;
+      }
+    }
+    receiptScans.delete(receiptScans.keys().next().value!);
+  }
   function pruneStaleHumanTaskCreationReceipts(context: RequestContext) {
     if (closed) return;
     const owner = hash([dataScopeKey(context.scope), context.principalId]);
     const pending = receiptJobs.get(owner);
     if (pending) return pending;
-    const at = +now();
+    let at: number;
+    try {
+      at = +now();
+    } catch (error) {
+      deps.onError(error);
+      return;
+    }
     if (!Number.isFinite(at)) return;
     const scan = receiptScans.get(owner) ?? {};
     // Authentication can resume outputs repeatedly. Only throttle a completed sweep.
@@ -2042,8 +2061,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       .catch(deps.onError)
       .finally(() => {
         receiptJobs.delete(owner);
-        receiptScans.set(owner, scan);
-        if (receiptScans.size > 256) receiptScans.delete(receiptScans.keys().next().value!);
+        rememberReceiptScan(owner, scan);
       });
     receiptJobs.set(owner, work);
     return work;
