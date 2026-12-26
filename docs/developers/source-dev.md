@@ -212,6 +212,8 @@ Run `./hh status --json` to check the connection before sending a message. The c
 
 Exit code 0 means the Gateway returned a valid status. Check `execution` separately. The value `unconfigured` means no executor is configured, `debug_echo` selects simulated replies, and `external` uses an external runtime. The command does not test a model or start a conversation. On failure it exits with code 1 and writes the error to stderr.
 
+Run `./hh connector list` to see saved connections for the selected Agent. Use a returned `connectionId` with `./hh connector status <connectionId>`. For an ID starting with a dash, use the explicit form `./hh connector status --id=-mac`. Both commands print JSON and accept a trailing `--json`. They read the saved state, including any error code and missing permission source IDs, without contacting the provider. A disconnected connection is a valid result. An unknown ID or invalid arguments produce an error on stderr and exit code 1.
+
 ```sh
 ./hh memory generate --profile codex --text "Project Cedarviolet uses checklist R17 for each release."
 ./hh memory recall --query "Cedarviolet checklist" --mode keyword
@@ -219,8 +221,6 @@ Exit code 0 means the Gateway returned a valid status. Check `execution` separat
 ```
 
 Generation opens a sidechat and waits for background extraction to produce a record citing the submitted message. The service can decide that a source does not warrant a memory. Configure a working generation model and enable the Memory Store. With the Memory Store enabled, main chats, sidechats, and Goal chats automatically retrieve the same relevant account-scoped local memories during conversation; memory is not isolated by Goal.
-
-Run `./hh connector list` to see saved connections for the selected Agent. Use a returned `connectionId` with `./hh connector status <connectionId>`. For an ID starting with a dash, use the explicit form `./hh connector status --id=-mac`. Both commands print JSON and accept a trailing `--json`. They read the saved state, including any error code and missing permission source IDs, without contacting the provider. A disconnected connection is a valid result. An unknown ID or invalid arguments produce an error on stderr and exit code 1.
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
 

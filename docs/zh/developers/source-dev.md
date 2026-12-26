@@ -212,6 +212,8 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 退出码 0 表示 Gateway 已返回有效状态。请另看 `execution` 的值。`unconfigured` 表示尚未配置执行器，`debug_echo` 表示使用模拟回复，`external` 表示使用外部运行时。命令不会测试模型或创建会话。失败时退出码为 1，错误信息写入标准错误流。
 
+运行 `./hh connector list` 查看所选 Agent 已保存的连接，再将返回的 `connectionId` 传给 `./hh connector status <connectionId>`。ID 以连字符开头时，请使用 `./hh connector status --id=-mac` 这样的写法。两条命令均输出 JSON，末尾可加 `--json`。它们读取已保存的状态，包括已有的错误码和缺少权限的来源 ID，不会联系服务提供方。已断开的连接也会正常返回。ID 不存在或参数错误时，命令向标准错误输出提示，并以退出码 1 结束。
+
 ```sh
 ./hh memory generate --profile codex --text "Cedarviolet 项目每次发布使用 R17 检查清单。"
 ./hh memory recall --query "Cedarviolet 检查清单" --mode keyword
@@ -219,8 +221,6 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 ```
 
 生成命令打开旁聊，等待后台提炼出引用该消息的记忆。服务可能判断一条消息没有长期记忆价值。请配置可用的生成模型并启用 Memory Store。启用后，主聊、旁聊和 Goal 会话在对话中自动检索相同的账号范围本地记忆；记忆不再按 Goal 隔离。
-
-运行 `./hh connector list` 查看所选 Agent 已保存的连接，再将返回的 `connectionId` 传给 `./hh connector status <connectionId>`。ID 以连字符开头时，请使用 `./hh connector status --id=-mac` 这样的写法。两条命令均输出 JSON，末尾可加 `--json`。它们读取已保存的状态，包括已有的错误码和缺少权限的来源 ID，不会联系服务提供方。已断开的连接也会正常返回。ID 不存在或参数错误时，命令向标准错误输出提示，并以退出码 1 结束。
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
 
