@@ -1,0 +1,29 @@
+apps/runtime-service/README.md
+  s_8cc84325b436aa::t_9ff2fb221595bf 54
+apps/runtime-service/src/bootstrap/goals/goal-default-schedules.ts
+  s_8cc84325b436aa::t_ac64af5ea69c1f 21,72,177-178,238-249,292-296,298-299
+packages/scheduler/README.md
+  s_8cc84325b436aa::t_baad11080bcd61 9
+packages/scheduler/src/api.ts
+  s_8cc84325b436aa::t_dc48c686862cf4 56-60
+packages/scheduler/src/service.ts
+  s_8cc84325b436aa::t_37ed0679765035 22,78,201-204,213,391-409,411
+tests/goals/goal-schedule-recovery.integration.test.mjs
+  s_8cc84325b436aa::t_c9955db460b50d 55,315,340-347,361-514,622,644
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "aa79a2c8e3cb86fa2de9ecad16c37a5f158e46c3",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
