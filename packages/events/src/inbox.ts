@@ -14,11 +14,13 @@ export async function flushInboxes(
   context: RequestContext,
   cursor?: string,
 ): Promise<string | undefined> {
-  if (backgroundPauseFor(await deps.canStartBackground?.(context))) return cursor;
-  const windowMs = (await deps.mergeWindowMs?.(context)) ?? 5_000;
   const page = await deps.storage.transaction(context, (tx) =>
     tx.eventInboxTargets({ limit: 100, ...(cursor ? { cursor } : {}) }),
   );
+  // Check for work before admission can record a budget denial.
+  if (!page.items.length) return page.nextCursor;
+  if (backgroundPauseFor(await deps.canStartBackground?.(context))) return cursor;
+  const windowMs = (await deps.mergeWindowMs?.(context)) ?? 5_000;
   let frozen = 0;
   let last: string | undefined;
   for (const candidate of page.items) {
