@@ -1,0 +1,25 @@
+packages/harness-driver-opencode/src/adapters/acp-history.ts
+  s_8cc84325b436aa::t_e438735833c8b8 8,59,61-62,100-101,104,113,125,130,152,192,195,222,233
+packages/harness-driver-opencode/src/adapters/acp-messages.ts
+  s_8cc84325b436aa::t_199e940d1bfb7c 40-85,88,90,107,122
+packages/harness-driver-opencode/src/adapters/acp.ts
+  s_8cc84325b436aa::t_61bf65a8a5bf4b 19,52,54,81,86-94,127,131,227,230,236
+packages/harness-driver-opencode/tests/history-lifecycle.integration.test.mjs
+  s_8cc84325b436aa::t_1cf46117205334 1-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "3d2b63dc90c1d6f6ac9da1c144e71742e16a4792",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
