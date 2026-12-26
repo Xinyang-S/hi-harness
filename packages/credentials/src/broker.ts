@@ -74,8 +74,12 @@ export function createCredentialBroker(deps: CredentialDependencies): Credential
       const ref = broker.reference(context, input.provider, input.connectionId);
       const key = secretKey(context, ref),
         provider = providers.get(ref.provider)!;
-      return serial(key, async () => {
+      const checkActive = () => {
+        if (closed) throw new ChannelError('unavailable');
         signal?.throwIfAborted();
+      };
+      return serial(key, async () => {
+        checkActive();
         cancel(key);
         const state = randomBytes(32).toString('base64url'),
           verifier = randomBytes(32).toString('base64url');
@@ -156,9 +160,23 @@ export function createCredentialBroker(deps: CredentialDependencies): Credential
             resolve();
           });
         });
-        const address = server.address();
-        if (!address || typeof address === 'string') throw new ChannelError('unavailable');
-        redirectUri = `http://127.0.0.1:${address.port}/oauth/callback`;
+        let authorizationUrl: string;
+        try {
+          checkActive();
+          const address = server.address();
+          if (!address || typeof address === 'string') throw new ChannelError('unavailable');
+          redirectUri = `http://127.0.0.1:${address.port}/oauth/callback`;
+          authorizationUrl = provider.authorizationUrl({
+            state,
+            redirectUri,
+            codeChallenge: challenge,
+          });
+          // A provider can synchronously cancel the request or close the broker.
+          checkActive();
+        } catch (error) {
+          server.close();
+          throw error;
+        }
         const abort = new AbortController();
         const stop = () => expire(flow);
         const timer = setTimeout(stop, 300_000);
@@ -166,25 +184,13 @@ export function createCredentialBroker(deps: CredentialDependencies): Credential
         const flow: Flow = { key, state: 'pending', server, abort, timer };
         flows.set(flowId, flow);
         if (signal) {
-          if (signal.aborted) {
-            stop();
-            signal.throwIfAborted();
-          }
           signal.addEventListener('abort', stop, { once: true });
           server.once('close', () => signal.removeEventListener('abort', stop));
         }
         // Finished flow statuses are only for the current local session.
         for (const [id, flow] of flows)
           if (flows.size > 100 && flow.state !== 'pending') flows.delete(id);
-        return {
-          flowId,
-          authorizationUrl: provider.authorizationUrl({
-            state,
-            redirectUri,
-            codeChallenge: challenge,
-          }),
-          expiresAt,
-        };
+        return { flowId, authorizationUrl, expiresAt };
       });
     },
     async accessToken(context, ref, forceRefresh = false, requiredScopes = []) {
@@ -238,11 +244,7 @@ export function createCredentialBroker(deps: CredentialDependencies): Credential
     flowStatus: (id) => flows.get(id)?.state ?? 'expired',
     async close() {
       closed = true;
-      for (const flow of flows.values()) {
-        flow.abort.abort();
-        clearTimeout(flow.timer);
-        flow.server.close();
-      }
+      for (const flow of flows.values()) expire(flow);
       await Promise.allSettled([...pending.values()]);
     },
   };
