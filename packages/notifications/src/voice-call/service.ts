@@ -107,6 +107,8 @@ export interface VoiceCallServiceDependencies {
   onError?: (error: unknown) => void;
 }
 
+type VoiceCallWork = () => Promise<void | (() => void)>;
+
 interface StoredProviderSelection {
   id: string;
   config: Record<string, string>;
@@ -331,10 +333,16 @@ export function createVoiceCallService(
     }
   }
 
-  function trackWork(key: string, work: () => Promise<void>): Promise<void> {
+  function trackWork(key: string, work: VoiceCallWork): Promise<void> {
     const existing = inFlight.get(key);
     if (existing) return existing;
     const promise = work()
+      .then((retry) => {
+        if (!retry) return;
+        // A scheduler can run a due retry immediately. Release the key before arming it.
+        inFlight.delete(key);
+        retry();
+      })
       .catch(onError)
       .finally(() => {
         if (inFlight.get(key) === promise) inFlight.delete(key);
@@ -347,7 +355,7 @@ export function createVoiceCallService(
     context: RequestContext,
     key: string,
     atIso: string,
-    callback: () => Promise<void>,
+    callback: VoiceCallWork,
   ): void {
     if (closed) return;
     deps.cancel(context, key);
@@ -826,8 +834,7 @@ export function createVoiceCallService(
     attempt: number,
   ): void {
     if (closed || attempt >= statusPollDelaysMs.length) return;
-    // Only the running poll may arm a retry. Repeated resumes must preserve its deadline.
-    if (attempt === 0 && hasStatusPoll(context, callId)) return;
+    if (hasStatusPoll(context, callId)) return;
     const provider = getRegisteredProvider(providerId);
     if (!provider?.fetchStatus) return;
     const delayMs = statusPollDelaysMs[attempt]!;
@@ -846,6 +853,7 @@ export function createVoiceCallService(
         return;
       }
 
+      if (closed) return;
       const controller = new AbortController();
       controllers.add(controller);
       let statusResult;
@@ -860,17 +868,17 @@ export function createVoiceCallService(
       }
       if (!statusResult || statusResult.state === 'placed') {
         if (attempt + 1 < statusPollDelaysMs.length) {
-          scheduleStatusPoll(
-            context,
-            callId,
-            providerId,
-            providerTargetFingerprint,
-            providerCallId,
-            attempt + 1,
-          );
-        } else {
-          await retireFromActiveIndex(context, [callId]);
+          return () =>
+            scheduleStatusPoll(
+              context,
+              callId,
+              providerId,
+              providerTargetFingerprint,
+              providerCallId,
+              attempt + 1,
+            );
         }
+        await retireFromActiveIndex(context, [callId]);
         return;
       }
 

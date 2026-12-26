@@ -621,6 +621,65 @@ for (const phase of ['initial poll', 'retry', 'restored poll']) {
   });
 }
 
+for (const timing of ['synchronous', 'microtask']) {
+  test(`a due status retry runs after the previous poll with ${timing} delivery`, async (t) => {
+    let retry;
+    const { fx, mockServer } = await createPollingFixture(t, {
+      statusPollDelaysMs: [50, 0],
+      schedule(_ctx, key, atIso, callback) {
+        if (Date.parse(atIso) > +fx.harness.now) {
+          fx.harness.scheduled.set(key, { atIso, callback });
+          return;
+        }
+        mockServer.state.webhookStatus = 'answered';
+        retry = timing === 'synchronous' ? callback() : Promise.resolve().then(callback);
+      },
+    });
+    const call = await fx.service.sendTestCall(context);
+    fx.harness.now = new Date(+fx.harness.now + 50);
+    await fx.fireDueTimers();
+    await retry;
+
+    assert.equal(mockServer.state.statusPolls.length, 2);
+    assert.equal((await fx.service.getCall(context, call.callId)).state, 'answered');
+    assert.equal((await fx.service.listCalls(context, { state: 'active' })).items.length, 0);
+    assert.equal(mockServer.state.calls.filter((entry) => entry.payload.kind === 'test').length, 1);
+    assert.equal(fx.harness.scheduled.size, 0);
+  });
+}
+
+test('immediate status retries stop at the last configured attempt', async (t) => {
+  const { fx, mockServer, call } = await placePollingTestCall(t, {
+    statusPollDelaysMs: [0, 0, 0],
+    schedule(_ctx, _key, _atIso, callback) {
+      void callback();
+    },
+  });
+  await fx.fireDueTimers();
+  assert.equal(mockServer.state.statusPolls.length, 3);
+  assert.equal((await fx.service.getCall(context, call.callId)).state, 'placed');
+  assert.equal((await fx.service.listCalls(context, { state: 'active' })).items.length, 0);
+  assert.equal(mockServer.state.calls.filter((entry) => entry.payload.kind === 'test').length, 1);
+});
+
+test('closing during an immediate status retry prevents another provider request', async (t) => {
+  let closing;
+  const { fx, mockServer } = await createPollingFixture(t, {
+    statusPollDelaysMs: [0, 0],
+    schedule(_ctx, _key, _atIso, callback) {
+      void callback();
+      if (mockServer.state.statusPolls.length === 1) closing = fx.service.close();
+    },
+  });
+  await fx.service.sendTestCall(context);
+  await fx.fireDueTimers();
+  assert.ok(closing);
+  await closing;
+  assert.equal(fx.service.isIdle(), true);
+  assert.equal(mockServer.state.statusPolls.length, 1);
+  assert.equal(mockServer.state.calls.filter((entry) => entry.payload.kind === 'test').length, 1);
+});
+
 test('resume preserves the first status deadline and the retry delay for a placed call', async (t) => {
   const { fx, mockServer, call } = await placePollingTestCall(t, { statusPollDelaysMs: [50, 100] });
   const start = +fx.harness.now;
