@@ -1,0 +1,27 @@
+docs/guides/runtime-model.md
+  s_8cc84325b436aa::t_1033f5131d619c 106
+docs/zh/guides/runtime-model.md
+  s_8cc84325b436aa::t_81ffc11403c0d2 108
+packages/conversations/README.md
+  s_8cc84325b436aa::t_cfafe302996673 39
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_3b4283a6101742 1230-1234
+tests/goals/task-decision-delivery.integration.test.mjs
+  s_8cc84325b436aa::t_9254f7c151c51c 366-428
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8d95287e4e2e35cc4826aa7b3106b30f8595f27e",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
