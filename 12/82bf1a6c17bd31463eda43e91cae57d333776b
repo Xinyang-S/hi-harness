@@ -1,0 +1,37 @@
+apps/runtime-service/src/bootstrap/conversations/sidechat-dispatch-tools.ts
+  s_8cc84325b436aa::t_47ace677d78826 5,17,42-47,76,141-192,194-200,272,276,279
+apps/runtime-service/src/bootstrap/runtime.ts
+  s_8cc84325b436aa::t_bf6f3c63249d7b 46-49,1372-1376,1403
+docs/developers/request.md
+  s_8cc84325b436aa::t_a8c4f6557aaa4b 80-81
+docs/zh/developers/request.md
+  s_8cc84325b436aa::t_79ad2ad2db7aec 80-81
+packages/conversations/src/api.ts
+  s_8cc84325b436aa::t_cca7980aa7004d 50-53,63-64
+packages/conversations/src/index.ts
+  s_8cc84325b436aa::t_0f7a70f47c1b9e 6
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_0048438051cce5 79,334-336,2963
+packages/conversations/src/sidechat-handoffs.ts
+  s_8cc84325b436aa::t_72dd4d5edb9b51 1-9,15-55,102
+tests/conversations/sidechat-handoff.integration.test.mjs
+  s_8cc84325b436aa::t_83aa0decec2e94 8-11,175,370-374,376,380,383-384,386,388,390,393,398-410,415,438-460,497-591
+tests/runtime/sidechat-dispatch-tools.unit.test.mjs
+  s_8cc84325b436aa::t_0209c3ed49ec36 43,57,77-82,207-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "1282bf1a6c17bd31463eda43e91cae57d333776b",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
