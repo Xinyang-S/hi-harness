@@ -37,6 +37,8 @@
 
 用量来源与会话用途独立。`human/session`、宿主已核验的任务确认和手动编辑输入，以及重启后为用户直接发言创建的首次补答，均计入 `user`。`event` 和其他 `platform`（含子任务回流）计入 `background`，缺失证据为 `unknown`。宿主将 `pause_only` 传给 `checkAdmission` 时，仅核对用户主动暂停，不读取用量或登记额度耗尽通知。
 
+A reply reminder created for verified human input counts as user usage. It does not reclassify the original run, change earlier reminders, or exempt other platform work from the background quota.
+
 `UsageIdentity.source` 显式指定来源；`withModelUsageSource(context, source, operation)` 让当前请求的直接异步模型操作继承来源，并校验账号、Agent 和 principal 隔离。上下文编译、追加输入的记忆召回和可信 Run 工具调用沿该来源记账。自动事件判断明确归后台，自动记忆扫描显式重置后台来源；用户新建后续自动任务不继承创建动作来源。独立记忆调用无请求上下文时归后台，手工记忆操作归用户。
 
 聊天按 Run 的原始 trigger 和 startedAt 记账，追加输入不改变既有 Run 归属；独立模型操作按调用开始时间记账。累计快照保留首次写入的来源和时间，跨 08:00 等预算日界仍归启动周期；原有计数与快照幂等规则不变。

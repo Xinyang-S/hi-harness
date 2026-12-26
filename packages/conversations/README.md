@@ -36,6 +36,8 @@ Main/Goal 新产生的普通 final 保留原始 text，以 `displayText: ''` 隐
 
 After a restart, an unfinished user turn first checks the original run. If the runtime has the final answer and delivery was never attempted, the host delivers that answer. If the run was interrupted during shutdown or its outcome is unknown, one separate turn can recover the reply using verifiable results. Explicit cancellation, background work, and previous delivery attempts do not trigger this recovery. Only this first restart recovery carries `userAction: 'restart_reply'` and counts as user usage. It keeps the platform trigger and respects manual pauses. Subsequent system wake retries still use the background quota.
 
+When a completed Main Chat or Goal turn omitted `request_output`, the queue can issue one hidden reply reminder. Only a direct user message or a human steer accepted by that run can produce this recovery. The queue records `userAction: 'reply_reminder'` when it creates the turn. The trigger remains `platform`, and a matching source ID without this attribution still uses the background quota.
+
 `deliver(context, { conversationId, clientMessageId, text, wake, trigger?, sourceRef? })` 是普通输入的统一交付入口，供桌面、事件和跨会话委派/汇报使用。先保存消息与幂等交付记录；活动 Run 支持可跟踪的当前轮追加时交给 steer，两种 wake 都一样。空闲时 `wake=now` 入队启动，`wake=next` 只保存。原生能力缺失或确认未发送时，now 用同一消息排队、next 只保存；交付未知不重发、不自动改成新轮次。正在启动或取消时不并行派发。Goal 的暂停/终态准入仍由现有领域规则决定。
 
 统一交付的追加异常经 `onError` 提供失败阶段、交付回执、会话/Run/消息标识及请求追踪标识，原始错误保留为 `cause`，不附带消息正文。诊断增强不改变交付策略：执行控制抛错仍记为 unknown，不自动重发；该回执不等同于确认已经发送，实际是否调用执行器以底层错误说明为准。

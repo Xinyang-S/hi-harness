@@ -1271,6 +1271,8 @@ export function createManagedConversationService(
             kind: 'platform',
             sourceId: 'hh.reply-reminder',
             summary: 'Recover the user reply',
+            // humanInputsForTurn verified a direct message or an accepted human steer.
+            userAction: 'reply_reminder',
           },
         },
         message,

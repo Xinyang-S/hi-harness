@@ -103,6 +103,8 @@ When you approve a task or send feedback on its confirmation card, the resulting
 
 If the app restarts while answering a message you sent in Main Chat, a side chat, or a goal, it checks the original run first. If it needs a new turn to finish the reply, that turn counts as user usage and can start even when the background quota is exhausted. A manual pause still applies. Cancelling your request stops this recovery.
 
+If Main Chat or a goal finishes working on your message without sending a reply, the app can make one more attempt to deliver it. That attempt counts toward user usage, including when the running assistant accepted your message mid-turn. A manual pause still holds it. This does not change the quota for the original run.
+
 Changes you make on the Goals or Tasks page update the conversation without starting a new run. An edit never changes which quota applies to work already in progress.
 
 ## Harness setup by provider

@@ -277,9 +277,95 @@ test('a decision respects manual pause across restart, then passes an exhausted 
   });
 });
 
+for (const entry of ['main', 'goal', 'accepted steer']) {
+  test(
+    'a missing output for a verified user input survives restart at the quota limit: ' + entry,
+    async (t) => {
+      let budget, initial;
+      let steered = false;
+      const sources = [];
+      const requests = [];
+      const f = await fixture(t, (storage) => {
+        budget = createBackgroundBudgetService({ storage, usage: storage.stats.usage });
+        const execution = createDebugExecution(storage, 0);
+        return {
+          context: {
+            async compile(ctx, input) {
+              sources.push(currentModelUsageSource(ctx));
+              const pack = await debugContext.compile(ctx, input);
+              return { ...pack, runtime: { toolNames: ['request_output'] } };
+            },
+          },
+          execution: {
+            ...execution,
+            async submit(ctx, request) {
+              requests.push(request.trigger);
+              const update = await execution.submit(ctx, request);
+              initial ??= update;
+              return update;
+            },
+            canSteerCurrent: async () => true,
+            steer: async () => ({ status: 'accepted' }),
+            async reconcile(ctx, runId) {
+              if (entry === 'accepted steer' && requests.length === 1 && !steered) return initial;
+              return execution.reconcile(ctx, runId);
+            },
+          },
+          canStartBackground: budget.checkAdmission,
+          pollIntervalMs: 20,
+        };
+      });
+      const { conversationId } = entry === 'goal' ? f.target : await f.conversations.main(context);
+      const turns = async () => (await f.conversations.snapshot(context, conversationId)).turns;
+      const input = { conversationId, clientMessageId: 'question', text: 'What changed?' };
+      if (entry === 'accepted steer') {
+        await f.conversations.deliver(context, {
+          conversationId,
+          clientMessageId: 'automatic',
+          text: 'Review the changes',
+          trigger: { kind: 'event', sourceId: 'automatic', summary: 'Scheduled review' },
+          wake: 'now',
+        });
+        await t.waitFor(async () => assert.equal((await turns())[0].state, 'running'));
+      }
+      await exhaustBudget(f.storage, context);
+      const { cycleStart } = await budget.update(context, { paused: true });
+      if (entry === 'accepted steer') {
+        const receipt = await f.conversations.deliver(context, { ...input, wake: 'now' });
+        assert.equal(receipt.message.steering.receipt.status, 'accepted');
+        steered = true;
+      } else {
+        await f.conversations.send(context, input);
+      }
+      await t.waitFor(async () =>
+        assert.equal((await turns())[1]?.reason, 'background_paused_by_user'),
+      );
+      assert.equal(requests.length, 1);
+      await f.reopen();
+      await f.conversations.resume(context);
+      assert.equal((await turns())[1].reason, 'background_paused_by_user');
+      await budget.update(context, { paused: false });
+      await Promise.all([f.conversations.resume(context), f.conversations.resume(context)]);
+      await t.waitFor(async () => assert.equal((await turns())[1].state, 'succeeded'));
+      await f.reopen();
+      await f.conversations.resume(context);
+      assert.equal((await turns()).length, 2);
+      assert.equal(requests.length, 2);
+      assert.equal(requests[1].kind, 'platform');
+      assert.equal(requests[1].sourceId, 'hh.reply-reminder');
+      assert.equal(requests[1].userAction, 'reply_reminder');
+      assert.ok(goalContactDenial(true, requests[1]));
+      assert.equal(sources.at(-1), 'user');
+      assert.equal(sources[0], entry === 'accepted steer' ? 'background' : 'user');
+      assert.equal((await budget.snapshot(context)).pausedThisCycle, false);
+      assert.equal(await budget.claimPauseNotification(context, cycleStart), false);
+    },
+  );
+}
+
 for (const extra of ['none', 'earlier event', 'second decision', 'later event']) {
   test(
-    'a reply reminder selected for a paused Goal checks its own quota after a task decision (extra: ' +
+    'a legacy reply reminder selected for a paused Goal checks its own quota after a task decision (extra: ' +
       extra +
       ')',
     (t) => checkPausedGoal(t, extra),
@@ -374,6 +460,21 @@ async function checkPausedGoal(t, extra) {
     async () => assert.equal((await byId(reminder.turnId)).reason, 'background_paused_by_user'),
     { timeout: 5000 },
   );
+  // Simulate a durable reminder written before attribution was recorded.
+  // Its source ID alone must never change its quota or notification behavior.
+  await f.conversations.close();
+  await f.storage.transaction(context, async (tx) => {
+    const row = await tx.get('conversation-work', reminder.turnId);
+    assert.equal(row.value.trigger.sourceId, 'hh.reply-reminder');
+    delete row.value.trigger.userAction;
+    await tx.put('conversation-work', {
+      id: reminder.turnId,
+      expectedRevision: row.revision,
+      value: row.value,
+    });
+  });
+  await f.reopen();
+  await f.conversations.resume(context);
   // This arrival is behind the eligible reply and the initial candidate is already clean.
   if (extra === 'later event') deferred.push((await event()).turn);
   assert.equal((await budget.snapshot(context)).pausedThisCycle, false);
