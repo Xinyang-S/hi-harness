@@ -1,0 +1,19 @@
+apps/desktop/src/renderer/pages/chat/messages/message-quote.css
+  s_8cc84325b436aa::t_159c2e82038c5d 18,48,86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5b2f3cc1b3b00d1cf0265babd1e42b8d2f89a1a1",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
