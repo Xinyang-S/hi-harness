@@ -204,6 +204,37 @@ test('dispatched worker completing after 10 minutes still notifies Main Chat onc
   assert.equal(notifications[0].turnId, 'turn');
 });
 
+test('restart bounds concurrent polls and leaves uncertain work for a later resume', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const release = Promise.withResolvers();
+  let reads = 0;
+  const deliveries = [];
+  const { service } = fixture({
+    async getSnapshot(_context, id) {
+      reads++;
+      await release.promise;
+      return { status: 'unknown_outcome', turnId: id, replyText: '' };
+    },
+    async notifyMainOnComplete(_context, info) {
+      deliveries.push(info);
+    },
+  });
+  for (let i = 0; i < 150; i++)
+    service.watch(owner, { conversationId: String(i), title: input.title, harness: 'codex' });
+  t.mock.timers.tick(2_000);
+  assert.equal(reads, 4);
+  release.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(reads, 150);
+  t.mock.timers.tick(60_000);
+  assert.equal(reads, 150);
+  assert.deepEqual(deliveries, []);
+  service.watch(owner, { conversationId: '0', title: input.title, harness: 'codex' });
+  t.mock.timers.tick(2_000);
+  assert.equal(reads, 151);
+  await service.close();
+});
+
 test('resume shares a live watcher and shutdown drains its last read without delivering', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const read = Promise.withResolvers();

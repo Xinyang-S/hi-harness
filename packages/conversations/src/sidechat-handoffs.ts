@@ -54,7 +54,12 @@ export async function* pendingSidechatDispatches(storage: StorageService, contex
 }
 
 export interface SidechatHandoffRecord {
+  /** Stable identity for delivery deduplication and Main Chat citations. */
   turnId: string;
+  /** Only the queue that creates a trusted continuation may advance the result source. */
+  continuationTurnId?: string;
+  /** A newer request was already in the queue before the continuation was added. */
+  hasFollowup?: true;
   /** Set together, in the transaction that saves the result message in Main Chat. */
   received?: { mainConversationId: string; messageId: string; at: string };
   /** The first Main Chat output that reported this exact result. */
@@ -74,17 +79,52 @@ export function sidechatHandoffView(record: SidechatHandoffRecord): SidechatHand
     : { status: 'received', turnId, receivedAt };
 }
 
-// Follow the dispatch, not the latest turn. A user may have already asked
-// another question by the time the watcher polls or retries.
+const resultTurnId = (record: SidechatHandoffRecord) => record.continuationTurnId ?? record.turnId;
+
+// Called in the transaction that settles the old turn and enqueues its replacement.
+// A continuation of a later user question cannot take over the original dispatch.
+export async function sidechatDispatchToContinue(
+  state: ConversationRows,
+  { conversationId, turnId }: TurnView,
+) {
+  const record = await state.get(sidechatHandoffCollection, conversationId);
+  if (!record || record.received || resultTurnId(record) !== turnId) return;
+  // Check before enqueue. A recovery appended after a user's question may
+  // deliver its own result but must never auto-settle the user's newer work.
+  const [latest] = await state.work({ conversationId, latest: true, limit: 1 });
+  if (latest?.view.turnId !== turnId) record.hasFollowup = true;
+  return record;
+}
+
+async function settledResult(
+  state: ConversationRows,
+  conversationId: string,
+  record: SidechatHandoffRecord,
+) {
+  const work = await state.get('conversation-work', resultTurnId(record));
+  if (!work || work.view.conversationId !== conversationId || work.phase !== 'settled') return null;
+  const { state: status, runId } = work.view;
+  // A second restart during recovery does not authorize replaying the task.
+  // Keep its durable delivery pending unless we have a confirmed outcome.
+  const uncertain =
+    work.outcomeUnconfirmed ||
+    (work.recoveringAfterRestart &&
+      !work.cancelRequested &&
+      (status === 'cancelled' || (status === 'succeeded' && !work.outputIds.length)));
+  return { status: uncertain ? 'unknown_outcome' : status, runId };
+}
+
 export async function dispatchedSidechatResult(state: ConversationRows, conversationId: string) {
   const record = await state.get(sidechatHandoffCollection, conversationId);
   if (!record) return null;
-  const work = await state.get('conversation-work', record.turnId);
-  if (!work || work.view.conversationId !== conversationId || work.phase !== 'settled') return null;
-  const { turnId, state: status, runId } = work.view;
-  const [reply] = runId
-    ? await state.messages({ conversationId, originRunId: runId, latest: true, limit: 1 })
-    : [];
+  const result = await settledResult(state, conversationId, record);
+  if (!result) return null;
+  const { turnId } = record;
+  const { status, runId } = result;
+  const [reply] =
+    runId && status === 'succeeded'
+      ? await state.messages({ conversationId, originRunId: runId, latest: true, limit: 1 })
+      : [];
   return { turnId, status, replyText: reply?.role === 'assistant' ? reply.text : '' };
 }
 
@@ -93,12 +133,12 @@ export async function receiveSidechatResult(
   source: { conversationId: string; turnId: string },
   message: MessageView,
 ) {
-  const work = await state.get('conversation-work', source.turnId);
-  if (work?.view.conversationId !== source.conversationId || work.phase !== 'settled')
-    throw new ApplicationError('invalid_request', 'Sidechat result does not match a finished turn');
   const record = await state.get(sidechatHandoffCollection, source.conversationId);
   if (!record || record.turnId !== source.turnId || record.received)
     throw new ApplicationError('invalid_request', 'Result does not match the dispatched turn');
+  const result = await settledResult(state, source.conversationId, record);
+  if (!result || result.status === 'unknown_outcome')
+    throw new ApplicationError('invalid_request', 'Sidechat result does not match a finished turn');
   await state.tx.delete(pendingCollection, source.conversationId);
   record.received = {
     mainConversationId: message.conversationId,
@@ -133,5 +173,13 @@ export async function reportSidechatResults(
 
 export async function readSidechatHandoffs(tx: StorageTransaction, conversationIds: string[]) {
   const rows = await tx.getMany<SidechatHandoffRecord>(sidechatHandoffCollection, conversationIds);
-  return new Map(rows.map((row) => [row.id, sidechatHandoffView(row.value)]));
+  return new Map(
+    rows.map(({ id, value }) => [
+      id,
+      {
+        handoff: sidechatHandoffView(value),
+        settleTurnId: value.hasFollowup ? null : resultTurnId(value),
+      },
+    ]),
+  );
 }

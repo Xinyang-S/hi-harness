@@ -138,55 +138,100 @@ const definitions: ToolDefinition[] = [
   },
 ];
 
-export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): ToolService & {
-  watch(context: RequestContext, worker: SidechatDispatch & { conversationId: string }): void;
-  close(): Promise<void>;
-} {
-  type Watch = { timer?: ReturnType<typeof setTimeout>; poll?: Promise<void> };
+type Worker = SidechatDispatch & { conversationId: string };
+const maxConcurrentPolls = 4;
+
+// All restored and live workers share one timer and a bounded set of reads/deliveries.
+function createSidechatWatches(deps: SidechatDispatchDeps) {
+  type Watch = { due: number; poll(): Promise<void> };
   const active = new Map<string, Watch>();
+  const ready = new Set<Watch>();
+  const running = new Set<Promise<void>>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let next = Infinity;
   let closed = false;
 
-  function watch(context: RequestContext, worker: SidechatDispatch & { conversationId: string }) {
+  function drain() {
+    for (const entry of ready) {
+      if (closed || running.size >= maxConcurrentPolls) return;
+      ready.delete(entry);
+      const task = entry.poll().finally(() => {
+        running.delete(task);
+        drain();
+      });
+      running.add(task);
+    }
+  }
+
+  function arm(due: number) {
+    if (closed || due >= next) return;
+    clearTimeout(timer);
+    next = due;
+    timer = setTimeout(
+      () => {
+        const now = Date.now();
+        next = Infinity;
+        let earliest = Infinity;
+        for (const entry of active.values()) {
+          if (entry.due <= now) {
+            entry.due = Infinity;
+            ready.add(entry);
+          } else earliest = Math.min(earliest, entry.due);
+        }
+        arm(earliest);
+        drain();
+      },
+      Math.max(0, due - Date.now()),
+    );
+    timer.unref?.();
+  }
+
+  function watch(context: RequestContext, worker: Worker) {
     const { getSnapshot, notifyMainOnComplete } = deps;
     if (closed || !getSnapshot || !notifyMainOnComplete) return;
     const { conversationId, title, harness } = worker;
     const key = JSON.stringify([dataScopeKey(context.scope), conversationId]);
     if (active.has(key)) return;
-    const entry: Watch = {};
-    active.set(key, entry);
     const startedAt = Date.now();
-    const schedule = () => {
-      if (closed) return;
-      const elapsed = Date.now() - startedAt;
+    function schedule() {
+      const now = Date.now();
+      const elapsed = now - startedAt;
       const delay =
         deps.pollIntervalMs ??
         (elapsed < 2 * 60_000 ? 2_000 : elapsed < 15 * 60_000 ? 5_000 : 15_000);
-      entry.timer = setTimeout(() => {
-        entry.poll = poll();
-      }, delay);
-      entry.timer.unref?.();
-    };
-    const poll = async () => {
-      try {
-        const snap = await getSnapshot(context, conversationId);
-        if (closed) return;
-        if (snap?.turnId && TERMINAL_WORKER_STATUSES.has(snap.status)) {
-          await notifyMainOnComplete(context, {
-            sidechatId: conversationId,
-            turnId: snap.turnId,
-            title,
-            harness,
-            status: snap.status,
-            replyText: snap.replyText.slice(0, 4000),
-          });
-          active.delete(key);
-          return;
+      entry.due = now + delay;
+      arm(entry.due);
+    }
+    const entry: Watch = {
+      due: Infinity,
+      poll: async () => {
+        try {
+          const snap = await getSnapshot(context, conversationId);
+          if (closed) return;
+          if (snap?.status === 'unknown_outcome') {
+            // No live work remains. Keep the durable entry for the next resume.
+            active.delete(key);
+            return;
+          }
+          if (snap?.turnId && TERMINAL_WORKER_STATUSES.has(snap.status)) {
+            await notifyMainOnComplete(context, {
+              sidechatId: conversationId,
+              turnId: snap.turnId,
+              title,
+              harness,
+              status: snap.status,
+              replyText: snap.replyText.slice(0, 4000),
+            });
+            active.delete(key);
+            return;
+          }
+        } catch {
+          // Retry transient reads and unacknowledged deliveries with the same result ID.
         }
-      } catch {
-        // Retry transient reads and unacknowledged deliveries with the same result ID.
-      }
-      schedule();
+        schedule();
+      },
     };
+    active.set(key, entry);
     schedule();
   }
 
@@ -194,10 +239,20 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
     watch,
     async close() {
       closed = true;
-      for (const { timer } of active.values()) clearTimeout(timer);
-      await Promise.all(Array.from(active.values(), ({ poll }) => poll));
+      clearTimeout(timer);
+      ready.clear();
       active.clear();
+      await Promise.all(running);
     },
+  };
+}
+
+export function createSidechatDispatchToolService(
+  deps: SidechatDispatchDeps,
+): ToolService & ReturnType<typeof createSidechatWatches> {
+  const watches = createSidechatWatches(deps);
+  return {
+    ...watches,
     async list() {
       return definitions;
     },
@@ -276,7 +331,7 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
         { conversationId, clientMessageId: randomUUID(), text: prompt, sidechatDispatch: dispatch },
         permission ?? null,
       );
-      watch(context, { conversationId, ...dispatch });
+      watches.watch(context, { conversationId, ...dispatch });
       return {
         callId,
         isError: false,

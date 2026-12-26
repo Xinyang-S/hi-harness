@@ -155,7 +155,7 @@ export interface ConversationService {
     input: DeliverMessageInput,
     dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null,
   ): Promise<DeliveryReceipt>;
-  /** Read the dispatched turn and its own final answer in one snapshot. */
+  /** Keep the dispatch ID while reading the last linked continuation. An unknown outcome is not deliverable. */
   dispatchedSidechatResult(
     context: RequestContext,
     conversationId: string,

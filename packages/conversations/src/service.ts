@@ -78,6 +78,7 @@ import {
   receiveSidechatResult,
   recordSidechatDispatch,
   reportSidechatResults,
+  sidechatDispatchToContinue,
   sidechatHandoffCollection,
   sidechatHandoffView,
   sidechatResultRef,
@@ -1117,7 +1118,11 @@ export function createManagedConversationService(
             : 'The system pause interrupted the previous run. Resume the last user request. Verify completed steps and tool outcomes first, then do only the remaining work.',
           displayText: '',
         });
-        await enqueue(
+        const dispatch =
+          conversation.purpose === 'history'
+            ? await sidechatDispatchToContinue(state, work.view)
+            : undefined;
+        const continuation = await enqueue(
           state,
           work.origin,
           {
@@ -1134,6 +1139,7 @@ export function createManagedConversationService(
           undefined,
           work.dispatchPermission,
         );
+        if (dispatch) dispatch.continuationTurnId = continuation.turnId;
       }
       if (restartInterrupted || result.state === 'unknown_outcome') return;
       const recoveredReply =
