@@ -218,6 +218,17 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
 
+可以直接查看目标和关联计划，无需开启对话。先从目标列表中取得 `goalId`，再从计划列表中取得 `scheduleId`。
+
+```sh
+./hh goal list --limit 20 --json
+./hh goal get "$GOAL_ID"
+./hh schedule list --goal "$GOAL_ID"
+./hh schedule runs "$SCHEDULE_ID"
+```
+
+使用前，请将 `GOAL_ID` 和 `SCHEDULE_ID` 设为对应的返回值。省略 `--goal` 可列出当前 Agent 的所有计划。列表和执行记录每次返回一页。如果响应中有 `nextCursor`，保留原有筛选条件，追加 `--cursor="<nextCursor>"` 读取下一页。目标列表的条数范围为 1 至 100，默认 100。这四个命令省略 `--json` 也会输出 JSON。参数无效或请求失败时，命令向标准错误输出原因并以状态码 1 退出。
+
 ## 制作 macOS 安装包
 
 在 Apple 芯片的 Mac 上准备官方独立版 Node.js 22.x（22.22.3 或更高版本）、Xcode Command Line Tools，以及 PATH 中的 Swift 6.2 或更高版本。运行 `pnpm package:mac:unsigned` 构建本地验证包。DMG 和 SHA-256 校验文件位于 `.runtime/macos-dist/unsigned/`。安装包包含桌面端、运行服务、本地启动器和 Node.js。本地验证包和 Developer ID 签名包都在签名前合并 JavaScript 依赖和插件，以缩小 DMG 体积。

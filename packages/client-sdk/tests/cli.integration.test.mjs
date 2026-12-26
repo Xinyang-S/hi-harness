@@ -48,6 +48,53 @@ async function serve(t, responses) {
   };
 }
 
+test('goal and schedule inspection returns one scoped page and preserves opaque cursors', async (t) => {
+  const goal = { goalId: 'goal-1', title: 'Release', state: 'active' };
+  const schedule = { scheduleId: 'daily', goalId: goal.goalId };
+  const page = { items: [goal], nextCursor: 'a+/&=?', version: '3' };
+  const runs = {
+    items: [
+      { plannedAt: '2026-05-01T09:00:00.000Z', conversationId: 'chat-1', state: 'succeeded' },
+    ],
+  };
+  const run = await serve(t, [
+    ['GET', '/v1/goals?limit=1', page],
+    ['GET', '/v1/goals?limit=100&cursor=a%2B%2F%26%3D%3F', { items: [] }],
+    ['GET', '/v1/goals/goal-1', goal],
+    ['GET', '/v1/schedules?limit=100&goalId=goal-1', { items: [schedule] }],
+    ['GET', '/v1/schedules?limit=100&cursor=a%2B%2F%26%3D%3F', { items: [] }],
+    ['GET', '/v1/schedules/daily/runs?cursor=a%2B%2F%26%3D%3F', runs],
+  ]);
+  const first = await run('goal', 'list', '--limit', '1', '--json');
+  assert.deepEqual(first, page);
+  assert.deepEqual(await run('goal', 'list', '--cursor', first.nextCursor), { items: [] });
+  assert.deepEqual(await run('goal', 'get', goal.goalId), goal);
+  assert.deepEqual(await run('schedule', 'list', '--goal', goal.goalId), { items: [schedule] });
+  assert.deepEqual(await run('schedule', 'list', '--cursor', page.nextCursor), { items: [] });
+  assert.deepEqual(await run('schedule', 'runs', 'daily', '--cursor', page.nextCursor), runs);
+});
+
+test('invalid inspection arguments fail before any Gateway request', async (t) => {
+  const run = await serve(t, []);
+  for (const args of [
+    ['goal', 'list', '--limit', '0'],
+    ['goal', 'list', '--limit', '101'],
+    ['goal', 'list', '--cursor', '  '],
+    ['goal', 'get', '..'],
+    ['goal', 'get', 'a', 'b'],
+    ['schedule', 'list', '--goal', ''],
+    ['schedule', 'runs'],
+    ['schedule', 'runs', 'a', '--goal', 'b'],
+  ]) {
+    await assert.rejects(run(...args), (error) => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, '');
+      assert.match(error.stderr, /Usage: hh (goal|schedule)|--limit|--cursor|--goal/);
+      return true;
+    });
+  }
+});
+
 const sourcePath = '/v1/chat/conversations/source';
 const userMessage = { id: 'message-id', role: 'user', clientMessageId: 'request-id' };
 const generated = {

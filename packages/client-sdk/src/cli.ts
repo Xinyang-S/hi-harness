@@ -32,6 +32,10 @@ const usage = `Usage
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
+  hh goal list [--limit 1..100] [--cursor CURSOR] [--json]
+  hh goal get <goalId> [--json]
+  hh schedule list [--goal ID] [--cursor CURSOR] [--json]
+  hh schedule runs <scheduleId> [--cursor CURSOR] [--json]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
   hh device status
@@ -142,6 +146,47 @@ async function recall(args: string[]) {
   const mode = recallMode(values.mode ?? 'hybrid');
   const topK = values['top-k'] === undefined ? undefined : count(values['top-k'], '--top-k', 1, 50);
   return clients().memory.recall({ query, mode, ...(topK === undefined ? {} : { topK }) });
+}
+
+function inspectGoalOrSchedule(
+  group: 'goal' | 'schedule',
+  command: string | undefined,
+  args: string[],
+) {
+  const list = command === 'list';
+  const detail = group === 'goal' ? 'get' : 'runs';
+  const invalid = () =>
+    new Error('Usage: hh ' + group + ' list | ' + detail + ' <id> (see hh --help)');
+  if (!list && command !== detail) throw invalid();
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      json: { type: 'boolean' },
+      cursor: stringOption,
+      limit: stringOption,
+      goal: stringOption,
+    },
+  });
+  if (
+    positionals.length !== (list ? 0 : 1) ||
+    (values.limit !== undefined && !(list && group === 'goal')) ||
+    (values.goal !== undefined && !(list && group === 'schedule')) ||
+    (values.cursor !== undefined && !list && group === 'goal')
+  )
+    throw invalid();
+  const cursor = values.cursor === undefined ? undefined : required(values.cursor, '--cursor');
+  if (list) {
+    if (group === 'goal') {
+      const limit = values.limit === undefined ? undefined : count(values.limit, '--limit', 1, 100);
+      return clients().chat.goals(cursor, limit);
+    }
+    const goal = values.goal === undefined ? undefined : required(values.goal, '--goal');
+    return clients().chat.schedules(cursor, goal);
+  }
+  const [id] = positionals;
+  if (!id?.trim() || id === '.' || id === '..' || id.startsWith('-')) throw invalid();
+  return group === 'goal' ? clients().chat.goal(id) : clients().chat.goalScheduleRuns(id, cursor);
 }
 
 async function send(args: string[]) {
@@ -454,6 +499,10 @@ async function pluginCommand(command: string | undefined, args: string[]) {
 async function main([group, command, ...args]: string[]) {
   if (group === undefined || [group, command, ...args].includes('--help')) {
     console.log(usage);
+    return;
+  }
+  if (group === 'goal' || group === 'schedule') {
+    console.log(JSON.stringify(await inspectGoalOrSchedule(group, command, args)));
     return;
   }
   if (group === 'account') {

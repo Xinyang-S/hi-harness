@@ -218,6 +218,17 @@ Generation opens a sidechat and waits for background extraction to produce a rec
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
 
+Inspect a Goal and its schedules without starting a conversation. Use a `goalId` from the first response and a `scheduleId` from the schedule list.
+
+```sh
+./hh goal list --limit 20 --json
+./hh goal get "$GOAL_ID"
+./hh schedule list --goal "$GOAL_ID"
+./hh schedule runs "$SCHEDULE_ID"
+```
+
+Set `GOAL_ID` and `SCHEDULE_ID` to the returned IDs before using them. Omit `--goal` to list schedules across the selected Agent. The list and run commands return one page at a time. If the response contains `nextCursor`, repeat the command with the same filters and `--cursor="<nextCursor>"`. Goal lists accept limits from 1 to 100 and default to 100. All four commands print JSON with or without `--json`. Invalid arguments and failed requests write an error to stderr and exit with code 1.
+
 ## Package a macOS disk image
 
 On Apple silicon, use the official standalone Node.js 22.x distribution (22.22.3 or later), Xcode Command Line Tools, and Swift 6.2 or later on your path. Run `pnpm package:mac:unsigned` for a local build. The DMG and SHA-256 checksum are written to `.runtime/macos-dist/unsigned/`. This package includes the desktop client, Runtime Service, local launcher, and Node.js. Local and Developer ID builds both bundle JavaScript dependencies and plugins before signing to reduce the DMG size.
