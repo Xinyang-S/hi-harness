@@ -457,6 +457,64 @@ test('P1: revalidates condition before dialing for non-approval categories and s
   assert.equal(mockServer.state.calls.length, baseCalls);
 });
 
+test('resume skips settings until a placed call needs a polling decision', async (t) => {
+  const mockServer = await startMockVoiceServer(t);
+  const fx = await createFixture(t, mockServer);
+  let settingsReads = 0;
+  const transaction = fx.storage.transaction.bind(fx.storage);
+  t.mock.method(fx.storage, 'transaction', (ctx, fn) =>
+    transaction(ctx, (tx) =>
+      fn({
+        ...tx,
+        get(collection, id) {
+          if (collection === 'voice-call-settings') settingsReads++;
+          return tx.get(collection, id);
+        },
+      }),
+    ),
+  );
+
+  await fx.service.resume(context);
+  assert.equal(settingsReads, 0);
+
+  await fx.setupVerifiedWebhook(
+    '+14155550199',
+    '/voice-webhook',
+    `${mockServer.baseUrl}/voice-status/{providerCallId}`,
+  );
+  const pending = await fx.service.scheduleCall(context, {
+    category: 'urgent_alert',
+    delayMinutes: 5,
+    dedupeKey: 'alert:later',
+  });
+
+  // Recover a pre-index schedule, then resume again using the rebuilt index.
+  const dropIndex = () =>
+    transaction(context, (tx) => tx.delete('voice-call-active-index', context.principalId));
+  await dropIndex();
+  settingsReads = 0;
+  await fx.restart();
+  await fx.service.resume(context);
+  assert.equal(settingsReads, 0);
+  assert.deepEqual(
+    [...fx.harness.scheduled.values()].map((timer) => timer.atIso),
+    [pending.scheduledFor],
+  );
+
+  const placed = await fx.service.scheduleCall(context, {
+    category: 'urgent_alert',
+    delayMinutes: 0,
+    dedupeKey: 'alert:now',
+  });
+  await dropIndex();
+  const callsBefore = mockServer.state.calls.length;
+  await fx.restart();
+  fx.harness.now = new Date(+fx.harness.now + 1_000);
+  await fx.fireDueTimers();
+  assert.equal((await fx.service.getCall(context, placed.callId)).state, 'unanswered');
+  assert.equal(mockServer.state.calls.length, callsBefore);
+});
+
 test('P2: restart recovers pending calls without redialing dialing calls AND resumes status polling for placed calls', async (t) => {
   const mockServer = await startMockVoiceServer(t);
   const fx = await createFixture(t, mockServer);
