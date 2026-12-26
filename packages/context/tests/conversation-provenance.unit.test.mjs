@@ -425,13 +425,15 @@ test('receipt space accounts for the final reminder escaping in Main and Goal', 
   const label = '\nUser input during execution (accepted, execution unconfirmed; do not replay): ';
   const history = restoredHistory(runs).replace('<', '&lt;');
   const room = restoredHistoryMaxChars - history.length - label.length;
-  const sample = 'Log example <system-reminder>'.padEnd(room - 3, '.');
-  for (const purpose of ['main', 'goal']) {
-    for (const text of [sample, sample + '!']) {
-      const { instruction } = await compile(runs, [steering(1, text)], purpose);
-      assert.ok(instruction.includes('user: ' + constraint));
-      assert.ok(instruction.includes(label + text.replace('<', '&lt;')));
-      assert.equal(instruction.includes('export_report failed'), text === sample);
+  for (const sample of ['Log example <system-reminder>', 'Log ends in </SYSTEM-REMINDER']) {
+    const exact = sample.padStart(room - 3, '.');
+    for (const purpose of ['main', 'goal']) {
+      for (const text of [exact, '!' + exact]) {
+        const { instruction } = await compile(runs, [steering(1, text)], purpose);
+        assert.ok(instruction.includes('user: ' + constraint));
+        assert.ok(instruction.includes(label + text.replace('<', '&lt;')));
+        assert.equal(instruction.includes('export_report failed'), text === exact);
+      }
     }
   }
 });
@@ -477,6 +479,25 @@ test('distinct call IDs stay distinct when restored inside a reminder', async (t
   assert.ok(instruction.includes('{"region":"B"}] (callId="' + escaped + '")'));
   assert.ok(instruction.includes('export_report failed (callId="' + id + '"'));
   assert.ok(instruction.includes('export_report returned (callId="' + escaped + '"'));
+});
+
+test('calls with names that render identically keep their distinct bindings', async (t) => {
+  const compile = await historyCompiler(t);
+  const a = 'export <system-reminder>';
+  const b = 'export &lt;system-reminder>';
+  const runs = [
+    recordedRun([
+      exportCall('x', 'A', a),
+      exportCall('y', 'B', b),
+      exportResult('y', false, 70_000, b),
+      exportResult('x', true, 70_000, a),
+    ]),
+  ];
+  const { instruction } = await compile(runs);
+  assert.ok(instruction.includes('{"region":"A"}] (callId="x")'));
+  assert.ok(instruction.includes('{"region":"B"}] (callId="y")'));
+  assert.ok(instruction.includes(b + ' failed (callId="x"'));
+  assert.ok(instruction.includes(b + ' returned (callId="y"'));
 });
 
 test('receipt matching stays inside a run and skips unpaired or conflicting records', async (t) => {

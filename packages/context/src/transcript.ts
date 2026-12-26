@@ -137,7 +137,10 @@ function indexCalls(run: ConversationRun, header: Line, lines: Line[]) {
     for (const part of message.content) {
       if (part.type === 'text') continue;
       const { callId, name } = part;
-      if (part.type === 'tool_call') names.set(name, (names.get(name) ?? 0) + 1);
+      if (part.type === 'tool_call') {
+        const label = reminderLiteral(name + ' ');
+        names.set(label, (names.get(label) ?? 0) + 1);
+      }
       if (!callId) continue;
       const call = calls.get(callId);
       if (
@@ -167,12 +170,18 @@ export function reminderLiteral(text: string) {
   return text.replace(/<(\/?system-reminder)(?=[\s>])/gi, '&lt;$1');
 }
 
+// Both restore templates terminate the last history line with a newline.
+// That separator can complete a reserved tag before the reminder is escaped.
+function renderedLineLength(text: string) {
+  return text.includes('<') ? reminderLiteral(text + '\n').length - 1 : text.length;
+}
+
 export function restoredHistoryWithSteering(
   runs: readonly ConversationRun[],
   steering: readonly string[],
 ): string {
   const suffix = steering.length ? '\n' + steering.join('\n') : '';
-  const history = selectHistory(runs, restoredHistoryMaxChars, reminderLiteral(suffix).length);
+  const history = selectHistory(runs, restoredHistoryMaxChars, renderedLineLength(suffix));
   return (history + suffix).slice(-restoredHistoryMaxChars);
 }
 
@@ -247,13 +256,8 @@ function selectHistory(runs: readonly ConversationRun[], budget: number, reserve
     `(${count} older or longer records omitted. See the transcript file.)`;
   // Keep the original message selection. Only add a receipt if its binding,
   // the remaining omission notice and all accepted steering fit together.
-  // The prompt escapes reserved tags after selection. Include each newline
-  // since it can terminate a tag name, even when the next line is omitted.
   if (skippedResults.length && used + reserved < budget) {
-    for (const line of kept) {
-      if (line.text.includes('<'))
-        reserved += reminderLiteral(line.text + '\n').length - size(line);
-    }
+    for (const line of kept) reserved += renderedLineLength(line.text) - line.text.length;
   }
   let tools: ReturnType<typeof indexCalls> | undefined;
   for (const { line, result } of skippedResults) {
@@ -264,11 +268,11 @@ function selectHistory(runs: readonly ConversationRun[], budget: number, reserve
     const call = tools.calls.get(result.callId);
     if (!call || call.result !== result || !kept.has(call.line)) continue;
     const id = `callId=${JSON.stringify(result.callId).replaceAll('<', '\\u003c')}`;
-    const binding = tools.names.get(result.name)! > 1 ? ` (${id})` : '';
+    const binding = tools.names.get(reminderLiteral(result.name + ' '))! > 1 ? ` (${id})` : '';
     const text = `tool: [${outcome(result)} (${id}, output omitted)]`;
     const remaining = lines.length - kept.size - 1;
     const prefixSize = remaining ? notice(remaining).length + 1 : 0;
-    const rendered = reminderLiteral(text).length;
+    const rendered = renderedLineLength(text);
     if (used + reserved + binding.length + rendered + prefixSize > budget) continue;
     call.line.text += binding;
     line.text = text;
