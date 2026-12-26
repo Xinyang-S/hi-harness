@@ -118,6 +118,58 @@ export function createSubagentResults(options: {
   const pending = pendingChildren<RecordValue>(options.storage, collection);
   let closed = false;
   const { storage, runtimes, conversations } = options;
+  async function readChild(
+    record: RecordValue,
+    parent: Awaited<ReturnType<ConversationService['get']>>,
+    onInput: (id: string) => void,
+  ) {
+    const origin = record.context;
+    const nativeSession =
+      record.activity.nativeSession ??
+      (parent.purpose === 'history'
+        ? parent.historySession
+          ? true
+          : ((await runtimes.historyRoute?.(
+              origin,
+              record.activity.profileId,
+              record.activity.parentThreadId,
+            )) ?? 'native') === 'native'
+        : false);
+    return runtimes.readSubagentResult(
+      origin,
+      record.activity.profileId,
+      record.activity.childThreadId,
+      {
+        ...(nativeSession && {
+          nativeSession: true,
+          parentThreadId: record.activity.parentThreadId,
+        }),
+        onInput,
+      },
+    );
+  }
+
+  async function rememberInput(row: StoredRecord<RecordValue>) {
+    // History can already have an idle result when the first status arrives.
+    // Observing a start must never await delivery of its own completion.
+    const { context, activity } = row.value;
+    const parent = await conversations.get(context, activity.conversationId);
+    let inputId: string | undefined;
+    await readChild(row.value, parent, (id) => {
+      inputId = id;
+    });
+    if (!inputId || closed) return;
+    await storage.transaction(context, async (tx) => {
+      const current = await tx.get<RecordValue>(collection, row.id);
+      if (current?.revision !== row.revision) return;
+      await tx.put(collection, {
+        id: row.id,
+        expectedRevision: current.revision,
+        value: { ...current.value, inputId },
+      });
+    });
+  }
+
   async function drain(context: RequestContext) {
     if (closed) return;
     const key = queueKey(context);
@@ -157,17 +209,6 @@ export function createSubagentResults(options: {
               retries.delete(row.id);
               continue;
             }
-            const nativeSession =
-              record.activity.nativeSession ??
-              (parent.purpose === 'history'
-                ? parent.historySession
-                  ? true
-                  : ((await runtimes.historyRoute?.(
-                      origin,
-                      record.activity.profileId,
-                      record.activity.parentThreadId,
-                    )) ?? 'native') === 'native'
-                : false);
             let missingThread = false;
             let inputId: string | undefined;
             const onInput = (id: string) => {
@@ -175,33 +216,30 @@ export function createSubagentResults(options: {
             };
             const result =
               record.result ??
-              (await runtimes
-                .readSubagentResult(
-                  origin,
-                  record.activity.profileId,
-                  record.activity.childThreadId,
-                  {
-                    ...(nativeSession && {
-                      nativeSession: true,
-                      parentThreadId: record.activity.parentThreadId,
-                    }),
-                    onInput,
-                  },
-                )
-                .catch((error: unknown) => {
-                  if (error instanceof ApplicationError && error.code === 'not_found') {
-                    missingThread = true;
-                    return null;
-                  }
-                  throw error;
-                }));
+              (await readChild(record, parent, onInput).catch((error: unknown) => {
+                if (error instanceof ApplicationError && error.code === 'not_found') {
+                  missingThread = true;
+                  return null;
+                }
+                throw error;
+              }));
             // Do not change a known owner on a duplicate running status.
             // A different native input proves a new delegation on this child.
-            if (inputId && record.inputId && inputId !== record.inputId && record.candidate) {
+            // Older readers expose only the terminal result. Keep their
+            // parent-run behavior when neither observation has an input ID.
+            const reassigned =
+              inputId && record.inputId
+                ? inputId !== record.inputId
+                : !inputId &&
+                  !record.inputId &&
+                  result &&
+                  result.status !== 'unknown' &&
+                  result.nativeId !== record.lastDeliveredRunId;
+            if (record.candidate && reassigned) {
               const { candidate, requestedRunId: _previous, ...rest } = record;
               record = {
                 ...rest,
-                inputId,
+                ...(inputId && { inputId }),
                 activity: {
                   ...record.activity,
                   parentRunId: candidate.runId,
@@ -489,7 +527,6 @@ export function createSubagentResults(options: {
       const id = digest(
         incoming.profileId + ':' + incoming.parentThreadId + ':' + incoming.childThreadId,
       );
-      let firstStatus = false;
       const write = storage.transaction(context, async (tx) => {
         let activity = incoming;
         const existing = await tx.get<RecordValue>(collection, id);
@@ -498,7 +535,6 @@ export function createSubagentResults(options: {
         // A terminal notification can omit the parent. A new interaction must prove its own origin.
         const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
         const prior = existing?.value.activity;
-        firstStatus = !prior && activity.activityIdKind === 'status';
         // A delayed native item can arrive during a different platform Run.
         // Its current host origin cannot replace a delegation we already know.
         const receipt =
@@ -669,7 +705,7 @@ export function createSubagentResults(options: {
             previous?.activity.userRequested === true);
         const requestedRunId = terminal ? previous?.requestedRunId : activity.parentRunId;
         await rememberActivity();
-        await tx.put(collection, {
+        const saved = await tx.put<RecordValue>(collection, {
           id,
           expectedRevision: existing?.revision ?? null,
           value: {
@@ -704,15 +740,16 @@ export function createSubagentResults(options: {
               : {}),
           },
         });
+        if (!prior && !terminal && activity.activityIdKind === 'status') return saved;
       });
-      const work = write.then(async () => {
+      const work = write.then(async (firstStatus) => {
         // A closing bridge leaves the committed row for the next cold scan.
         if (closed) return;
         contexts.set(key, structuredClone(context));
         pending.observe(key, id);
         // Capture the first input identity before a later status reuses its ID.
-        if (firstStatus || incoming.kind === 'completed' || incoming.kind === 'interrupted')
-          await drain(context);
+        if (firstStatus) await rememberInput(firstStatus).catch(options.onError);
+        if (incoming.kind === 'completed' || incoming.kind === 'interrupted') await drain(context);
       });
       observations.add(work);
       try {

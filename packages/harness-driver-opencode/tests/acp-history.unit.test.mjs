@@ -531,3 +531,38 @@ test('ACP refuses a fork when the parent starts a prompt during setup', async (t
     assert.equal((await busy).status, 'cancelled');
   }
 });
+
+test('a running child reports its input from the current page without reviving an older result', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'hh-opencode-child-'));
+  const id = 'ses_child';
+  const driver = createDriver({
+    transport: 'acp',
+    directory,
+    command: process.execPath,
+    commandArgs: [fileURLToPath(new URL('./fixtures/history-api.mjs', import.meta.url))],
+  });
+  t.after(async () => {
+    await driver.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const user = { id: 'current', type: 'user', time: { created: 2 }, text: 'Check the new work' };
+  const idle = { id: 'previous', type: 'idle', time: { created: 1 }, outcome: 'succeeded' };
+  const partial = (i) => ({
+    id: 'progress-' + i,
+    type: 'assistant',
+    time: { created: i + 3 },
+    content: [{ type: 'text', text: 'In progress' }],
+  });
+  const inputs = [];
+  for (const messages of [
+    [idle, user, partial(0)],
+    [user, idle, partial(1)],
+    [user, ...Array.from({ length: 8 }, (_, i) => partial(i))],
+  ]) {
+    await writeFile(join(directory, 'session.json'), JSON.stringify({ info: { id }, messages }));
+    assert.equal(await driver.readSubagentResult(id, (input) => inputs.push(input)), null);
+    assert.deepEqual(inputs, ['current']);
+  }
+  const pages = await readFile(join(directory, 'pages.jsonl'), 'utf8');
+  assert.equal(pages.trim().split('\n').length, 3);
+});

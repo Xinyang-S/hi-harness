@@ -1259,16 +1259,16 @@ for (const lost of [false, true]) {
 }
 
 for (const firstUser of [true, false]) {
-  for (const changed of [true, false]) {
+  for (const changed of [true, false, 'unsupported']) {
     test(
-      'a running status needs new input to change its owner, user=' +
+      'a reused status respects native input when available, user=' +
         firstUser +
         ', changed=' +
         changed,
       async (t) => {
         const f = await fixture(t, firstUser ? 'main' : 'event');
         const item = { activityIdKind: 'status', activityId: 'running' };
-        f.childInput('first');
+        if (changed !== 'unsupported') f.childInput('first');
         await f.observe('started', {
           ...item,
           parentRunId: f.parentRunId,
@@ -1278,7 +1278,7 @@ for (const firstUser of [true, false]) {
         const parentRunId = await f.redelegate(!firstUser);
         await f.observe('started', { ...item, parentRunId, userRequested: !firstUser });
         await f.reopen();
-        if (changed) f.childInput('second');
+        if (changed === true) f.childInput('second');
         await f.observe('completed');
         await f.resume();
         await t.waitFor(async () => {
@@ -1333,4 +1333,21 @@ test('a provisional running replay with empty history can retire after a lost re
   assert.equal(f.isIdle(), true);
   assert.equal((await f.turns()).length, 2);
   assert.deepEqual(f.errors, ['lost receipt']);
+});
+
+test('an idle child history at first status cannot deliver before the start is observed', async (t) => {
+  const f = await fixture(t, 'main');
+  f.childInput('first');
+  f.childResult('ready');
+  await f.observe('started', {
+    activityIdKind: 'status',
+    activityId: 'running',
+    parentRunId: f.parentRunId,
+    userRequested: true,
+  });
+  assert.equal((await f.turns()).length, 1);
+  await f.observe('completed');
+  await f.resume();
+  await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+  assert.deepEqual(f.errors, []);
 });

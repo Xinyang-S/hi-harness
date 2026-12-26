@@ -194,9 +194,10 @@ export async function childResult(
   id: string,
   onInput?: (id: string) => void,
 ): Promise<RunResult | null> {
+  let running = false;
   let terminal: Message | undefined;
   const replies: string[] = [];
-  for await (const { row } of nativeMessages(options, id, 'desc', {
+  for await (const { row, after } of nativeMessages(options, id, 'desc', {
     token: null,
     skip: 0,
     size: 8,
@@ -208,7 +209,14 @@ export async function childResult(
       break;
     }
     if (!terminal) {
-      if (row.type !== 'idle') return null;
+      if (row.type !== 'idle') {
+        // Progress can precede the input in a descending page. Inspect
+        // only rows already fetched, never an older completed turn.
+        if (!onInput || !after?.skip) return null;
+        running = true;
+        continue;
+      }
+      if (running) return null;
       terminal = row;
     } else if (row.type === 'idle') break;
     else {
