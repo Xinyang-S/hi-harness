@@ -1,5 +1,5 @@
 import { useBackdropDismiss } from '../../ui/use-backdrop-dismiss.js';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { createChatClient } from '@hi-harness/client-sdk';
 import type {
@@ -77,6 +77,7 @@ export function ConversationSearchPalette({
   const [searching, setSearching] = useState(false);
   const [activeKey, setActiveKey] = useState<string>();
   const activeRow = useRef<HTMLButtonElement>(null);
+  const optionFocused = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const backdrop = useBackdropDismiss(onClose);
 
@@ -201,23 +202,42 @@ export function ConversationSearchPalette({
   // Only follow the top-ranked result until the user chooses a specific option.
   const keys = [...quickActions.map((action) => action.id), ...hits.map((hit) => hit.key)];
   const activeIndex = activeKey === undefined ? 0 : keys.indexOf(activeKey);
+  const selectedKey = keys[activeIndex];
+  // Snippets add a second line. The parent recreates goals even when the rows are unchanged.
+  const rowLines = hits.map((hit) => (hit.snippet ? 2 : 1)).join('');
 
-  useEffect(() => {
+  function changeQuery(value: string) {
+    setQuery(value);
     setActiveKey(undefined);
-  }, [query, scope]);
+  }
 
-  useEffect(() => {
-    if (activeKey) activeRow.current?.scrollIntoView({ block: 'nearest' });
-  }, [activeKey, activeIndex]);
+  useLayoutEffect(() => {
+    const row = activeRow.current;
+    if (optionFocused.current) {
+      // A focused button can disappear when a higher-ranked result enters the list.
+      if (row) row.focus({ preventScroll: true });
+      else {
+        optionFocused.current = false;
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    }
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [open, query, scope, searching, activeIndex, selectedKey, rowLines]);
 
   function optionProps(key: string) {
-    const active = key === keys[activeIndex];
+    const active = key === selectedKey;
     return {
       'aria-selected': active,
       className: active ? 'conv-search-row is-active' : 'conv-search-row',
       ref: active ? activeRow : undefined,
       onMouseMove: () => setActiveKey(key),
-      onFocus: () => setActiveKey(key),
+      onFocus: () => {
+        optionFocused.current = true;
+        setActiveKey(key);
+      },
+      onBlur: () => {
+        optionFocused.current = false;
+      },
     };
   }
 
@@ -281,7 +301,7 @@ export function ConversationSearchPalette({
             className="conv-search-input"
             value={query}
             placeholder={t('desktop.search.placeholder', { agentName })}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => changeQuery(event.target.value)}
           />
           {searching ? (
             <LoadingSpinner />
@@ -290,7 +310,10 @@ export function ConversationSearchPalette({
               type="button"
               className="icon-button conv-search-clear"
               aria-label={t('desktop.search.clear')}
-              onClick={() => setQuery('')}
+              onClick={() => {
+                changeQuery('');
+                inputRef.current?.focus();
+              }}
             >
               <Icon name="close" />
             </button>
@@ -401,7 +424,12 @@ export function ConversationSearchPalette({
                 role="tab"
                 aria-selected={scope === item.id}
                 className={`conv-search-scope-pill${scope === item.id ? ' is-selected' : ''}`}
-                onClick={() => setScope(item.id)}
+                onClick={() => {
+                  if (item.id !== scope) {
+                    setScope(item.id);
+                    setActiveKey(undefined);
+                  }
+                }}
               >
                 {item.label}
               </button>

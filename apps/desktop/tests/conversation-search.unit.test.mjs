@@ -393,6 +393,41 @@ test('remote matches can reorder results without redirecting an explicit keyboar
     assert.deepEqual(ranked.selected, [0]);
   }));
 
+test('arrow navigation moves button focus only when a search option has focus', () =>
+  withSearchPalette(async ({ render }) => {
+    render().input.onChange({ target: { value: 'rollout' } });
+    render().press('ArrowDown');
+    const last = render();
+    assert.deepEqual(last.selected, [1]);
+    assert.equal(last.focused, undefined);
+    last.focusOption(1);
+    last.press('ArrowUp');
+    const first = render();
+    assert.deepEqual(first.selected, [0]);
+    assert.equal(first.focused, 0);
+  }));
+
+test('changing a query reveals the default result again before remote matches arrive', () =>
+  withSearchPalette(async ({ render }) => {
+    render().input.onChange({ target: { value: 'roll' } });
+    render().press('ArrowUp');
+    const last = render();
+    assert.equal(last.scrolled, 1);
+    last.input.onChange({ target: { value: 'rollout' } });
+    const first = render();
+    assert.deepEqual(first.selected, [0]);
+    assert.equal(first.scrolled, 0);
+  }));
+
+test('a new snippet reveals the selected row without scrolling on unrelated renders', () =>
+  withSearchPalette(async ({ render, settleRecall }) => {
+    render().input.onChange({ target: { value: 'alpha' } });
+    assert.equal(render().scrolled, 0);
+    await settleRecall();
+    assert.equal(render().scrolled, 0);
+    assert.equal(render().scrolled, undefined);
+  }));
+
 test('Enter follows the best match until the user selects a row', () =>
   withSearchPalette(async ({ render, opened, settleRecall }) => {
     render().input.onChange({ target: { value: 'rollout' } });
@@ -402,22 +437,27 @@ test('Enter follows the best match until the user selects a row', () =>
     assert.deepEqual(opened, ['alpha-chat']);
   }));
 
-test('when the chosen result leaves the list, Enter waits for another choice', () =>
-  withSearchPalette(async ({ render, opened }) => {
-    render().input.onChange({ target: { value: 'rollout' } });
-    render().press('ArrowDown');
-    const goals = Array.from({ length: 20 }, (_, index) => ({
-      goalId: 'goal-' + index,
-      title: 'rollout',
+for (const method of ['Tab', 'ArrowDown']) {
+  test(`Enter waits for a new choice after removing a result selected by ${method}`, () =>
+    withSearchPalette(async ({ render, opened }) => {
+      render().input.onChange({ target: { value: 'rollout' } });
+      if (method === 'Tab') render().focusOption(1);
+      else render().press('ArrowDown');
+      render();
+      const goals = Array.from({ length: 20 }, (_, index) => ({
+        goalId: 'goal-' + index,
+        title: 'rollout',
+      }));
+      const changed = render(true, goals);
+      assert.deepEqual(changed.selected, []);
+      assert.equal(changed.focused, method === 'Tab' ? 'input' : undefined);
+      changed.press('Enter');
+      assert.deepEqual(opened, []);
+      changed.press('ArrowUp');
+      render(true, goals).press('Enter');
+      assert.deepEqual(opened, ['goal-19']);
     }));
-    const changed = render(true, goals);
-    assert.deepEqual(changed.selected, []);
-    changed.press('Enter');
-    assert.deepEqual(opened, []);
-    changed.press('ArrowUp');
-    render(true, goals).press('Enter');
-    assert.deepEqual(opened, ['goal-19']);
-  }));
+}
 
 test('a workspace read from a closed search cannot replace the next selection', () =>
   withSearchPalette(async ({ render, opened, client, flush }) => {
@@ -490,6 +530,8 @@ async function withSearchPalette(run) {
       }
     },
   };
+
+  hooks.useLayoutEffect = hooks.useEffect;
 
   let resolveBetaRecall;
   const searchModule = loadSearchModule();
@@ -598,6 +640,7 @@ async function withSearchPalette(run) {
 
   try {
     const flush = () => new Promise((resolve) => setImmediate(resolve));
+    let previousRef;
     const render = (open = true, goals = []) => {
       cursor = 0;
       effectCursor = 0;
@@ -626,9 +669,24 @@ async function withSearchPalette(run) {
           onNewSidechat() {},
         }),
       );
+      // Record requests to the input and active button without simulating browser layout.
+      let focused, scrolled;
+      if (previousRef) previousRef.current = null;
+      if (input) input.ref.current = { focus: () => (focused = 'input') };
+      options.forEach((option, index) => {
+        if (!option.ref) return;
+        previousRef = option.ref;
+        option.ref.current = {
+          focus: () => (focused = index),
+          scrollIntoView: () => (scrolled = index),
+        };
+      });
       for (const fn of pendingEffects) fn();
       return {
         input,
+        focused,
+        scrolled,
+        focusOption: (index) => options[index].onFocus(),
         selected: options.flatMap((row, index) => (row['aria-selected'] ? [index] : [])),
         press: (key) =>
           onKeyDown({ key, nativeEvent: { isComposing: false }, preventDefault() {} }),
