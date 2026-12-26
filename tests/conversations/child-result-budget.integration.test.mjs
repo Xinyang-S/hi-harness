@@ -23,6 +23,7 @@ const context = {
 async function fixture(t, purpose = 'main') {
   const dataRoot = await mkdtemp(join(tmpdir(), 'hh-child-budget-'));
   const submissions = [];
+  const steered = [];
   let storage,
     queue,
     bridge,
@@ -53,6 +54,13 @@ async function fixture(t, purpose = 'main') {
       },
       execution: {
         ...execution,
+        async canSteerCurrent() {
+          return true;
+        },
+        async steer(ctx, runId) {
+          steered.push(runId);
+          return { status: 'accepted' };
+        },
         async cancel(ctx, runId) {
           if (cancellation) await cancellation.promise;
           return execution.cancel(ctx, runId);
@@ -164,6 +172,20 @@ async function fixture(t, purpose = 'main') {
   );
   return {
     submissions,
+    steered,
+    async confirm() {
+      await queue.deliver(context, {
+        conversationId,
+        clientMessageId: 'confirmation',
+        text: 'Confirmed',
+        wake: 'now',
+        userAction: 'task_confirmation',
+        trigger: { kind: 'platform', sourceId: 'confirmation', summary: 'Confirmed' },
+      });
+    },
+    childResult(nativeId) {
+      result = { nativeId, status: 'completed', text: 'Findings' };
+    },
     errors,
     turns,
     parentRunId,
@@ -245,7 +267,8 @@ async function fixture(t, purpose = 'main') {
       await Promise.all([queue.resume(context), queue.resume(context)]);
     },
     async observe(kind, extra = {}) {
-      if (kind === 'completed') result = { nativeId: 'one', status: 'completed', text: 'Findings' };
+      if (kind === 'completed' && !result)
+        result = { nativeId: 'one', status: 'completed', text: 'Findings' };
       await bridge.observe(context, {
         profileId: 'codex',
         conversationId,
@@ -445,3 +468,50 @@ test('a pending continuation runs once if its parent finishes normally', async (
   );
   assert.equal(f.submissions[1].trigger.userAction, 'subagent_result');
 });
+
+test('late results of a cancelled parent cannot steer the next confirmation', async (t) => {
+  const f = await fixture(t, 'cancel');
+  await f.observe('started', { parentRunId: f.parentRunId, userRequested: true });
+  await f.confirm();
+  assert.equal((await f.turns())[1].state, 'queued');
+  f.beforeVerification(async () => {
+    await f.cancel();
+    await t.waitFor(async () => assert.equal((await f.turns())[1].state, 'running'));
+  });
+  await f.observe('completed');
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.steered, []);
+  assert.equal((await f.turns())[2].state, 'queued');
+});
+
+for (const kind of ['started', 'interacted']) {
+  test('reused activity ID after polling a result in the same parent: ' + kind, async (t) => {
+    const f = await fixture(t);
+    const owner = { parentRunId: f.parentRunId, userRequested: true };
+    await f.observe(kind, owner);
+    f.childResult('one');
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+    await f.observe(kind, owner);
+    await f.resume();
+    assert.equal((await f.turns()).length, 2);
+    await f.reopen();
+    f.childResult('two');
+    await f.observe('completed');
+    await f.observe('completed');
+    await f.resume();
+    await t.waitFor(async () => {
+      const turn = (await f.turns())[2];
+      assert.ok(turn?.state === 'succeeded' || turn?.reason === 'background_budget_exhausted');
+    });
+    assert.deepEqual(
+      (await f.turns()).map((turn) => turn.state),
+      ['succeeded', 'succeeded', 'succeeded'],
+    );
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['user', 'user', 'user'],
+    );
+    assert.deepEqual(f.errors, []);
+  });
+}

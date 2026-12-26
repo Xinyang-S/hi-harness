@@ -899,9 +899,6 @@ export function createManagedConversationService(
           {
             conversationId: input.conversationId,
             clientMessageId: delivery.steer.clientMessageId,
-            ...(delivery.steer.subagentParentTurnId && {
-              subagentParentTurnId: delivery.steer.subagentParentTurnId,
-            }),
             ...(delivery.steer.trigger ? { trigger: delivery.steer.trigger } : {}),
           },
           message,
@@ -2965,6 +2962,9 @@ export function createManagedConversationService(
           if (!eligible) throw new ApplicationError('conflict', 'event_target_busy');
         }
         const runId =
+          // A delegated result must pass the queued parent check, even if a different
+          // user action is already running. Keep the original delivery fingerprint.
+          !delivery.subagentParentTurnId &&
           input.steer !== false &&
           backgroundAllowed &&
           canSteerInput(delivery.trigger, work?.trigger) &&
@@ -3005,9 +3005,6 @@ export function createManagedConversationService(
                 steer: {
                   wake: input.wake,
                   clientMessageId: input.clientMessageId,
-                  ...(delivery.subagentParentTurnId && {
-                    subagentParentTurnId: delivery.subagentParentTurnId,
-                  }),
                   ...(delivery.trigger ? { trigger: structuredClone(delivery.trigger) } : {}),
                 },
               }

@@ -38,7 +38,6 @@ export type Delivery = {
     wake: 'now' | 'next';
     clientMessageId: string;
     trigger?: RunTrigger;
-    subagentParentTurnId?: string;
   };
 };
 export interface ActiveSteering {

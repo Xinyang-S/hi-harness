@@ -357,6 +357,9 @@ export function createSubagentResults(options: {
           prior?.activityId === activity.activityId &&
           prior.conversationId === activity.conversationId &&
           prior.kind === activity.kind &&
+          // OpenCode can reuse an activity ID within one parent run. Once polling
+          // has settled a start, deduplicate its next result by native ID instead.
+          (terminal || existing?.value.pending) &&
           ((terminal && !activity.parentRunId) ||
             (prior.parentRunId === activity.parentRunId &&
               (terminal || !!prior.userRequested === !!activity.userRequested)))

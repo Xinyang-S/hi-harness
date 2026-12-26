@@ -35,7 +35,7 @@
 
 ## 来源归账
 
-用量来源与会话用途独立。`human/session`、宿主已核验的任务确认和手动编辑输入，以及重启后为用户直接发言创建的首次补答，均计入 `user`。`event` 和其他 `platform`（含子任务回流）计入 `background`，缺失证据为 `unknown`。宿主将 `pause_only` 传给 `checkAdmission` 时，仅核对用户主动暂停，不读取用量或登记额度耗尽通知。
+用量来源与会话用途独立。`human/session`、宿主已核验的任务确认和手动编辑输入，重启后为用户直接发言创建的首次补答，以及核实了原始用户输入的子任务回流续跑，均计入 `user`。子任务自身没有用量记录时仍为 `unknown`。`event` 和其他 `platform`（含未核实委派来源的回流）计入 `background`，缺失证据为 `unknown`。宿主将 `pause_only` 传给 `checkAdmission` 时，仅核对用户主动暂停，不读取用量或登记额度耗尽通知。
 
 A reply reminder created for verified human input counts as user usage. It does not reclassify the original run, change earlier reminders, or exempt other platform work from the background quota.
 
