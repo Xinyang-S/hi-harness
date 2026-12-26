@@ -1,0 +1,21 @@
+packages/credentials/src/broker.ts
+  s_8cc84325b436aa::t_b1a6fd90786c16 77-78,80-82,163-179,193,247
+packages/credentials/tests/broker.integration.test.mjs
+  s_8cc84325b436aa::t_4c41827595b82e 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c7fa6cc9a93e4a4311d054878ac6a4a07dd110b6",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
