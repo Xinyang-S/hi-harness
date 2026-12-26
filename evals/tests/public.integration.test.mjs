@@ -52,6 +52,20 @@ test('public Goal API, event inbox, attention and memory run offline and replay 
   );
   assert.ok(report.trials.length > 0);
   assert.equal(report.counts.pass, report.trials.length);
+  const actions = report.metrics.filter((m) => m.caseId === 'notifications.actions');
+  for (const predicate of ['approval', 'failure']) {
+    const row = actions.find((m) => m.predicate === predicate);
+    assert.ok(row?.TP > 0 && row.TN > 0, 'Missing positive or negative ' + predicate + ' samples');
+  }
+  const replacement = report.trace.find(
+    (t) => t.caseId === 'notifications.actions' && t.sampleId === 'replace-request',
+  );
+  assert.deepEqual(
+    replacement.events
+      .filter((e) => e.kind === 'notification.eligibility')
+      .map((e) => e.fields.target),
+    ['approval:review:second'],
+  );
   const delivered = report.metrics.find((m) => m.stage === 'event-delivery');
   assert.ok(delivered.TP > 0 && delivered.TN > 0);
   assert.ok(report.metrics.some((m) => m.scope === 'e2e' && m.stage === 'task' && m.TP));

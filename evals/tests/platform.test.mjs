@@ -301,3 +301,37 @@ test('an interrupted receiver retains a proven misdelivery without inferring neg
   assert.deepEqual([row.FP, row.FN, row.unknown, row.not_executed], [1, 0, 1, 4]);
   assert.equal(report.trials[0].verdict, 'fail');
 });
+
+test('action replay distinguishes a stale approval, a duplicate failure and an incomplete snapshot', async (t) => {
+  const out = join(await scratch(t), 'run');
+  const p = plan(select(await discover(), { case: ['notifications.actions'] }));
+  const manifest = await freeze(out, p, { scoring: {} });
+  const failure = { key: 'failed:review', systemNotification: true };
+  const observations = new Map([
+    [
+      'replace-request',
+      { complete: true, items: [{ key: 'approval:review:first', systemNotification: true }] },
+    ],
+    ['latest-failure', { complete: true, items: [failure, failure] }],
+    ['automatic-failure', { complete: false, items: [] }],
+  ]);
+  const samples = new Map(p.grading.map((g) => [g.trialId, g.sampleId]));
+  await seal(
+    out,
+    p.execution.map(({ trialId, attemptId }) => {
+      const observation = observations.get(samples.get(trialId));
+      return {
+        trialId,
+        attemptId,
+        ...(observation ? { status: 'observed', observation } : { status: 'not_executed' }),
+      };
+    }),
+    manifest,
+  );
+  const report = await score(out);
+  const approvals = report.metrics.find((row) => row.predicate === 'approval');
+  const failures = report.metrics.find((row) => row.predicate === 'failure');
+  assert.deepEqual([approvals.FP, approvals.FN], [1, 1]);
+  assert.deepEqual([failures.duplicates, failures.unknown, failures.TN], [1, 1, 0]);
+  assert.equal(report.metrics.find((row) => row.predicate === 'count').FN, 1);
+});
