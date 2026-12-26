@@ -214,18 +214,27 @@ export function createSubagentResults(options: {
             }
             if (result.nativeId === record.lastDeliveredRunId) {
               retries.delete(row.id);
-              if (record.activity.kind === 'completed' || record.activity.kind === 'interrupted')
-                await storage.transaction(origin, async (tx) => {
-                  const current = await tx.get<RecordValue>(collection, row.id);
-                  if (current?.revision === row.revision)
-                    await tx.put(collection, {
-                      id: row.id,
-                      expectedRevision: current.revision,
-                      value: { ...current.value, pending: false },
-                    });
-                });
-              if (record.activity.kind !== 'completed' && record.activity.kind !== 'interrupted')
+              // A terminal notification can arrive after polling delivered
+              // its result. That old result cannot settle a distinct start.
+              const terminal =
+                record.activity.kind === 'completed' || record.activity.kind === 'interrupted';
+              const waitingForNext =
+                record.start &&
+                record.deliveredStart &&
+                !sameActivity(record.deliveredStart, record.start);
+              if (!terminal || waitingForNext) {
                 outstanding = true;
+                continue;
+              }
+              await storage.transaction(origin, async (tx) => {
+                const current = await tx.get<RecordValue>(collection, row.id);
+                if (current?.revision === row.revision)
+                  await tx.put(collection, {
+                    id: row.id,
+                    expectedRevision: current.revision,
+                    value: { ...current.value, pending: false },
+                  });
+              });
               continue;
             }
             // Persist the full result before enqueueing. A crash retries the same delivery key.
@@ -331,7 +340,10 @@ export function createSubagentResults(options: {
                 return;
               const next = current.value.nextStart;
               const start = current.value.start ?? current.value.activity;
-              const delivered = start.nativeTurnId ? { deliveredStart: identity(start) } : {};
+              const delivered =
+                start.kind === 'started' || start.kind === 'interacted'
+                  ? { deliveredStart: identity(start) }
+                  : {};
               const settled = {
                 ...current.value,
                 ...delivered,

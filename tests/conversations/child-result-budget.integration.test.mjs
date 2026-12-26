@@ -803,3 +803,52 @@ test('a different native turn can reuse an activity ID for background work', asy
   assert.equal(f.submissions.length, 2);
   assert.deepEqual(f.errors, []);
 });
+
+for (const pollFirst of [false, true]) {
+  for (const { replay, kind, nativeTurnId } of [
+    { replay: false, kind: 'completed', nativeTurnId: 'parent-turn' },
+    { replay: true, kind: 'completed', nativeTurnId: 'parent-turn' },
+    { replay: false, kind: 'interrupted' },
+    { replay: true, kind: 'interrupted' },
+  ]) {
+    test(
+      'a stale ' +
+        kind +
+        ' cannot settle a different pending interaction, poll=' +
+        pollFirst +
+        ', replay=' +
+        replay,
+      async (t) => {
+        const f = await fixture(t);
+        const owner = {
+          parentRunId: f.parentRunId,
+          userRequested: true,
+          nativeTurnId,
+        };
+        const next = { ...owner, activityId: 'second' };
+        const done = { activityId: 'done-one', nativeTurnId: owner.nativeTurnId };
+        await f.observe('started', { ...owner, activityId: 'first' });
+        f.childResult('one');
+        if (pollFirst) await f.resume();
+        else await f.observe(kind, done);
+        await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+        await f.observe('interacted', next);
+        await f.observe(kind, done);
+        await f.resume();
+        assert.equal(f.isIdle(), false);
+        if (replay) await f.observe('interacted', next);
+        await f.reopen();
+        f.childResult('two');
+        await f.observe('completed', { ...done, activityId: 'done-two' });
+        await f.resume();
+        await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+        assert.deepEqual(
+          f.submissions.map((s) => s.source),
+          ['user', 'user', 'user'],
+        );
+        assert.deepEqual(f.errors, []);
+        assert.equal(f.isIdle(), true);
+      },
+    );
+  }
+}
