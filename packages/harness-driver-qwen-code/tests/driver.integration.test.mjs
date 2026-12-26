@@ -176,39 +176,61 @@ test('Qwen Code restores the original provider connection after the active provi
   await harness2.closeSession(resumed.id);
 });
 
-test('Qwen Code refuses a resume when the original provider is gone but another connection exposes the same model ID', async (t) => {
-  const modelId = 'shared-model(openai)';
+const sharedModelId = 'shared-model(openai)';
+const ambiguousCatalog = {
+  active: 'C',
+  providers: [
+    provider('B', 'Shared B', sharedModelId),
+    provider('A', 'Shared A', sharedModelId),
+    provider('C', 'Other'),
+  ],
+};
+
+test('Qwen Code refuses to resume when a provider is missing or shares its native model ID', async (t) => {
   const configPath = await providerConfigFile(t, {
     active: 'A',
-    providers: [provider('A', 'Shared A', modelId)],
+    providers: [provider('A', 'Shared A', sharedModelId)],
   });
   const env = { ...process.env, MOCK_ACP_PROVIDER_CONFIG: configPath };
   const harness = createScriptedHarness({ env });
   t.after(() => harness.dispose());
   const [original] = await harness.listModels();
-  assert.equal(original?.id, modelId);
+  assert.equal(original?.id, sharedModelId);
   assert.ok(original?.provider);
-  const session = await harness.createConversation({
-    model: { id: original.id, provider: original.provider },
-    permission: 'ask',
-  });
+  const options = { model: { id: original.id, provider: original.provider }, permission: 'ask' };
+  const session = await harness.createConversation(options);
   assert.equal((await harness.run(session.id, 'FIRST')).status, 'completed');
   await harness.closeSession(session.id);
 
   await writeFile(
     configPath,
-    JSON.stringify({ active: 'B', providers: [provider('B', 'Shared B', modelId)] }),
+    JSON.stringify({ active: 'B', providers: [provider('B', 'Shared B', sharedModelId)] }),
   );
   const harness2 = createScriptedHarness({ env });
   t.after(() => harness2.dispose());
-  await assert.rejects(
-    () =>
-      harness2.resumeSession(session, {
-        model: { id: original.id, provider: original.provider },
-        permission: 'ask',
-      }),
-    /model_provider_unavailable/,
-  );
+  await assert.rejects(harness2.resumeSession(session, options), /model_provider_unavailable/);
+
+  await writeFile(configPath, JSON.stringify(ambiguousCatalog));
+  await assert.rejects(harness2.resumeSession(session, options), /model_provider_unavailable/);
+});
+
+test('Qwen Code keeps the current model when a provider switch would use an ambiguous native ID', async (t) => {
+  const configPath = await providerConfigFile(t, ambiguousCatalog);
+  const harness = createScriptedHarness({ env: { MOCK_ACP_PROVIDER_CONFIG: configPath } });
+  t.after(() => harness.dispose());
+  const targets = (await harness.listModels()).filter((model) => model.id === sharedModelId);
+  assert.equal(targets.length, 2);
+  const session = await harness.createConversation();
+  for (const { id, provider } of targets) {
+    assert.ok(provider);
+    await assert.rejects(
+      harness.setSessionModel(session.id, { id, provider }),
+      /model_provider_unavailable/,
+    );
+  }
+  const next = await harness.run(session.id, 'NEXT');
+  assert.equal(next.status, 'completed');
+  assert.match(next.text, /provider=C /);
 });
 
 test('Qwen Code resumes a saved legacy model ID against a route-ID catalog and keeps the original provider', async (t) => {

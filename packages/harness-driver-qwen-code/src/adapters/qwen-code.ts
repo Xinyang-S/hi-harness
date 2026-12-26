@@ -77,6 +77,21 @@ export class QwenCodeDriver extends AcpSessionDriver {
     return model.modelId === selection.id;
   }
 
+  protected override resolveNativeModelId(
+    selection: ModelSelection | undefined,
+    nativeModels: readonly AcpModelInfo[] | undefined,
+  ): string | undefined {
+    const modelId = super.resolveNativeModelId(selection, nativeModels);
+    // Qwen receives only the native ID, so even a unique provider match can be ambiguous.
+    if (
+      selection?.provider !== undefined &&
+      nativeModels?.filter((model) => model.modelId === modelId).length !== 1
+    ) {
+      throw new Error('model_provider_unavailable');
+    }
+    return modelId;
+  }
+
   protected override mapPermissionMode(
     permission: Snapshot['permission'],
     availableModes?: readonly AcpModeInfo[],
