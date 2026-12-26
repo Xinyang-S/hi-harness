@@ -18,7 +18,13 @@ import {
 } from '@hi-harness/contracts';
 import type { ChannelPluginFactory } from '@hi-harness/plugin-sdk';
 import { readOptionalTextFile, writePrivateTextFile, removePrivateFile } from '@hi-harness/fs';
-import { fetchProjectData, projectAccess, readProject, projectRequest } from './project.js';
+import {
+  fetchProjectData,
+  projectAccess,
+  readProject,
+  projectRequest,
+  RetryAfterError,
+} from './project.js';
 import { applicationCatalog, presentation } from './catalog.js';
 import { activityPreview, activityTitle, displayFields } from './activity.js';
 
@@ -389,6 +395,11 @@ export const channelPlugin: ChannelPluginFactory = {
               const shutdown = new AbortController();
               const lifetime = AbortSignal.any([host.signal, shutdown.signal]);
               let retry: ReturnType<typeof setTimeout> | undefined;
+              let retryAt = 0;
+              host.signal.addEventListener('abort', () => clearTimeout(retry), {
+                once: true,
+                signal: shutdown.signal,
+              });
               let state: ChannelSettings['listener'] = 'idle';
               let lastReceivedAt: string | undefined;
               let subscriptions: ChannelSettings['subscriptions'] = [];
@@ -438,6 +449,7 @@ export const channelPlugin: ChannelPluginFactory = {
                 // body reads and share one deadline across all pages of the refresh.
                 const signal = AbortSignal.any([lifetime, AbortSignal.timeout(30000)]);
                 subscriptions = await pages(async (cursor) => {
+                  if (Date.now() < retryAt) throw new ChannelError('unavailable');
                   const query = new URLSearchParams({
                     connected_account_ids: accountId,
                     limit: '50',
@@ -460,6 +472,9 @@ export const channelPlugin: ChannelPluginFactory = {
                       })),
                     nextCursor: page.next_cursor,
                   };
+                }).catch((error) => {
+                  if (error instanceof RetryAfterError) retryAt = Math.max(retryAt, error.retryAt);
+                  throw error;
                 });
               }
               function reportFailure(phase: string) {
@@ -476,14 +491,28 @@ export const channelPlugin: ChannelPluginFactory = {
                   error: 'unavailable',
                 });
               }
+              function scheduleRetry(minimum: number) {
+                if (retry || lifetime.aborted) return;
+                const delay = Math.max(minimum, retryAt - Date.now());
+                if (!delay) {
+                  void reconcile(true);
+                  return;
+                }
+                // A concurrent preflight can extend the wait. Recheck before sending,
+                // including when the delay exceeds Node's maximum timer duration.
+                retry = setTimeout(
+                  () => {
+                    retry = undefined;
+                    scheduleRetry(0);
+                  },
+                  Math.min(delay, 2_147_483_647),
+                ).unref();
+              }
               function failed(phase: string) {
                 if (lifetime.aborted) return;
                 state = 'unavailable';
                 reportFailure(phase);
-                retry ??= setTimeout(() => {
-                  retry = undefined;
-                  void reconcile(true);
-                }, 15000).unref();
+                scheduleRetry(15000);
               }
               let pending: Promise<void> = Promise.resolve();
               function reconcile(restart = false) {

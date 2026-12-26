@@ -120,6 +120,24 @@ async function binary(root: string, signal: AbortSignal, report?: ReportProgress
   }
 }
 
+export class RetryAfterError extends ChannelError {
+  constructor(readonly retryAt: number) {
+    super('unavailable');
+  }
+}
+
+function retryTime(reply: Response) {
+  if (reply.status !== 429 && reply.status !== 503) return;
+  const value = reply.headers.get('retry-after');
+  if (!value) return;
+  if (/^\d+$/.test(value)) {
+    const time = Date.now() + Number(value) * 1000;
+    return Number.isSafeInteger(time) ? time : undefined;
+  }
+  const date = new Date(value);
+  return date.toUTCString() === value ? date.getTime() : undefined;
+}
+
 async function platformRequest(
   path: string,
   headers: Record<string, string>,
@@ -136,6 +154,8 @@ async function platformRequest(
     } catch {
       // Cleanup of a broken stream must not hide the HTTP error.
     }
+    const retryAt = retryTime(reply);
+    if (retryAt !== undefined && retryAt > Date.now()) throw new RetryAfterError(retryAt);
     throw new ChannelError(
       reply.status === 401
         ? 'unauthorized'
