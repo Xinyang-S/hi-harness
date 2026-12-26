@@ -1,0 +1,21 @@
+apps/mobile/src/session/chat-coordinator.tsx
+  s_8cc84325b436aa::t_1d8dabdd55ac68 56,236,271-272,475,477-478,521,526-590,595,626-630,641-643,645,647,650,937-938,940-947,950,963
+apps/mobile/tests/chat-opening.unit.test.mjs
+  s_8cc84325b436aa::t_a1196ba3c7819b 10,20-23,26-33,39,50-51,56-57,59,102-106,137-328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f068313eed0fa98fb32b38b12ebd06f90e0c8592",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
