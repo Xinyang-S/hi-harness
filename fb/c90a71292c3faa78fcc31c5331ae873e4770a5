@@ -1,0 +1,29 @@
+apps/runtime-service/src/harnesses-api.ts
+  s_8cc84325b436aa::t_93b04690a6b2d1 30
+apps/runtime-service/src/harnesses.ts
+  s_8cc84325b436aa::t_1a6ec29ef80ca2 212
+packages/runtime/src/api.ts
+  s_8cc84325b436aa::t_a13abb2b4c1857 81-82
+packages/runtime/src/host.ts
+  s_8cc84325b436aa::t_161e98579400b5 1143-1147
+tests/harness/reference-runtime.integration.test.mjs
+  s_8cc84325b436aa::t_02a30e1fd61b5a 97-131
+tests/runtime/sidechat-history-decoupling.unit.test.mjs
+  s_8cc84325b436aa::t_2093fa4a2f29f2 164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "fbc90a71292c3faa78fcc31c5331ae873e4770a5",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
