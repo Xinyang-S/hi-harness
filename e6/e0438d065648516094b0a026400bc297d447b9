@@ -1,0 +1,14 @@
+evals/tests/public.integration.test.mjs
+  h_3ede942b52c2ec 11-46,54-70,79-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e6e0438d065648516094b0a026400bc297d447b9",
+  "prompts": {},
+  "humans": {
+    "h_3ede942b52c2ec": {
+      "author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
