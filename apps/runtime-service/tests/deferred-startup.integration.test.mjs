@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
+import { statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadInstalledPlugins } from '@hi-harness/plugin-sdk';
-import { startRuntimeService } from '../dist/index.js';
+import { startConfiguredIngestionService, startRuntimeService } from '../dist/index.js';
 import { createManagedHarnesses } from '../dist/launch/managed-harnesses.js';
 
 const repoRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -109,6 +110,58 @@ test('health stays live during synchronous startup and withdraws readiness befor
   assert.deepEqual(await readHealth(), { ...starting, ready: true });
   service.beginStorageRestart();
   assert.deepEqual(await readHealth(), starting);
+});
+
+test('configured ingestion keeps the state published before deferred startup and forwards restart', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hh-ingestion-ready-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dataRoot = join(root, 'data');
+  const runtimeConfigPath = join(root, 'profiles.json');
+  const ingestionConfigPath = join(root, 'ingestion.json');
+  const path = join(dataRoot, 'runtime-state.json');
+  await writeFile(runtimeConfigPath, '{"profiles":[]}');
+  await writeFile(ingestionConfigPath, '{"captureOnly":true}');
+  let published;
+  const service = await startRuntimeService(
+    makeConfig(root, dataRoot, { runtimeConfigPath, ingestionConfigPath }),
+    {
+      installedPlugins: await createCatalog(root),
+      deferBackgroundStartup: true,
+      async startLocalRuntimes() {
+        // The state writer publishes by atomic replacement. A second write
+        // after this callback would replace the file visible to launchers.
+        published = statSync(path, { bigint: true }).ino;
+      },
+    },
+  );
+  t.after(() => service.stop());
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { url: service.url });
+  assert.equal(statSync(path, { bigint: true }).ino, published);
+  const readiness = async () => (await (await fetch(service.url + '/healthz')).json()).ready;
+  assert.equal(await readiness(), true);
+  service.beginStorageRestart();
+  assert.equal(await readiness(), false);
+});
+
+test('a configured custom ingestion launcher still publishes its gateway URL', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hh-custom-ingestion-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = join(root, 'ingestion.json');
+  await writeFile(config, '{"captureOnly":true}');
+  const dataRoot = join(root, 'data');
+  const service = await startConfiguredIngestionService(
+    config,
+    { host: '127.0.0.1', port: 0 },
+    {
+      dataRoot,
+      installedPlugins: await createCatalog(root),
+      start: async () => ({ url: 'http://127.0.0.1:4321', async stop() {} }),
+    },
+  );
+  t.after(() => service.stop());
+  assert.deepEqual(JSON.parse(await readFile(join(dataRoot, 'runtime-state.json'), 'utf8')), {
+    url: service.url,
+  });
 });
 
 test('deferBackgroundStartup registers local runtimes synchronously, starts them asynchronously, and aborts cleanly on stop()', async (t) => {

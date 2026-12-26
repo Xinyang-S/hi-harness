@@ -139,7 +139,7 @@ import {
   withEventContext,
 } from './events/event-routing.js';
 import { mainEventFollowup, type ReadFollowupSources } from './events/main-followups.js';
-import { startConfiguredIngestionService } from './events/local-ingestion.js';
+import { startWithConfiguredIngestion } from './events/local-ingestion.js';
 import {
   compileConversationContext,
   initializeEnterpriseContext,
@@ -345,7 +345,7 @@ export async function startRuntimeService(
       accountId: account?.accountId ?? 'local-user',
       agentId: 'default',
     };
-    return startConfiguredIngestionService(config.ingestionConfigPath, config.gateway, {
+    return startWithConfiguredIngestion('runtime', config.ingestionConfigPath, config.gateway, {
       ...(dependencies.shellEnvironment ? { shellEnvironment: dependencies.shellEnvironment } : {}),
       pluginConfiguration: config.plugins,
       installedPlugins: installed,
