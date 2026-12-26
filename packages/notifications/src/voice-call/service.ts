@@ -661,11 +661,7 @@ export function createVoiceCallService(
       const indexRow = await t.get<CallIdIndex>(ACTIVE_INDEX_COLLECTION, context.principalId);
       if (!indexRow) {
         // Fallback for any records persisted before the active index existed.
-        const settingsRow = await t.get<StoredVoiceCallSettings>(
-          SETTINGS_COLLECTION,
-          context.principalId,
-        );
-        const settings = normalizeSettings(settingsRow?.value);
+        let settings: StoredVoiceCallSettings | undefined;
         const currentTimeMs = +now();
         const recovered: StoredCallRecord[] = [];
         let cursor: string | undefined;
@@ -674,14 +670,20 @@ export function createVoiceCallService(
             limit: 100,
             ...(cursor ? { cursor } : {}),
           });
-          for (const item of page.items) {
-            if (item.value.principalId !== context.principalId) continue;
-            if (
-              item.value.state === 'scheduled' ||
-              item.value.state === 'dialing' ||
-              canPollRecordWithSettings(item.value, settings, currentTimeMs)
-            ) {
-              recovered.push(item.value);
+          for (const { value: record } of page.items) {
+            if (record.principalId !== context.principalId) continue;
+            if (record.state === 'scheduled' || record.state === 'dialing') {
+              recovered.push(record);
+            } else if (record.state === 'placed') {
+              if (!settings) {
+                const row = await t.get<StoredVoiceCallSettings>(
+                  SETTINGS_COLLECTION,
+                  context.principalId,
+                );
+                settings = normalizeSettings(row?.value);
+              }
+              if (canPollRecordWithSettings(record, settings, currentTimeMs))
+                recovered.push(record);
             }
           }
           if (!page.nextCursor) break;
@@ -2030,10 +2032,10 @@ export function createVoiceCallService(
 
     async resume(context) {
       if (closed) return;
-      const [active, settings] = await Promise.all([
-        loadActivePrincipalRecords(context),
-        readStoredSettings(context),
-      ]);
+      const active = await loadActivePrincipalRecords(context);
+      const settings = active.some((record) => record.state === 'placed')
+        ? await readStoredSettings(context)
+        : undefined;
       const currentTime = +now();
       const retiredIds: string[] = [];
       for (const record of active) {
@@ -2075,6 +2077,7 @@ export function createVoiceCallService(
         }
         if (
           record.state === 'placed' &&
+          settings &&
           canPollRecordWithSettings(record, settings, currentTime) &&
           record.providerId &&
           record.providerTargetFingerprint &&
