@@ -197,6 +197,11 @@ export interface ConversationService {
     resolve: (profileId: string) => Promise<RuntimeModelSelection | undefined>,
   ): Promise<void>;
   list(context: RequestContext): Promise<ConversationView[]>;
+  messageReceipt(
+    context: RequestContext,
+    conversationId: string,
+    clientMessageId: string,
+  ): Promise<import('@hi-harness/contracts').ChatMessageReceipt>;
   get(context: RequestContext, conversationId: string): Promise<ConversationView>;
   /** Append one atomic batch; every call creates new IDs, in input order. */
   saveArtifacts(

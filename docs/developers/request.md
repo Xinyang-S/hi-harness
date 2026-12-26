@@ -18,6 +18,12 @@ For `antigravity` and `gemini`, the Client SDK reads settings with `GET /v1/harn
 
 If `savedCredentialUnreadable` is true, the CLI can use its native sign-in. Ask the administrator to reset the saved key with `{ "clear": true }` before replacing it.
 
+## Check a chat message after losing the response
+
+Keep the conversation ID and a unique `clientMessageId` for each send. If the connection drops, call `chat.messageReceipt(conversationId, clientMessageId)` through the local Client SDK. This reads a saved receipt without submitting another message, even when the original input has left the latest page.
+
+A `recorded` result includes the saved `messageId`. It confirms storage for that ID only. Check the turn separately for execution progress. An `unconfirmed` result means there is no matching receipt available yet. The send may still be in flight or predate stored receipts. Check again before deciding what to do. Never resend automatically.
+
 ## Check a sidechat input after a timeout
 
 When a sidechat times out preparing a user message before dispatch, the Runtime keeps the original turn at the front of the queue. It rechecks authorization and retries preparation once. A slow retry waits for completion, cancellation or service restart. For example, “Continue” queues behind the original question. When the snapshot includes `retryingPreparationTurnId`, show progress and use `cancelTurn(conversationId, retryingPreparationTurnId)` to stop only that turn. Do not resend the question.

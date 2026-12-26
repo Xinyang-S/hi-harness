@@ -1672,6 +1672,11 @@ export async function routeRuntime(
     return true;
   }
   if (parts.length !== 4 || request.method !== 'POST') return false;
+  if (parts[3] === 'message-receipt') {
+    const body = await input();
+    send(await conversations.messageReceipt(context, id, text(body.clientMessageId)));
+    return true;
+  }
   if (parts[3] === 'messages') {
     const projection = url.searchParams.get('response');
     if (projection !== null && projection !== 'receipt') throw new ChannelError('invalid_input');

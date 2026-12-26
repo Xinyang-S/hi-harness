@@ -3392,6 +3392,8 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         'Choose a history source to load earlier native records',
       );
     },
+    messageReceipt: (context, id, clientMessageId) =>
+      conversations.messageReceipt(context, id, clientMessageId),
     append,
     async submitCard(context, input) {
       await conversations.submitCard(context, input);

@@ -18,6 +18,12 @@ v1.3.0 支持通过以下接口分别管理 Antigravity 和 Gemini CLI 的 Gemin
 
 当 `savedCredentialUnreadable` 为 `true` 时，CLI 仍可沿用原有登录方式。替换密钥前，需要管理员通过 `{ "clear": true }` 重置已保存的密钥。
 
+## 核对未收到响应的聊天消息
+
+每次发送时，保存会话 ID 和本次发送独有的 `clientMessageId`。如果连接中断，可通过本地 Client SDK 调用 `chat.messageReceipt(conversationId, clientMessageId)`。即使原消息已离开最新一页，也可以读取已保存的回执，查询不会再次发送消息。
+
+返回 `recorded` 时，`messageId` 指向该标识对应的已保存消息。执行进度仍需单独查看相应轮次。`unconfirmed` 表示暂时查不到匹配的回执。请求可能仍在传输，旧版也可能没有保存回执。请再次核对，避免自动重发。
+
 ## 核对旁聊超时的输入
 
 旁聊用户消息在提交执行前准备超时，Runtime 会让原轮次留在队首，重新校验权限并自动重试一次。重试较慢时，系统会等待完成，用户可停止，服务重启后可继续处理。例如，后发的“继续”会排在原问题之后。快照返回 `retryingPreparationTurnId` 时，界面应显示进度，无需重发原问题。点击停止时调用 `cancelTurn(conversationId, retryingPreparationTurnId)`，只取消这一轮。

@@ -91,6 +91,10 @@ export interface ChatHistoryWindow {
   /** Read one history source when the native and durable timelines cannot be aligned. */
   source?: 'conversation' | 'native';
 }
+/** A stored submission does not imply that its run has started or finished. */
+export type ChatMessageReceipt =
+  | { status: 'recorded'; messageId: string }
+  | { status: 'unconfirmed' };
 export interface ChatSendReceipt {
   messageId: string;
   steering?: import('./conversation.js').SteeringDelivery;

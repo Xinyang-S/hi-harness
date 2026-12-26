@@ -673,6 +673,78 @@ for (const [outcome, expected] of [
   });
 }
 
+test('a lost chat response can be checked by ID after paging and restart without re-sending', async (t) => {
+  const dataRoot = await directory(t);
+  const runtimes = fakeRuntimes();
+  async function open() {
+    const storage = await openSqliteStorage({ dataRoot });
+    const bundle = createRuntimeConversationService({
+      storage,
+      runtimes,
+      runtimeProfileId: 'codex',
+      pollIntervalMs: 10,
+    });
+    const gateway = await startGateway(
+      { host: '127.0.0.1', port: 0 },
+      {
+        conversations: bundle.conversations,
+        services: { conversations: bundle.chat, runtimes },
+        authenticate: async () => owner,
+        status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
+      },
+    );
+    const gatewayClient = createGatewayClient({ baseUrl: gateway.url, token: 'test' });
+    const chat = createChatClient({
+      request: (path, method, body) => gatewayClient.request(method, path, body),
+      connect: (options) => gatewayClient.connect(options),
+    });
+    return {
+      chat,
+      async close() {
+        chat.close();
+        await gateway.close();
+        await bundle.close();
+        await storage.close();
+      },
+    };
+  }
+
+  let app = await open();
+  t.after(() => app.close());
+  const { conversationId } = await app.chat.main('codex');
+  assert.deepEqual(await app.chat.messageReceipt(conversationId, 'attempt-one'), {
+    status: 'unconfirmed',
+  });
+  const first = await app.chat.send(conversationId, 'one', 'attempt-one', { response: 'receipt' });
+  await eventually(async () => (await app.chat.get(conversationId)).status === 'succeeded');
+  assert.equal(
+    (await app.chat.get(conversationId, 1)).messages.some((m) => m.id === first.messageId),
+    false,
+  );
+  await app.close();
+  app = await open();
+  const other = await app.chat.createHistoryDraft('codex', 'other-conversation');
+  assert.notEqual(other.conversationId, conversationId);
+  assert.deepEqual(await app.chat.messageReceipt(other.conversationId, 'attempt-one'), {
+    status: 'unconfirmed',
+  });
+  await assert.rejects(app.chat.messageReceipt(conversationId, ''), { status: 400 });
+  const before = await app.chat.get(conversationId);
+  assert.deepEqual(await app.chat.messageReceipt(conversationId, 'attempt-two'), {
+    status: 'unconfirmed',
+  });
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(await app.chat.messageReceipt(conversationId, 'attempt-one'), {
+      status: 'recorded',
+      messageId: first.messageId,
+    });
+  }
+  const after = await app.chat.get(conversationId);
+  assert.equal(after.cursor, before.cursor);
+  assert.deepEqual(after.messages, before.messages);
+  assert.equal(runtimes.calls.length, 1);
+});
+
 test('Nest HTTP and WS project one durable queue through Runtime tools, approval and two serial runs', async (t) => {
   const storage = await openSqliteStorage({ dataRoot: await directory(t) });
   const runtimes = fakeRuntimes({ approvals: true });

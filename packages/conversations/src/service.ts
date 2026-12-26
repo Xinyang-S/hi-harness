@@ -2571,6 +2571,27 @@ export function createManagedConversationService(
       read(context, async (state) =>
         Promise.all((await state.views()).map((view) => withRuntimeSelection(state, view))),
       ),
+    async messageReceipt(context, conversationId, clientMessageId) {
+      identifier(clientMessageId);
+      return read<import('@hi-harness/contracts').ChatMessageReceipt>(context, async (state) => {
+        const view = await requireConversation(state, conversationId);
+        if (view.purpose === 'history') await checkSidechatOwner(state, context, view);
+        const delivery = await state.get(
+          'conversation-deliveries',
+          digest([conversationId, clientMessageId]),
+        );
+        if (!delivery || !sameAuthority(delivery.origin, context)) return { status: 'unconfirmed' };
+        const message = await state.message(conversationId, delivery.messageId);
+        if (
+          message?.role !== 'user' ||
+          message.clientMessageId !== clientMessageId ||
+          message.cardResponse ||
+          message.userInputReply
+        )
+          return { status: 'unconfirmed' };
+        return { status: 'recorded', messageId: message.messageId };
+      });
+    },
     get: (context, id) =>
       read(context, async (state) =>
         withRuntimeSelection(state, await requireConversation(state, id)),

@@ -124,6 +124,11 @@ export interface ChatService {
     limit?: number,
     window?: import('@hi-harness/contracts').ChatHistoryWindow,
   ): Promise<ChatSnapshot | null>;
+  messageReceipt(
+    context: RequestContext,
+    conversationId: string,
+    clientMessageId: string,
+  ): Promise<import('@hi-harness/contracts').ChatMessageReceipt>;
   append(context: RequestContext, input: AppendMessageInput): Promise<ChatSnapshot>;
   append(
     context: RequestContext,
