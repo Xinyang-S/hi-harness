@@ -99,6 +99,8 @@ Each time you open Usage, the panel requests the remaining percentages and reset
 
 Open **Model usage → Background quota** in Settings to see the current cycle's usage, quota, and next reset. Use the refresh button to check immediately, or expand the usage breakdown for the remaining tokens and source totals. Save changes to the daily quota or reset time with **Save budget**. Changes to **Background savings prompts** take effect immediately. The quota applies to automatic background work across assistants on the same local account.
 
+Saving a delivery receipt for a reply does not start another turn or trigger a quota pause notification. Automatic work still checks the quota before it runs.
+
 When you approve a task or send feedback on its confirmation card, the resulting work counts toward user usage. It can start even if the background quota is exhausted. If you manually pause automatic work or pause the goal, the saved answer waits until you resume.
 
 Changes you make on the Goals or Tasks page update the conversation without starting a new run. An edit never changes which quota applies to work already in progress.
