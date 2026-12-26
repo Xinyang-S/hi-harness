@@ -578,6 +578,44 @@ test('Claude Code driver supports model switching, effort updates, system prompt
   );
 });
 
+test('Claude Code rejects a failed effort restart before dispatch and keeps the session resumable', async (t) => {
+  const cwd = await makeWorkspace();
+  const sdk = makeHarness(cwd, { env: { MOCK_CLAUDE_BAD_RESUME: '1' } });
+  t.after(() => sdk.dispose());
+  const session = await sdk.createConversation();
+  const sibling = await sdk.createConversation();
+  assert.equal((await sdk.run(session.id, 'first turn')).status, 'completed');
+
+  const model = { id: 'opus', reasoningEffort: 'high' };
+  await sdk.setSessionModel(session.id, model);
+  const run = sdk.startRun(session.id, 'unsent turn');
+  await assert.rejects(run.accepted, /No conversation found with session ID/);
+  await assert.rejects(run.result, /No conversation found with session ID/);
+  const events = await Array.fromAsync(run.events());
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ['run.rejected'],
+  );
+  assert.equal(events[0].outcomeUnknown, false);
+  assert.equal(sdk.getSession(session.id).outcomeUnknown, false);
+  await assert.rejects(sdk.run(session.id, 'before resume'), /Native session not bound/);
+
+  // An effort change before the first turn still needs --session-id.
+  await sdk.setSessionModel(sibling.id, model);
+  const first = await sdk.run(sibling.id, 'still live');
+  assert.equal(first.status, 'completed');
+  assert.match(first.text, /effort=high/);
+
+  await sdk.closeSession(session.id);
+  const restarted = makeHarness(cwd);
+  t.after(() => restarted.dispose());
+  const resumed = await restarted.resumeSession(sdk.getSession(session.id), { model });
+  const result = await restarted.run(resumed.id, 'new turn');
+  assert.equal(result.status, 'completed');
+  assert.match(result.text, new RegExp(`resumed=${session.nativeId}`));
+  assert.match(result.text, /effort=high/);
+});
+
 test('Claude Code driver handles cancellation, quarantine on unresponsive cancel, and error classification', async (t) => {
   const cwd = await makeWorkspace();
   const sdk = makeHarness(cwd);
@@ -610,6 +648,8 @@ test('Claude Code driver handles cancellation, quarantine on unresponsive cancel
   const crashed = await sdk.run(session.id, 'TRIGGER_CRASH');
   assert.equal(crashed.status, 'unknown');
   assert.equal(crashed.failureReason, 'runtime_connection_lost');
+  assert.equal(sdk.getSession(session.id).pendingRunId, crashed.nativeId);
+  await assert.rejects(sdk.closeSession(session.id), /reconciliation required/);
 
   // Quarantine when interrupt hangs
   const hangSdk = makeHarness(cwd, {
