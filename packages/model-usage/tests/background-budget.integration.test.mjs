@@ -247,6 +247,75 @@ test('a user pause holds every admission until resumed, across Agents, restarts 
   assert.deepEqual(await f.budget.checkAdmission(context), { allowed: true });
 });
 
+test('a pause committed by another Agent during a usage read holds the pending start', async (t) => {
+  const f = await fixture(t);
+  const other = { ...context, scope: { ...context.scope, agentId: 'other' } };
+  const held = { allowed: false, reason: 'background_paused_by_user' };
+  for (const limit of [100_000_000, null, 10_000_000]) {
+    await f.budget.update(context, { paused: false, limit: 100_000_000 });
+    let paused = false;
+    const pending = createBackgroundBudgetService({
+      storage: f.storage,
+      usage: {
+        async accountTotals(...args) {
+          if (paused) throw new Error('a paused retry must not start another usage read');
+          const totals = await f.storage.stats.usage.accountTotals(...args);
+          paused = true;
+          await f.budget.update(other, { paused: true, limit });
+          return totals;
+        },
+      },
+      now: () => Date.parse('2026-11-25T00:00:00Z'),
+    });
+    await f.record(10_000_000);
+    assert.deepEqual(await pending.checkAdmission(context), held);
+    const snapshot = await f.budget.snapshot(context);
+    assert.equal(snapshot.pausedByUser, true);
+    assert.equal(snapshot.pausedThisCycle, false);
+    assert.equal(await f.budget.claimPauseNotification(context, snapshot.cycleStart), false);
+  }
+  await f.budget.update(other, { paused: false });
+  assert.equal((await f.budget.checkAdmission(context)).reason, 'background_budget_exhausted');
+});
+
+test('a pause before recording a quota denial cannot consume the pause notification', async (t) => {
+  const f = await fixture(t);
+  await f.record(100_000_000);
+  let pauseAfterUsage = false;
+  let queries = 0;
+  const pending = createBackgroundBudgetService({
+    storage: {
+      async accountTransaction(ctx, action) {
+        const result = await f.storage.accountTransaction(ctx, action);
+        if (pauseAfterUsage) {
+          pauseAfterUsage = false;
+          await f.budget.update(context, { paused: true });
+        }
+        return result;
+      },
+    },
+    usage: {
+      async accountTotals(...args) {
+        queries++;
+        pauseAfterUsage = true;
+        return f.storage.stats.usage.accountTotals(...args);
+      },
+    },
+    now: () => Date.parse('2026-11-25T00:00:00Z'),
+  });
+  assert.deepEqual(await pending.checkAdmission(context), {
+    allowed: false,
+    reason: 'background_paused_by_user',
+  });
+  assert.equal(queries, 1);
+  const snapshot = await f.budget.snapshot(context);
+  assert.equal(snapshot.pausedThisCycle, false);
+  assert.equal(await f.budget.claimPauseNotification(context, snapshot.cycleStart), false);
+  await f.budget.update(context, { paused: false });
+  assert.equal((await f.budget.checkAdmission(context)).reason, 'background_budget_exhausted');
+  assert.equal(await f.budget.claimPauseNotification(context, snapshot.cycleStart), true);
+});
+
 test('switching to unlimited resumes admission and uses normal execution policy during a usage query failure', async (t) => {
   const f = await fixture(t);
   await f.record(100_000_000);
