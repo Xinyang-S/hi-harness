@@ -128,6 +128,50 @@ interface Line {
   result?: ToolResult;
 }
 
+// A driver can reuse call IDs in a later Run. Within a Run, require one recorded
+// call followed by one matching result. A null entry keeps ambiguous IDs unusable.
+function indexCalls(run: ConversationRun, header: Line, lines: Line[]) {
+  const calls = new Map<string, { name: string; line: Line; result?: ToolResult } | null>();
+  const names = new Map<string, number>();
+  run.messages.forEach((message, index) => {
+    for (const part of message.content) {
+      if (part.type === 'text') continue;
+      const { callId, name } = part;
+      if (part.type === 'tool_call') names.set(name, (names.get(name) ?? 0) + 1);
+      if (!callId) continue;
+      const call = calls.get(callId);
+      if (
+        message.content.length === 1 &&
+        part.type === 'tool_call' &&
+        message.role === 'assistant' &&
+        call === undefined
+      ) {
+        calls.set(callId, { name, line: lines[header.order + 1 + index]! });
+      } else if (
+        message.content.length === 1 &&
+        part.type === 'tool_result' &&
+        message.role === 'tool' &&
+        call?.name === name &&
+        !call.result
+      ) {
+        call.result = part;
+      } else {
+        calls.set(callId, null);
+      }
+    }
+  });
+  return { calls, names, header };
+}
+
+export function restoredHistoryWithSteering(
+  runs: readonly ConversationRun[],
+  steering: readonly string[],
+): string {
+  const suffix = steering.length ? '\n' + steering.join('\n') : '';
+  const history = selectHistory(runs, restoredHistoryMaxChars, suffix.length);
+  return (history + suffix).slice(-restoredHistoryMaxChars);
+}
+
 /**
  * Render recorded Agent loops into a bounded history, oldest first.
  * The latest five loops are kept whole; earlier loops keep human messages and cut the rest.
@@ -137,17 +181,24 @@ export function restoredHistory(
   runs: readonly ConversationRun[],
   budget = restoredHistoryMaxChars,
 ): string {
+  return selectHistory(runs, budget, 0);
+}
+
+function selectHistory(runs: readonly ConversationRun[], budget: number, reserved: number): string {
   const ordered = [...runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   const recentFrom = Math.max(0, ordered.length - restoredRunsInFull);
   const lines: Line[] = [];
+  const headers: Line[] = [];
   ordered.forEach((run, index) => {
     const recent = index >= recentFrom;
-    lines.push({
+    const header = {
       run: index,
       order: lines.length,
       human: true,
       text: `## ${run.startedAt} · ${triggerLabel(run)} · ${run.status}`,
-    });
+    };
+    lines.push(header);
+    headers.push(header);
     for (const message of run.messages) {
       const human = message.origin.kind === 'human';
       let text = `${message.role}: ${message.content.map(contentText).join(' ')}`;
@@ -190,15 +241,26 @@ export function restoredHistory(
   take(earlier.filter((line) => !line.human).sort(newestFirst));
   const notice = (count: number) =>
     `(${count} older or longer records omitted. See the transcript file.)`;
-  // Use only spare space for receipts so they never displace a message that already fit.
+  // Keep the original message selection. Only add a receipt if its binding,
+  // the remaining omission notice and all accepted steering fit together.
+  let tools: ReturnType<typeof indexCalls> | undefined;
   for (const { line, result } of skippedResults) {
-    const text = `tool: [${outcome(result)} (callId=${JSON.stringify(result.callId)}, output omitted)]`;
+    if (used + reserved >= budget) break;
+    const header = headers[line.run]!;
+    if (!kept.has(header)) continue;
+    if (tools?.header !== header) tools = indexCalls(ordered[line.run]!, header, lines);
+    const call = tools.calls.get(result.callId);
+    if (!call || call.result !== result || !kept.has(call.line)) continue;
+    const id = `callId=${JSON.stringify(result.callId)}`;
+    const binding = tools.names.get(result.name)! > 1 ? ` (${id})` : '';
+    const text = `tool: [${outcome(result)} (${id}, output omitted)]`;
     const remaining = lines.length - kept.size - 1;
     const prefixSize = remaining ? notice(remaining).length + 1 : 0;
-    if (used + text.length + prefixSize > budget) continue;
+    if (used + reserved + binding.length + text.length + prefixSize > budget) continue;
+    call.line.text += binding;
     line.text = text;
     kept.add(line);
-    used += size(line);
+    used += binding.length + size(line);
   }
   const omitted = lines.length - kept.size;
   return [

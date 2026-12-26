@@ -203,7 +203,9 @@ The response contains `upcoming` with up to three UTC timestamps. A preview chan
 
 ## Check a tool result after a Runtime switch
 
-When Main Chat or a goal starts a new native session, the host restores recent history within a 64,000-character budget. If a tool result is too large, the host uses any space left after selecting messages to include the tool name, `callId` and whether the tool returned or failed. A returned tool can still report a business error. Before repeating an action, check the result in the JSONL transcript linked from the restored history. For example, look up the export by `callId` before creating another report.
+When Main Chat or a goal starts a new native session, the host restores up to 64,000 UTF-16 code units of recent history. If a result is too large, the host can use space left after messages and accepted follow-ups for the tool name, `callId` and reported outcome. When a tool runs more than once in the same run, the matching call also shows that ID. Missing or ambiguous pairs do not get a compact receipt.
+
+A tool can return a business error. Before repeating an export, find its run in the JSONL transcript and match the result by `callId` within that run. A later run can reuse the same ID. The transcript contains what the host recorded, which the driver may already have shortened.
 
 ## Switch a sidechat Runtime
 

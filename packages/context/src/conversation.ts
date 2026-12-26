@@ -8,7 +8,7 @@ import { createPromptService } from '@hi-harness/prompts';
 import { enabledSkills, type Skill } from '@hi-harness/skills';
 import { ensureMemory, isCurrentAgentDefault, memoryFiles, memoryMaxChars } from './memory.js';
 import { readEnterpriseContext } from './enterprise-context.js';
-import { restoredHistory, restoredHistoryMaxChars, writeTranscript } from './transcript.js';
+import { restoredHistoryWithSteering, writeTranscript } from './transcript.js';
 import { goalEditNotice } from './goal-edit-notice.js';
 import {
   goalContextSnapshot,
@@ -829,17 +829,17 @@ export async function compileConversationContext(
                 version: input.truncatedHistory ? '1.3.1' : '1.3.0',
                 variables: {
                   file: transcript,
-                  history: [
-                    observePreparationSync('compile.history_summary', () => restoredHistory(runs)),
-                    ...historyMessages
-                      .filter((m) => m.steering)
-                      .map(
-                        (m) =>
-                          `${m.origin === 'event' ? 'Event update' : m.origin === 'session' ? 'Input from another session' : 'User input during execution'} (accepted, execution unconfirmed; do not replay): ${m.text}`,
-                      ),
-                  ]
-                    .join('\n')
-                    .slice(-restoredHistoryMaxChars),
+                  history: observePreparationSync('compile.history_summary', () =>
+                    restoredHistoryWithSteering(
+                      runs,
+                      historyMessages
+                        .filter((m) => m.steering)
+                        .map(
+                          (m) =>
+                            `${m.origin === 'event' ? 'Event update' : m.origin === 'session' ? 'Input from another session' : 'User input during execution'} (accepted, execution unconfirmed; do not replay): ${m.text}`,
+                        ),
+                    ),
+                  ),
                 },
               }),
             )
