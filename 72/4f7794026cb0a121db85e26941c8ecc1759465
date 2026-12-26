@@ -1,0 +1,21 @@
+packages/harness-driver-claude-code/src/adapters/claude-code.ts
+  s_8cc84325b436aa::t_571df690ce0135 996-1015,1024,1027-1030
+packages/harness-driver-claude-code/tests/driver.integration.test.mjs
+  s_8cc84325b436aa::t_cfd34a55980cdc 581-618,651-652
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "724f7794026cb0a121db85e26941c8ecc1759465",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
