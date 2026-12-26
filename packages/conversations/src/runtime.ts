@@ -240,6 +240,20 @@ async function sidechatActivity(
   }
 }
 
+// Keep the mounted catalog stable across turns. Tool handlers still verify each invocation.
+const mainOnlyTools = new Set([
+  'goals_create',
+  'goals_advance',
+  'goals_prepare_followup',
+  'goals_confirm_followup',
+  'memory_modify',
+  'sidechat_dispatch',
+  'theme_list',
+  'theme_import',
+  'theme_apply',
+  'theme_delete',
+]);
+
 // Main and Goal background work publishes through output tools. A sidechat can use native final text.
 function showFinalText(purpose: ConversationView['purpose'], trigger: RunTrigger) {
   return (
@@ -466,8 +480,9 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           toolNames: (toolNames ?? []).filter(
             (name) =>
               (!fresh || (allowsFreshBackgroundTool(name) && !interactive?.has(name))) &&
-              (input.conversation.purpose !== 'goal' ||
-                !['goals_create', 'goals_advance', 'memory_modify'].includes(name)),
+              (input.conversation.purpose === 'goal'
+                ? !mainOnlyTools.has(name)
+                : name !== 'goals_notify'),
           ),
         };
       }

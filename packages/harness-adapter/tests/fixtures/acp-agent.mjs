@@ -150,6 +150,13 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (method === 'session/close') {
     servers.delete(params.sessionId);
     send({ id, result: {} });
+  } else if (method === 'session/set_mode') {
+    if (
+      servers.has(params.sessionId) &&
+      ['default', 'accept-edits', 'auto'].includes(params.modeId)
+    )
+      send({ id, result: {} });
+    else send({ id, error: { code: -32602, message: 'Invalid fixture mode' } });
   } else if (method === 'session/set_config_option') {
     if (
       rollbackRejections > 0 &&
@@ -236,6 +243,16 @@ for await (const line of createInterface({ input: process.stdin })) {
       update(sessionId, {
         sessionUpdate: 'agent_message_chunk',
         content: { type: 'text', text: JSON.stringify(server) },
+      });
+      send({ id, result: { stopReason: 'end_turn' } });
+      continue;
+    }
+    if (input.includes('HH_TEST_TOOL_CATALOG')) {
+      const { tools } = await rpc(server, 'tools/list');
+      const text = JSON.stringify(tools.map((tool) => tool.name));
+      await rpc(server, 'tools/call', {
+        name: 'request_output',
+        arguments: { reason: 'direct_reply', content: { type: 'text', text } },
       });
       send({ id, result: { stopReason: 'end_turn' } });
       continue;

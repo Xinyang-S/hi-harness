@@ -61,6 +61,12 @@ Use the Client SDK's `splitChatInlineImages` with the conversation and message I
 
 For an inherited reply in a copied or forked side chat, use the new chat and message IDs. The Runtime resolves the image using the original reply’s workspace and native session. The branch does not duplicate the image file.
 
+## Check which tools reach the executor
+
+The Runtime filters the default tool catalog and any explicit `toolNames` list before opening a managed session. Main Chat can dispatch a sidechat and manage themes. A Goal can use `goals_notify` to ask Main Chat for help. Both conversations can list sidechats with `sidechat_list` when enabled.
+
+For example, selecting `sidechat_dispatch`, `sidechat_list` and `goals_notify` gives Main Chat the first two tools and a Goal the last two. Goal sessions also omit `goals_create`, `goals_advance`, `goals_prepare_followup`, `goals_confirm_followup` and `memory_modify`. Tool handlers still verify the caller on every invocation.
+
 ## Track a worker dispatched from Main Chat
 
 Main Chat can call `sidechat_dispatch` with a task such as `{"harness":"codex","title":"Check the build","prompt":"Run the release checks."}`. The Runtime saves the title and queues the prompt before returning `conversationId`, `title`, `harness` and `status`. If the requested harness is missing, the first configured sidechat profile handles the task. Compare `requestedHarness` with `harness` to detect that fallback.

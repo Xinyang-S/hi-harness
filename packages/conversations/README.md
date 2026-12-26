@@ -74,7 +74,9 @@ Run 正文（run、session、events）存于 conversation-run-details，原生�
 
 ContextPack.runtime 的 systemPrompt、toolNames、cwd 随请求冻结。主聊与 Goal 各自绑定原生 Session。配置未变时继续复用。已有成功 Run，且 Runtime 支持原地更新时，仅变更 systemPrompt 会保留 Session 和原生历史；首个成功 Run 之前换用新 Session，避免恢复尚无记录的 Codex 线程。原地更新没有返回成功时，本轮派发失败，后续派发重建 Session 并沿用既有历史恢复规则。其他无法原地更新的配置变化只替换对应 Session。配置解析与产品权限归 Runtime，Driver 声明原子能力，Adapter 计算领域依赖与语义约束；Host 管理连接及环境，不判断领域能力。
 
-Goal 会话的工具列表排除 goals_create 和 goals_advance，适用于默认目录及显式配置；保留 goals_notify 等其他已配置工具。跨目标协作通过 goals_notify 交主聊协调，工具隐藏不替代业务权限校验。相关回归见[conversation-runtime.integration.test.mjs](../../tests/conversations/conversation-runtime.integration.test.mjs)。
+主聊与 Goal 根据会话用途筛选默认目录和显式配置的 `toolNames`。主聊不挂载 `goals_notify`。Goal 通过该工具请主聊协调，不挂载创建或推进目标、准备或确认跟进草稿、修改记忆、派发旁聊和管理主题的工具。两者均可保留 `sidechat_list`。调用时仍由业务服务校验权限。见 [ACP 回归测试](../../tests/harness/acp-conversation.e2e.test.mjs)。
+
+Main Chat and Goal conversations filter both the default catalog and explicit `toolNames` by purpose. Main Chat omits `goals_notify`. Goals can use it to ask Main Chat to coordinate. Goals omit tools for creating or advancing goals, preparing or confirming follow-up drafts, modifying memory, dispatching sidechats and managing themes. Both can retain `sidechat_list`. Services still check permissions on each call. See the [ACP regression tests](../../tests/harness/acp-conversation.e2e.test.mjs).
 
 Runtime 配置按 PA 统一保存。切换时已准备的请求和运行中的 Run 保留原配置，下一次派发按最新设置重建所需的底层 Session；业务原文保留，不复用私有推理。派发时若绑定的原生会话仍在且会话上下文未变，发送 Context 的 continuation，否则发送完整 instruction；编译输入附带本会话的 Run 记录，供 Context 恢复历史。当前编译器尚无自动摘要、检查点压缩。PA AgentDefinition、Prompt transforms 随请求冻结，Runtime 校验其 scope 与绑定一致；PA workspace 不作为底层会话工作目录的绑定条件。
 

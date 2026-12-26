@@ -173,6 +173,63 @@ for (const scope of ['main', 'goal', 'custom']) {
   });
 }
 
+for (const configured of [false, true]) {
+  test(`Antigravity lists ${configured ? 'configured' : 'default'} MCP tools by conversation purpose`, async (t) => {
+    const root = await mkdtemp(join(tmpdir(), 'hh-agy-tools-'));
+    const kind = 'antigravity';
+    const mainOnly = [
+      'goals_create',
+      'goals_advance',
+      'goals_prepare_followup',
+      'goals_confirm_followup',
+      'sidechat_dispatch',
+      'theme_list',
+      'theme_import',
+      'theme_apply',
+      'theme_delete',
+    ];
+    const shared = ['request_output', 'sidechat_list', 'tasks_list'];
+    const toolNames = [...mainOnly, ...shared, 'goals_notify'];
+    const client = await startClient(
+      t,
+      root,
+      [{ profileId: kind, kind, cwd: root, command: process.execPath, commandArgs: [peer, 'acp'] }],
+      undefined,
+      configured ? { main: { toolNames }, goal: { toolNames } } : undefined,
+    );
+    async function catalog({ conversationId }) {
+      await client.send(conversationId, 'HH_TEST_TOOL_CATALOG', 'catalog-' + conversationId);
+      const chat = await t.waitFor(
+        async () => {
+          const value = await client.get(conversationId);
+          assert.equal(value.status, 'succeeded');
+          return value;
+        },
+        { timeout: 12000 },
+      );
+      const replies = chat.messages.filter((message) => message.role === 'assistant');
+      assert.equal(replies.length, 1);
+      const names = JSON.parse(replies[0].text);
+      assert.equal(names.includes('tasks_edit'), !configured);
+      return (configured ? names : names.filter((name) => toolNames.includes(name))).sort();
+    }
+    const main = await catalog(await client.main(kind));
+    const { goalId } = await client.followGoal({
+      title: 'Fixture',
+      description: 'Track a task',
+      rules: [],
+    });
+    const goal = await catalog(await client.goalConversation(goalId, kind));
+    assert.deepEqual(
+      { main, goal },
+      {
+        main: [...mainOnly, ...shared].sort(),
+        goal: [...shared, 'goals_notify'].sort(),
+      },
+    );
+  });
+}
+
 for (const [kind, name] of [['dsh', 'deepseek-harness-acp']]) {
   test(`the chat client runs ${kind} on its connected Runtime Service`, async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'hh-acp-chat-'));

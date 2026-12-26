@@ -61,6 +61,12 @@ v1.3.0 支持通过以下接口分别管理 Antigravity 和 Gemini CLI 的 Gemin
 
 读取旁聊副本或分支中继承的回复时，请传入新旁聊的会话 ID 和消息 ID。Runtime 根据原回复的工作目录和原生会话查找图片。创建分支不会复制图片文件。
 
+## 检查执行器收到的工具列表
+
+Runtime 在打开托管会话前，会按会话用途筛选默认工具目录和显式配置的 `toolNames` 列表。主聊可以派发旁聊任务、管理主题。Goal 可用 `goals_notify` 请主聊协调。启用 `sidechat_list` 后，两种会话都可以查询旁聊列表。
+
+例如，同时选择 `sidechat_dispatch`、`sidechat_list` 和 `goals_notify` 时，主聊收到前两个工具，Goal 收到后两个。Goal 还会排除 `goals_create`、`goals_advance`、`goals_prepare_followup`、`goals_confirm_followup` 和 `memory_modify`。每次调用仍由工具服务校验来源。
+
 ## 跟踪主聊派发的旁聊任务
 
 主聊可调用 `sidechat_dispatch`，例如传入 `{"harness":"codex","title":"检查构建","prompt":"运行发布检查。"}`。Runtime 保存标题并将指令入队后，返回 `conversationId`、`title`、`harness` 和 `status`。如果未配置指定的执行器，Runtime 会选用第一个支持旁聊的配置。对比 `requestedHarness` 和 `harness` 即可确认实际使用的执行器。
