@@ -24,6 +24,16 @@ _文档出现在 Following 列表后就进入了采集范围，首次读取会�
 
 要用 Gemini，在设置或初次引导的**事件处理方式**中选择**使用专用模型**，再选择 **Gemini Decisions**，填入单独的 [Gemini API 密钥](https://aistudio.google.com/apikey)。这里不会沿用聊天模型的密钥。没有可信代理时，保留默认模型和服务地址。**测试连接**会发送示例并消耗少量 API 额度。保存后，服务可以将事件上下文发送到该地址，判断是否跟进事件、是否将信息纳入记忆候选。
 
+### 在终端管理事件处理
+
+启动 Runtime Service 后，设置 `HH_URL` 和 `HH_API_TOKEN`。可用 `HH_AGENT_ID` 选择助手。运行 `hh settings events get --json` 查看当前模式、间隔和版本号。当返回的版本号为 `null` 时，可用以下命令切换为仅收集事件。
+
+```sh
+hh settings events set --mode collect --interval-minutes 15 --revision new --json
+```
+
+已有设置时，把 `new` 换成刚查到的版本号。如果其他客户端已经保存了新设置，请重新读取后再试。`main` 使用主聊模型，`dedicated` 使用已配置的专用模型，`collect` 只收集事件，暂不判断。检查间隔可选 5、15、30 或 60 分钟。命令默认输出 JSON，失败时退出码为 1。
+
 ## 停止关注
 
 移除一篇文档可以缩小采集范围。断开连接器会停止当前助手的采集。如果还要撤销账户授权，请使用单独的撤销操作。共用这份授权的其他助手可能需要重新连接。

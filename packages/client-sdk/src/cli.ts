@@ -35,6 +35,8 @@ const usage = `Usage
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
+  hh settings events get [--json]                          Show event handling mode, interval and revision
+  hh settings events set --mode main|dedicated|collect --interval-minutes 5|15|30|60 --revision N|new [--json]
   hh settings output get [--json]                         Read output rules
   hh settings output set [--daily-limit N] [--cooldown-minutes N] [--quiet-hours HH:MM-HH:MM|off] [--json]
   hh device status
@@ -468,6 +470,54 @@ function quietWindow(value: string) {
   };
 }
 
+async function eventProcessing([action, ...args]: string[]) {
+  const usage = () =>
+    new Error(
+      'Usage: hh settings events get|set [--mode MODE --interval-minutes N --revision N|new] [--json]',
+    );
+  if (action !== 'get' && action !== 'set') throw usage();
+  const { values, tokens } = parseArgs({
+    args,
+    tokens: true,
+    options: {
+      mode: stringOption,
+      'interval-minutes': stringOption,
+      revision: stringOption,
+      json: { type: 'boolean' },
+    },
+  });
+  if (tokens.length !== Object.keys(values).length) throw usage();
+  const { mode, revision } = values;
+  const interval = values['interval-minutes'];
+  async function request() {
+    if (action === 'get') {
+      if (mode !== undefined || interval !== undefined || revision !== undefined) throw usage();
+      return clients().chat.decisionSettings();
+    }
+    if (mode !== 'main' && mode !== 'dedicated' && mode !== 'collect') throw usage();
+    const intervalMinutes = ([5, 15, 30, 60] as const).find((n) => String(n) === interval);
+    if (!intervalMinutes) throw usage();
+    if (
+      !revision ||
+      (revision !== 'new' &&
+        (!/^[1-9]\d*$/.test(revision) || !Number.isSafeInteger(Number(revision))))
+    )
+      throw usage();
+    return clients().chat.saveEventProcessing({
+      mode,
+      intervalMinutes,
+      expectedRevision: revision === 'new' ? null : Number(revision),
+    });
+  }
+  const { processing } = await request();
+  if (!processing) throw new Error('Event processing settings unavailable');
+  return {
+    mode: processing.mode,
+    intervalMinutes: processing.intervalMinutes,
+    revision: processing.revision,
+  };
+}
+
 async function outputSettings([action, ...args]: string[]) {
   const invalid = () => new Error('Usage: hh settings output get|set [options] [--json]');
   if (action !== 'get' && action !== 'set') throw invalid();
@@ -541,6 +591,10 @@ async function main([group, command, ...args]: string[]) {
     const results = await clients().chat.updatePlugins(options);
     console.log(JSON.stringify(results));
     if (results.some((item) => item.status === 'failed')) process.exitCode = 1;
+    return;
+  }
+  if (group === 'settings' && command === 'events') {
+    console.log(JSON.stringify(await eventProcessing(args)));
     return;
   }
   if (group === 'settings' && command === 'output') {

@@ -237,3 +237,86 @@ test('recall preserves partial results and Chat reads only the run started by it
     },
   );
 });
+
+test('event processing reads and saves only the selected agent processing settings', async (t) => {
+  const path = '/v1/decision-settings';
+  const original = { mode: 'main', intervalMinutes: 5, revision: null };
+  const update = { mode: 'collect', intervalMinutes: 15, revision: 7 };
+  const next = { mode: 'dedicated', intervalMinutes: 60, revision: 8 };
+  const run = await serve(t, [
+    ['GET', path, { processing: original, revision: 22, endpoint: 'private' }],
+    [
+      'POST',
+      path,
+      { processing: update, revision: 22 },
+      { mode: 'collect', intervalMinutes: 15, expectedRevision: null },
+    ],
+    [
+      'POST',
+      path,
+      { processing: next, revision: 22 },
+      { mode: 'dedicated', intervalMinutes: 60, expectedRevision: 7 },
+    ],
+  ]);
+  assert.deepEqual(await run('settings', 'events', 'get', '--json'), original);
+  assert.deepEqual(
+    await run(
+      'settings',
+      'events',
+      'set',
+      '--mode',
+      'collect',
+      '--interval-minutes',
+      '15',
+      '--revision',
+      'new',
+    ),
+    update,
+  );
+  assert.deepEqual(
+    await run(
+      'settings',
+      'events',
+      'set',
+      '--revision',
+      '7',
+      '--mode',
+      'dedicated',
+      '--interval-minutes',
+      '60',
+      '--json',
+    ),
+    next,
+  );
+});
+
+test('event processing rejects malformed changes and unsupported responses', async (t) => {
+  const run = await serve(t, [
+    ['GET', '/v1/decision-settings', { revision: 20, provider: 'private' }],
+  ]);
+  const set = ['set', '--mode', 'main', '--interval-minutes', '30', '--revision', '1'];
+  for (const args of [
+    ['get', '--mode', 'main'],
+    ['get', '--json', '--json'],
+    ['set', '--mode', 'main'],
+    [...set, '--mode', 'collect'],
+    [...set, '--other'],
+    [...set, 'extra'],
+    set.with(2, 'auto'),
+    set.with(4, '10'),
+    set.with(6, '0'),
+    set.with(6, '9007199254740992'),
+    ['get'],
+  ]) {
+    await assert.rejects(run('settings', 'events', ...args), (error) => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, '');
+      assert.match(
+        error.stderr,
+        /Usage: hh settings events|Event processing settings unavailable|Unknown option|Unexpected argument/,
+      );
+      assert.doesNotMatch(error.stderr, /private/);
+      return true;
+    });
+  }
+});

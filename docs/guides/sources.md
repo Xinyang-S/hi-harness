@@ -24,6 +24,16 @@ Keep **Friday release** active and make a relevant edit. After the next review, 
 
 To use Gemini, select **Use a dedicated model** under **Event handling** in Settings or during setup. Choose **Gemini Decisions** and enter a [Gemini API key](https://aistudio.google.com/apikey). This key is separate from the one used for chat. Keep the default model and endpoint unless you use a trusted proxy. **Test connection** sends a sample and uses a small amount of API quota. After you save, the service can send event context to that endpoint for routing and memory decisions.
 
+### Manage event handling from a terminal
+
+With the Runtime Service running, set `HH_URL` and `HH_API_TOKEN`. Set `HH_AGENT_ID` to select an assistant. Run `hh settings events get --json` to read its mode, interval and revision. The following example switches to collection only when the returned revision is `null`.
+
+```sh
+hh settings events set --mode collect --interval-minutes 15 --revision new --json
+```
+
+For saved settings, replace `new` with the returned revision number. If another client has saved a change, read the settings again before retrying. Choose `main` for the Main Chat model, `dedicated` for a configured decision model or `collect` to collect events without evaluating them. The interval can be 5, 15, 30 or 60 minutes. The command prints JSON by default and exits with code 1 on failure.
+
 ## Stop following
 
 Remove a single document to narrow collection. Disconnect the connector to stop collection for this assistant. To remove the account authorization as well, use the separate revoke action. Other assistants sharing that authorization may need to reconnect.
