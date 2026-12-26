@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -168,11 +169,7 @@ test('Gemini driver tolerates missing session/set_model when --model is passed o
   }
 });
 
-test('Gemini driver rejects HTTP MCP tools when peer does not advertise http capability', async (t) => {
-  const harness = createScriptedHarness({
-    env: { ...process.env, MOCK_ACP_NO_HTTP_MCP: '1' },
-  });
-  t.after(() => harness.dispose());
+function mountPingTool(harness) {
   harness.mount({
     id: 'test-http-check',
     version: '1.0.0',
@@ -185,8 +182,35 @@ test('Gemini driver rejects HTTP MCP tools when peer does not advertise http cap
       },
     ],
   });
+}
+
+test('Gemini driver rejects HTTP MCP tools when peer does not advertise http capability', async (t) => {
+  const harness = createScriptedHarness({
+    env: { ...process.env, MOCK_ACP_NO_HTTP_MCP: '1' },
+  });
+  t.after(() => harness.dispose());
+  mountPingTool(harness);
 
   await assert.rejects(() => harness.createConversation(), /does not advertise HTTP MCP support/);
+});
+
+test('Gemini releases the MCP listener when the CLI exits during a prompt', async (t) => {
+  const harness = createScriptedHarness();
+  t.after(() => harness.dispose());
+  mountPingTool(harness);
+  const session = await harness.createConversation();
+  const result = await harness.run(session.id, 'EXIT_WITH_MCP_PORT');
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.failureReason, 'runtime_connection_lost');
+  assert.equal(harness.getSession(session.id).outcomeUnknown, true);
+
+  // The receipt still needs reconciliation, but the dead peer no longer needs its port.
+  const port = Number(result.text);
+  assert.ok(port > 0);
+  const server = createServer();
+  t.after(() => server.close());
+  server.listen(port, '127.0.0.1');
+  await once(server, 'listening');
 });
 
 test('Gemini driver returns empty model list instead of throwing when session/new fails authentication', async (t) => {

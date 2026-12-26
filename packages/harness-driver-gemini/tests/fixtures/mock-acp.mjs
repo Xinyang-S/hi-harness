@@ -396,7 +396,10 @@ rl.on('line', async (line) => {
           return;
         }
 
-        const reply = `model=${currentModel} mode=${currentMode} sys=${combined.includes('SYS_SESSION') ? 'yes' : 'no'} echo=${text}`;
+        const exitDuringPrompt = text === 'EXIT_WITH_MCP_PORT';
+        const reply = exitDuringPrompt
+          ? new URL(session.mcpServers[0].url).port
+          : `model=${currentModel} mode=${currentMode} sys=${combined.includes('SYS_SESSION') ? 'yes' : 'no'} echo=${text}`;
         send({
           jsonrpc: '2.0',
           method: 'session/update',
@@ -408,6 +411,10 @@ rl.on('line', async (line) => {
             },
           },
         });
+        if (exitDuringPrompt) {
+          process.stdout.end(() => process.exit(1));
+          return;
+        }
         send({
           jsonrpc: '2.0',
           id: msg.id,

@@ -1254,6 +1254,7 @@ export abstract class AcpSessionDriver implements DriverPort {
         ...(targetModelId ? { modelId: targetModelId } : {}),
       });
       client = started.client;
+      if (bridge) client.disposeOnClose(() => bridge.close());
       this.lastCapabilities = started.info.agentCapabilities;
       if (bridge && !started.info.agentCapabilities?.mcpCapabilities?.http) {
         throw new Error(`${this.label} ACP peer does not advertise HTTP MCP support`);
