@@ -292,3 +292,64 @@ test('unmount drains trial writes, expires old callbacks and restores only the s
       assert.deepEqual((await tx.list(collection, { limit: 10 })).items, []);
   });
 });
+
+test('listing batches saved connections without reading other registrations', async (t) => {
+  const dataRoot = await mkdtemp(join(tmpdir(), 'hh-channel-list-'));
+  const storage = await openSqliteStorage({ dataRoot });
+  const key = (id) => JSON.stringify([context.principalId, id]);
+  const reads = [];
+  const host = createChannelHost({
+    storage: {
+      transaction: (owner, run, options) =>
+        storage.transaction(
+          owner,
+          (tx) =>
+            run({
+              ...tx,
+              async get(collection, id) {
+                if (collection === 'connections') reads.push([id]);
+                return tx.get(collection, id);
+              },
+              async getMany(collection, ids) {
+                if (collection === 'connections') reads.push([...ids]);
+                return tx.getMany(collection, ids);
+              },
+            }),
+          options,
+        ),
+    },
+    channels: ['z', 'other', 'missing', 'a'].map((connectionId) => ({
+      connectionId,
+      plugin: { manifest },
+      ...(connectionId === 'other' ? { principalId: 'another' } : {}),
+    })),
+  });
+  t.after(async () => {
+    await host.close();
+    await storage.close();
+    await rm(dataRoot, { recursive: true, force: true });
+  });
+  await storage.transaction(context, async (tx) => {
+    for (const connectionId of ['a', 'z', 'other', 'unregistered']) {
+      await tx.put('connections', {
+        id: key(connectionId),
+        expectedRevision: null,
+        value: {
+          connectionId,
+          pluginId: manifest.id,
+          state: 'disconnected',
+          ...(connectionId === 'a' ? { applicationId: 'calendar' } : {}),
+        },
+      });
+    }
+  });
+  const listed = await host.list(context);
+  assert.deepEqual(
+    listed.map((c) => [c.connectionId, c.applicationId]),
+    [
+      ['z', manifest.id],
+      ['a', 'calendar'],
+    ],
+  );
+  assert.deepEqual(reads, [[key('z'), key('missing'), key('a')]]);
+});

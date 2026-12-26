@@ -1585,13 +1585,31 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
     list: async (context) => {
       await loadBindings(context);
       return deps.storage.transaction(context, async (tx) => {
+        // Trial connections only exist in their own in-memory store.
+        const entries = [...registrations].filter(([id]) => permitted(context, id));
+        const ids = entries.filter(([id]) => !trials.has(id)).map(([id]) => localId(context, id));
+        const batch =
+          ids.length > 1
+            ? new Map(
+                (await tx.getMany<ChannelConnection>('connections', ids)).map((row) => [
+                  row.id,
+                  row,
+                ]),
+              )
+            : undefined;
         const result: ChannelConnection[] = [];
-        for (const [id, { plugin }] of registrations) {
-          if (!permitted(context, id)) continue;
+        for (const [id, registration] of entries) {
+          if (registrations.get(id) !== registration || !permitted(context, id)) continue;
+          const { plugin } = registration;
           const trial = trials.get(id);
-          const read = (records: Pick<StorageTransaction, 'get'>) =>
-            records.get<ChannelConnection>('connections', localId(context, id));
-          const saved = await (trial ? trial.transaction(read) : read(tx));
+          const recordId = localId(context, id);
+          const saved = trial
+            ? await trial.transaction((records) =>
+                records.get<ChannelConnection>('connections', recordId),
+              )
+            : batch
+              ? batch.get(recordId)
+              : await tx.get<ChannelConnection>('connections', recordId);
           if (!saved) continue;
           result.push({
             ...saved.value,
