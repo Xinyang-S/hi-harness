@@ -35,6 +35,7 @@ async function fixture(t, purpose = 'main') {
   let verify;
   let running;
   let pendingRead;
+  let offline = false;
   async function open() {
     storage = await openSqliteStorage({ dataRoot });
     budget = createBackgroundBudgetService({ storage, usage: storage.stats.usage });
@@ -91,6 +92,10 @@ async function fixture(t, purpose = 'main') {
           return queue.humanInputsForRun(...args);
         },
         async deliver(...args) {
+          if (offline) {
+            offline = false;
+            throw Error('offline');
+          }
           const receipt = await queue.deliver(...args);
           if (loseReceipt) {
             loseReceipt = false;
@@ -263,6 +268,12 @@ async function fixture(t, purpose = 'main') {
         assert.equal(requestedRunId, parentRunId);
         await tx.put(collection, { id: row.id, expectedRevision: row.revision, value });
       });
+    },
+    refuseDelivery() {
+      offline = true;
+    },
+    clearHistory() {
+      result = undefined;
     },
     loseReceipt() {
       loseReceipt = true;
@@ -591,6 +602,64 @@ for (const phase of ['before polling', 'receipt lost', 'delivered']) {
       assert.ok(turn?.state === 'succeeded' || turn?.reason === 'background_budget_exhausted');
     });
     assert.deepEqual(f.errors, phase === 'receipt lost' ? ['lost receipt'] : []);
+    assert.equal(f.isIdle(), true);
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['user', 'user'],
+    );
+  });
+}
+
+for (const history of ['unchanged', 'unavailable', 'updated']) {
+  test('a later run cannot take a saved result from the original event: ' + history, async (t) => {
+    const f = await fixture(t, 'event');
+    await f.observe('started', { parentRunId: f.parentRunId, userRequested: false });
+    f.childResult('one');
+    f.refuseDelivery();
+    await f.resume();
+    assert.deepEqual(f.errors, ['offline']);
+    const parentRunId = await f.redelegate(true);
+    await f.observe('started', { parentRunId, userRequested: true });
+    if (history === 'unavailable') f.clearHistory();
+    if (history === 'updated') f.childResult('two');
+    await f.reopen();
+    await f.resume();
+    await f.resume();
+    await t.waitFor(async () =>
+      assert.equal((await f.turns())[2]?.reason, 'background_budget_exhausted'),
+    );
+    const turns = await f.turns();
+    assert.equal(turns.length, history === 'updated' ? 4 : 3);
+    assert.equal(f.isIdle(), true);
+    assert.deepEqual(f.errors, ['offline']);
+    if (history === 'updated') {
+      await t.waitFor(async () => assert.equal((await f.turns())[3]?.state, 'succeeded'));
+      assert.equal((await f.turns())[2]?.reason, 'background_budget_exhausted');
+      await f.budget.update(context, { limit: 200_000_000 });
+      await f.resume();
+      await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+      assert.deepEqual(
+        f.submissions.map((call) => call.source),
+        ['background', 'user', 'user', 'background'],
+      );
+    }
+  });
+}
+
+for (const lost of [false, true]) {
+  test('a replay during a continuation cannot change the receipt: lost=' + lost, async (t) => {
+    const f = await fixture(t);
+    await f.observe('started', { parentRunId: f.parentRunId, userRequested: true });
+    f.childResult('one');
+    if (lost) f.loseReceipt();
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+    const parentRunId = (await f.turns())[1].runId;
+    await f.observe('started', { parentRunId, userRequested: false });
+    await f.reopen();
+    await f.resume();
+    await f.resume();
+    assert.deepEqual(f.errors, lost ? ['lost receipt'] : []);
     assert.equal(f.isIdle(), true);
     assert.deepEqual(
       f.submissions.map((call) => call.source),

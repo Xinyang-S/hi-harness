@@ -16,6 +16,8 @@ type RecordValue = {
   pending: boolean;
   /** A settled start was repeated. A later terminal update may still identify a new result. */
   repeatedStart?: boolean;
+  /** A start observed while the previous native result still awaits its receipt. */
+  nextStart?: RuntimeSubagentActivity;
   lastDeliveredRunId?: string;
   /** Older rows could inherit userRequested across unrelated interactions on the same thread. */
   requestedRunId?: string;
@@ -133,7 +135,10 @@ export function createSubagentResults(options: {
                   throw error;
                 }));
             const repeatedResult =
-              record.repeatedStart && result && result.nativeId === record.lastDeliveredRunId;
+              record.repeatedStart &&
+              (!result ||
+                result.status === 'unknown' ||
+                result.nativeId === record.lastDeliveredRunId);
             if (missingThread || repeatedResult) {
               // A repeated start alone cannot keep a completed parent polling forever.
               // While the parent is running the child may still produce a second result.
@@ -298,16 +303,30 @@ export function createSubagentResults(options: {
                 current.value.result?.nativeId !== result.nativeId
               )
                 return;
+              const next = current.value.nextStart;
+              const settled = {
+                ...current.value,
+                pending: false,
+                lastDeliveredRunId: result.nativeId,
+                ...(suppressed ? { suppressed } : {}),
+              };
               await tx.put(collection, {
                 id: row.id,
                 expectedRevision: current.revision,
-                value: {
-                  ...current.value,
-                  pending: false,
-                  lastDeliveredRunId: result.nativeId,
-                  ...(suppressed ? { suppressed } : {}),
-                },
+                value: next
+                  ? {
+                      context: origin,
+                      activity: next,
+                      ...(next.userRequested && next.parentRunId
+                        ? { requestedRunId: next.parentRunId }
+                        : {}),
+                      pending: true,
+                      repeatedStart: true,
+                      lastDeliveredRunId: result.nativeId,
+                    }
+                  : settled,
               });
+              if (next) outstanding = true;
             });
             retries.delete(row.id);
           } catch (error) {
@@ -376,11 +395,38 @@ export function createSubagentResults(options: {
           (terminal || !!prior.userRequested === !!activity.userRequested);
         // OpenCode can reuse an activity ID within one parent run. Once polling
         // has settled a start, deduplicate its next result by native ID instead.
+        if (repeated && (terminal || (existing?.value.pending && !existing.value.result))) return;
+        // The current execution can lend its origin to a replayed start. Never
+        // replace a saved result or change its delivery payload before the ACK.
+        // A later start can claim only a different native result.
         if (
-          repeated &&
-          (terminal || existing?.value.pending || !existing?.value.lastDeliveredRunId)
-        )
+          existing?.value.pending &&
+          existing.value.result &&
+          prior?.conversationId === activity.conversationId
+        ) {
+          const next = existing.value.nextStart;
+          if (
+            next &&
+            next.activityId === activity.activityId &&
+            next.parentRunId === activity.parentRunId &&
+            next.kind === activity.kind
+          )
+            return;
+          if (!terminal && activity.parentRunId) {
+            await tx.put(collection, {
+              id,
+              expectedRevision: existing.revision,
+              value: {
+                ...existing.value,
+                nextStart: {
+                  ...activity,
+                  ...(prior.nativeSession ? { nativeSession: true } : {}),
+                },
+              },
+            });
+          }
           return;
+        }
         const previous =
           terminal &&
           existing &&
@@ -412,7 +458,9 @@ export function createSubagentResults(options: {
               ? { requestedRunId }
               : {}),
             pending: true,
-            ...(repeated && { repeatedStart: true }),
+            ...(!terminal &&
+              sameActivity &&
+              existing?.value.lastDeliveredRunId && { repeatedStart: true }),
             ...(existing?.value.lastDeliveredRunId
               ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }
               : {}),
