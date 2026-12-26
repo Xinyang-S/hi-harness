@@ -35,8 +35,6 @@ const usage = `Usage
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
-  hh runtime list [--kind KIND] [--probe] [--json]        List configured profiles, optionally checking readiness
-  hh runtime models --profile ID [--json]                  List the models offered by a profile
   hh device status
   hh device enable [--host IP] [--port PORT] [--endpoint HTTPS_ORIGIN]...
   hh device disable
@@ -44,6 +42,8 @@ const usage = `Usage
   hh device clear-pairing
   hh device list
   hh device revoke <deviceId>
+  hh runtime list [--kind KIND] [--probe] [--json]        List configured profiles, optionally checking readiness
+  hh runtime models --profile ID [--json]                  List the models offered by a profile
 
 Set HH_URL and HH_API_TOKEN to connect. Set HH_AGENT_ID to select an Agent.
 For multi-device commands, set HH_ACCOUNT_TOKEN for the formal account session and HH_API_TOKEN for the host credential.
@@ -535,10 +535,6 @@ async function main([group, command, ...args]: string[]) {
     console.log(JSON.stringify(await deviceCommand(command, args)));
     return;
   }
-  if (group === 'runtime') {
-    console.log(JSON.stringify(await inspectRuntime(command, args)));
-    return;
-  }
   if (group === 'plugin') {
     console.log(JSON.stringify(await pluginCommand(command, args)));
     return;
@@ -568,6 +564,10 @@ async function main([group, command, ...args]: string[]) {
         : undefined;
     if (!input) throw new Error('Usage: hh install <package>[@version] [--allow=permission,...]');
     console.log(JSON.stringify(await clients().chat.installPlugin(input.spec, input.allow)));
+    return;
+  }
+  if (group === 'runtime') {
+    console.log(JSON.stringify(await inspectRuntime(command, args)));
     return;
   }
   if (group === 'memory' && command === 'recall') {
