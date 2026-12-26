@@ -104,6 +104,8 @@ function saveDraft() {
   if (!draft || !owner) return writing;
   const k = 'draft:' + keyFor(prefs.binding, dest),
     value = structuredClone(draft);
+  // Only this panel owns the in-flight call. Other panels can recover the pending request.
+  delete value.sending;
   return writeDraft(k, () => session.set({ [k]: value }));
 }
 function clearSentDraft(slot, sent) {
@@ -136,6 +138,10 @@ function reconcileReceipt(slot, entry) {
   draft = blank();
   editor();
   void clearSentDraft('draft:' + keyFor(prefs.binding, dest), sent).catch(err);
+}
+async function checkStoredReceipt() {
+  const slot = pendingReceipt();
+  if (slot) reconcileReceipt(slot, (await session.get(slot))[slot]);
 }
 function blank() {
   return { text: '' };
@@ -389,7 +395,7 @@ function editor() {
         (draft?.passage?.quote || (mainCommand(command) && currentTab && !draft?.omitPage))
       ));
   $('text').disabled = $('remove').disabled = !!draft?.pending || !!draft?.sending;
-  $('discard').hidden = !draft?.pending;
+  $('discard').hidden = !draft?.pending || !!draft.sending;
 }
 async function loadDraft() {
   const k = 'draft:' + keyFor(prefs.binding, dest);
@@ -404,8 +410,7 @@ async function loadDraft() {
   draft.sending = false;
   editor();
   // The worker may have saved the receipt before this panel loaded the pending draft.
-  const slot = pendingReceipt();
-  if (slot) reconcileReceipt(slot, (await session.get(slot))[slot]);
+  await checkStoredReceipt();
 }
 let rendered = new Map(),
   reported = new Set(),
@@ -1242,6 +1247,7 @@ $('remove').onclick = () => {
   editor();
 };
 $('discard').onclick = () => {
+  if (!draft?.pending || draft.sending) return;
   delete draft.pending;
   void saveDraft();
   editor();
@@ -1323,11 +1329,17 @@ $('composer').onsubmit = async (e) => {
       render(true);
     }
     current.sending = false;
-    if (draft === current) {
-      await saveDraft();
-      editor();
-      err(ex);
+    if (draft !== current || owner !== scope) return;
+    // The worker can persist acceptance before losing its reply. The request was saved
+    // before dispatch, so writing it again here would overwrite edits in another panel.
+    try {
+      await checkStoredReceipt();
+    } catch (readError) {
+      ex = readError;
     }
+    if (draft !== current || owner !== scope) return;
+    editor();
+    err(ex);
   }
 };
 $('text').onkeydown = (e) => {

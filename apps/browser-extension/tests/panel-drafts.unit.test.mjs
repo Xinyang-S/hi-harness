@@ -22,13 +22,14 @@ const accepted = { receipt: { accepted: true } };
 
 class Observer {
   observe() {}
+  unobserve() {}
   disconnect() {}
 }
 
 function profile() {
   const saved = {};
   const listeners = [];
-  const send = Promise.withResolvers();
+  const sends = [];
   const locks = new Map();
   function request(key, run) {
     const next = (locks.get(key) ?? Promise.resolve()).then(run);
@@ -59,7 +60,11 @@ function profile() {
     i18n: { getUILanguage: () => 'en' },
     runtime: {
       async sendMessage({ op }) {
-        if (op === 'send') return send.promise;
+        if (op === 'send') {
+          const send = Promise.withResolvers();
+          sends.push(send);
+          return send.promise;
+        }
         if (op === 'prefs')
           return { ok: true, data: { binding, dest, temporary: dest, lang: 'en' } };
         assert.equal(op, 'currentPage');
@@ -101,7 +106,7 @@ function profile() {
     await tick();
     return (id) => document.getElementById(id);
   }
-  return { open, saved, session, send, closePanels: () => listeners.splice(0) };
+  return { open, saved, session, sends, closePanels: () => listeners.splice(0) };
 }
 
 function type(panel, text) {
@@ -116,7 +121,7 @@ async function sending(context = profile()) {
   const submitted = first('composer').onsubmit({ preventDefault() {} });
   await tick();
   const id = context.saved[slot].pending.data.payload.id;
-  return { ...context, submitted, id };
+  return { ...context, first, submitted, id, send: context.sends[0] };
 }
 
 test('a panel opened during delivery unlocks only for the matching receipt even if the sender closes', async () => {
@@ -185,4 +190,87 @@ test('an edit made while another panel clears an accepted request survives reope
   await submitted;
   await tick();
   assert.equal((await open())('text').value, 'next message');
+});
+
+test('losing the response after acceptance does not restore the old request over a new draft', async () => {
+  const { first, open, session, send, submitted, id } = await sending();
+  const second = await open();
+  await session.set({ [receipt(id)]: accepted });
+  assert.equal(second('text').disabled, false);
+  type(second, 'replacement');
+  await tick();
+  send.reject(Error('Message port closed'));
+  await submitted;
+  assert.equal((await open())('text').value, 'replacement');
+  assert.equal(first('text').disabled, false);
+  assert.equal(first('discard').hidden, true);
+  assert.equal(first('status').textContent, '');
+});
+
+test('a failed parallel retry respects the original acceptance and the next draft', async () => {
+  const { first, open, session, send, sends, submitted, id } = await sending();
+  const second = await open();
+  const retry = second('composer').onsubmit({ preventDefault() {} });
+  await tick();
+  assert.equal(sends.length, 2);
+  await session.set({ [receipt(id)]: accepted });
+  send.resolve({ ok: true, data: { accepted: true } });
+  await submitted;
+  type(first, 'next question');
+  await tick();
+  sends[1].resolve({ ok: false, code: 'offline' });
+  await retry;
+  assert.equal((await open())('text').value, 'next question');
+  assert.equal(second('text').disabled, false);
+  assert.equal(second('discard').hidden, true);
+  assert.equal(second('status').textContent, '');
+});
+
+test('the active sender cannot discard a pending request before delivery completes', async () => {
+  const { first, open, session, send, submitted, id } = await sending();
+  const cancel = first('discard');
+  const blocked = cancel.hidden || cancel.disabled;
+  cancel.onclick();
+  await tick();
+  await session.set({ [receipt(id)]: accepted });
+  send.resolve({ ok: true, data: { accepted: true } });
+  await submitted;
+  assert.equal((await open())('text').value, '');
+  assert.ok(blocked);
+});
+
+test('an unconfirmed send remains retryable under its original request ID', async () => {
+  const { first, open, send, submitted, saved, id } = await sending();
+  send.resolve({ ok: false, code: 'offline' });
+  await submitted;
+  assert.equal(first('submit').title, 'retry');
+  assert.equal(saved[slot].pending.data.payload.id, id);
+  const second = await open();
+  assert.equal(second('submit').title, 'retry');
+  assert.equal(second('discard').hidden, false);
+});
+
+test('a failed send cannot overwrite an edit after cancellation in a restored panel', async () => {
+  const { open, send, submitted } = await sending();
+  const second = await open();
+  second('discard').onclick();
+  type(second, 'replacement');
+  await tick();
+  send.resolve({ ok: false, code: 'offline' });
+  await submitted;
+  assert.equal((await open())('text').value, 'replacement');
+});
+
+test('a failed receipt lookup leaves the saved request available for retry', async () => {
+  const { first, session, send, submitted, id, saved } = await sending();
+  const get = session.get;
+  session.get = async (key) => {
+    if (key === receipt(id)) throw Error('Storage unavailable');
+    return get(key);
+  };
+  send.resolve({ ok: false, code: 'offline' });
+  await submitted;
+  assert.equal(first('submit').title, 'retry');
+  assert.equal(first('submit').disabled, false);
+  assert.equal(saved[slot].pending.data.payload.id, id);
 });
