@@ -17,8 +17,10 @@ import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
 
+const statusUsage = 'hh status [--json]';
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
 const usage = `Usage
+  ${statusUsage}                                       Read the Gateway protocol, execution and storage modes
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
   hh plugin list                                           List plugins for the selected assistant
   hh plugin info <id>                                      Inspect a plugin by manifest ID
@@ -80,7 +82,28 @@ function clients() {
     request: (path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
       gateway.request(method, path, body),
   };
-  return { chat: createChatClient(transport), memory: createMemoryClient(transport) };
+  return { gateway, chat: createChatClient(transport), memory: createMemoryClient(transport) };
+}
+
+async function serviceStatus() {
+  const status = await clients()
+    .gateway.status()
+    .catch((error: unknown) => {
+      // A remote Gateway can include private data in both its error and its response body.
+      if (error instanceof GatewayClientError)
+        throw new Error(`Gateway request failed (HTTP ${error.status})`);
+      if (error instanceof SyntaxError) throw new Error('Invalid Gateway status response');
+      throw new Error('Could not read Gateway status. Check HH_URL and the Runtime Service.');
+    });
+  if (
+    !status ||
+    status.protocolVersion !== 1 ||
+    !['unconfigured', 'debug_echo', 'external'].includes(status.execution) ||
+    !['sqlite', 'injected'].includes(status.persistence)
+  )
+    throw new Error('Invalid Gateway status response');
+  const { protocolVersion, execution, persistence } = status;
+  return { protocolVersion, execution, persistence };
 }
 
 const stringOption = { type: 'string' } as const;
@@ -454,6 +477,12 @@ async function pluginCommand(command: string | undefined, args: string[]) {
 async function main([group, command, ...args]: string[]) {
   if (group === undefined || [group, command, ...args].includes('--help')) {
     console.log(usage);
+    return;
+  }
+  if (group === 'status') {
+    if ((command !== undefined && command !== '--json') || args.length)
+      throw new Error('Usage: ' + statusUsage);
+    console.log(JSON.stringify(await serviceStatus()));
     return;
   }
   if (group === 'account') {

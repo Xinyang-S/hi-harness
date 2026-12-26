@@ -208,6 +208,10 @@ On macOS, the Runtime Service appends absolute tool directories from its user’
 
 With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TOKEN` to an account token. Set `HH_AGENT_ID` to select an Agent. Run `./hh` from the Runtime product directory on macOS or `hh.cmd` on Windows. From the repository root, run `pnpm exec tsc --build packages/client-sdk` once and use `pnpm hh` in place of `./hh`.
 
+Run `./hh status --json` to check the connection before sending a message. The command reads `GET /v1/status` with your account token. It prints only `protocolVersion`, `execution` and `persistence`. Omitting `--json` gives the same output. For scripts in a source checkout, use `pnpm --silent hh status --json` to keep pnpm’s own messages out of stdout.
+
+Exit code 0 means the Gateway returned a valid status. Check `execution` separately. The value `unconfigured` means no executor is configured, `debug_echo` selects simulated replies, and `external` uses an external runtime. The command does not test a model or start a conversation. On failure it exits with code 1 and writes the error to stderr.
+
 ```sh
 ./hh memory generate --profile codex --text "Project Cedarviolet uses checklist R17 for each release."
 ./hh memory recall --query "Cedarviolet checklist" --mode keyword
