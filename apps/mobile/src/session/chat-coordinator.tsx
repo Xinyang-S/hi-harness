@@ -532,6 +532,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       setChatError(null);
 
       const reqSeq = scopeGuardRef.current.beginTargetRequest();
+      setLoadingEarlier(false);
 
       // Immediately show cached snapshot if available (zero blank flash + offline viewing)
       const cacheKey =
@@ -696,7 +697,6 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
 
   useLayoutEffect(() => {
     setOptimisticSends([]);
-    setLoadingEarlier(false);
     void resolveConversationAndWatch(target);
   }, [resolveConversationAndWatch, target]);
 
@@ -720,22 +720,45 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
     await resolveConversationAndWatch(targetRef.current);
   }, [resolveConversationAndWatch]);
 
+  // A retained handler must never page or send using another target's snapshot.
+  const currentTargetSnapshot = useCallback(() => {
+    if (!session || !appState.isEpochCurrent(session.epoch) || targetRef.current !== target)
+      return null;
+    return snapshotRef.current;
+  }, [appState, session, target]);
+
+  const earlierRequest = useRef<number | null>(null);
   const loadEarlierMessages = useCallback(async () => {
     const c = clientRef.current;
-    const current = snapshotRef.current;
-    const activeSession = session;
-    if (!c || !current || !activeSession || loadingEarlier || !current.hasEarlier) return;
+    const current = currentTargetSnapshot();
+    if (!c || !current || !session) return;
     const cursor = selectHistoryPageCursor(current);
     if (!cursor) return;
-    const epoch = activeSession.epoch;
+    const epoch = session.epoch;
     const seq = scopeGuardRef.current.currentTargetRequest();
+    // Both history controls can fire before React commits their disabled state.
+    if (earlierRequest.current === seq) return;
+    earlierRequest.current = seq;
     setLoadingEarlier(true);
     try {
       const page = await c.get(current.conversationId, 40, cursor);
       if (!scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)) return;
+      // A fresh window can replace the cached one while its previous page is in flight.
+      const matches = (snapshot: ChatSnapshot | null): snapshot is ChatSnapshot => {
+        if (snapshot?.conversationId !== current.conversationId) return false;
+        const next = selectHistoryPageCursor(snapshot);
+        return (
+          next !== null &&
+          next.source === cursor.source &&
+          next.beforeSeq === cursor.beforeSeq &&
+          next.beforeMessageId === cursor.beforeMessageId &&
+          next.nativeCursor === cursor.nativeCursor
+        );
+      };
+      if (!matches(snapshotRef.current)) return;
       loadedLimitRef.current += 40;
       setSnapshot((prev) => {
-        if (!prev || prev.conversationId !== current.conversationId) return prev;
+        if (!matches(prev)) return prev;
         return {
           ...prev,
           messages: mergeEarlierMessages(page.messages, prev.messages),
@@ -751,22 +774,16 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       }
     } finally {
       if (scopeGuardRef.current.isTargetRequestCurrent(epoch, seq)) {
+        earlierRequest.current = null;
         setLoadingEarlier(false);
       }
     }
-  }, [checkError, loadingEarlier, session]);
-
-  // A retained handler must never send a previous draft using the new target's snapshot.
-  const sendSnapshot = useCallback(() => {
-    if (!session || !appState.isEpochCurrent(session.epoch) || targetRef.current !== target)
-      return null;
-    return snapshotRef.current;
-  }, [appState, session, target]);
+  }, [checkError, currentTargetSnapshot, session]);
 
   const sendMessage = useCallback<ChatCoordinatorValue['sendMessage']>(
     async ({ text, quote, quotePreviewText, references, attachmentIds, retryClientMessageId }) => {
       const c = clientRef.current;
-      const current = sendSnapshot();
+      const current = currentTargetSnapshot();
       const activeSession = session;
       const trimmed = text.trim();
       if (!c || !current || !activeSession || (!trimmed && !attachmentIds?.length)) return false;
@@ -826,12 +843,12 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [appState, applyLiveSnapshot, checkError, draftTargetKey, sendSnapshot, session],
+    [appState, applyLiveSnapshot, checkError, draftTargetKey, currentTargetSnapshot, session],
   );
 
   const retryFailedSend = useCallback(
     async (clientMessageId: string) => {
-      if (!clientRef.current || !session || !sendSnapshot()) return;
+      if (!clientRef.current || !session || !currentTargetSnapshot()) return;
       const item = appState.consumeRetryItem(draftTargetKey, clientMessageId);
       setFailedSends(appState.getFailedSends(draftTargetKey));
       if (!item) return;
@@ -844,7 +861,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         ...(item.attachmentIds?.length ? { attachmentIds: [...item.attachmentIds] } : {}),
       });
     },
-    [appState, draftTargetKey, sendMessage, sendSnapshot, session],
+    [appState, draftTargetKey, sendMessage, currentTargetSnapshot, session],
   );
 
   const dismissFailedSend = useCallback(
@@ -858,7 +875,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   const steerRun = useCallback(
     async (text: string) => {
       const c = clientRef.current;
-      const current = sendSnapshot();
+      const current = currentTargetSnapshot();
       const activeSession = session;
       const trimmed = text.trim();
       if (!c || !current?.runId || !activeSession || !trimmed) return false;
@@ -878,7 +895,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [applyLiveSnapshot, checkError, sendSnapshot, session],
+    [applyLiveSnapshot, checkError, currentTargetSnapshot, session],
   );
 
   const interruptRun = useCallback(async () => {
