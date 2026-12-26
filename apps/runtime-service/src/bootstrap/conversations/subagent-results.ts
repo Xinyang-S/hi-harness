@@ -62,7 +62,7 @@ const digest = (value: string) => createHash('sha256').update(value).digest('hex
 
 // Keep stable native receipts out of the pending-child scan. Drivers without
 // a turn ID can reuse an item ID for distinct work within the same parent.
-const activityReceipts = 'runtime-subagent-delivered-activities';
+const activityReceipts = 'runtime-subagent-observed-activities';
 function activityReceipt(id: string, principal: string, activity: ActivityIdentity) {
   if (!activity.nativeTurnId) return;
   const { conversationId, nativeTurnId, activityId, kind } = activity;
@@ -354,16 +354,6 @@ export function createSubagentResults(options: {
                 return;
               const next = current.value.nextStart;
               const start = current.value.start ?? current.value.activity;
-              // Record one item per receipt, falling back to the terminal
-              // item if the driver did not report its start.
-              const receipt = activityReceipt(row.id, origin.principalId, start);
-              if (receipt && !(await tx.get(activityReceipts, receipt))) {
-                await tx.put(activityReceipts, {
-                  id: receipt,
-                  expectedRevision: null,
-                  value: true,
-                });
-              }
               const delivered =
                 start.kind === 'started' || start.kind === 'interacted'
                   ? { deliveredStart: identity(start) }
@@ -455,18 +445,33 @@ export function createSubagentResults(options: {
         // A delayed native item can arrive during a different platform Run.
         // Its current host origin cannot replace a delegation we already know.
         const receipt = activityReceipt(id, context.principalId, activity);
-        if (existing && receipt && (await tx.get(activityReceipts, receipt))) return;
-        if (!terminal && existing && activity.nativeTurnId) {
+        if (receipt && (await tx.get(activityReceipts, receipt))) return;
+        // Record each stable item with the observation it identifies. A child
+        // can receive several inputs before returning a single native result.
+        async function rememberActivity() {
+          if (receipt)
+            await tx.put(activityReceipts, { id: receipt, expectedRevision: null, value: true });
+        }
+        // A child that has already produced a result cannot be created by
+        // a late initial notification in the same turn. An interaction is
+        // also evidence the child already exists, including on older rows.
+        if (
+          activity.kind === 'started' &&
+          activity.nativeTurnId &&
+          existing?.value.lastDeliveredRunId &&
+          prior?.conversationId === activity.conversationId
+        ) {
           const { start, nextStart, deliveredStart } = existing.value;
+          const latest = nextStart ?? start ?? prior;
           if (
-            [prior, start, nextStart, deliveredStart].some(
-              (known) =>
-                known &&
-                known.nativeTurnId === activity.nativeTurnId &&
-                sameActivity(known, activity),
-            )
-          )
+            prior.nativeTurnId === activity.nativeTurnId ||
+            deliveredStart?.nativeTurnId === activity.nativeTurnId ||
+            (latest.kind === 'interacted' &&
+              (!activity.parentRunId || prior.parentRunId === activity.parentRunId))
+          ) {
+            await rememberActivity();
             return;
+          }
         }
         const matchesPrior = prior && sameActivity(prior, activity);
         const matchesStart =
@@ -500,6 +505,7 @@ export function createSubagentResults(options: {
           )
             return;
           if (!terminal) {
+            await rememberActivity();
             await tx.put(collection, {
               id,
               expectedRevision: existing.revision,
@@ -529,6 +535,7 @@ export function createSubagentResults(options: {
           (parentRunId === previous?.activity.parentRunId &&
             previous?.activity.userRequested === true);
         const requestedRunId = terminal ? previous?.requestedRunId : activity.parentRunId;
+        await rememberActivity();
         await tx.put(collection, {
           id,
           expectedRevision: existing?.revision ?? null,
