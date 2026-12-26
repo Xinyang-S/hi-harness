@@ -1,0 +1,25 @@
+plugins/channels/composio/src/project.ts
+  s_8cc84325b436aa::t_a0593354a7d816 123-127,130,133-138,146-149,156-160,164-170
+plugins/channels/composio/tests/subscriptions.integration.test.mjs
+  s_8cc84325b436aa::t_f728fff9b916ba 1-166
+plugins/channels/composio/src/index.ts
+  s_8cc84325b436aa::t_47fe6028066d7a 21,35-46,389-390,435-439,441-451,455,458-459,461,480,491,494,508,575
+plugins/channels/composio/tests/project.unit.test.mjs
+  s_8cc84325b436aa::t_4ed5cb3d6d3bf9 105-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b839d6fd366d07b40b22586c414fa0b68248c683",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
