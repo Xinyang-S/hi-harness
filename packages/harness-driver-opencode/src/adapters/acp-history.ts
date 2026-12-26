@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { recordedInstructions } from '@hi-harness/harness-adapter/driver-acp';
 import { WorkspaceError, type RunResult } from '@hi-harness/harness-adapter/driver';
-import type { OpenCodeAcpOptions } from '../contract.js';
 import {
   nativeMessages,
   sessionInfo,
   positionSchema,
+  type HistoryReader,
   type Message,
   type Position,
 } from './acp-messages.js';
@@ -56,10 +56,10 @@ function rowInstructions(row: Message) {
 
 // Stop at the latest completed checkpoint. Earlier messages remain in the
 // archive but no longer represent the active context.
-export async function restoredInstructions(options: OpenCodeAcpOptions, id: string) {
+export async function restoredInstructions(reader: HistoryReader, id: string) {
   try {
-    const deadline = Date.now() + (options.timeoutMs ?? 15_000);
-    for await (const { row } of nativeMessages(options, id, 'desc', {
+    const deadline = Date.now() + reader.timeoutMs;
+    for await (const { row } of nativeMessages(reader, id, 'desc', {
       token: null,
       skip: 0,
       size: 32,
@@ -97,11 +97,11 @@ function visibleMessage(row: Message, nativeRunId?: string) {
 }
 type Visible = NonNullable<ReturnType<typeof visibleMessage>>;
 
-export async function historyReference(options: OpenCodeAcpOptions, id: string) {
-  const info = await sessionInfo(options, id);
+export async function historyReference(reader: HistoryReader, id: string) {
+  const info = await sessionInfo(reader, id);
   const messages: Visible[] = [];
   let nativeRunId: string | undefined;
-  for await (const { row } of nativeMessages(options, id, 'asc', {
+  for await (const { row } of nativeMessages(reader, id, 'asc', {
     token: null,
     skip: 0,
     size: 32,
@@ -110,7 +110,7 @@ export async function historyReference(options: OpenCodeAcpOptions, id: string) 
     const item = visibleMessage(row, nativeRunId);
     if (item) messages.push(item);
   }
-  if ((await sessionInfo(options, id)).time.updated !== info.time.updated)
+  if ((await sessionInfo(reader, id)).time.updated !== info.time.updated)
     throw new WorkspaceError('rejected', 'OpenCode session changed during history read');
   return {
     id,
@@ -122,12 +122,12 @@ export async function historyReference(options: OpenCodeAcpOptions, id: string) 
 }
 
 export async function historyPage(
-  options: OpenCodeAcpOptions,
+  reader: HistoryReader,
   id: string,
   cursor: string | undefined,
   limit: number,
 ) {
-  const info = await sessionInfo(options, id);
+  const info = await sessionInfo(reader, id);
   const stamp = info.time.updated;
   const session = {
     nativeSessionId: id,
@@ -149,7 +149,7 @@ export async function historyPage(
   }
   const selected: { item: Visible; after: Position | undefined }[] = [];
   let turnStart = 0;
-  for await (const { row, after } of nativeMessages(options, id, 'desc', position)) {
+  for await (const { row, after } of nativeMessages(reader, id, 'desc', position)) {
     const boundary = row.type === 'user' || row.type === 'idle';
     const nativeRunId = turnId(row);
     // In reverse order the turn ID arrives after the assistant text, sometimes on a later page.
@@ -189,13 +189,10 @@ function terminalStatus(outcome: string | undefined): RunResult['status'] {
   }
 }
 
-export async function childResult(
-  options: OpenCodeAcpOptions,
-  id: string,
-): Promise<RunResult | null> {
+export async function childResult(reader: HistoryReader, id: string): Promise<RunResult | null> {
   let terminal: Message | undefined;
   const replies: string[] = [];
-  for await (const { row } of nativeMessages(options, id, 'desc', {
+  for await (const { row } of nativeMessages(reader, id, 'desc', {
     token: null,
     skip: 0,
     size: 8,
@@ -222,7 +219,7 @@ export interface TurnReceipt {
 
 /** Only a terminal record for this exact, unique marked user turn confirms a lost acknowledgement. */
 export async function turnReceipt(
-  options: OpenCodeAcpOptions,
+  reader: HistoryReader,
   sessionId: string,
   id: string,
 ): Promise<TurnReceipt> {
@@ -233,7 +230,7 @@ export async function turnReceipt(
     text = '';
   let compactionId: string | undefined;
   let result = unknown;
-  for await (const { row } of nativeMessages(options, sessionId, 'asc', {
+  for await (const { row } of nativeMessages(reader, sessionId, 'asc', {
     token: null,
     skip: 0,
     size: 32,

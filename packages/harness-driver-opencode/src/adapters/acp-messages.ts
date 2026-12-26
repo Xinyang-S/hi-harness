@@ -37,26 +37,57 @@ const pageSchema = z.object({
 });
 export type Message = z.infer<typeof message>;
 
-async function query(options: OpenCodeAcpOptions, id: string, suffix = '', single = false) {
-  if (!nativeId.test(id)) throw new WorkspaceError('rejected', 'Invalid OpenCode session ID');
-  const { stdout } = await exec(
-    options.command ?? 'opencode',
-    [...(options.commandArgs ?? []), 'api', '--standalone', 'GET', '/api/session/' + id + suffix],
-    {
-      cwd: options.directory,
-      env: options.env ?? process.env,
-      timeout: options.timeoutMs ?? 15000,
-      // A single native message can contain a large tool result. Larger batches retry at a smaller size.
-      maxBuffer: single ? bufferConstants.MAX_STRING_LENGTH : 4 * 1024 * 1024,
-      windowsHide: true,
-    },
-  );
-  return JSON.parse(stdout) as unknown;
+export class HistoryReader {
+  private readonly pending = new Set<ReturnType<typeof exec>>();
+  private disposed = false;
+  readonly timeoutMs: number;
+
+  constructor(private readonly options: OpenCodeAcpOptions) {
+    this.timeoutMs = options.timeoutMs ?? 15_000;
+  }
+
+  private assertOpen() {
+    if (this.disposed) throw new WorkspaceError('unavailable', 'OpenCode history reader disposed');
+  }
+
+  async query(id: string, suffix = '', single = false) {
+    if (!nativeId.test(id)) throw new WorkspaceError('rejected', 'Invalid OpenCode session ID');
+    this.assertOpen();
+    const { options } = this;
+    const request = exec(
+      options.command ?? 'opencode',
+      [...(options.commandArgs ?? []), 'api', '--standalone', 'GET', '/api/session/' + id + suffix],
+      {
+        cwd: options.directory,
+        env: options.env ?? process.env,
+        timeout: this.timeoutMs,
+        // A read-only helper can ignore SIGTERM and keep execFile waiting past its deadline.
+        killSignal: 'SIGKILL',
+        // A single native message can contain a large tool result. Larger batches retry at a smaller size.
+        maxBuffer: single ? bufferConstants.MAX_STRING_LENGTH : 4 * 1024 * 1024,
+        windowsHide: true,
+      },
+    );
+    this.pending.add(request);
+    try {
+      const { stdout } = await request;
+      this.assertOpen();
+      return JSON.parse(stdout) as unknown;
+    } finally {
+      this.pending.delete(request);
+    }
+  }
+
+  async dispose() {
+    this.disposed = true;
+    for (const request of this.pending) request.child.kill('SIGKILL');
+    await Promise.allSettled(this.pending);
+  }
 }
 
-export async function sessionInfo(options: OpenCodeAcpOptions, id: string) {
+export async function sessionInfo(reader: HistoryReader, id: string) {
   try {
-    const { data } = z.object({ data: infoSchema }).parse(await query(options, id));
+    const { data } = z.object({ data: infoSchema }).parse(await reader.query(id));
     if (data.id === id) return data;
   } catch (error) {
     if (error instanceof WorkspaceError) throw error;
@@ -73,7 +104,7 @@ export type Position = z.infer<typeof positionSchema>;
 type NativeRow = { row: Message; after: Position | undefined };
 
 export async function* nativeMessages(
-  options: OpenCodeAcpOptions,
+  reader: HistoryReader,
   id: string,
   order: 'asc' | 'desc',
   position: Position,
@@ -88,7 +119,7 @@ export async function* nativeMessages(
     });
     let page;
     try {
-      page = pageSchema.parse(await query(options, id, '/message?' + params, size === 1));
+      page = pageSchema.parse(await reader.query(id, '/message?' + params, size === 1));
     } catch (error) {
       if (
         error instanceof Error &&

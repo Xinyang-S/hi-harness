@@ -16,6 +16,7 @@ import {
   type ModelSelection,
 } from '@hi-harness/harness-adapter/driver';
 import type { OpenCodeAcpOptions } from '../contract.js';
+import { HistoryReader } from './acp-messages.js';
 
 import {
   childResult,
@@ -48,9 +49,9 @@ export class OpenCodeAcpDriver extends AcpDriver {
     return { ...super.capabilities, permission: true };
   }
   private readonly customProviders: Set<string>;
+  private readonly history: HistoryReader;
 
-  constructor(private readonly nativeOptions: OpenCodeAcpOptions) {
-    const options = nativeOptions;
+  constructor(options: OpenCodeAcpOptions) {
     const env = { ...(options.env ?? process.env) };
     const models = customModels(options.customModels);
     if (models.length) {
@@ -77,8 +78,18 @@ export class OpenCodeAcpDriver extends AcpDriver {
       env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...config, providers });
     }
     super('opencode', { ...options, cwd: options.directory, env }, 'OpenCode');
+    this.history = new HistoryReader(options);
     this.ephemeralSessions = options.ephemeralSessions === true;
     this.customProviders = new Set(models.map((model) => model.provider));
+  }
+
+  override async dispose() {
+    const readers = this.history.dispose();
+    try {
+      await super.dispose();
+    } finally {
+      await readers;
+    }
   }
 
   private readonly childListeners = new Set<(event: SubagentActivity) => void>();
@@ -113,11 +124,11 @@ export class OpenCodeAcpDriver extends AcpDriver {
     };
   }
   readSubagentResult(id: string): Promise<RunResult | null> {
-    return childResult(this.nativeOptions, id);
+    return childResult(this.history, id);
   }
 
   protected override instructionHistory(id: string) {
-    return { restore: () => restoredInstructions(this.nativeOptions, id) };
+    return { restore: () => restoredInstructions(this.history, id) };
   }
 
   protected override completedCompaction(update: AcpSessionUpdate) {
@@ -213,16 +224,16 @@ export class OpenCodeAcpDriver extends AcpDriver {
     return { items, ...(nextCursor && { nextCursor }) };
   }
   readHistoryReference(id: string) {
-    return historyReference(this.nativeOptions, id);
+    return historyReference(this.history, id);
   }
   readHistorySession(id: string, cursor?: string, limit = 100) {
-    return readPage(this.nativeOptions, id, cursor, limit);
+    return readPage(this.history, id, cursor, limit);
   }
 
   async reconcilePersisted(id: string, runId: string) {
     try {
       const { result, compactedAfterTurn, compactionId } = await turnReceipt(
-        this.nativeOptions,
+        this.history,
         id,
         runId,
       );
