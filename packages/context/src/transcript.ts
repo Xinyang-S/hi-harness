@@ -100,14 +100,18 @@ export async function writeTranscript(
   return file;
 }
 
+type ToolResult = Extract<MessageContent, { type: 'tool_result' }>;
+const isSkillRead = (part: ToolResult) => part.name === 'skill' && !part.isError;
+const outcome = (part: ToolResult) => `${part.name} ${part.isError ? 'failed' : 'returned'}`;
+
 const contentText = (part: MessageContent) =>
   part.type === 'text'
     ? part.text
     : part.type === 'tool_call'
       ? `[Call ${part.name}${part.arguments ? ' ' + part.arguments : ''}]`
-      : part.name === 'skill' && !part.isError
+      : isSkillRead(part)
         ? '[Skill read. Historical text omitted. Read the current version from the skill directory.]'
-        : `[${part.name} ${part.isError ? 'failed' : 'returned'}${part.content ? ': ' + part.content : ''}]`;
+        : `[${outcome(part)}${part.content ? ': ' + part.content : ''}]`;
 
 const triggerLabel = (run: ConversationRun) =>
   run.trigger.kind === 'human'
@@ -121,6 +125,7 @@ interface Line {
   order: number;
   human: boolean;
   text: string;
+  result?: ToolResult;
 }
 
 /**
@@ -148,15 +153,28 @@ export function restoredHistory(
       let text = `${message.role}: ${message.content.map(contentText).join(' ')}`;
       if (!recent && !human && text.length > earlierMessageMaxChars)
         text = text.slice(0, earlierMessageMaxChars) + '…';
-      lines.push({ run: index, order: lines.length, human, text });
+      const line: Line = { run: index, order: lines.length, human, text };
+      const [part] = message.content;
+      if (
+        message.role === 'tool' &&
+        message.content.length === 1 &&
+        part?.type === 'tool_result' &&
+        !isSkillRead(part)
+      )
+        line.result = part;
+      lines.push(line);
     }
   });
   const size = (line: Line) => line.text.length + 1;
   const kept = new Set<Line>();
+  const skippedResults: { line: Line; result: ToolResult }[] = [];
   let used = 0;
   const take = (candidates: Line[]) => {
     for (const line of candidates) {
-      if (used + size(line) > budget) continue;
+      if (used + size(line) > budget) {
+        if (line.result) skippedResults.push({ line, result: line.result });
+        continue;
+      }
       kept.add(line);
       used += size(line);
     }
@@ -170,9 +188,21 @@ export function restoredHistory(
   // Earlier loops fill what is left, again preferring humans and newer lines.
   take(earlier.filter((line) => line.human).sort(newestFirst));
   take(earlier.filter((line) => !line.human).sort(newestFirst));
+  const notice = (count: number) =>
+    `(${count} older or longer records omitted. See the transcript file.)`;
+  // Use only spare space for receipts so they never displace a message that already fit.
+  for (const { line, result } of skippedResults) {
+    const text = `tool: [${outcome(result)} (callId=${JSON.stringify(result.callId)}, output omitted)]`;
+    const remaining = lines.length - kept.size - 1;
+    const prefixSize = remaining ? notice(remaining).length + 1 : 0;
+    if (used + text.length + prefixSize > budget) continue;
+    line.text = text;
+    kept.add(line);
+    used += size(line);
+  }
   const omitted = lines.length - kept.size;
   return [
-    ...(omitted ? [`(${omitted} older or longer records omitted. See the transcript file.)`] : []),
+    ...(omitted ? [notice(omitted)] : []),
     ...lines.filter((line) => kept.has(line)).map((line) => line.text),
   ].join('\n');
 }

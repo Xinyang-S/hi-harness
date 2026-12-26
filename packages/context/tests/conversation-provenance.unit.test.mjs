@@ -274,3 +274,57 @@ test('restored history omits successful skill bodies but keeps calls, errors and
   assert.match(history, /skill file missing/);
   assert.match(history, /saved-goal/);
 });
+
+test('a compact tool outcome uses only spare space and keeps stable context before the result', async (t) => {
+  const { restoredHistory } = await import('../dist/index.js');
+  const workspace = await mkdtemp(join(tmpdir(), 'hh-restored-receipt-'));
+  t.after(() => rm(workspace, { recursive: true, force: true }));
+  const tool = { name: 'export_report', callId: 'job-12' };
+  const history = (isError, content) => [
+    {
+      runId: 'prior',
+      startedAt: trigger.createdAt,
+      status: 'succeeded',
+      trigger: { kind: 'human', messageId: 'u' },
+      messages: [
+        {
+          role: 'user',
+          origin: { kind: 'human' },
+          content: [{ type: 'text', text: 'Keep the original.' }],
+        },
+        { role: 'assistant', origin: { kind: 'agent' }, content: [{ type: 'tool_call', ...tool }] },
+        {
+          role: 'tool',
+          origin: { kind: 'tool' },
+          content: [{ type: 'tool_result', ...tool, isError, content }],
+        },
+      ],
+    },
+  ];
+  const short = history(false, 'saved');
+  const large = history(true, 'REJECTED'.repeat(9000));
+  const compile = (runs) =>
+    compileConversationContext(context, {
+      conversation: conversation('main'),
+      trigger,
+      messages: [trigger],
+      agentDefinition: { scope: context.scope, name: 'Hi', workspace },
+      runs,
+    });
+  const full = await compile(short);
+  const compact = await compile(large);
+  const prefix = full.instruction.split('tool: [export_report returned: saved]')[0];
+  assert.ok(prefix.length < full.instruction.length);
+  assert.ok(compact.instruction.startsWith(prefix));
+  assert.equal(compact.continuationKey, full.continuationKey);
+  assert.equal(compact.continuation, full.continuation);
+  assert.match(compact.instruction, /export_report failed.*job-12.*omitted/);
+  assert.doesNotMatch(compact.instruction, /REJECTED|export_report returned/);
+
+  const exact = restoredHistory(large);
+  assert.equal(restoredHistory(large, exact.length), exact);
+  const tight = restoredHistory(large, exact.length - 1);
+  assert.ok(tight.length < exact.length);
+  assert.match(tight, /Keep the original\.[\s\S]*Call export_report/);
+  assert.doesNotMatch(tight, /job-12/);
+});

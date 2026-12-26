@@ -201,6 +201,10 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 
 预览返回 `upcoming`，包含最多三个 UTC 时间，不写入任务或会话。保存时将 `preview` 改成 `patch`。二者不能同时提交。`additionalExpressions` 可选，最多 59 条，与主表达式合并，同一时刻只触发一次。
 
+## 切换 Runtime 后核对工具结果
+
+主聊或目标会话新建原生会话时，宿主在 64,000 个字符的预算内恢复近期历史。工具结果过长时，宿主会利用选取消息后的剩余空间，附上工具名、`callId` 和返回或失败状态。工具正常返回时也可能包含业务错误。重复操作前，请先核对恢复历史指向的 JSONL 记录。例如，再次导出报表前，按 `callId` 查询上次导出的结果。
+
 ## 切换旁聊 Runtime
 
 旁聊空闲时，从 `ChatSnapshot.sidechatRuntimeIds` 选择配置，向 `POST /v1/chat/conversations/{conversationId}/runtime` 发送请求，例如 `{"profileId":"pi","model":{"id":"example"}}`。没有该列表时请保留当前配置。有未结束的轮次时无法切换。

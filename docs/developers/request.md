@@ -201,6 +201,10 @@ To preview daily runs at 11:30 and 18:15 in Shanghai, send the following body to
 
 The response contains `upcoming` with up to three UTC timestamps. A preview changes neither the schedule nor its conversations. Replace `preview` with `patch` to save. The two fields are mutually exclusive. The optional `additionalExpressions` array accepts up to 59 more cron expressions. Matching instants trigger only once.
 
+## Check a tool result after a Runtime switch
+
+When Main Chat or a goal starts a new native session, the host restores recent history within a 64,000-character budget. If a tool result is too large, the host uses any space left after selecting messages to include the tool name, `callId` and whether the tool returned or failed. A returned tool can still report a business error. Before repeating an action, check the result in the JSONL transcript linked from the restored history. For example, look up the export by `callId` before creating another report.
+
 ## Switch a sidechat Runtime
 
 For an idle sidechat, choose a profile from `ChatSnapshot.sidechatRuntimeIds` and send `POST /v1/chat/conversations/{conversationId}/runtime` with a body such as `{"profileId":"pi","model":{"id":"example"}}`. If the list is absent, keep the current profile. A pending turn blocks a switch.
