@@ -1,0 +1,21 @@
+packages/notifications/src/voice-call/service.ts
+  s_8cc84325b436aa::t_1699d75f3dbf63 664,673-686,2035-2038,2080
+tests/execution/voice-call-escalation.integration.test.mjs
+  s_8cc84325b436aa::t_83bcf6a7079d7e 459-516
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8c9364d84edc565fdae5afb767a131600e03aacd",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
