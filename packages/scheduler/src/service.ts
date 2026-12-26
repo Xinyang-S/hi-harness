@@ -127,7 +127,10 @@ export function createSchedulerService(deps: {
       (timing.state === 'active' && timing.nextFireAt ? Date.parse(timing.nextFireAt) : null);
     if (at !== null) timer.clock.schedule(context, key, at, () => fire(context, timing.scheduleId));
   }
-  function remember(context: RequestContext, record: Record) {
+  function remember(context: RequestContext, record: Record, transition?: 'deferred') {
+    // A Goal wake queues a retry before the stored parked flag is cleared. A replay or edit
+    // must not cancel that wake or hide the parked occurrence from the startup scan.
+    if (record.pending?.parked && transition !== 'deferred') return;
     const state = scopeState(context);
     if (!state.loaded) state.touched.add(record.scheduleId);
     register(context, {
@@ -669,7 +672,7 @@ export function createSchedulerService(deps: {
           return value;
         });
         if (record) {
-          remember(context, record);
+          remember(context, record, 'deferred');
           if (record.pending && (scopeState(context).wakes.get(targetKey) ?? 0) !== wakeVersion) {
             scopeState(context).parked.delete(id);
             timer.clock.schedule(context, `schedule:${id}`, now(), () => fire(context, id));

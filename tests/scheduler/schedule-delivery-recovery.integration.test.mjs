@@ -340,6 +340,87 @@ test('deferred Goal parks without reads and only matching wake resumes it; expir
   assert.equal(calls, 2);
 });
 
+for (const phase of ['before startup', 'after a matching wake', 'during target validation']) {
+  test(`a create replay ${phase} preserves the wake for a parked Goal`, async (t) => {
+    const target = { type: 'goal_session', id: 'goal-session' };
+    const input = { ...fields, operationId: 'parked-replay', target };
+    let paused = true;
+    const attempts = [];
+    const validating = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    let holdFirst = phase === 'during target validation';
+    const f = await fixture(t, {
+      async validateTarget() {
+        if (!holdFirst) return;
+        holdFirst = false;
+        validating.resolve();
+        await release.promise;
+      },
+      dispatch: async (_ctx, delivery) => {
+        attempts.push(delivery);
+        return paused ? 'deferred' : 'accepted';
+      },
+    });
+    let scheduler = f.scheduler;
+    const competing = holdFirst ? scheduler.create(context, input) : undefined;
+    if (competing) await validating.promise;
+    const plan = await scheduler.create(context, input);
+    f.advance(10_000);
+    await scheduler.processDue(context);
+    assert.equal(attempts.length, 1);
+
+    paused = false;
+    if (phase === 'before startup') {
+      await scheduler.close();
+      scheduler = f.make();
+    } else {
+      // Hold the native clock between the wake and its queued delivery.
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      await scheduler.resume(context, target);
+    }
+    release.resolve();
+    const replay = await (competing ?? scheduler.create(context, input));
+    assert.equal(replay.scheduleId, plan.scheduleId);
+    await scheduler.processDue(context);
+    assert.equal(attempts.length, 2);
+    assert.deepEqual(attempts[1], attempts[0]);
+    const settled = await scheduler.get(context, plan.scheduleId);
+    assert.equal(settled.lastFiredAt, plan.nextFireAt);
+    assert.equal(Date.parse(settled.nextFireAt), f.now() + 10_000);
+    await scheduler.processDue(context);
+    assert.equal(attempts.length, 2);
+  });
+}
+
+test('editing after a Goal wakes preserves the retry of an uncertain delivery', async (t) => {
+  const target = { type: 'goal_session', id: 'goal-session' };
+  const attempts = [];
+  const f = await fixture(t, {
+    dispatch: async (_ctx, delivery) => {
+      attempts.push(delivery);
+      if (attempts.length === 1) throw Error('lost receipt');
+      return attempts.length === 2 ? 'deferred' : 'accepted';
+    },
+  });
+  const plan = await f.scheduler.create(context, { ...fields, operationId: 'parked-edit', target });
+  f.advance(10_000);
+  await assert.rejects(f.scheduler.processDue(context), /lost receipt/);
+  f.advance(1000);
+  await f.scheduler.processDue(context);
+  assert.equal(attempts.length, 2);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await f.scheduler.resume(context, target);
+  await f.scheduler.update(context, plan.scheduleId, plan.version, {
+    instruction: 'New instruction',
+  });
+  await f.scheduler.processDue(context);
+  assert.deepEqual(attempts[2], attempts[0]);
+  f.advance(9000);
+  await f.scheduler.processDue(context);
+  assert.equal(attempts.length, 4);
+  assert.equal(attempts[3].instruction, 'New instruction');
+});
+
 test('multi-time edits keep one identity, skip cross-products and coalesce missed times on restart', async (t) => {
   const f = await fixture(t);
   const initial = await f.scheduler.create(context, {
