@@ -1,4 +1,5 @@
 // A deterministic RPC peer for transport failures that a healthy CLI cannot reproduce.
+import { spawn } from 'node:child_process';
 import { appendFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
@@ -76,10 +77,24 @@ for await (const line of createInterface({ input: process.stdin })) {
       break;
     case 'prompt':
       streaming = true;
+      if (mode.endsWith('-inherited-output')) {
+        // A helper keeps stdout open after the CLI goes away.
+        spawn(process.execPath, ['-e', 'setTimeout(() => {}, 3500)'], {
+          stdio: ['ignore', 'inherit', 'ignore'],
+          env: {},
+        }).unref();
+        if (mode === 'exit-inherited-output') process.exit(1);
+      }
       if (mode === 'exit-before-ack') process.exit(1);
       const turn = await call('turn');
       if (mode === 'prompt-timeout') break;
       ok({ disposition: 'started' });
+      if (mode === 'finish-inherited-output' || mode === 'partial-inherited-output') {
+        if (mode === 'finish-inherited-output') done();
+        else process.stdout.write('{"type":"message_end"');
+        process.stdout.write('', () => process.exit(0));
+        break;
+      }
       if (mode === 'exit-after-ack') process.exit(1);
       if (mode === 'bad-event') send({ type: 'message_end' });
       if (mode === 'long-approval') {

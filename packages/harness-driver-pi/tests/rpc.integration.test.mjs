@@ -69,6 +69,8 @@ test('a persistent Pi peer without native branching still offers resume', async 
 
 for (const mode of [
   'exit-before-ack',
+  'exit-inherited-output',
+  'partial-inherited-output',
   'exit-after-ack',
   'prompt-timeout',
   'silent-turn',
@@ -175,4 +177,15 @@ test('Pi gives an interactive approval its own wait and resumes the native timeo
     },
   });
   assert.equal(result.status, 'completed');
+});
+
+test('Pi drains a completed turn before releasing inherited output pipes', async (t) => {
+  const { driver, create, commands, clean } = await fixture(t, 'finish-inherited-output');
+  const id = await create();
+  const result = await driver.run(id, 'once', async () => assert.fail('no tools'));
+  assert.equal(result.status, 'completed');
+  assert.equal(result.text, 'done');
+  await clean();
+  await driver.close(id);
+  assert.equal((await commands()).filter((c) => c === 'prompt').length, 1);
 });
