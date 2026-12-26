@@ -214,6 +214,10 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 ./hh chat send --profile codex --text "Cedarviolet 项目使用哪份检查清单？"
 ```
 
+运行 `./hh budget status --json` 查看当前账号全部 Agent 的后台预算。即使设置了 `HH_AGENT_ID`，结果仍覆盖整个账号。返回值包含周期起止时间、Token 上限、已用量和剩余量。上限为 null 表示不限量，已用量为 null 表示已观测到的调用没有上报用量。
+
+运行 `./hh budget pause` 暂停启动新的自动任务，运行 `./hh budget resume` 解除手动暂停。两条命令都返回更新后的 JSON 快照，正在运行的任务继续执行。`pausedByUser` 表示手动暂停状态，`allowed` 仅表示额度是否允许启动。解除暂停会保留已用量，额度耗尽时仍无法启动自动任务。
+
 生成命令打开旁聊，等待后台提炼出引用该消息的记忆。服务可能判断一条消息没有长期记忆价值。请配置可用的生成模型并启用 Memory Store。启用后，主聊、旁聊和 Goal 会话在对话中自动检索相同的账号范围本地记忆；记忆不再按 Goal 隔离。
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。

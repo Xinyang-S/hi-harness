@@ -214,6 +214,10 @@ With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TO
 ./hh chat send --profile codex --text "Which checklist does Project Cedarviolet use?"
 ```
 
+Run `./hh budget status --json` to inspect automatic work across every Agent on the account, even when `HH_AGENT_ID` is set. The response shows the cycle boundaries, token limit, used and remaining tokens. A null limit means unlimited. A null usage count means that the observed calls did not report usage.
+
+Use `./hh budget pause` to hold new automatic starts and `./hh budget resume` to release the manual pause. Both return the updated JSON snapshot. Running work continues. Check `pausedByUser` separately from `allowed`, which describes the quota alone. Resuming preserves usage and cannot clear an exhausted quota.
+
 Generation opens a sidechat and waits for background extraction to produce a record citing the submitted message. The service can decide that a source does not warrant a memory. Configure a working generation model and enable the Memory Store. With the Memory Store enabled, main chats, sidechats, and Goal chats automatically retrieve the same relevant account-scoped local memories during conversation; memory is not isolated by Goal.
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.

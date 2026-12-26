@@ -57,6 +57,94 @@ const generated = {
   evidence: [{ sourceId: 'message:message-id' }],
 };
 
+test('budget commands distinguish an account pause from quota exhaustion and only patch paused', async (t) => {
+  const path = '/v1/background-budget';
+  const snapshot = {
+    pausedByUser: false,
+    allowed: true,
+    limit: null,
+    usedTokens: null,
+    remainingTokens: null,
+    cycleStart: '2026-01-01T00:00:00.000Z',
+    cycleEnd: '2026-01-02T00:00:00.000Z',
+  };
+  const exhausted = {
+    ...snapshot,
+    allowed: false,
+    usedTokens: 100_000_000,
+    remainingTokens: 0,
+    limit: 100_000_000,
+  };
+  const run = await serve(t, [
+    ['GET', path, { ...snapshot, extra: 'internal' }],
+    ['POST', path, { ...snapshot, pausedByUser: true }, { paused: true }],
+    ['POST', path, exhausted, { paused: false }],
+    ['GET', path, exhausted],
+  ]);
+  assert.deepEqual(await run('budget', 'status', '--json'), snapshot);
+  assert.deepEqual(await run('budget', 'pause'), { ...snapshot, pausedByUser: true });
+  assert.deepEqual(await run('budget', 'resume', '--json'), exhausted);
+  assert.deepEqual(await run('budget', 'status'), exhausted);
+});
+
+test('budget commands reject extra arguments before connecting', async (t) => {
+  const run = await serve(t, []);
+  for (const args of [
+    [],
+    ['set'],
+    ['pause', 'false'],
+    ['resume', '--json', '--json'],
+    ['status', '--all'],
+  ]) {
+    await assert.rejects(run('budget', ...args), (error) => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, '');
+      assert.match(error.stderr, /Usage: hh budget/);
+      return true;
+    });
+  }
+});
+
+test('a budget write requires a matching acknowledgement', async (t) => {
+  const run = await serve(t, [
+    [
+      'POST',
+      '/v1/background-budget',
+      {
+        pausedByUser: false,
+        allowed: true,
+        limit: null,
+        usedTokens: 0,
+        remainingTokens: null,
+        cycleStart: '2026-01-01T00:00:00.000Z',
+        cycleEnd: '2026-01-02T00:00:00.000Z',
+        extra: 'private details',
+      },
+      { paused: true },
+    ],
+  ]);
+  await assert.rejects(run('budget', 'pause'), (error) => {
+    assert.equal(error.code, 1);
+    assert.equal(error.stdout, '');
+    assert.match(error.stderr, /not confirmed/);
+    assert.doesNotMatch(error.stderr, /private details/);
+    return true;
+  });
+});
+
+test('budget status rejects incomplete snapshots without printing the response', async (t) => {
+  const run = await serve(t, [
+    ['GET', '/v1/background-budget', { allowed: true, extra: 'private details' }],
+  ]);
+  await assert.rejects(run('budget', 'status'), (error) => {
+    assert.equal(error.code, 1);
+    assert.equal(error.stdout, '');
+    assert.match(error.stderr, /Invalid background budget response/);
+    assert.doesNotMatch(error.stderr, /private details/);
+    return true;
+  });
+});
+
 test('generation verifies the exact source message across wiki pages', async (t) => {
   const run = await serve(t, [
     [

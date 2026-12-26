@@ -29,6 +29,7 @@ const usage = `Usage
   hh update [package] [--check] [--allow=permission,...]     Grant new permissions only for a named update
   ${uninstallUsage}           Uninstall by plugin ID or package name
                                                             Keep plugin-owned local data unless --purge is set
+  hh budget status|pause|resume [--json]                    Inspect, pause or resume automatic work across this account
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
@@ -221,6 +222,37 @@ async function send(args: string[]) {
     ...(detail.failureReason ? { failureReason: detail.failureReason } : {}),
     reply,
   };
+}
+
+async function budgetCommand(command: string | undefined, args: string[]) {
+  if (
+    (command !== 'status' && command !== 'pause' && command !== 'resume') ||
+    (args.length > 0 && (args.length !== 1 || args[0] !== '--json'))
+  )
+    throw new Error('Usage: hh budget status|pause|resume [--json]');
+
+  const { chat } = clients();
+  const snapshot =
+    command === 'status'
+      ? await chat.backgroundBudget()
+      : await chat.saveBackgroundBudget({ paused: command === 'pause' });
+  const { pausedByUser, allowed, limit, usedTokens, remainingTokens, cycleStart, cycleEnd } =
+    snapshot;
+  if (
+    typeof pausedByUser !== 'boolean' ||
+    typeof allowed !== 'boolean' ||
+    ![limit, usedTokens, remainingTokens].every(
+      (value) => value === null || (Number.isSafeInteger(value) && value >= 0),
+    ) ||
+    ![cycleStart, cycleEnd].every(
+      (value) => typeof value === 'string' && Number.isFinite(Date.parse(value)),
+    ) ||
+    Date.parse(cycleStart) >= Date.parse(cycleEnd)
+  )
+    throw new Error('Invalid background budget response');
+  if (command !== 'status' && pausedByUser !== (command === 'pause'))
+    throw new Error('Background pause change was not confirmed. Check hh budget status.');
+  return { pausedByUser, allowed, limit, usedTokens, remainingTokens, cycleStart, cycleEnd };
 }
 
 async function readPasswordFromStdin(): Promise<string> {
@@ -469,6 +501,10 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'device') {
     console.log(JSON.stringify(await deviceCommand(command, args)));
+    return;
+  }
+  if (group === 'budget') {
+    console.log(JSON.stringify(await budgetCommand(command, args)));
     return;
   }
   if (group === 'plugin') {
