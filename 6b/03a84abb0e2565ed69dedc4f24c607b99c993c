@@ -1,0 +1,21 @@
+apps/desktop/dev/goal-focus-acceptance.jsx
+  s_8cc84325b436aa::t_58333fd235e48c 2,230-238,295-296,298,326-327,350-352,354,376,477-482,498-510
+apps/desktop/src/renderer/app/App.tsx
+  s_8cc84325b436aa::t_2c1a4b5dfe067b 384-430,464,1210,1689-1696,2475,2560-2561
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6b03a84abb0e2565ed69dedc4f24c607b99c993c",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
