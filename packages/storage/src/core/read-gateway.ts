@@ -517,8 +517,9 @@ export class PrimaryReadGateway {
   async getManyRecords<T = JsonValue>(
     requestedScope: RecordScope,
     collection: string,
-    ids: readonly string[],
+    requestedIds: readonly string[],
   ): Promise<StoredRecord<T>[]> {
+    const ids = [...requestedIds];
     if (ids.length === 0) return [];
     const { reader, scope, streamKey } = this.resolveReadTarget(requestedScope, collection);
     const canUseCache = this.exclusive || (await this.validateStreamVersion(reader, streamKey));
