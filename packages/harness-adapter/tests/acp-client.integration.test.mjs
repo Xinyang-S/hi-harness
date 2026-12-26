@@ -3,14 +3,21 @@ import test from 'node:test';
 import { AcpClient, AcpTransportError } from '../dist/driver-acp.js';
 
 const peer = `
-  const { closeSync, writeSync } = require('node:fs');
+  const { closeSync, createReadStream, writeSync } = require('node:fs');
   const { createInterface } = require('node:readline');
-  createInterface({ input: process.stdin }).on('line', (line) => {
+  // Read fd 0 directly. On Windows, process.stdin can duplicate the pipe handle.
+  const input = createReadStream(null, { fd: 0, autoClose: false });
+  let listed = false;
+  createInterface({ input }).on('line', (line) => {
     const { id, method } = JSON.parse(line);
     const reply = (result) => writeSync(1, JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n');
     if (method === 'initialize') reply({ protocolVersion: 1 });
     // Leave session/new pending. Acknowledge session/list only after closing the input pipe.
     if (method === 'session/list') {
+      // Reply to any unexpected repeat so the parent fails its rejection assertion.
+      if (listed) return reply({ sessions: [] });
+      listed = true;
+      input.push(null);
       closeSync(0);
       reply({ sessions: [] });
       setTimeout(() => process.exit(), 15000);
