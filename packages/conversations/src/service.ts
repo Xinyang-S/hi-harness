@@ -76,6 +76,7 @@ import {
 } from './runtime-selection.js';
 import {
   receiveSidechatResult,
+  recordSidechatDispatch,
   reportSidechatResults,
   sidechatHandoffCollection,
   sidechatHandoffView,
@@ -330,6 +331,9 @@ function deliveryFingerprint(
     ...(input.references === undefined ? [] : [input.references]),
     ...(input.eventReference === undefined ? [] : [input.eventReference]),
     ...(input.sidechatDispatch ? ['sidechat-dispatch'] : []),
+    ...(input.sidechatDispatch && input.sidechatDispatch !== true
+      ? [input.sidechatDispatch.title, input.sidechatDispatch.harness]
+      : []),
     ...(input.sidechatResult
       ? ['sidechat-result', input.sidechatResult.conversationId, input.sidechatResult.turnId]
       : []),
@@ -2956,9 +2960,7 @@ export function createManagedConversationService(
             ? await enqueue(state, context, input, message, undefined, pause, dispatchPermission)
             : undefined;
         if (input.sidechatDispatch && turn)
-          await state.insert(sidechatHandoffCollection, input.conversationId, {
-            turnId: turn.turnId,
-          });
+          await recordSidechatDispatch(state, context, turn, input.sidechatDispatch);
         if (runId) await admitSteer(state, requestKey, context.principalId, message, runId);
         return {
           duplicate: false,

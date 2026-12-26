@@ -1,9 +1,57 @@
-import { ApplicationError, type MessageView, type SidechatHandoff } from '@hi-harness/contracts';
-import type { StorageTransaction } from '@hi-harness/storage';
+import {
+  ApplicationError,
+  type MessageView,
+  type SidechatHandoff,
+  type RequestContext,
+  type TurnView,
+} from '@hi-harness/contracts';
+import type { SidechatDispatch } from './api.js';
+import type { StorageService, StorageTransaction } from '@hi-harness/storage';
 import type { ConversationRows } from './conversation-rows.js';
 
 /** One record per sidechat dispatched from Main Chat, keyed by the sidechat's conversation ID. */
 export const sidechatHandoffCollection = 'conversation-sidechat-handoffs';
+
+// Only outstanding deliveries need to be read on restart.
+const pendingCollection = 'conversation-sidechat-pending';
+type Pending = SidechatDispatch & Pick<RequestContext, 'principalId' | 'delegationRef'>;
+
+export async function recordSidechatDispatch(
+  state: ConversationRows,
+  context: RequestContext,
+  { conversationId, turnId }: TurnView,
+  dispatch: true | SidechatDispatch,
+) {
+  await state.insert(sidechatHandoffCollection, conversationId, { turnId });
+  if (dispatch === true) return;
+  await state.tx.put<Pending>(pendingCollection, {
+    id: conversationId,
+    expectedRevision: null,
+    value: {
+      title: dispatch.title,
+      harness: dispatch.harness,
+      principalId: context.principalId,
+      ...(context.delegationRef !== undefined && { delegationRef: context.delegationRef }),
+    },
+  });
+}
+
+export async function* pendingSidechatDispatches(storage: StorageService, context: RequestContext) {
+  let cursor: string | undefined;
+  do {
+    const page = await storage.transaction(context, (tx) =>
+      tx.list<Pending>(pendingCollection, { limit: 100, ...(cursor && { cursor }) }),
+    );
+    for (const { id, value } of page.items) {
+      if (
+        value.principalId === context.principalId &&
+        value.delegationRef === context.delegationRef
+      )
+        yield { conversationId: id, title: value.title, harness: value.harness };
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+}
 
 export interface SidechatHandoffRecord {
   turnId: string;
@@ -51,6 +99,7 @@ export async function receiveSidechatResult(
   const record = await state.get(sidechatHandoffCollection, source.conversationId);
   if (!record || record.turnId !== source.turnId || record.received)
     throw new ApplicationError('invalid_request', 'Result does not match the dispatched turn');
+  await state.tx.delete(pendingCollection, source.conversationId);
   record.received = {
     mainConversationId: message.conversationId,
     messageId: message.messageId,

@@ -40,7 +40,7 @@ function fixture(overrides = {}) {
     async append(context, message) {
       assert.deepEqual(context, owner);
       assert.ok(message.clientMessageId);
-      calls.push(['append', message.conversationId, message.text]);
+      calls.push(['append', message.conversationId, message.text, message.sidechatDispatch]);
       return { messageId: 'message' };
     },
     ...overrides,
@@ -54,7 +54,7 @@ test('dispatch saves the title and accepts the prompt before returning a worker 
   assert.deepEqual(calls, [
     ['draft', codex.profileId],
     ['rename', 'worker', input.title],
-    ['append', 'worker', input.prompt],
+    ['append', 'worker', input.prompt, { title: input.title, harness: 'codex' }],
   ]);
   assert.equal(result.callId, invocation.callId);
   assert.equal(result.isError, false);
@@ -74,6 +74,12 @@ test('dispatch reports the actual fallback harness and defaults to Codex when om
   assert.equal(fallback.output.harness, 'pi');
   assert.equal(fallback.output.actualHarness, 'pi');
   assert.deepEqual(calls[0], ['draft', pi.profileId]);
+  assert.deepEqual(calls.at(-1), [
+    'append',
+    'worker',
+    input.prompt,
+    { title: input.title, harness: 'pi' },
+  ]);
 
   const result = await service.invoke(owner, {
     ...invocation,
@@ -196,6 +202,32 @@ test('dispatched worker completing after 10 minutes still notifies Main Chat onc
   assert.equal(notifications[0].replyText, 'Long run finished cleanly.');
   assert.equal(notifications[0].harness, 'codex');
   assert.equal(notifications[0].turnId, 'turn');
+});
+
+test('resume shares a live watcher and shutdown drains its last read without delivering', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const read = Promise.withResolvers();
+  let reads = 0;
+  let deliveries = 0;
+  const { service } = fixture({
+    getSnapshot() {
+      reads++;
+      return read.promise;
+    },
+    async notifyMainOnComplete() {
+      deliveries++;
+    },
+  });
+  const { output } = await service.invoke(owner, invocation);
+  service.watch(owner, output);
+  t.mock.timers.tick(2_000);
+  assert.equal(reads, 1);
+  const closing = service.close();
+  read.resolve({ status: 'succeeded', turnId: 'turn', replyText: 'Finished' });
+  await closing;
+  t.mock.timers.tick(30_000);
+  assert.equal(reads, 1);
+  assert.equal(deliveries, 0);
 });
 
 test('awaiting_approval does not prematurely trigger Main Chat completion until worker reaches a terminal state', async (t) => {

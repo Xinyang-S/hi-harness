@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   ApplicationError,
+  dataScopeKey,
   runtimeKinds,
   type RequestContext,
   type RuntimePermission,
@@ -13,6 +14,7 @@ import {
 import {
   sidechatResultRef,
   type ChatService,
+  type SidechatDispatch,
   type ConversationService,
 } from '@hi-harness/conversations';
 
@@ -37,7 +39,12 @@ export interface SidechatDispatchDeps {
   pollIntervalMs?: number;
   append(
     context: RequestContext,
-    input: { conversationId: string; clientMessageId: string; text: string },
+    input: {
+      conversationId: string;
+      clientMessageId: string;
+      text: string;
+      sidechatDispatch: SidechatDispatch;
+    },
     permission: RuntimePermission | null,
   ): Promise<unknown>;
   sidechats(
@@ -66,13 +73,7 @@ export function createSidechatResultDelivery(deps: {
 }): Required<Pick<SidechatDispatchDeps, 'append' | 'getSnapshot' | 'notifyMainOnComplete'>> {
   return {
     append: (context, input, permission) =>
-      deps
-        .conversations()
-        .deliver(
-          context,
-          { ...input, wake: 'now', steer: false, sidechatDispatch: true },
-          permission,
-        ),
+      deps.conversations().deliver(context, { ...input, wake: 'now', steer: false }, permission),
     getSnapshot: (context, conversationId) =>
       deps.conversations().dispatchedSidechatResult(context, conversationId),
     async notifyMainOnComplete(context, done) {
@@ -137,8 +138,66 @@ const definitions: ToolDefinition[] = [
   },
 ];
 
-export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): ToolService {
+export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): ToolService & {
+  watch(context: RequestContext, worker: SidechatDispatch & { conversationId: string }): void;
+  close(): Promise<void>;
+} {
+  type Watch = { timer?: ReturnType<typeof setTimeout>; poll?: Promise<void> };
+  const active = new Map<string, Watch>();
+  let closed = false;
+
+  function watch(context: RequestContext, worker: SidechatDispatch & { conversationId: string }) {
+    const { getSnapshot, notifyMainOnComplete } = deps;
+    if (closed || !getSnapshot || !notifyMainOnComplete) return;
+    const { conversationId, title, harness } = worker;
+    const key = JSON.stringify([dataScopeKey(context.scope), conversationId]);
+    if (active.has(key)) return;
+    const entry: Watch = {};
+    active.set(key, entry);
+    const startedAt = Date.now();
+    const schedule = () => {
+      if (closed) return;
+      const elapsed = Date.now() - startedAt;
+      const delay =
+        deps.pollIntervalMs ??
+        (elapsed < 2 * 60_000 ? 2_000 : elapsed < 15 * 60_000 ? 5_000 : 15_000);
+      entry.timer = setTimeout(() => {
+        entry.poll = poll();
+      }, delay);
+      entry.timer.unref?.();
+    };
+    const poll = async () => {
+      try {
+        const snap = await getSnapshot(context, conversationId);
+        if (closed) return;
+        if (snap?.turnId && TERMINAL_WORKER_STATUSES.has(snap.status)) {
+          await notifyMainOnComplete(context, {
+            sidechatId: conversationId,
+            turnId: snap.turnId,
+            title,
+            harness,
+            status: snap.status,
+            replyText: snap.replyText.slice(0, 4000),
+          });
+          active.delete(key);
+          return;
+        }
+      } catch {
+        // Retry transient reads and unacknowledged deliveries with the same result ID.
+      }
+      schedule();
+    };
+    schedule();
+  }
+
   return {
+    watch,
+    async close() {
+      closed = true;
+      for (const { timer } of active.values()) clearTimeout(timer);
+      await Promise.all(Array.from(active.values(), ({ poll }) => poll));
+      active.clear();
+    },
     async list() {
       return definitions;
     },
@@ -210,69 +269,14 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
       if (permission !== (origin.permission ?? undefined) && permission !== 'ask')
         throw new ApplicationError('unavailable', 'Worker permission was not confirmed');
       await deps.rename(context, conversationId, title);
+      const dispatch = { title, harness: profile.kind };
       // Wait for durable queue acceptance. Execution continues independently of Main Chat.
       await deps.append(
         context,
-        { conversationId, clientMessageId: randomUUID(), text: prompt },
+        { conversationId, clientMessageId: randomUUID(), text: prompt, sidechatDispatch: dispatch },
         permission ?? null,
       );
-      // Watch dispatched worker completion until terminal delivery to Main Chat is acknowledged.
-      // Never drop long-running (>10m) workers; back off polling cadence gracefully while active.
-      if (deps.getSnapshot && deps.notifyMainOnComplete) {
-        const getSnapshot = deps.getSnapshot;
-        const notifyMain = deps.notifyMainOnComplete;
-        const startedAt = Date.now();
-        let delivered = false;
-        let inFlight = false;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-
-        const nextDelayMs = () => {
-          if (deps.pollIntervalMs !== undefined) return deps.pollIntervalMs;
-          const elapsed = Date.now() - startedAt;
-          if (elapsed < 2 * 60_000) return 2_000;
-          if (elapsed < 15 * 60_000) return 5_000;
-          return 15_000;
-        };
-
-        const scheduleNext = () => {
-          if (delivered) return;
-          timer = setTimeout(() => void check(), nextDelayMs());
-          timer.unref?.();
-        };
-
-        const check = async () => {
-          if (delivered || inFlight) return;
-          inFlight = true;
-          try {
-            const snap = await getSnapshot(context, conversationId);
-            if (!snap) {
-              scheduleNext();
-              return;
-            }
-            if (!TERMINAL_WORKER_STATUSES.has(snap.status) || !snap.turnId) {
-              scheduleNext();
-              return;
-            }
-            await notifyMain(context, {
-              sidechatId: conversationId,
-              turnId: snap.turnId,
-              title,
-              harness: profile.kind,
-              status: snap.status,
-              replyText: snap.replyText.slice(0, 4000),
-            });
-            delivered = true;
-            if (timer) clearTimeout(timer);
-          } catch {
-            // Transient snapshot or delivery error: keep watching until terminal delivery succeeds.
-            scheduleNext();
-          } finally {
-            inFlight = false;
-          }
-        };
-
-        scheduleNext();
-      }
+      watch(context, { conversationId, ...dispatch });
       return {
         callId,
         isError: false,
