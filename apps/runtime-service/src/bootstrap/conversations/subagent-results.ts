@@ -10,6 +10,7 @@ import { createPromptService } from '@hi-harness/prompts';
 import { pendingChildren } from './subagent-pending.js';
 import type { StoredRecord } from '@hi-harness/storage';
 
+type ActivityIdentity = Pick<RuntimeSubagentActivity, 'activityId' | 'kind' | 'conversationId'>;
 type RecordValue = {
   activity: RuntimeSubagentActivity;
   context: RequestContext;
@@ -18,6 +19,8 @@ type RecordValue = {
   repeatedStart?: boolean;
   /** A start observed while the previous native result still awaits its receipt. */
   nextStart?: RuntimeSubagentActivity;
+  /** A terminal update has its own ID. Keep the start identity for replay detection. */
+  start?: ActivityIdentity;
   lastDeliveredRunId?: string;
   /** Older rows could inherit userRequested across unrelated interactions on the same thread. */
   requestedRunId?: string;
@@ -25,7 +28,7 @@ type RecordValue = {
   resultPath?: string;
   suppressed?: string;
 };
-function sameActivity(previous: RuntimeSubagentActivity, next: RuntimeSubagentActivity) {
+function sameActivity(previous: ActivityIdentity, next: ActivityIdentity) {
   return (
     previous.activityId === next.activityId &&
     previous.conversationId === next.conversationId &&
@@ -331,7 +334,9 @@ export function createSubagentResults(options: {
                       pending: true,
                       // Only a reused start can be retired as a replay. A distinct
                       // interaction may still be running after the parent finishes.
-                      ...(sameActivity(current.value.activity, next) && { repeatedStart: true }),
+                      ...(sameActivity(current.value.start ?? current.value.activity, next) && {
+                        repeatedStart: true,
+                      }),
                       lastDeliveredRunId: result.nativeId,
                     }
                   : settled,
@@ -393,9 +398,11 @@ export function createSubagentResults(options: {
         const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
         const prior = existing?.value.activity;
         const matchesPrior = prior && sameActivity(prior, activity);
+        const matchesStart =
+          !terminal && prior && sameActivity(existing?.value.start ?? prior, activity);
         // After the parent finishes, the execution layer no longer attaches an origin.
         // An unbound replay cannot supersede the recorded delegation or a saved result.
-        if (matchesPrior && !activity.parentRunId) return;
+        if ((matchesPrior || matchesStart) && !activity.parentRunId) return;
         const repeated =
           matchesPrior &&
           prior.parentRunId === activity.parentRunId &&
@@ -412,7 +419,11 @@ export function createSubagentResults(options: {
           prior?.conversationId === activity.conversationId
         ) {
           const next = existing.value.nextStart;
-          if (next && sameActivity(next, activity) && next.parentRunId === activity.parentRunId)
+          if (
+            next &&
+            sameActivity(next, activity) &&
+            (!activity.parentRunId || next.parentRunId === activity.parentRunId)
+          )
             return;
           if (!terminal) {
             await tx.put(collection, {
@@ -436,6 +447,7 @@ export function createSubagentResults(options: {
           existing.value.activity.conversationId === activity.conversationId
             ? existing.value
             : undefined;
+        const start = previous?.start ?? previous?.activity;
         // Preserve cancellation checks even when an interaction cannot establish usage ownership.
         const parentRunId = activity.parentRunId ?? existing?.value.activity.parentRunId;
         const userRequested =
@@ -460,9 +472,16 @@ export function createSubagentResults(options: {
               ? { requestedRunId }
               : {}),
             pending: true,
-            ...(!terminal &&
-              matchesPrior &&
-              existing?.value.lastDeliveredRunId && { repeatedStart: true }),
+            ...(start && (start.kind === 'started' || start.kind === 'interacted')
+              ? {
+                  start: {
+                    activityId: start.activityId,
+                    kind: start.kind,
+                    conversationId: start.conversationId,
+                  },
+                }
+              : {}),
+            ...(matchesStart && existing?.value.lastDeliveredRunId && { repeatedStart: true }),
             ...(existing?.value.lastDeliveredRunId
               ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }
               : {}),

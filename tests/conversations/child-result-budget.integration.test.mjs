@@ -694,3 +694,57 @@ for (const kind of ['started', 'interacted']) {
     assert.equal(f.isIdle(), true);
   });
 }
+
+for (const phase of ['before', 'after']) {
+  test(
+    'an unbound notification cannot erase the next owner ' + phase + ' the receipt',
+    async (t) => {
+      const f = await fixture(t);
+      const owner = { parentRunId: f.parentRunId, userRequested: true };
+      await f.observe('started', owner);
+      f.childResult('one');
+      f.loseReceipt();
+      await f.resume();
+      await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+      await f.observe('interacted', owner);
+      if (phase === 'after') await f.resume();
+      await f.observe('interacted');
+      await f.reopen();
+      f.childResult('two');
+      await f.resume();
+      await f.resume();
+      await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+      assert.deepEqual(
+        f.submissions.map((call) => call.source),
+        ['user', 'user', 'user'],
+      );
+      assert.deepEqual(f.errors, ['lost receipt']);
+      assert.equal(f.isIdle(), true);
+    },
+  );
+}
+
+for (const lost of [false, true]) {
+  test(
+    'replaying the start of a completed activity settles after restart: lost=' + lost,
+    async (t) => {
+      const f = await fixture(t);
+      const owner = { parentRunId: f.parentRunId, userRequested: true };
+      await f.observe('started', owner);
+      if (lost) f.loseReceipt();
+      await f.observe('completed');
+      await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+      await f.observe('started', owner);
+      if (lost) await f.observe('completed');
+      await f.reopen();
+      await f.resume();
+      await f.resume();
+      assert.equal(f.isIdle(), true);
+      assert.deepEqual(f.errors, lost ? ['lost receipt'] : []);
+      assert.deepEqual(
+        f.submissions.map((call) => call.source),
+        ['user', 'user'],
+      );
+    },
+  );
+}
