@@ -14,7 +14,7 @@ const usage = (n) => ({
   totalTokens: n * 110,
 });
 
-async function fixture(t, turns) {
+async function fixture(t, turns, onActivity) {
   const root = await mkdtemp(tmpdir() + '/hh-token-usage-');
   const command = root + '/fixture.mjs';
   await writeFile(
@@ -34,6 +34,9 @@ createInterface({ input: process.stdin }).on('line', line => {
     const turn = turns[n++];
     reply({ turn: { id } });
     send({ method: 'turn/started', params: { threadId: 'thread', turn: { id } } });
+    for (const activity of turn.activities ?? []) send({ method: 'item/completed', params: {
+      threadId: 'thread', ...activity,
+    } });
     for (const record of turn.records) send({ method: 'thread/tokenUsage/updated', params: {
       threadId: 'thread', turnId: id, ...record,
     } });
@@ -50,6 +53,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     await h.dispose();
     await rm(root, { recursive: true, force: true });
   });
+  if (onActivity) h.subscribeSubagents(onActivity);
   const session = await h.createConversation();
   return async (options) => {
     const handle = h.startRun(session.id, 'Synthetic usage probe', options);
@@ -122,4 +126,22 @@ test('Local run diagnostics identify the active Codex process and clear attribut
   assert.equal(ended.revision, started.revision + 1);
   assert.equal(ended.active, false);
   assert.equal(ended.conversation, undefined);
+});
+
+test('usage attribution preserves the original parent turn on a replayed child interaction', async (t) => {
+  const seen = [];
+  const item = { type: 'subAgentActivity', agentThreadId: 'child', kind: 'interacted', id: 'item' };
+  const run = await fixture(
+    t,
+    [{ records: [], activities: [{ item, turnId: 'earlier' }, { item }] }],
+    (activity) => seen.push(activity),
+  );
+  await run();
+  const activity = {
+    parentThreadId: 'thread',
+    childThreadId: 'child',
+    kind: 'interacted',
+    activityId: 'item',
+  };
+  assert.deepEqual(seen, [{ ...activity, nativeTurnId: 'earlier' }, activity]);
 });

@@ -1959,6 +1959,7 @@ export class CodexDriver implements DriverPort {
         parentThreadId: p.threadId,
         childThreadId: item.agentThreadId,
         activityId: item.id,
+        ...(typeof p.turnId === 'string' && p.turnId ? { nativeTurnId: p.turnId } : {}),
         kind: item.kind as SubagentActivity['kind'],
       });
     };

@@ -10,7 +10,10 @@ import { createPromptService } from '@hi-harness/prompts';
 import { pendingChildren } from './subagent-pending.js';
 import type { StoredRecord } from '@hi-harness/storage';
 
-type ActivityIdentity = Pick<RuntimeSubagentActivity, 'activityId' | 'kind' | 'conversationId'>;
+type ActivityIdentity = Pick<
+  RuntimeSubagentActivity,
+  'activityId' | 'kind' | 'conversationId' | 'nativeTurnId'
+>;
 type RecordValue = {
   activity: RuntimeSubagentActivity;
   context: RequestContext;
@@ -21,6 +24,8 @@ type RecordValue = {
   nextStart?: RuntimeSubagentActivity;
   /** A terminal update has its own ID. Keep the start identity for replay detection. */
   start?: ActivityIdentity;
+  /** Keep just the previous start while polling its successor. */
+  deliveredStart?: ActivityIdentity;
   lastDeliveredRunId?: string;
   /** Older rows could inherit userRequested across unrelated interactions on the same thread. */
   requestedRunId?: string;
@@ -28,11 +33,21 @@ type RecordValue = {
   resultPath?: string;
   suppressed?: string;
 };
+function identity({
+  activityId,
+  conversationId,
+  kind,
+  nativeTurnId,
+}: ActivityIdentity): ActivityIdentity {
+  return { activityId, conversationId, kind, ...(nativeTurnId ? { nativeTurnId } : {}) };
+}
+
 function sameActivity(previous: ActivityIdentity, next: ActivityIdentity) {
   return (
     previous.activityId === next.activityId &&
     previous.conversationId === next.conversationId &&
-    previous.kind === next.kind
+    previous.kind === next.kind &&
+    (!previous.nativeTurnId || !next.nativeTurnId || previous.nativeTurnId === next.nativeTurnId)
   );
 }
 
@@ -315,8 +330,11 @@ export function createSubagentResults(options: {
               )
                 return;
               const next = current.value.nextStart;
+              const start = current.value.start ?? current.value.activity;
+              const delivered = start.nativeTurnId ? { deliveredStart: identity(start) } : {};
               const settled = {
                 ...current.value,
+                ...delivered,
                 pending: false,
                 lastDeliveredRunId: result.nativeId,
                 ...(suppressed ? { suppressed } : {}),
@@ -328,13 +346,14 @@ export function createSubagentResults(options: {
                   ? {
                       context: origin,
                       activity: next,
+                      ...delivered,
                       ...(next.userRequested && next.parentRunId
                         ? { requestedRunId: next.parentRunId }
                         : {}),
                       pending: true,
                       // Only a reused start can be retired as a replay. A distinct
                       // interaction may still be running after the parent finishes.
-                      ...(sameActivity(current.value.start ?? current.value.activity, next) && {
+                      ...(sameActivity(start, next) && {
                         repeatedStart: true,
                       }),
                       lastDeliveredRunId: result.nativeId,
@@ -397,6 +416,20 @@ export function createSubagentResults(options: {
         // A terminal notification can omit the parent. A new interaction must prove its own origin.
         const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
         const prior = existing?.value.activity;
+        // A delayed native item can arrive during a different platform Run.
+        // Its current host origin cannot replace a delegation we already know.
+        if (!terminal && existing && activity.nativeTurnId) {
+          const { start, nextStart, deliveredStart } = existing.value;
+          if (
+            [prior, start, nextStart, deliveredStart].some(
+              (known) =>
+                known &&
+                known.nativeTurnId === activity.nativeTurnId &&
+                sameActivity(known, activity),
+            )
+          )
+            return;
+        }
         const matchesPrior = prior && sameActivity(prior, activity);
         const matchesStart =
           !terminal && prior && sameActivity(existing?.value.start ?? prior, activity);
@@ -419,6 +452,9 @@ export function createSubagentResults(options: {
           prior?.conversationId === activity.conversationId
         ) {
           const next = existing.value.nextStart;
+          // Even without a native turn, replaying the original start in its
+          // own parent must not displace a distinct queued interaction.
+          if (next && matchesStart && prior.parentRunId === activity.parentRunId) return;
           if (
             next &&
             sameActivity(next, activity) &&
@@ -474,13 +510,12 @@ export function createSubagentResults(options: {
             pending: true,
             ...(start && (start.kind === 'started' || start.kind === 'interacted')
               ? {
-                  start: {
-                    activityId: start.activityId,
-                    kind: start.kind,
-                    conversationId: start.conversationId,
-                  },
+                  start: identity(start),
                 }
               : {}),
+            ...(existing?.value.deliveredStart && {
+              deliveredStart: existing.value.deliveredStart,
+            }),
             ...(matchesStart && existing?.value.lastDeliveredRunId && { repeatedStart: true }),
             ...(existing?.value.lastDeliveredRunId
               ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }

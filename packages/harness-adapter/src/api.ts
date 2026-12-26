@@ -234,6 +234,8 @@ export interface NativeSessionBindings {
 }
 /** Native descendant activity belongs to a parent thread, independent of a host Run. */
 export interface SubagentActivity {
+  /** Native parent turn reported by the driver, independent of the active platform Run. */
+  nativeTurnId?: string;
   parentThreadId: string;
   childThreadId: string;
   activityId: string;

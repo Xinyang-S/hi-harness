@@ -748,3 +748,58 @@ for (const lost of [false, true]) {
     },
   );
 }
+
+for (const lost of [false, true]) {
+  for (const replay of ['old start', 'next interaction']) {
+    test(
+      'the native identity survives a borrowed parent for ' + replay + ', lost=' + lost,
+      async (t) => {
+        const f = await fixture(t);
+        const user = { parentRunId: f.parentRunId, userRequested: true, nativeTurnId: 'original' };
+        const first = { ...user, activityId: 'start-one' };
+        const second = { ...user, activityId: 'interact-two' };
+        await f.observe('started', first);
+        if (lost) f.loseReceipt();
+        await f.observe('completed', { activityId: 'done-one' });
+        await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+        await f.observe('interacted', second);
+        const borrowed = { parentRunId: (await f.turns())[1].runId, userRequested: false };
+        if (replay === 'old start') await f.observe('started', first);
+        else await f.observe('interacted', { ...second, ...borrowed });
+        f.clearHistory();
+        await f.resume();
+        await f.resume();
+        assert.equal(f.isIdle(), false);
+        await f.reopen();
+        f.childResult('two');
+        await f.resume();
+        await t.waitFor(async () => assert.equal((await f.turns()).length, 3));
+        await t.waitFor(async () => assert.equal((await f.turns())[2].state, 'succeeded'));
+        assert.deepEqual(
+          f.submissions.map((call) => call.source),
+          ['user', 'user', 'user'],
+        );
+        assert.deepEqual(f.errors, lost ? ['lost receipt'] : []);
+        assert.equal(f.isIdle(), true);
+      },
+    );
+  }
+}
+
+test('a different native turn can reuse an activity ID for background work', async (t) => {
+  const f = await fixture(t);
+  await f.observe('started', {
+    parentRunId: f.parentRunId,
+    userRequested: true,
+    nativeTurnId: 'first',
+  });
+  await f.reopen();
+  const parentRunId = await f.redelegate(false);
+  await f.observe('started', { parentRunId, userRequested: false, nativeTurnId: 'second' });
+  await f.observe('completed');
+  await t.waitFor(async () =>
+    assert.equal((await f.turns())[2]?.reason, 'background_budget_exhausted'),
+  );
+  assert.equal(f.submissions.length, 2);
+  assert.deepEqual(f.errors, []);
+});

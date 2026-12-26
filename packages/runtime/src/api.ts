@@ -150,6 +150,8 @@ export interface RuntimeProfileConfiguration extends RuntimeProfile {
   }>;
 }
 export interface RuntimeSubagentActivity {
+  /** Native parent turn reported by the driver, independent of the active platform Run. */
+  nativeTurnId?: string;
   profileId: string;
   conversationId: string;
   parentRunId?: string;
