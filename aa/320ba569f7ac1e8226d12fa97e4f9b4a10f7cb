@@ -1,0 +1,67 @@
+apps/desktop/README.md
+  s_8cc84325b436aa::t_8843ced0dd5def 31,151,209,394,396,406
+apps/runtime-service/README.md
+  s_8cc84325b436aa::t_e0ddddf5bb1063 42,64,66,94,100,116,118,149,163,165
+apps/website/README.md
+  s_8cc84325b436aa::t_03e5137f101105 9
+packages/client-sdk/README.md
+  s_8cc84325b436aa::t_9dc90659f22fff 34,38,103,105,107
+packages/context/README.md
+  s_8cc84325b436aa::t_52dfb6041b4f39 29
+packages/contracts/README.md
+  s_8cc84325b436aa::t_d61dd0984bdd21 27,29,62,122
+packages/conversations/README.md
+  s_8cc84325b436aa::t_9e2e46936b0e1d 15,95,163
+packages/events/README.md
+  s_8cc84325b436aa::t_76ee383d278b89 41
+packages/gateway/README.md
+  s_8cc84325b436aa::t_b21f4e50f318b3 13,51,53,55,79,105,107,109,136
+packages/goals/README.md
+  s_8cc84325b436aa::t_3445a6a5973674 48
+packages/identity/README.md
+  s_8cc84325b436aa::t_a8a2dd599f7d3b 9,11
+packages/memory/README.md
+  s_8cc84325b436aa::t_b250c2d313844c 7,47,60,84,86,88,94,102
+packages/notifications/README.md
+  s_8cc84325b436aa::t_0626c258dcc868 3
+packages/observability/README.md
+  s_8cc84325b436aa::t_ca9f0d51cecbae 11
+packages/plugin-sdk/README.md
+  s_8cc84325b436aa::t_ec446a997c33c6 34,67,71,79
+packages/storage/README.md
+  s_8cc84325b436aa::t_c8bc4017ac1457 23,37
+packages/tools/README.md
+  s_8cc84325b436aa::t_3dd19ea4d8bc3c 57,91
+plugins/agent-definitions/local/README.md
+  s_8cc84325b436aa::t_4e8ca821047dfd 9
+plugins/decisions/jev/README.md
+  s_8cc84325b436aa::t_4ecf5bdd60a0b0 10
+plugins/decisions/llm/README.md
+  s_8cc84325b436aa::t_6a0113816b442b 7
+plugins/extensions/devtools/README.md
+  s_8cc84325b436aa::t_075f96bfad7f0b 5
+plugins/pets/blue-cat/README.md
+  s_8cc84325b436aa::t_881c7b55fa1acc 5
+plugins/pets/classic/README.md
+  s_8cc84325b436aa::t_6527dafaad1a9d 5
+plugins/pets/fox-homie/README.md
+  s_8cc84325b436aa::t_71a326e36ea97c 3
+plugins/pets/hi/README.md
+  s_8cc84325b436aa::t_eb2c0771d81351 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "aa320ba569f7ac1e8226d12fa97e4f9b4a10f7cb",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
