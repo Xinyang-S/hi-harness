@@ -1,0 +1,57 @@
+apps/runtime-service/README.md
+  s_8cc84325b436aa::t_ba9206bf9e4f20 54,58
+apps/runtime-service/src/bootstrap/application.ts
+  s_8cc84325b436aa::t_43ebbbbd95362d 542
+apps/runtime-service/src/bootstrap/goals/desktop-goals.ts
+  s_8cc84325b436aa::t_364be1cad836d0 80-82
+apps/runtime-service/src/bootstrap/goals/goal-default-schedules.ts
+  s_8cc84325b436aa::t_a8341213e0cabe 22-26,69,172-173,176,178-180,183-191,294-303,324
+apps/runtime-service/src/bootstrap/runtime.ts
+  s_8cc84325b436aa::t_50d592dbd969e2 612-617
+apps/runtime-service/src/bootstrap/schedules/default-schedules.ts
+  s_8cc84325b436aa::t_7c225c1a6e082b 16-19
+docs/developers/request.md
+  s_8cc84325b436aa::t_c730e166d36d2b 108-109
+docs/zh/developers/request.md
+  s_8cc84325b436aa::t_914f1bc7d7199c 108-109
+packages/goals/README.md
+  s_8cc84325b436aa::t_e8ac65afd83a3b 28
+packages/goals/src/followups.ts
+  s_8cc84325b436aa::t_dc3126fce2f49c 295-296
+packages/goals/src/mutation-effects.ts
+  s_8cc84325b436aa::t_a434f37dce2586 6
+packages/goals/src/operations.ts
+  s_8cc84325b436aa::t_e79b6c7f3e60b2 48-55,156,159,162
+packages/storage/README.md
+  s_8cc84325b436aa::t_4453f9064e22d9 19
+packages/storage/src/api.ts
+  s_8cc84325b436aa::t_3aef9e93972ffb 374-384,386-387
+packages/storage/src/index.ts
+  s_8cc84325b436aa::t_592bc857dcdbbb 4-5
+packages/storage/src/planners/planning-planner.ts
+  s_8cc84325b436aa::t_d3eb050ca00c8a 17-18,314-324
+packages/tools/README.md
+  s_8cc84325b436aa::t_01f87e5e397d2e 21
+packages/tools/src/goal-tool-service.ts
+  s_8cc84325b436aa::t_c50712534a1eba 192-194
+tests/goals/goal-schedule-crash.mjs
+  s_8cc84325b436aa::t_05d81f4b9625ee 1-53
+tests/goals/goal-schedule-recovery.integration.test.mjs
+  s_8cc84325b436aa::t_4e33e00a74523a 3-5,7-8,13-17,42,96,315-497
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e26fc7a40422c445757b52373e238442c8b75794",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
