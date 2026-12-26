@@ -1,0 +1,21 @@
+packages/scheduler/src/service.ts
+  s_8cc84325b436aa::t_f544d0a5534f1d 403-426,442,536-538,540-541,543
+tests/scheduler/schedule-delivery-recovery.integration.test.mjs
+  s_8cc84325b436aa::t_c7ff6266870c9a 114-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "854b9e79ab6d4f49a16a7283793e71e0bde3d77b",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
