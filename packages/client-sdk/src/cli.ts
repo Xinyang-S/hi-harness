@@ -18,6 +18,7 @@ import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
 
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
+const sidechatUsage = 'hh sidechat list [--limit 1..100] [--before CURSOR] [--archived] [--json]';
 const usage = `Usage
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
   hh plugin list                                           List plugins for the selected assistant
@@ -41,6 +42,10 @@ const usage = `Usage
   hh device clear-pairing
   hh device list
   hh device revoke <deviceId>
+
+  ${sidechatUsage}
+    List unarchived sidechats for this Agent (default 20). Use --archived for archived chats only.
+    Handoff shows what Main Chat received or reported. It cannot confirm the user read it.
 
 Set HH_URL and HH_API_TOKEN to connect. Set HH_AGENT_ID to select an Agent.
 For multi-device commands, set HH_ACCOUNT_TOKEN for the formal account session and HH_API_TOKEN for the host credential.
@@ -125,6 +130,58 @@ async function generate(args: string[]) {
   return entries
     ? { status: 'generated', ...receipt, entries }
     : { status: 'timed_out', ...receipt };
+}
+
+async function listSidechats(command: string | undefined, args: string[]) {
+  const usageError = () => new Error('Usage: ' + sidechatUsage);
+  if (command !== 'list') throw usageError();
+  const { values, tokens } = parseArgs({
+    args,
+    tokens: true,
+    options: {
+      limit: stringOption,
+      before: stringOption,
+      archived: { type: 'boolean' },
+      json: { type: 'boolean' },
+    },
+  });
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== 'option' || seen.has(token.name)) throw usageError();
+    seen.add(token.name);
+  }
+  const limit = count(values.limit ?? '20', '--limit', 1, 100);
+  const { before } = values;
+  if (before !== undefined && (!before.trim() || before.length > 160))
+    throw new Error('--before requires a cursor of 1 to 160 characters');
+
+  const page = await clients().chat.sidechats({
+    limit,
+    ...(before ? { before } : {}),
+    archived: values.archived ?? false,
+  });
+  return {
+    sessions: page.sessions.map(
+      ({ conversationId, profileId, archived, status, createdAt, updatedAt, handoff }) => ({
+        conversationId,
+        profileId,
+        archived,
+        status,
+        createdAt,
+        updatedAt,
+        handoff: handoff && {
+          status: handoff.status,
+          ...(handoff.status !== 'pending' && {
+            turnId: handoff.turnId,
+            receivedAt: handoff.receivedAt,
+          }),
+          ...(handoff.status === 'reported' && { reportedAt: handoff.reportedAt }),
+        },
+      }),
+    ),
+    pendingOrigins: page.pendingOrigins,
+    nextCursor: page.nextCursor,
+  };
 }
 
 function recallMode(value: string): RecallMode {
@@ -504,6 +561,10 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'memory' && command === 'recall') {
     console.log(JSON.stringify(await recall(args)));
+    return;
+  }
+  if (group === 'sidechat') {
+    console.log(JSON.stringify(await listSidechats(command, args)));
     return;
   }
   let result;

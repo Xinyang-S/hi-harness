@@ -211,6 +211,20 @@ With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TO
 ```sh
 ./hh memory generate --profile codex --text "Project Cedarviolet uses checklist R17 for each release."
 ./hh memory recall --query "Cedarviolet checklist" --mode keyword
+```
+
+Use `./hh sidechat list` to check the selected Agent's unarchived sidechats without opening them or marking results read. Add `--archived` for archived chats only. Each call returns one JSON page with or without `--json`. The default limit is 20 (range 1–100). When `nextCursor` is present, repeat the same command with `--before="<nextCursor>"` even if `sessions` is empty. `pendingOrigins` counts chats on this page whose origin the Runtime could not verify. Invalid arguments or a failed request produce an error on stderr and exit code 1.
+
+Each session lists its conversation ID, profile, archive state, creation time and any available activity status and update time. For work dispatched by Main Chat, `handoff.status` describes the original task. A result may be awaiting receipt (`pending`), saved in Main Chat (`received`) or reported by Main Chat (`reported`). Later turns can have a different status. Handoff cannot confirm notification delivery or whether you read the result.
+
+```sh
+./hh sidechat list --limit 5 --json
+./hh sidechat list --archived
+```
+
+To send a message to Main Chat, run the following command.
+
+```sh
 ./hh chat send --profile codex --text "Which checklist does Project Cedarviolet use?"
 ```
 

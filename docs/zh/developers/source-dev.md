@@ -211,6 +211,20 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 ```sh
 ./hh memory generate --profile codex --text "Cedarviolet 项目每次发布使用 R17 检查清单。"
 ./hh memory recall --query "Cedarviolet 检查清单" --mode keyword
+```
+
+用 `./hh sidechat list` 查看所选 Agent 的未归档旁聊。命令不会打开会话或将结果标为已读。加上 `--archived` 只查看已归档旁聊。每次返回一页 JSON，可省略 `--json`。默认每页 20 条，范围为 1–100。只要返回了 `nextCursor`，即使 `sessions` 为空，也可在原命令后追加 `--before="<nextCursor>"` 继续翻页。`pendingOrigins` 表示本页中 Runtime 尚未核实来源的旁聊数。参数无效或请求失败时，命令向标准错误输出原因，并以状态码 1 退出。
+
+每条旁聊列出会话 ID、执行器配置 ID、归档状态和创建时间，有活动状态和更新时间时一并显示。对于主聊派发的任务，`handoff.status` 表示原任务的交接进度。它可以是待接收（`pending`）、主聊已保存结果（`received`）或主聊已写出汇报（`reported`）。后续轮次的状态可能不同。交接记录无法证明通知已送达或用户已读。
+
+```sh
+./hh sidechat list --limit 5 --json
+./hh sidechat list --archived
+```
+
+如需在主聊发送消息，请运行以下命令。
+
+```sh
 ./hh chat send --profile codex --text "Cedarviolet 项目使用哪份检查清单？"
 ```
 
