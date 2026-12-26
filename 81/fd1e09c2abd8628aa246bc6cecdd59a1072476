@@ -1,0 +1,21 @@
+packages/model-usage/tests/model-usage.integration.test.mjs
+  s_8cc84325b436aa::t_5d62393f125a40 95-130
+packages/storage/src/planners/stats-planner.ts
+  s_8cc84325b436aa::t_f7a3bb25719911 287-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "81fd1e09c2abd8628aa246bc6cecdd59a1072476",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
