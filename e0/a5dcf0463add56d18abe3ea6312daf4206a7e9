@@ -1,0 +1,27 @@
+docs/developers/request.md
+  s_8cc84325b436aa::t_37ca0dc20b102d 80
+docs/zh/developers/request.md
+  s_8cc84325b436aa::t_7d8cc77c50a903 80
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_85ad2ee4a6b772 78,2919-2923,2930-2936
+packages/conversations/src/sidechat-handoffs.ts
+  s_8cc84325b436aa::t_4ddafbd2178cfe 84,89-97
+tests/conversations/conversation-runtime.integration.test.mjs
+  s_8cc84325b436aa::t_eae2c8118d435f 64,78-79,158,685,723,795-796,799-802,819-833,883-893
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e0a5dcf0463add56d18abe3ea6312daf4206a7e9",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
