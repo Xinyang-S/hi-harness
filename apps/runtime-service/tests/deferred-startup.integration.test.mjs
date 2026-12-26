@@ -82,6 +82,35 @@ async function until(predicate, msg = 'condition timeout') {
   }
 }
 
+test('health stays live during synchronous startup and withdraws readiness before a storage restart', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hh-health-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const runtimeConfigPath = join(root, 'native-profiles.json');
+  await writeFile(runtimeConfigPath, '{"profiles":[]}\n');
+  const config = makeConfig(root, join(root, 'data'), { runtimeConfigPath });
+  config.gateway.port = await allocateFreePort();
+  const readHealth = async () => {
+    const res = await fetch('http://127.0.0.1:' + config.gateway.port + '/healthz');
+    assert.equal(res.status, 200);
+    const health = await res.json();
+    assert.equal(health.service, 'hi-harness');
+    assert.equal(health.status, 'ok');
+    return health;
+  };
+  let starting;
+  const service = await startRuntimeService(config, {
+    installedPlugins: await createCatalog(root),
+    async startLocalRuntimes() {
+      starting = await readHealth();
+    },
+  });
+  t.after(() => service.stop());
+  assert.equal(starting.ready, false);
+  assert.deepEqual(await readHealth(), { ...starting, ready: true });
+  service.beginStorageRestart();
+  assert.deepEqual(await readHealth(), starting);
+});
+
 test('deferBackgroundStartup registers local runtimes synchronously, starts them asynchronously, and aborts cleanly on stop()', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'hh-deferred-local-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -143,6 +172,8 @@ test('deferBackgroundStartup registers local runtimes synchronously, starts them
   assert.ok(profileItems.some((p) => p.profileId === 'local-opencode'));
 
   await bgStarted.promise;
+  const health = await fetch(service.url + '/healthz');
+  assert.equal((await health.json()).ready, true);
   assert.ok(capturedSignal instanceof AbortSignal);
   assert.equal(capturedSignal.aborted, false);
 
