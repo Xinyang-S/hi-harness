@@ -33,11 +33,12 @@ function send(watch, port, message) {
 }
 async function listen(watch, binding, dest) {
   try {
-    await watch.link.request('watch', binding, { destination: dest }, (data) => {
+    const snapshot = (data) => {
       if (watches.get(watch.key) !== watch) return;
+      const id = data.sidechat?.conversationId;
+      if (watch.refresh && !id) return;
       const previous = watch.snapshot;
       watch.snapshot = data;
-      const id = data.sidechat?.conversationId;
       if (id && previous?.sidechat?.conversationId !== id && dest.kind === 'temporary')
         void session.set({ ['sidechat-route:' + bindingKey(binding) + '/' + id]: dest.key });
       const unchanged = previous && samePage(previous, data);
@@ -51,12 +52,16 @@ async function listen(watch, binding, dest) {
         ? { type: 'progress', progress: data.progress }
         : { type: 'snapshot', data };
       for (const port of watch.members.keys()) send(watch, port, message);
-    });
+    };
+    // A first send or model selection can arrive before the empty one-shot watch finishes.
+    do {
+      watch.refresh = false;
+      await watch.link.request('watch', binding, { destination: dest }, snapshot);
+    } while (watch.refresh && watches.get(watch.key) === watch);
   } catch (e) {
     for (const port of watch.members.keys())
       send(watch, port, { type: 'offline', code: e.message });
   } finally {
-    // An empty temporary chat is a one-shot snapshot. Its first send opens a fresh watch.
     close(watch);
   }
 }
@@ -90,6 +95,14 @@ export function watchPanel(port, validDest) {
       current = undefined;
     }
     if (current) {
+      if (
+        m.dest.kind === 'temporary' &&
+        current.members.has(port) &&
+        !current.snapshot?.sidechat?.conversationId
+      ) {
+        current.refresh = true;
+        current.snapshot = undefined;
+      }
       current.members.set(port, m.generation);
       if (current.snapshot) send(current, port, { type: 'snapshot', data: current.snapshot });
       return;
