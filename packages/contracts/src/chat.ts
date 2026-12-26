@@ -165,7 +165,7 @@ export type RunTrigger =
       sourceId: string;
       summary: string;
       /** Host-verified usage attribution only. This never grants human authority. */
-      userAction?: 'task_confirmation' | 'goal_edit' | 'task_edit';
+      userAction?: 'task_confirmation' | 'goal_edit' | 'task_edit' | 'restart_reply';
     }
   | { kind: 'session'; conversationId: string; summary: string; runId?: string };
 /** 消息真实来源；role 记录对话职责，origin 记录来自谁，由平台赋值。 */

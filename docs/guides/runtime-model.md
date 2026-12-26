@@ -101,6 +101,8 @@ Open **Model usage → Background quota** in Settings to see the current cycle's
 
 When you approve a task or send feedback on its confirmation card, the resulting work counts toward user usage. It can start even if the background quota is exhausted. If you manually pause automatic work or pause the goal, the saved answer waits until you resume.
 
+If the app restarts while answering a message you sent in Main Chat, a side chat, or a goal, it checks the original run first. If it needs a new turn to finish the reply, that turn counts as user usage and can start even when the background quota is exhausted. A manual pause still applies. Cancelling your request stops this recovery.
+
 Changes you make on the Goals or Tasks page update the conversation without starting a new run. An edit never changes which quota applies to work already in progress.
 
 ## Harness setup by provider

@@ -1145,6 +1145,9 @@ export function createManagedConversationService(
               kind: 'platform',
               sourceId: 'hh.wake-continue',
               summary: 'Resume interrupted work',
+              // Only the first reply repair for a verified human turn inherits user usage.
+              // A subsequent wake interruption is an automatic retry.
+              ...(restartInterrupted && { userAction: 'restart_reply' as const }),
             },
           },
           message,

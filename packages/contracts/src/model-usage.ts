@@ -29,7 +29,8 @@ export function modelUsageSourceForTrigger(trigger: RunTrigger | undefined): Mod
     case 'platform':
       return trigger.userAction === 'task_confirmation' ||
         trigger.userAction === 'goal_edit' ||
-        trigger.userAction === 'task_edit'
+        trigger.userAction === 'task_edit' ||
+        trigger.userAction === 'restart_reply'
         ? 'user'
         : 'background';
     case 'event':
