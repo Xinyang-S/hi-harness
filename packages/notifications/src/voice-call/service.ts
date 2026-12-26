@@ -299,6 +299,7 @@ export function createVoiceCallService(
 
   let closed = false;
   const scheduledTimers = new Map<string, RequestContext>();
+  const restoringPolls = new Set<string>();
   const inFlight = new Map<string, Promise<void>>();
   const controllers = new Set<AbortController>();
   const principalLocks = new Map<string, Promise<void>>();
@@ -351,11 +352,16 @@ export function createVoiceCallService(
     if (closed) return;
     deps.cancel(context, key);
     scheduledTimers.set(key, context);
-    deps.schedule(context, key, atIso, () => {
+    try {
+      deps.schedule(context, key, atIso, () => {
+        scheduledTimers.delete(key);
+        if (closed) return;
+        return trackWork(key, callback);
+      });
+    } catch (error) {
       scheduledTimers.delete(key);
-      if (closed) return;
-      return trackWork(key, callback);
-    });
+      throw error;
+    }
   }
 
   function cancelTimer(context: RequestContext, key: string): void {
@@ -2103,11 +2109,23 @@ export function createVoiceCallService(
       }
       await retireFromActiveIndex(context, retiredIds);
       if (missingPolls && !closed) {
-        // A final poll can retire a still-placed call while resume is reading its snapshot.
-        const index = await tx(context, (t) =>
-          t.get<CallIdIndex>(ACTIVE_INDEX_COLLECTION, context.principalId),
-        );
-        for (const id of index?.value.ids ?? []) missingPolls.get(id)?.();
+        // Reserve each missing poll across the index read. Otherwise a second resume could
+        // restore and finish the poll before this one receives the stale index.
+        for (const id of missingPolls.keys()) {
+          const key = statusTimerKey(context, id);
+          if (restoringPolls.has(key) || hasStatusPoll(context, id)) missingPolls.delete(id);
+          else restoringPolls.add(key);
+        }
+        if (!missingPolls.size) return;
+        try {
+          // A final poll can retire a still-placed call while resume is reading its snapshot.
+          const index = await tx(context, (t) =>
+            t.get<CallIdIndex>(ACTIVE_INDEX_COLLECTION, context.principalId),
+          );
+          for (const id of index?.value.ids ?? []) missingPolls.get(id)?.();
+        } finally {
+          for (const id of missingPolls.keys()) restoringPolls.delete(statusTimerKey(context, id));
+        }
       }
     },
 
