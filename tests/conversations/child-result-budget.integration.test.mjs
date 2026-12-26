@@ -1146,14 +1146,14 @@ for (const kind of ['started', 'interacted']) {
       'an unversioned replay of a stable ' + kind + ' keeps its event owner, turn ' + initialTurn,
       async (t) => {
         const f = await fixture(t, 'event');
-        const item = { activityId: 'original-item', stableItemId: true };
+        const item = { activityId: 'original-item', activityIdKind: 'item' };
         const event = { parentRunId: f.parentRunId, userRequested: false };
         await f.observe(kind, { ...item, ...event, nativeTurnId: initialTurn });
         await f.observe('interacted', {
           ...event,
           activityId: 'steer',
           nativeTurnId: 'original',
-          stableItemId: true,
+          activityIdKind: 'item',
         });
         await f.reopen();
         const parentRunId = await f.redelegate(true);
@@ -1176,21 +1176,21 @@ for (const kind of ['started', 'interacted']) {
   }
 }
 
-for (const stableItemId of [true, undefined]) {
-  test('a reused item can identify a new delegation, stable=' + stableItemId, async (t) => {
+for (const activityIdKind of ['item', undefined]) {
+  test('a reused item can identify a new delegation, identity=' + activityIdKind, async (t) => {
     const f = await fixture(t, 'event');
     await f.observe('started', {
-      stableItemId,
+      activityIdKind,
       parentRunId: f.parentRunId,
       userRequested: false,
-      nativeTurnId: stableItemId && 'first',
+      nativeTurnId: activityIdKind && 'first',
     });
     const parentRunId = await f.redelegate(true);
     await f.observe('started', {
-      stableItemId,
+      activityIdKind,
       parentRunId,
       userRequested: true,
-      nativeTurnId: stableItemId && 'second',
+      nativeTurnId: activityIdKind && 'second',
     });
     await f.observe('completed');
     await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
@@ -1199,5 +1199,56 @@ for (const stableItemId of [true, undefined]) {
       ['background', 'user', 'user'],
     );
     assert.deepEqual(f.errors, []);
+  });
+}
+
+for (const kind of ['started', 'interacted']) {
+  test('an unversioned stable ' + kind + ' cannot borrow a new parent after upgrade', async (t) => {
+    const f = await fixture(t);
+    await f.observe(kind, { parentRunId: f.parentRunId, userRequested: true });
+    await f.legacy(true);
+    await f.reopen();
+    const parentRunId = await f.redelegate(true);
+    await f.observe(kind, { activityIdKind: 'item', parentRunId, userRequested: true });
+    await f.reopen();
+    await f.observe('completed');
+    await f.resume();
+    await t.waitFor(async () => {
+      const turn = (await f.turns())[2];
+      assert.ok(turn?.reason || turn?.state === 'succeeded');
+    });
+    assert.equal((await f.turns())[2].reason, 'background_budget_exhausted');
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['user', 'user'],
+    );
+    assert.deepEqual(f.errors, []);
+  });
+}
+
+for (const lost of [false, true]) {
+  test('a reused running status can outlive its parent across restart, lost=' + lost, async (t) => {
+    const f = await fixture(t);
+    const running = { activityIdKind: 'status', activityId: 'running', userRequested: true };
+    await f.observe('started', { ...running, parentRunId: f.parentRunId });
+    if (lost) f.loseReceipt();
+    await f.observe('completed');
+    await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+    const parentRunId = await f.redelegate(true, 2);
+    await f.observe('started', { ...running, parentRunId });
+    f.clearHistory();
+    await f.reopen();
+    await f.resume();
+    await f.resume();
+    assert.equal(f.isIdle(), false);
+    f.childResult('two');
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[3]?.state, 'succeeded'));
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['user', 'user', 'user', 'user'],
+    );
+    assert.deepEqual(f.errors, lost ? ['lost receipt'] : []);
+    assert.equal(f.isIdle(), true);
   });
 }

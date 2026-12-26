@@ -98,17 +98,17 @@ export async function createHarnessRuntime(
     if (owner.kind !== 'conversation') return;
     const active = toolOrigins.get(parent.session.runtimeSessionId);
     const run = active && runs.get(active.runId);
+    const isInput = activity.kind === 'started' || activity.kind === 'interacted';
+    const activityIdKind =
+      profile.kind === 'codex' ? 'item' : profile.kind === 'opencode' ? 'status' : undefined;
     const deliver = (origin?: ToolOrigin) => {
       void options
         .onSubagentActivity?.(trusted, {
           ...activity,
-          ...(profile.kind === 'codex' &&
-          (activity.kind === 'started' || activity.kind === 'interacted')
-            ? { stableItemId: true as const }
-            : {}),
+          ...(isInput && activityIdKind ? { activityIdKind } : {}),
           profileId: profile.profileId,
           conversationId: owner.conversationId,
-          ...(origin && (activity.kind === 'started' || activity.kind === 'interacted')
+          ...(origin && isInput
             ? { parentRunId: origin.runId, userRequested: origin.trigger?.kind === 'human' }
             : {}),
         })

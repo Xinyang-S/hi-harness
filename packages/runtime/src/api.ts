@@ -150,8 +150,8 @@ export interface RuntimeProfileConfiguration extends RuntimeProfile {
   }>;
 }
 export interface RuntimeSubagentActivity {
-  /** The driver identifies a native input item, not a reusable child status. */
-  stableItemId?: true;
+  /** Codex identifies input items. OpenCode can reuse a status ID across inputs. */
+  activityIdKind?: 'item' | 'status';
   /** Native parent turn reported by the driver, independent of the active platform Run. */
   nativeTurnId?: string;
   profileId: string;

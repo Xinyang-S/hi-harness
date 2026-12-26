@@ -3405,7 +3405,7 @@ for (const outcome of ['accepted', 'rejected', 'unknown']) {
           activity.activityId,
           activity.parentRunId,
           activity.userRequested,
-          activity.stableItemId,
+          activity.activityIdKind,
         ]);
       },
       acknowledge(notify) {
@@ -3424,10 +3424,10 @@ for (const outcome of ['accepted', 'rejected', 'unknown']) {
     const expected =
       outcome !== 'accepted' ? [undefined, undefined] : [runtimes.calls[0].runId, true];
     assert.deepEqual(observed, [
-      ['old', undefined, undefined, true],
-      ['first', ...expected, true],
-      ['second', ...expected, true],
-      ['unversioned', ...expected, true],
+      ['old', undefined, undefined, 'item'],
+      ['first', ...expected, 'item'],
+      ['second', ...expected, 'item'],
+      ['unversioned', ...expected, 'item'],
       ['done', undefined, undefined, undefined],
     ]);
   });

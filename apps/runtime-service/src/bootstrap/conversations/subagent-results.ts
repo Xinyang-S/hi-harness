@@ -173,11 +173,13 @@ export function createSubagentResults(options: {
                   }
                   throw error;
                 }));
+            // An OpenCode running status is reused for each delegation. Its
+            // history returns null while the latest input is awaiting a reply.
             const repeatedResult =
               record.repeatedStart &&
-              (!result ||
-                result.status === 'unknown' ||
-                result.nativeId === record.lastDeliveredRunId);
+              (result
+                ? result.status === 'unknown' || result.nativeId === record.lastDeliveredRunId
+                : record.activity.activityIdKind !== 'status');
             if (missingThread || repeatedResult) {
               // A repeated start alone cannot keep a completed parent polling forever.
               // While the parent is running the child may still produce a second result.
@@ -450,7 +452,7 @@ export function createSubagentResults(options: {
         // A delayed native item can arrive during a different platform Run.
         // Its current host origin cannot replace a delegation we already know.
         const receipt =
-          activity.nativeTurnId || activity.stableItemId
+          activity.nativeTurnId || activity.activityIdKind === 'item'
             ? activityReceipt(id, context.principalId, activity, activity.nativeTurnId ?? null)
             : undefined;
         if (receipt && (await tx.get(activityReceipts, receipt))) return;
@@ -461,10 +463,23 @@ export function createSubagentResults(options: {
             await tx.put(activityReceipts, { id: receipt, expectedRevision: null, value: true });
           // A replay can omit the turn even when the original item included
           // it. Only unversioned inputs consult this additional receipt.
-          if (activity.stableItemId && activity.nativeTurnId) {
+          if (activity.activityIdKind === 'item' && activity.nativeTurnId) {
             const item = activityReceipt(id, context.principalId, activity, null);
             if (!(await tx.get(activityReceipts, item)))
               await tx.put(activityReceipts, { id: item, expectedRevision: null, value: true });
+          }
+        }
+        // Older rows predate item receipts. Recover only identities the
+        // stored thread still proves, without borrowing the active parent.
+        if (activity.activityIdKind === 'item' && !activity.nativeTurnId && existing) {
+          const { start, deliveredStart, nextStart } = existing.value;
+          if (
+            [prior, start, deliveredStart, nextStart].some(
+              (item) => item && sameActivity(item, activity),
+            )
+          ) {
+            await rememberActivity();
+            return;
           }
         }
         if (!terminal && existing && prior?.conversationId === activity.conversationId) {
