@@ -1,0 +1,19 @@
+tests/harness/harness-installations.integration.test.mjs
+  s_8cc84325b436aa::t_5cad085fefbfe6 1078-1089,1111,1142,1149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d72484a9ef7bfe82c5ffe2b1ebdf96fb2f0dd9de",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
