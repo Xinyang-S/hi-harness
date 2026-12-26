@@ -1,0 +1,34 @@
+docs/zh/developers/source-dev.md
+  s_8cc84325b436aa::t_1f422a93c61514 207-220
+apps/runtime-service/src/bootstrap/application.ts
+  s_8cc84325b436aa::t_00c26eb176a0be 694-699,3394,3499-3500,3506,3514,3569
+packages/client-sdk/src/cli.ts
+  s_8cc84325b436aa::t_9acb60c8049973 296
+  s_8cc84325b436aa::t_aeeda71ed968be 47-51,97-143,559
+apps/runtime-service/tests/deferred-startup.integration.test.mjs
+  s_8cc84325b436aa::t_60634ed1823564 85-113,175-176
+packages/gateway/src/api.ts
+  s_8cc84325b436aa::t_00c26eb176a0be 73-74,192,196
+docs/developers/source-dev.md
+  s_8cc84325b436aa::t_1f422a93c61514 207-220
+packages/gateway/src/http.ts
+  s_8cc84325b436aa::t_00c26eb176a0be 65,358-361
+packages/client-sdk/tests/cli.integration.test.mjs
+  s_8cc84325b436aa::t_6c62ed4a9048b9 10-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0bdce386ac01e15b19813671e5ba88ee7d0ef49f",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
