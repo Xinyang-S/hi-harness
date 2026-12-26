@@ -1,0 +1,33 @@
+docs/guides/runtime-model.md
+  s_8cc84325b436aa::t_58e2576930720e 104-105
+docs/zh/guides/runtime-model.md
+  s_8cc84325b436aa::t_f96db3292f4742 106-107
+packages/contracts/src/chat.ts
+  s_8cc84325b436aa::t_382178a0701ce5 168
+packages/contracts/src/model-usage.ts
+  s_8cc84325b436aa::t_75e59e5ed65e25 32-33
+packages/conversations/README.md
+  s_8cc84325b436aa::t_77514f8bc9a44d 37
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_2303cef7b78412 1148-1150
+packages/model-usage/README.md
+  s_8cc84325b436aa::t_3feb0b39d0bbef 38
+tests/conversations/conversation-runtime.integration.test.mjs
+  s_8cc84325b436aa::t_e9e3a6b413f3dc 183-195,214,1586,1591,1594-1595,1606-1609,1611,1619-1622,1624-1625,1629-1630,1638-1639,1641-1653,1656-1657,1663-1691
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "03c734d6fdf8071bca5aab0bb4a38b7470af2fb6",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
