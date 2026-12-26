@@ -60,6 +60,15 @@ const queueKey = (context: RequestContext) =>
   JSON.stringify([dataScopeKey(context.scope), context.principalId]);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
+// Keep stable native receipts out of the pending-child scan. Drivers without
+// a turn ID can reuse an item ID for distinct work within the same parent.
+const activityReceipts = 'runtime-subagent-delivered-activities';
+function activityReceipt(id: string, principal: string, activity: ActivityIdentity) {
+  if (!activity.nativeTurnId) return;
+  const { conversationId, nativeTurnId, activityId, kind } = activity;
+  return digest(JSON.stringify([id, principal, conversationId, nativeTurnId, activityId, kind]));
+}
+
 /** 读写共用宿主身份分区，保持已有结果文件路径不变。 */
 export function subagentResultDirectory(directory: string, context: RequestContext): string {
   return join(directory, digest(contextKey(context)));
@@ -220,8 +229,13 @@ export function createSubagentResults(options: {
                 record.activity.kind === 'completed' || record.activity.kind === 'interrupted';
               const waitingForNext =
                 record.start &&
-                record.deliveredStart &&
-                !sameActivity(record.deliveredStart, record.start);
+                (record.deliveredStart
+                  ? !sameActivity(record.deliveredStart, record.start)
+                  : // Older rows lack a delivered start. A different native turn
+                    // cannot close a subsequent interaction on the same thread.
+                    record.start.nativeTurnId &&
+                    record.activity.nativeTurnId &&
+                    record.start.nativeTurnId !== record.activity.nativeTurnId);
               if (!terminal || waitingForNext) {
                 outstanding = true;
                 continue;
@@ -340,6 +354,16 @@ export function createSubagentResults(options: {
                 return;
               const next = current.value.nextStart;
               const start = current.value.start ?? current.value.activity;
+              // Record one item per receipt, falling back to the terminal
+              // item if the driver did not report its start.
+              const receipt = activityReceipt(row.id, origin.principalId, start);
+              if (receipt && !(await tx.get(activityReceipts, receipt))) {
+                await tx.put(activityReceipts, {
+                  id: receipt,
+                  expectedRevision: null,
+                  value: true,
+                });
+              }
               const delivered =
                 start.kind === 'started' || start.kind === 'interacted'
                   ? { deliveredStart: identity(start) }
@@ -430,6 +454,8 @@ export function createSubagentResults(options: {
         const prior = existing?.value.activity;
         // A delayed native item can arrive during a different platform Run.
         // Its current host origin cannot replace a delegation we already know.
+        const receipt = activityReceipt(id, context.principalId, activity);
+        if (existing && receipt && (await tx.get(activityReceipts, receipt))) return;
         if (!terminal && existing && activity.nativeTurnId) {
           const { start, nextStart, deliveredStart } = existing.value;
           if (

@@ -260,11 +260,15 @@ async function fixture(t, purpose = 'main') {
       });
       assert.equal(updated.status, 'updated');
     },
-    async legacy() {
+    async legacy(withoutStart = false) {
       await storage.transaction(context, async (tx) => {
         const collection = 'runtime-subagent-results';
         const [row] = (await tx.list(collection, { limit: 1 })).items;
         const { requestedRunId, ...value } = row.value;
+        if (withoutStart) {
+          delete value.start;
+          delete value.deliveredStart;
+        }
         assert.equal(requestedRunId, parentRunId);
         await tx.put(collection, { id: row.id, expectedRevision: row.revision, value });
       });
@@ -852,3 +856,81 @@ for (const pollFirst of [false, true]) {
     );
   }
 }
+
+test('replaying an earlier native turn after two receipts does not reactivate polling', async (t) => {
+  const f = await fixture(t);
+  const owner = { parentRunId: f.parentRunId, userRequested: true, nativeTurnId: 'parent-turn' };
+  async function send(index) {
+    await f.observe(index === 'one' ? 'started' : 'interacted', {
+      ...owner,
+      activityId: 'start-' + index,
+    });
+    await f.observe('completed', { nativeTurnId: owner.nativeTurnId, activityId: 'end-' + index });
+  }
+  for (const [i, id] of ['one', 'two'].entries()) {
+    f.childResult(id);
+    await send(id);
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[i + 1]?.state, 'succeeded'));
+  }
+  await f.reopen();
+  await send('one');
+  await f.resume();
+  assert.equal(f.isIdle(), true);
+  await send('two');
+  await f.reopen();
+  await f.resume();
+  assert.equal(f.isIdle(), true);
+  assert.equal((await f.turns()).length, 3);
+  assert.deepEqual(f.errors, []);
+});
+
+test('a late completion from another native turn cannot retire new work on an upgraded row', async (t) => {
+  const f = await fixture(t);
+  const owner = { parentRunId: f.parentRunId, userRequested: true };
+  await f.observe('started', owner);
+  await f.observe('completed', { activityId: 'previous' });
+  await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+  await f.legacy(true);
+  await f.reopen();
+  await f.observe('interacted', { ...owner, activityId: 'another', nativeTurnId: 'next' });
+  await f.observe('completed', { activityId: 'previous', nativeTurnId: 'prior' });
+  await f.resume();
+  assert.equal(f.isIdle(), false);
+  f.childResult('two');
+  await f.observe('completed', { activityId: 'next-done', nativeTurnId: 'next' });
+  await f.resume();
+  await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+  assert.deepEqual(
+    f.submissions.map((s) => s.source),
+    ['user', 'user', 'user'],
+  );
+  assert.equal(f.isIdle(), true);
+});
+
+test('a replayed terminal-only receipt cannot settle a later interaction on the same turn', async (t) => {
+  const f = await fixture(t);
+  const done = { nativeTurnId: 'turn', activityId: 'done-one' };
+  await f.observe('completed', done);
+  await f.resume();
+  assert.equal(f.isIdle(), true);
+  await f.observe('interacted', {
+    activityId: 'start-two',
+    nativeTurnId: 'turn',
+    parentRunId: f.parentRunId,
+    userRequested: true,
+  });
+  await f.observe('completed', done);
+  await f.resume();
+  assert.equal(f.isIdle(), false);
+  f.childResult('two');
+  await f.observe('completed', { nativeTurnId: 'turn', activityId: 'done-two' });
+  await f.resume();
+  await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+  assert.equal((await f.turns())[1]?.reason, 'background_budget_exhausted');
+  assert.deepEqual(
+    f.submissions.map((s) => s.source),
+    ['user', 'user'],
+  );
+  assert.equal(f.isIdle(), true);
+});
