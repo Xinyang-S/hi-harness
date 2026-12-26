@@ -96,7 +96,11 @@ export async function createHarnessRuntime(
     if (!parent) return;
     const owner = JSON.parse(parent.owner) as ContextPack['owner'];
     if (owner.kind !== 'conversation') return;
-    const origin = toolOrigins.get(parent.session.runtimeSessionId);
+    const active = toolOrigins.get(parent.session.runtimeSessionId);
+    const nativeId = active && runs.get(active.runId)?.receipt.nativeRunId;
+    // A buffered activity can belong to a previous turn of the same thread.
+    const origin =
+      nativeId && activity.nativeTurnId && nativeId !== activity.nativeTurnId ? undefined : active;
     void options
       .onSubagentActivity?.(trusted, {
         ...activity,

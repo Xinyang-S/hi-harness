@@ -452,23 +452,32 @@ export function createSubagentResults(options: {
           if (receipt)
             await tx.put(activityReceipts, { id: receipt, expectedRevision: null, value: true });
         }
-        // A child that has already produced a result cannot be created by
-        // a late initial notification in the same turn. An interaction is
-        // also evidence the child already exists, including on older rows.
         if (
-          activity.kind === 'started' &&
+          !terminal &&
           activity.nativeTurnId &&
-          existing?.value.lastDeliveredRunId &&
+          existing &&
           prior?.conversationId === activity.conversationId
         ) {
-          const { start, nextStart, deliveredStart } = existing.value;
+          const { start, nextStart, deliveredStart, lastDeliveredRunId, pending } = existing.value;
           const latest = nextStart ?? start ?? prior;
-          if (
-            prior.nativeTurnId === activity.nativeTurnId ||
-            deliveredStart?.nativeTurnId === activity.nativeTurnId ||
-            (latest.kind === 'interacted' &&
-              (!activity.parentRunId || prior.parentRunId === activity.parentRunId))
-          ) {
+          const parent = nextStart?.parentRunId ?? prior.parentRunId;
+          // One platform run owns one native turn. An old item can arrive
+          // while its successor is active, even on rows predating receipts.
+          const sameParent = !activity.parentRunId || parent === activity.parentRunId;
+          const differentTurn =
+            pending &&
+            parent &&
+            sameParent &&
+            latest.nativeTurnId &&
+            latest.nativeTurnId !== activity.nativeTurnId;
+          // An interaction also proves the initial start already happened.
+          const lateStart =
+            activity.kind === 'started' &&
+            lastDeliveredRunId &&
+            (prior.nativeTurnId === activity.nativeTurnId ||
+              deliveredStart?.nativeTurnId === activity.nativeTurnId ||
+              (latest.kind === 'interacted' && sameParent));
+          if (differentTurn || lateStart) {
             await rememberActivity();
             return;
           }

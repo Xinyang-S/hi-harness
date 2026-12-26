@@ -972,26 +972,39 @@ test('a late native start after its terminal-only receipt cannot strand the chil
   assert.equal((await f.turns()).length, 2);
 });
 
-test('an upgraded child interaction survives an old pair borrowing the current parent', async (t) => {
-  const f = await fixture(t);
-  const owner = { parentRunId: f.parentRunId, userRequested: true };
-  await f.observe('started', { ...owner, activityId: 'initial' });
-  await f.observe('completed', { activityId: 'first' });
-  await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
-  await f.legacy(true);
-  await f.reopen();
-  await f.observe('interacted', { ...owner, nativeTurnId: 'second', activityId: 'second-input' });
-  await f.observe('started', { ...owner, nativeTurnId: 'old', activityId: 'initial' });
-  await f.observe('completed', { nativeTurnId: 'old', activityId: 'first' });
-  await f.resume();
-  assert.equal(f.isIdle(), false);
-  f.childResult('two');
-  await f.observe('completed', { nativeTurnId: 'second', activityId: 'last' });
-  await f.resume();
-  await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
-  assert.deepEqual(
-    f.submissions.map((s) => s.source),
-    ['user', 'user', 'user'],
+for (const [kind, replayCurrent] of [
+  ['started', false],
+  ['interacted', false],
+  ['interacted', true],
+]) {
+  test(
+    'a pre-upgrade ' + kind + ' cannot replace the current native turn, repeated=' + replayCurrent,
+    async (t) => {
+      const f = await fixture(t);
+      const owner = { parentRunId: f.parentRunId, userRequested: true };
+      const past = { ...owner, activityId: kind === 'started' ? 'initial' : 'steer-one' };
+      await f.observe('started', { ...owner, activityId: 'initial' });
+      if (kind === 'interacted') await f.observe('interacted', past);
+      await f.observe('completed', { activityId: 'first' });
+      await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+      await f.legacy(true);
+      await f.reopen();
+      const current = { ...owner, nativeTurnId: 'second', activityId: 'second-input' };
+      await f.observe('interacted', current);
+      await f.observe(kind, { ...past, nativeTurnId: 'old' });
+      await f.observe('completed', { nativeTurnId: 'old', activityId: 'first' });
+      if (replayCurrent) await f.observe('interacted', current);
+      await f.resume();
+      assert.equal(f.isIdle(), false);
+      f.childResult('two');
+      await f.observe('completed', { nativeTurnId: 'second', activityId: 'last' });
+      await f.resume();
+      await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+      assert.deepEqual(
+        f.submissions.map((s) => s.source),
+        ['user', 'user', 'user'],
+      );
+      assert.equal(f.isIdle(), true);
+    },
   );
-  assert.equal(f.isIdle(), true);
-});
+}
