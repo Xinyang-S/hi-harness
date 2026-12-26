@@ -1,0 +1,21 @@
+apps/runtime-service/src/bootstrap/goals/human-task-notice.ts
+  s_8cc84325b436aa::t_d381b6ef84d6aa 390-399
+tests/goals/direct-human-task.integration.test.mjs
+  s_8cc84325b436aa::t_53b7f2b24b23f0 1568,1625-1628
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "dca728de05dc7fd58413b67f6b512dad9ffef78c",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
