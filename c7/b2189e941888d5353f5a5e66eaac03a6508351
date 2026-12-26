@@ -1,0 +1,39 @@
+docs/developers/request.md
+  s_8cc84325b436aa::t_0b21aca4165ec3 21-26
+docs/zh/developers/request.md
+  s_8cc84325b436aa::t_0e7734b7a7a22e 21-26
+packages/client-sdk/src/chat.ts
+  s_8cc84325b436aa::t_398cbf18ae097a 949-954
+packages/contracts/src/chat.ts
+  s_8cc84325b436aa::t_9e5bf9d9cb251c 94-97
+packages/conversations/src/api.ts
+  s_8cc84325b436aa::t_969cb330542e6c 200-204
+packages/conversations/src/chat-api.ts
+  s_8cc84325b436aa::t_34c92e9a8ae523 127-131
+packages/conversations/src/runtime.ts
+  s_8cc84325b436aa::t_899af8d1801523 3395-3396
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_73a02cfc160ed9 2574-2594
+packages/gateway/src/route-template.ts
+  s_8cc84325b436aa::t_a504cd59a35c52 135
+packages/gateway/src/runtime-routes.ts
+  s_8cc84325b436aa::t_3d202209dbef14 1675-1679
+tests/conversations/conversation-runtime.integration.test.mjs
+  s_8cc84325b436aa::t_60597558bc49a5 676-747
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c7b2189e941888d5353f5a5e66eaac03a6508351",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
