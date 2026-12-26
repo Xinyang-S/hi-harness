@@ -1,0 +1,21 @@
+apps/browser-extension/src/panel.js
+  s_8cc84325b436aa::t_4b115d0cda5645 107-108,142-145,398,413,1250,1332-1338,1340-1342
+apps/browser-extension/tests/panel-drafts.unit.test.mjs
+  s_8cc84325b436aa::t_1d0f5ef4ca1e1e 25,32,63-67,109,124,194-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "48c06baf411c8dba12f055375ec203b0b67b94ba",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
