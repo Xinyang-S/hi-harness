@@ -18,7 +18,7 @@ import {
 import type { ConversationService } from '@hi-harness/conversations';
 import { goalWorkspaceDirectory } from '@hi-harness/goals';
 import { createLogger } from '@hi-harness/observability';
-import type { CreateScheduleInput, SchedulerService } from '@hi-harness/scheduler';
+import type { CreateScheduleInput, HostSchedulerService } from '@hi-harness/scheduler';
 import {
   DEFAULT_SCHEDULES_COLLECTION as collection,
   goalScheduleEnrollment,
@@ -69,7 +69,7 @@ export interface GoalDefaultSchedules {
 /** Resume durable enrollments. Only the one-time upgrade enumerates existing Goals. */
 export function createGoalDefaultSchedules(deps: {
   storage: Pick<SqliteStorageHandle, 'goals' | 'transaction'>;
-  scheduler: SchedulerService;
+  scheduler: HostSchedulerService;
   conversations: Pick<ConversationService, 'goal'>;
   goalsRoot: string;
   now?: () => number;
@@ -174,7 +174,8 @@ export function createGoalDefaultSchedules(deps: {
     const goal = await deps.storage.goals.get(context.scope, goalId);
     const owned = goal?.ownerPrincipalId === context.principalId;
     if (!row) {
-      if (!enroll || !goal || !owned) return;
+      if (!enroll || !goal || !owned || (goal.state !== 'active' && goal.state !== 'paused'))
+        return;
       // One-time backfill and explicit registration of a pre-upgrade Goal.
       row = await deps.storage.transaction(context, (tx) =>
         tx.put<Installation>(collection, { id, expectedRevision: null, value }),
@@ -233,10 +234,19 @@ export function createGoalDefaultSchedules(deps: {
           try {
             entry.scheduleId = (await deps.scheduler.create(context, entry.input!)).scheduleId;
           } catch (error) {
-            // With this frozen input, a reused create identity can conflict only after
-            // deletion. A user tombstone is not permission to allocate another identity.
             if (!(error instanceof ApplicationError) || error.code !== 'conflict') throw error;
-            entry.removed = true;
+            // Another writer can win the insert. Never replace a deleted or blocked operation.
+            const winner = await deps.scheduler.findByOperationId(
+              context,
+              entry.input!.operationId,
+            );
+            if (winner) entry.scheduleId = winner.scheduleId;
+            else {
+              // Terminal cleanup owns the enrollment now. Do not restart it as a failed install.
+              const current = await deps.storage.goals.get(context.scope, goalId);
+              if (!current || (current.state !== 'active' && current.state !== 'paused')) return;
+              entry.removed = true;
+            }
           }
           // Only an unacknowledged create needs a frozen body; installed plans keep just IDs.
           delete entry.input;
@@ -279,13 +289,14 @@ export function createGoalDefaultSchedules(deps: {
     }
     if (!owned || !goal || goal.state === 'achieved' || goal.state === 'cancelled') {
       for (const entry of Object.values(record.plans)) {
+        if (!entry.scheduleId) {
+          if (entry.input)
+            await deps.scheduler.cancelByOperationId(context, entry.input.operationId);
+          continue;
+        }
         try {
-          const schedule = entry.scheduleId
-            ? await deps.scheduler.get(context, entry.scheduleId)
-            : entry.input
-              ? await deps.scheduler.findByOperationId(context, entry.input.operationId)
-              : undefined;
-          if (schedule && (schedule.state === 'active' || schedule.state === 'paused'))
+          const schedule = await deps.scheduler.get(context, entry.scheduleId);
+          if (schedule.state === 'active' || schedule.state === 'paused')
             await deps.scheduler.cancel(context, schedule.scheduleId, schedule.version);
         } catch (error) {
           if (!(error instanceof ApplicationError) || error.code !== 'not_found') throw error;

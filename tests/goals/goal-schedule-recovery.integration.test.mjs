@@ -52,7 +52,7 @@ async function fixture(t, hooks = {}) {
       authorizeDispatch: async () => {},
     });
     scheduler = createSchedulerService({
-      storage,
+      storage: hooks.schedulerStorage?.(storage) ?? storage,
       now: () => clock,
       ingest: async () => assert.fail('Goal defaults must never use Event/Decision delivery'),
       ...createScheduledConversationRouting(storage, {
@@ -312,7 +312,7 @@ test('manual schedule edits use the original conversation and never dispatch wor
   assert.equal(f.deliveries.length, 0);
 });
 
-test('a committed Goal recovers across exits before registration and before the first plan acknowledgement', async (t) => {
+async function interruptedInstallation(t) {
   const root = await testDirectory('hh-enrollment-');
   const writer = fileURLToPath(new URL('./goal-schedule-crash.mjs', import.meta.url));
   for (const [phase, exit] of [
@@ -334,12 +334,17 @@ test('a committed Goal recovers across exits before registration and before the 
     items: [goal],
   } = await f.storage.goals.list(context.scope, { limit: 1 });
   assert.equal(goal.state, 'active');
-  const ids = async () =>
-    (await f.schedules(goal.goalId)).items.map((item) => item.scheduleId).sort();
   await f.defaults.resume({ ...context, principalId: 'another-owner' });
   const partial = (await f.schedules(goal.goalId)).items;
   assert.equal(partial.length, 1);
-  const edited = await f.scheduler.update(context, partial[0].scheduleId, partial[0].version, {
+  return { f, goal, plan: partial[0] };
+}
+
+test('a committed Goal recovers across exits before registration and before the first plan acknowledgement', async (t) => {
+  const { f, goal, plan } = await interruptedInstallation(t);
+  const ids = async () =>
+    (await f.schedules(goal.goalId)).items.map((item) => item.scheduleId).sort();
+  const edited = await f.scheduler.update(context, plan.scheduleId, plan.version, {
     instruction: 'Only check the release notes.',
     state: 'paused',
   });
@@ -351,6 +356,160 @@ test('a committed Goal recovers across exits before registration and before the 
   await f.defaults.changed(context, goal.goalId);
   await f.restart();
   assert.deepEqual(await ids(), recovered);
+});
+
+async function endGoal(f, goal, state) {
+  const result = await f.storage.goals.update(context.scope, {
+    goalId: goal.goalId,
+    expectedRevision: goal.revision,
+    patch: { state },
+  });
+  assert.equal(result.status, 'updated');
+}
+
+test('a terminal Goal cancels a committed plan whose acknowledgement was lost on exit', async (t) => {
+  const { f, goal, plan } = await interruptedInstallation(t);
+  await endGoal(f, goal, 'cancelled');
+  for (let restart = 0; restart < 2; restart++) {
+    await f.restart();
+    const { items } = await f.schedules(goal.goalId);
+    assert.deepEqual(
+      items.map(({ scheduleId, state }) => [scheduleId, state]),
+      [[plan.scheduleId, 'cancelled']],
+    );
+  }
+});
+
+async function enroll(f) {
+  await f.defaults.resume(context);
+  const main = await f.conversations.main(context);
+  const goals = createGoalTaskService(f.storage, { enrollDefaultSchedules: true });
+  return goals.createGoal(context, { ...goalInput, homeConversationId: main.conversationId });
+}
+
+// Suspend a second consumer immediately after the real target check.
+async function recoverAfterValidation(f, storage, afterValidation, afterCommit) {
+  const routing = createScheduledConversationRouting(storage, f.conversations);
+  const installer = createSchedulerService({
+    storage,
+    ingest: async () => assert.fail('Unexpected delivery'),
+    ...routing,
+    async validateTarget(...args) {
+      await routing.validateTarget(...args);
+      await afterValidation();
+    },
+  });
+  let frozen;
+  const consumer = createGoalDefaultSchedules({
+    storage,
+    conversations: f.conversations,
+    goalsRoot: join(f.root, 'goals'),
+    scheduler: {
+      ...installer,
+      async create(ctx, input) {
+        frozen = input;
+        const plan = await installer.create(ctx, input);
+        afterCommit?.(plan);
+        return plan;
+      },
+    },
+  });
+  try {
+    await consumer.resume(context);
+    return frozen;
+  } finally {
+    await consumer.close();
+    await installer.close();
+  }
+}
+
+for (const [state, legacy] of [
+  ['cancelled', false],
+  ['achieved', false],
+  ['cancelled', true],
+]) {
+  test(`a Goal that becomes ${state} after validation blocks the late creation across restarts${legacy ? ' (legacy)' : ''}`, async (t) => {
+    const f = await fixture(t);
+    const goal = await enroll(f);
+    if (legacy) {
+      // The original four-plan format predates the cadence field.
+      await f.storage.transaction(context, async (tx) => {
+        const id = JSON.stringify([context.principalId, 'goal-maintenance', goal.goalId]);
+        const { revision, value } = await tx.get('default-schedules', id);
+        delete value.cadence;
+        await tx.put('default-schedules', { id, expectedRevision: revision, value });
+      });
+    }
+    let stopped = false;
+    const frozen = await recoverAfterValidation(f, f.storage, async () => {
+      await endGoal(f, goal, state);
+      await f.defaults.changed(context, goal.goalId);
+      stopped = true;
+    });
+    assert.equal(stopped, true);
+    assert.equal(
+      frozen.operationId,
+      `goal-maintenance:${goal.goalId}:${legacy ? 'midday' : 'checkin'}`,
+    );
+    assert.equal((await f.schedules(goal.goalId)).items.length, 0);
+    for (let restart = 0; restart < 2; restart++) {
+      await f.restart();
+      assert.equal((await f.schedules(goal.goalId)).items.length, 0);
+      assert.equal(await f.scheduler.findByOperationId(context, frozen.operationId), undefined);
+      await assert.rejects(f.scheduler.create(context, frozen), { code: 'conflict' });
+    }
+  });
+}
+
+test('a create committed after an empty cancellation lookup remains recoverable', async (t) => {
+  const lookedUp = Promise.withResolvers();
+  const committed = Promise.withResolvers();
+  const f = await fixture(t, {
+    schedulerStorage: (storage) => ({
+      transaction: (ctx, work) =>
+        storage.transaction(ctx, (tx) =>
+          work({
+            ...tx,
+            async get(collection, id) {
+              const row = await tx.get(collection, id);
+              if (collection === 'schedules' && !row) {
+                lookedUp.resolve();
+                await committed.promise;
+              }
+              return row;
+            },
+          }),
+        ),
+    }),
+  });
+  const goal = await enroll(f);
+  // Another SQLite connection can commit between the lookup and the guarded insert.
+  const writer = await openSqliteStorage({ dataRoot: f.root });
+  let cleanup;
+  try {
+    await recoverAfterValidation(
+      f,
+      writer,
+      async () => {
+        await endGoal(f, goal, 'cancelled');
+        cleanup = f.defaults.changed(context, goal.goalId);
+        await Promise.race([lookedUp.promise, cleanup]);
+      },
+      (plan) => {
+        committed.resolve(plan);
+        throw new Error('Lost creation acknowledgement');
+      },
+    );
+    await assert.rejects(cleanup, { code: 'conflict' });
+  } finally {
+    await writer.close();
+  }
+  const plan = await committed.promise;
+  assert.equal(plan.state, 'active');
+  for (let restart = 0; restart < 2; restart++) {
+    await f.restart();
+    assert.equal((await f.scheduler.get(context, plan.scheduleId)).state, 'cancelled');
+  }
 });
 
 test('a failed enrollment rolls back the Goal and session, and retry creates them together', async (t) => {
@@ -460,13 +619,7 @@ test('recovery skips cancelled Goals and a stale installer cannot forget a concu
   })(context);
   const cancelled = (await desktop.createGoal(goalInput)).output;
   assert.deepEqual(cancelled.warnings, ['trigger_registration_failed']);
-  const closeGoal = (goal) =>
-    f.storage.goals.update(context.scope, {
-      goalId: goal.goalId,
-      expectedRevision: goal.revision,
-      patch: { state: 'cancelled' },
-    });
-  assert.equal((await closeGoal(cancelled)).status, 'updated');
+  await endGoal(f, cancelled, 'cancelled');
   const active = (await desktop.createGoal(goalInput)).output;
   const slow = createGoalDefaultSchedules({
     storage: f.storage,
@@ -488,7 +641,7 @@ test('recovery skips cancelled Goals and a stale installer cannot forget a concu
   } finally {
     await slow.close();
   }
-  assert.equal((await closeGoal(active)).status, 'updated');
+  await endGoal(f, active, 'cancelled');
   await f.restart();
   const plans = (await f.schedules(active.goalId)).items;
   assert.equal(plans.length, 3);

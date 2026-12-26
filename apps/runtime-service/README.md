@@ -51,7 +51,7 @@ Pi 旁聊的原生历史根由装配层设置为 `dataRoot/native/pi`，Runtime 
 
 新建及尚未登记的活跃普通 Goal 自动登记默认维护：每天 11:30、19:30 事件与待办巡检（最迟一小时启动）和 20 点职责复盘（23 点前启动），均复用 Goal 会话。采用设备本地时区，无法确定时使用 UTC；均为 missedFirePolicy=once，使用 `schedule.goal-checkin@1.1.0` / `schedule.goal-review@1.1.0`。复盘投递原 Goal，由它按实际能力委派 subagent 并承接核验结果，不默认另开原生会话或通知链。目标固定为该 Goal session，不改投 Main；Prompt 使用真实 hi harness Goal conversation 与 `dataRoot/goals/<goalId>/reviews/index.md`，创建会话不启动模型。升级时按账号分页补装。原五次巡检计划按原 ID 一次性更新，分别识别默认时间和内置指令，保留用户改过的字段及暂停状态。创建后先检查默认计划，业务检查使用独立业务计划。
 
-默认维护复用既有 default-schedules 私有集合，新建 Goal 同事务登记，存量由一次性升级补装；创建与后续编辑按 Goal 串行，重试不丢失已知的新建意图。稳定 operationId 使中途失败/重入复用原计划：未确认的创建保留精确输入，确认后仅保存计划 ID，不再重复保存完整指令。终态取消完成后清理登记，避免已结束 Goal 的历史与指令累积在恢复扫描中。创建回执未知时通过 Scheduler.findByOperationId 只读核对并取消，不为结束中的 Goal 补建计划。
+默认维护复用既有 default-schedules 私有集合，新建 Goal 同事务登记，存量由一次性升级补装；创建与后续编辑按 Goal 串行，重试不丢失已知的新建意图。稳定 operationId 使中途失败/重入复用原计划：未确认的创建保留精确输入，确认后仅保存计划 ID，不再重复保存完整指令。终态取消完成后清理登记，避免已结束 Goal 的历史与指令累积在恢复扫描中。创建回执未知时通过 `Scheduler.cancelByOperationId` 取消已提交的计划。若计划尚未提交，Scheduler 在同一创建标识下写入删除标记，阻止先前通过目标校验的请求迟到落库。写入冲突时保留登记，下次重试或重启继续清理。
 
 每个 scope/principal 启动仅分页扫描一次登记集合（每页 100），首次补装按页扫描活跃及暂停 Goal，之后仅恢复登记；变更按 Goal ID 定向处理，失败复用 Scheduler clock 定向重试。重启不重写用户 instruction，也不复活手动 paused、cancelled 或删除的计划。Goal paused 时使用 Scheduler 的 deferred/parked 目标挂起，计划可仍显示 active，但不会启动执行；恢复仅唤醒既有目标。终态取消已登记的默认计划，不中止已开始的 Run，未知副作用保留原发生身份。
 
