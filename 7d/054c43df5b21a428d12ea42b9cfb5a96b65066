@@ -1,0 +1,21 @@
+packages/model-usage/src/budget.ts
+  s_8cc84325b436aa::t_826d3dc0c87296 70,207,292-294,296,298,306,313,315-316
+packages/model-usage/tests/background-budget.integration.test.mjs
+  s_8cc84325b436aa::t_05e580bb5bfc11 250-319
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "7d054c43df5b21a428d12ea42b9cfb5a96b65066",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
