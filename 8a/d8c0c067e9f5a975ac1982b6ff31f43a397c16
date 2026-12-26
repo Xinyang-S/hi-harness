@@ -1,0 +1,29 @@
+packages/model-usage/tests/background-budget.integration.test.mjs
+  s_8cc84325b436aa::t_be8753b6aa70d1 69-112
+packages/storage/src/planners/stats-planner.ts
+  s_8cc84325b436aa::t_d7fa7244642960 65,194,196
+packages/model-usage/src/budget.ts
+  s_8cc84325b436aa::t_330c87d15ea942 190,195,220,280,289,327
+packages/storage/src/core/backend.ts
+  s_8cc84325b436aa::t_145fdc4b29345a 733
+packages/sqlite-store-shared/src/readers/stats-reader.ts
+  s_8cc84325b436aa::t_5a594dfded2edf 97,106
+packages/model-usage/src/api.ts
+  s_8cc84325b436aa::t_563d89443fd024 46-49,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "8ad8c0c067e9f5a975ac1982b6ff31f43a397c16",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
