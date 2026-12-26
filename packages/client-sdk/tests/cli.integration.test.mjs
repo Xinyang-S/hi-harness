@@ -145,6 +145,86 @@ test('status help and argument checks work without a configured Gateway', async 
   await assert.rejects(run('--json'), { code: 1, stdout: '', stderr: /HH_URL is required/ });
 });
 
+test('connector lists the selected Agent connections and inspects an exact ID', async (t) => {
+  const path = '/v1/connections';
+  const connected = {
+    connectionId: 'work',
+    pluginId: 'inbox',
+    applicationId: 'mail',
+    state: 'connected',
+  };
+  const expired = {
+    connectionId: 'work-2',
+    pluginId: 'inbox',
+    applicationId: 'mail',
+    state: 'reauthorization_required',
+    lastError: 'insufficient_scope',
+    missingPermissionSources: ['calendar'],
+  };
+  const entries = [
+    { ...connected, identity: { name: 'Private mailbox' } },
+    { ...expired, account: 'Personal account' },
+  ];
+  const run = await serve(t, [
+    ['GET', path, []],
+    ['GET', path, entries],
+    ['GET', path, entries],
+    ['GET', path, entries],
+    ['GET', path, entries],
+  ]);
+  assert.deepEqual(await run('connector', 'list'), []);
+  assert.deepEqual(await run('connector', 'list', '--json'), [connected, expired]);
+  assert.deepEqual(await run('connector', 'status', 'work-2'), expired);
+  assert.deepEqual(await run('connector', 'status', 'work', '--json'), connected);
+  await assert.rejects(run('connector', 'status', 'inbox'), {
+    code: 1,
+    stdout: '',
+    stderr: /Connection not found/,
+  });
+});
+
+test('connector status can address saved IDs that look like options', async (t) => {
+  const entries = ['-mac', '--help', '--json'].map((connectionId) => ({
+    connectionId,
+    pluginId: 'macos-notifications',
+    state: 'disconnected',
+  }));
+  const run = await serve(
+    t,
+    Array.from({ length: 4 }, () => ['GET', '/v1/connections', entries]),
+  );
+  const listed = await run('connector', 'list');
+  assert.deepEqual(listed, entries);
+  for (const entry of listed)
+    assert.deepEqual(
+      await run('connector', 'status', '--id=' + entry.connectionId, '--json'),
+      entry,
+    );
+});
+
+test('connector validates the command, ID and trailing JSON flag before connecting', async (t) => {
+  const run = await serve(t, []);
+  for (const args of [
+    [],
+    ['connect', 'work'],
+    ['list', 'extra'],
+    ['list', '--json', '--json'],
+    ['status'],
+    ['status', '--json'],
+    ['status', '--id='],
+    ['status', '--bad'],
+    ['status', '--id=work', '--id=home'],
+    ['status', ' '],
+    ['status', 'work', '--js'],
+  ]) {
+    await assert.rejects(run('connector', ...args), {
+      code: 1,
+      stdout: '',
+      stderr: /Usage: hh connector/,
+    });
+  }
+});
+
 test('recall preserves partial results and Chat reads only the run started by its message', async (t) => {
   const recall = {
     partial: true,

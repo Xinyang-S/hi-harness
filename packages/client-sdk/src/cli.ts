@@ -8,6 +8,7 @@ import {
   pluginUpdateCommand,
   pluginUpdateOptions,
   type AccountLoginResult,
+  type ChannelConnection,
   type DirectAccessSettingsUpdate,
   type PluginView,
   type RecallMode,
@@ -15,9 +16,12 @@ import {
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
+import { createIngestionClient } from './ingestion.js';
 import { createMemoryClient } from './memory.js';
 
 const statusUsage = 'hh status [--json]';
+const connectorUsage = 'hh connector list [--json]';
+const connectorStatusUsage = 'hh connector status <connectionId> [--json]';
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
 const usage = `Usage
   ${statusUsage}                                       Read the Gateway protocol, execution and storage modes
@@ -27,6 +31,9 @@ const usage = `Usage
   hh plugin enable <id>                                    Enable a plugin by manifest ID
   hh plugin disable <id>                                   Disable a plugin by manifest ID
   hh plugin validate [directory|file.tgz]                   Check a built plugin offline (default: current directory)
+  ${connectorUsage}                               List saved connections for the selected Agent
+  ${connectorStatusUsage}               Inspect a saved connection by ID
+  hh connector status --id=<connectionId> [--json]          Accept IDs starting with a dash
   hh install <package>[@version] [--allow=permission,...]    Install and enable a trusted npm plugin
   hh update [package] [--check] [--allow=permission,...]     Grant new permissions only for a named update
   ${uninstallUsage}           Uninstall by plugin ID or package name
@@ -82,7 +89,12 @@ function clients() {
     request: (path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
       gateway.request(method, path, body),
   };
-  return { gateway, chat: createChatClient(transport), memory: createMemoryClient(transport) };
+  return {
+    gateway,
+    chat: createChatClient(transport),
+    ingestion: createIngestionClient(transport),
+    memory: createMemoryClient(transport),
+  };
 }
 
 async function serviceStatus() {
@@ -104,6 +116,31 @@ async function serviceStatus() {
     throw new Error('Invalid Gateway status response');
   const { protocolVersion, execution, persistence } = status;
   return { protocolVersion, execution, persistence };
+}
+
+async function connector(command: string | undefined, args: string[]) {
+  const positionals = args.at(-1) === '--json' ? args.slice(0, -1) : args;
+  const [value] = positionals;
+  const id = value?.startsWith('--id=')
+    ? value.slice(5)
+    : value?.startsWith('-')
+      ? undefined
+      : value;
+  const list = command === 'list' && positionals.length === 0;
+  const status = command === 'status' && positionals.length === 1 && id?.trim();
+  if (!list && !status) throw new Error('Usage: ' + connectorUsage + ' or ' + connectorStatusUsage);
+
+  const connections = await clients().ingestion.connections();
+  if (list) return connections.map(connectionSummary);
+  const connection = connections.find((entry) => entry.connectionId === id);
+  if (!connection) throw new Error('Connection not found for the selected Agent');
+  return connectionSummary(connection);
+}
+
+function connectionSummary(connection: ChannelConnection) {
+  const { connectionId, pluginId, applicationId, state, lastError, missingPermissionSources } =
+    connection;
+  return { connectionId, pluginId, applicationId, state, lastError, missingPermissionSources };
 }
 
 const stringOption = { type: 'string' } as const;
@@ -502,6 +539,10 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'plugin') {
     console.log(JSON.stringify(await pluginCommand(command, args)));
+    return;
+  }
+  if (group === 'connector') {
+    console.log(JSON.stringify(await connector(command, args)));
     return;
   }
   if (group === 'update') {
