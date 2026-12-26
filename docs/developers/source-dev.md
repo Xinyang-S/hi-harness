@@ -212,6 +212,11 @@ With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TO
 ./hh memory generate --profile codex --text "Project Cedarviolet uses checklist R17 for each release."
 ./hh memory recall --query "Cedarviolet checklist" --mode keyword
 ./hh chat send --profile codex --text "Which checklist does Project Cedarviolet use?"
+# Read the selected Agent's recent activity without marking results read.
+# Counts cover the snapshot. The filter and limit (default 20, max 100) apply to items.
+# resultsWithoutReceipt counts result messages without a read receipt in this snapshot.
+./hh attention list --json
+./hh attention list --action-required --limit 5
 ```
 
 Generation opens a sidechat and waits for background extraction to produce a record citing the submitted message. The service can decide that a source does not warrant a memory. Configure a working generation model and enable the Memory Store. With the Memory Store enabled, main chats, sidechats, and Goal chats automatically retrieve the same relevant account-scoped local memories during conversation; memory is not isolated by Goal.

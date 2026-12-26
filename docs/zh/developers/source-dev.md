@@ -212,6 +212,11 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 ./hh memory generate --profile codex --text "Cedarviolet 项目每次发布使用 R17 检查清单。"
 ./hh memory recall --query "Cedarviolet 检查清单" --mode keyword
 ./hh chat send --profile codex --text "Cedarviolet 项目使用哪份检查清单？"
+# 查看所选 Agent 的近期动态，不会标记结果为已读。
+# 统计基于本次快照。筛选和数量限制（默认 20，最多 100）只影响返回的条目。
+# resultsWithoutReceipt 只统计本次快照中没有已读回执的结果消息。
+./hh attention list --json
+./hh attention list --action-required --limit 5
 ```
 
 生成命令打开旁聊，等待后台提炼出引用该消息的记忆。服务可能判断一条消息没有长期记忆价值。请配置可用的生成模型并启用 Memory Store。启用后，主聊、旁聊和 Goal 会话在对话中自动检索相同的账号范围本地记忆；记忆不再按 Goal 隔离。

@@ -32,6 +32,7 @@ const usage = `Usage
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
+  hh attention list [--action-required] [--limit 1..100] [--json]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
   hh device status
@@ -233,6 +234,51 @@ async function readPasswordFromStdin(): Promise<string> {
     .replace(/\r?\n$/, '');
   if (!password) throw new Error('Password on stdin is required');
   return password;
+}
+
+async function attention(command: string | undefined, args: string[]) {
+  if (command !== 'list')
+    throw new Error('Usage: hh attention list [--action-required] [--limit 1..100] [--json]');
+  const { values, tokens } = parseArgs({
+    args,
+    tokens: true,
+    options: {
+      'action-required': { type: 'boolean' },
+      limit: { type: 'string' },
+      json: { type: 'boolean' },
+    },
+  });
+  const supplied = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== 'option' || supplied.has(token.name))
+      throw new Error('Expected each attention option at most once');
+    supplied.add(token.name);
+  }
+  const limit = count(values.limit ?? '20', '--limit', 1, 100);
+  const { runningCount, queuedCount, items } = await clients().chat.notifications();
+  const actions = items.filter((item) => item.requiresAction);
+  const matches = values['action-required'] ? actions : items;
+  return {
+    runningCount,
+    queuedCount,
+    actionCount: actions.length,
+    approvalCount: actions.filter((item) => item.kind === 'approval').length,
+    resultsWithoutReceipt: items.filter(
+      (item) => item.kind === 'result' && !item.requiresAction && item.messageId && !item.seen,
+    ).length,
+    matchedCount: matches.length,
+    items: matches.slice(0, limit).map((item) => ({
+      kind: item.kind,
+      conversationId: item.conversationId,
+      goalId: item.goalId,
+      runId: item.runId,
+      approvalId: item.approvalId,
+      messageId: item.messageId,
+      createdAt: item.createdAt,
+      requiresAction: item.requiresAction,
+      seen: item.seen,
+    })),
+  };
 }
 
 async function rawGatewayJson<T>(
@@ -488,6 +534,10 @@ async function main([group, command, ...args]: string[]) {
     if (!input) throw new Error('Usage: ' + uninstallUsage);
     const { target, ...options } = input;
     console.log(JSON.stringify(await clients().chat.uninstallPlugin(target, options)));
+    return;
+  }
+  if (group === 'attention') {
+    console.log(JSON.stringify(await attention(command, args)));
     return;
   }
   if (group === 'install') {
