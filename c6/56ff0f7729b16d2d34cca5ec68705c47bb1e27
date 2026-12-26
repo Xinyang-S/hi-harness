@@ -1,0 +1,21 @@
+packages/client-sdk/src/cli.ts
+  s_8cc84325b436aa::t_2f832ac74b6040 345,368,381,385,389-391
+tests/accounts/direct-access.e2e.test.mjs
+  s_8cc84325b436aa::t_525b21a76ba241 799-802,811-815,830-843
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c656ff0f7729b16d2d34cca5ec68705c47bb1e27",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
