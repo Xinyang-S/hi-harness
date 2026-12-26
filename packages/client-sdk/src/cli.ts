@@ -9,6 +9,7 @@ import {
   pluginUpdateOptions,
   type AccountLoginResult,
   type DirectAccessSettingsUpdate,
+  type OutputSettings,
   type PluginView,
   type RecallMode,
 } from '@hi-harness/contracts';
@@ -34,6 +35,8 @@ const usage = `Usage
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
+  hh settings output get [--json]                         Read output rules
+  hh settings output set [--daily-limit N] [--cooldown-minutes N] [--quiet-hours HH:MM-HH:MM|off] [--json]
   hh device status
   hh device enable [--host IP] [--port PORT] [--endpoint HTTPS_ORIGIN]...
   hh device disable
@@ -451,6 +454,63 @@ async function pluginCommand(command: string | undefined, args: string[]) {
   };
 }
 
+function quietWindow(value: string) {
+  if (value === 'off') return { quietEnabled: false };
+  const match = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!match || (match[1] === match[3] && match[2] === match[4]))
+    throw new Error('--quiet-hours requires off or two distinct times in HH:MM-HH:MM format');
+  return {
+    quietEnabled: true,
+    quietStart: Number(match[1]),
+    quietStartMinute: Number(match[2]),
+    quietEnd: Number(match[3]),
+    quietEndMinute: Number(match[4]),
+  };
+}
+
+async function outputSettings([action, ...args]: string[]) {
+  const invalid = () => new Error('Usage: hh settings output get|set [options] [--json]');
+  if (action !== 'get' && action !== 'set') throw invalid();
+  const { tokens, values } = parseArgs({
+    args,
+    tokens: true,
+    options: {
+      json: { type: 'boolean' },
+      'daily-limit': stringOption,
+      'cooldown-minutes': stringOption,
+      'quiet-hours': stringOption,
+    },
+  });
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== 'option' || seen.has(token.name)) throw invalid();
+    seen.add(token.name);
+  }
+
+  const update: Partial<OutputSettings> = {};
+  if (values['daily-limit'] !== undefined)
+    update.dailyLimit = count(values['daily-limit'], '--daily-limit', 0, 100);
+  if (values['cooldown-minutes'] !== undefined)
+    update.cooldownMinutes = count(values['cooldown-minutes'], '--cooldown-minutes', 0, 1440);
+  if (values['quiet-hours'] !== undefined)
+    Object.assign(update, quietWindow(values['quiet-hours']));
+  const hasChanges = Object.keys(update).length > 0;
+  if (action === 'set' ? !hasChanges : hasChanges) throw invalid();
+
+  const { chat } = clients();
+  const rules =
+    action === 'set' ? await chat.saveOutputSettings(update) : await chat.outputSettings();
+  return {
+    dailyLimit: rules.dailyLimit,
+    cooldownMinutes: rules.cooldownMinutes,
+    quietEnabled: rules.quietEnabled,
+    quietStart: rules.quietStart,
+    quietStartMinute: rules.quietStartMinute,
+    quietEnd: rules.quietEnd,
+    quietEndMinute: rules.quietEndMinute,
+  };
+}
+
 async function main([group, command, ...args]: string[]) {
   if (group === undefined || [group, command, ...args].includes('--help')) {
     console.log(usage);
@@ -481,6 +541,10 @@ async function main([group, command, ...args]: string[]) {
     const results = await clients().chat.updatePlugins(options);
     console.log(JSON.stringify(results));
     if (results.some((item) => item.status === 'failed')) process.exitCode = 1;
+    return;
+  }
+  if (group === 'settings' && command === 'output') {
+    console.log(JSON.stringify(await outputSettings(args)));
     return;
   }
   if (group === 'uninstall') {

@@ -102,6 +102,73 @@ test('generation verifies the exact source message across wiki pages', async (t)
   );
 });
 
+test('output settings use a single scoped request and only write supplied rules', async (t) => {
+  const path = '/v1/outputs/settings';
+  const rules = {
+    dailyLimit: 0,
+    cooldownMinutes: 1440,
+    quietEnabled: true,
+    quietStart: 22,
+    quietStartMinute: 35,
+    quietEnd: 6,
+    quietEndMinute: 5,
+  };
+  const saved = { ...rules, mutedItems: ['private-topic'], reviewModel: null };
+  const run = await serve(t, [
+    ['GET', path, saved],
+    ['POST', path, saved, rules],
+    ['POST', path, { ...saved, quietEnabled: false }, { quietEnabled: false }],
+    ['POST', path, { ...saved, dailyLimit: 100 }, { dailyLimit: 100 }],
+  ]);
+  assert.deepEqual(await run('settings', 'output', 'get', '--json'), rules);
+  assert.deepEqual(
+    await run(
+      'settings',
+      'output',
+      'set',
+      '--daily-limit',
+      '0',
+      '--cooldown-minutes',
+      '1440',
+      '--quiet-hours',
+      '22:35-06:05',
+    ),
+    rules,
+  );
+  assert.deepEqual(await run('settings', 'output', 'set', '--quiet-hours=off', '--json'), {
+    ...rules,
+    quietEnabled: false,
+  });
+  assert.deepEqual(await run('settings', 'output', 'set', '--daily-limit=100'), {
+    ...rules,
+    dailyLimit: 100,
+  });
+});
+
+test('invalid output settings fail before sending any request', async (t) => {
+  const run = await serve(t, []);
+  for (const args of [
+    [],
+    ['get', '--daily-limit=1'],
+    ['set', '--json'],
+    ['set', '--daily-limit=101'],
+    ['set', '--daily-limit=-1'],
+    ['set', '--daily-limit=5', '--daily-limit=6'],
+    ['set', '--cooldown-minutes=1441'],
+    ['set', '--cooldown-minutes=1.5'],
+    ['set', '--quiet-hours=00:00-00:00'],
+    ['set', '--quiet-hours=24:30-05:00'],
+    ['set', '--quiet-hours=02:60-08:00'],
+    ['set', '--quiet-hours=01:00-12:00', '--bad'],
+  ]) {
+    await assert.rejects(run('settings', 'output', ...args), {
+      code: 1,
+      stdout: '',
+      stderr: /settings output|--daily-limit|--cooldown-minutes|--quiet-hours|Unknown option/,
+    });
+  }
+});
+
 test('recall preserves partial results and Chat reads only the run started by its message', async (t) => {
   const recall = {
     partial: true,

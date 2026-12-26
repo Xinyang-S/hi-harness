@@ -214,6 +214,8 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 ./hh chat send --profile codex --text "Cedarviolet 项目使用哪份检查清单？"
 ```
 
+运行 `./hh settings output get` 查看所选 Agent 的输出规则。例如，`./hh settings output set --daily-limit 8 --cooldown-minutes 15 --quiet-hours 22:30-07:15` 会修改三项规则。只需传入要修改的选项。每日上限为 0 至 100 次，冷却时间为 0 至 1440 分钟。免打扰时段使用 Runtime 所在机器的本地时间，可以跨天，起止时刻不能相同。传入 `--quiet-hours off` 可关闭免打扰并保留原时段。两条命令都以 JSON 输出保存后的规则，也可显式传入 `--json`。
+
 生成命令打开旁聊，等待后台提炼出引用该消息的记忆。服务可能判断一条消息没有长期记忆价值。请配置可用的生成模型并启用 Memory Store。启用后，主聊、旁聊和 Goal 会话在对话中自动检索相同的账号范围本地记忆；记忆不再按 Goal 隔离。
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。

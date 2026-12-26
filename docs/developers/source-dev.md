@@ -214,6 +214,8 @@ With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TO
 ./hh chat send --profile codex --text "Which checklist does Project Cedarviolet use?"
 ```
 
+Read the selected Agent's output rules with `./hh settings output get`. For example, `./hh settings output set --daily-limit 8 --cooldown-minutes 15 --quiet-hours 22:30-07:15` changes three rules. Supply only the options you want to change. The daily limit accepts 0–100 and the cooldown accepts 0–1440 minutes. Quiet hours use the Runtime host's local time and may cross midnight. Use distinct endpoints, or pass `--quiet-hours off` to disable the window without clearing its times. Both commands print the saved rules as JSON and accept `--json`.
+
 Generation opens a sidechat and waits for background extraction to produce a record citing the submitted message. The service can decide that a source does not warrant a memory. Configure a working generation model and enable the Memory Store. With the Memory Store enabled, main chats, sidechats, and Goal chats automatically retrieve the same relevant account-scoped local memories during conversation; memory is not isolated by Goal.
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
