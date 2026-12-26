@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import {
+  modelUsageSources,
+  type ModelUsageQuery,
   pluginInstallOptions,
   pluginUninstallCommand,
   pluginUninstallOptions,
@@ -17,9 +19,12 @@ import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
 
+const modelUsageHelp =
+  'hh usage --from YYYY-MM-DD --to YYYY-MM-DD [--utc-offset-minutes=MINUTES] [--source user|background|unknown] [--json]';
 const statusUsage = 'hh status [--json]';
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
 const usage = `Usage
+  ${modelUsageHelp}
   ${statusUsage}                                       Read the Gateway protocol, execution and storage modes
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
   hh plugin list                                           List plugins for the selected assistant
@@ -83,6 +88,71 @@ function clients() {
       gateway.request(method, path, body),
   };
   return { gateway, chat: createChatClient(transport), memory: createMemoryClient(transport) };
+}
+
+function modelUsageQuery(args: string[]): ModelUsageQuery {
+  const { values, tokens } = parseArgs({
+    args,
+    tokens: true,
+    options: {
+      from: stringOption,
+      to: stringOption,
+      'utc-offset-minutes': stringOption,
+      source: stringOption,
+      json: { type: 'boolean' },
+    },
+  });
+  const { from: startDate, to: endDate, 'utc-offset-minutes': offset = '0' } = values;
+  const source = modelUsageSources.find((item) => item === values.source);
+  const validDay = (value: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value;
+  if (
+    tokens.length !== Object.keys(values).length ||
+    !startDate ||
+    !endDate ||
+    !validDay(startDate) ||
+    !validDay(endDate) ||
+    endDate < startDate ||
+    Date.parse(endDate) - Date.parse(startDate) >= 366 * 86400000 ||
+    !/^-?\d+$/.test(offset) ||
+    Number(offset) < -720 ||
+    Number(offset) > 840 ||
+    (values.source !== undefined && !source)
+  )
+    throw new Error('Invalid usage query');
+  return { startDate, endDate, utcOffsetMinutes: Number(offset), ...(source ? { source } : {}) };
+}
+
+async function usageReport(args: string[]) {
+  let query: ModelUsageQuery;
+  try {
+    query = modelUsageQuery(args);
+  } catch {
+    throw new Error('Usage: ' + modelUsageHelp);
+  }
+  const report = await clients()
+    .chat.modelUsage(query)
+    .catch((error: unknown) => {
+      if (error instanceof GatewayClientError)
+        throw new Error(`Gateway request failed (HTTP ${error.status})`);
+      if (error instanceof SyntaxError) throw new Error('Invalid Gateway usage response');
+      throw new Error('Could not read usage. Check HH_URL and the Runtime Service.');
+    });
+  // Older Gateways may ignore a source filter. Never label all usage as background work.
+  if (
+    report?.query?.startDate !== query.startDate ||
+    report.query.endDate !== query.endDate ||
+    report.query.utcOffsetMinutes !== query.utcOffsetMinutes ||
+    report.query.source !== query.source ||
+    !Number.isInteger(report.totals?.calls) ||
+    !Array.isArray(report.scenarios) ||
+    !Array.isArray(report.days)
+  )
+    throw new Error('Invalid Gateway usage response');
+  const { totals, scenarios, days } = report;
+  return { query, totals, scenarios, days };
 }
 
 async function serviceStatus() {
@@ -489,6 +559,10 @@ async function main([group, command, ...args]: string[]) {
       return;
     }
     throw new Error('Unknown account command. Run hh --help for usage.');
+  }
+  if (group === 'usage') {
+    console.log(JSON.stringify(await usageReport(command === undefined ? [] : [command, ...args])));
+    return;
   }
   if (group === 'status') {
     if ((command !== undefined && command !== '--json') || args.length)

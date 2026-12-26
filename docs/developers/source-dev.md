@@ -212,6 +212,16 @@ Run `./hh status --json` to check the connection before sending a message. The c
 
 Exit code 0 means the Gateway returned a valid status. Check `execution` separately. The value `unconfigured` means no executor is configured, `debug_echo` selects simulated replies, and `external` uses an external runtime. The command does not test a model or start a conversation. On failure it exits with code 1 and writes the error to stderr.
 
+Use `hh usage` to see model calls and reported tokens for the selected Agent. For example, to review background work in UTC+8, run
+
+```sh
+./hh usage --from 2026-03-01 --to 2026-03-07 --utc-offset-minutes=480 --source background --json
+```
+
+Both dates are inclusive, with a maximum of 366 days. The offset is fixed for the whole range and defaults to UTC. Use a whole number of minutes east of UTC from `-720` through `840`, such as `--utc-offset-minutes=-300`. Omit `--source` for all calls or choose `user`, `background` or `unknown`.
+
+The command prints JSON with the query, totals, scenarios and daily results. Session groups are omitted. Compare `usageCalls` with `calls` to see coverage. A `null` token count means no count was reported. The account-wide background budget can include other Agents. Invalid arguments, a failed request or a mismatched query exit with code 1.
+
 ```sh
 ./hh memory generate --profile codex --text "Project Cedarviolet uses checklist R17 for each release."
 ./hh memory recall --query "Cedarviolet checklist" --mode keyword

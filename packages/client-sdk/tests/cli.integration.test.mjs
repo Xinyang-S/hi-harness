@@ -213,3 +213,112 @@ test('recall preserves partial results and Chat reads only the run started by it
     },
   );
 });
+
+test('usage reports observed totals by source and keeps unknown counts null', async (t) => {
+  const first = {
+    startDate: '2024-02-29',
+    endDate: '2025-02-28',
+    utcOffsetMinutes: -720,
+    source: 'unknown',
+  };
+  const second = { startDate: '2026-01-01', endDate: '2026-01-01', utcOffsetMinutes: 0 };
+  const report = (query) => ({
+    query,
+    totals: { calls: 2, usageCalls: 0, totalTokens: null },
+    scenarios: [],
+    days: [],
+  });
+  const run = await serve(t, [
+    [
+      'GET',
+      '/v1/model-usage?startDate=2024-02-29&endDate=2025-02-28&utcOffsetMinutes=-720&source=unknown',
+      { ...report(first), groups: [{ title: 'Session title' }] },
+    ],
+    [
+      'GET',
+      '/v1/model-usage?startDate=2026-01-01&endDate=2026-01-01&utcOffsetMinutes=0',
+      report(second),
+    ],
+  ]);
+  assert.deepEqual(
+    await run(
+      'usage',
+      '--from',
+      '2024-02-29',
+      '--to',
+      '2025-02-28',
+      '--utc-offset-minutes=-720',
+      '--source',
+      'unknown',
+      '--json',
+    ),
+    report(first),
+  );
+  assert.deepEqual(await run('usage', '--from=2026-01-01', '--to=2026-01-01'), report(second));
+});
+
+test('usage rejects an unfiltered report for a filtered query', async (t) => {
+  const run = await serve(t, [
+    [
+      'GET',
+      '/v1/model-usage?startDate=2026-01-01&endDate=2026-01-02&utcOffsetMinutes=840&source=background',
+      {
+        query: { startDate: '2026-01-01', endDate: '2026-01-02', utcOffsetMinutes: 840 },
+        totals: { calls: 5 },
+        scenarios: [],
+        days: [],
+      },
+    ],
+  ]);
+  await assert.rejects(
+    run(
+      'usage',
+      '--from=2026-01-01',
+      '--to=2026-01-02',
+      '--utc-offset-minutes=840',
+      '--source=background',
+    ),
+    { code: 1, stdout: '', stderr: /Invalid Gateway usage response/ },
+  );
+});
+
+test('usage validates calendar boundaries and options before connecting', async () => {
+  const env = { ...process.env, HH_URL: '', HH_API_TOKEN: '' };
+  const run = (...args) => execute(process.execPath, [cli, 'usage', ...args], { env });
+  assert.match((await run('--help')).stdout, /hh usage --from/);
+  const dates = ['--from=2026-01-01', '--to=2026-01-02'];
+  for (const args of [
+    [],
+    [dates[0]],
+    ['--from=2026-02-29', '--to=2026-03-01'],
+    ['--from=2024-01-01', '--to=2025-01-01'],
+    ['--from=2026-02-01', dates[1]],
+    [...dates, '--source=other'],
+    [...dates, '--source=user', '--source=background'],
+    [...dates, '--utc-offset-minutes=841'],
+    [...dates, '--utc-offset-minutes=-721'],
+    [...dates, '--utc-offset-minutes='],
+    [...dates, '--utc-offset-minutes=1.5'],
+    [...dates, 'extra'],
+    [...dates, '--json', '--json'],
+  ]) {
+    await assert.rejects(run(...args), { code: 1, stdout: '', stderr: /Usage: hh usage/ });
+  }
+});
+
+test('usage reports an unavailable service without printing a partial report', async (t) => {
+  const run = await serve(t, [
+    [
+      'GET',
+      '/v1/model-usage?startDate=2026-03-01&endDate=2026-03-01&utcOffsetMinutes=0&source=user',
+      { error: { code: 'unavailable', message: 'Service maintenance' } },
+      undefined,
+      503,
+    ],
+  ]);
+  await assert.rejects(run('usage', '--from=2026-03-01', '--to=2026-03-01', '--source=user'), {
+    code: 1,
+    stdout: '',
+    stderr: 'Gateway request failed (HTTP 503)\n',
+  });
+});

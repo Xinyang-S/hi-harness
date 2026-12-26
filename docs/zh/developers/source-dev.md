@@ -212,6 +212,16 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 退出码 0 表示 Gateway 已返回有效状态。请另看 `execution` 的值。`unconfigured` 表示尚未配置执行器，`debug_echo` 表示使用模拟回复，`external` 表示使用外部运行时。命令不会测试模型或创建会话。失败时退出码为 1，错误信息写入标准错误流。
 
+用 `hh usage` 查看所选助理的模型调用次数及已上报的 Token 数。以下示例按东八区日期查询后台用量。
+
+```sh
+./hh usage --from 2026-03-01 --to 2026-03-07 --utc-offset-minutes=480 --source background --json
+```
+
+查询包含起止两天，最长 366 天。整段时间使用固定的 UTC 偏移量，默认为 UTC。偏移量按分钟填写，向东为正，取值为 `-720` 到 `840` 之间的整数，例如 `--utc-offset-minutes=-300`。省略 `--source` 可查询全部调用，也可指定 `user`（用户）、`background`（后台）或 `unknown`（归属未知）。
+
+命令以 JSON 输出查询条件、总计、场景和每日数据，省略会话分组。对比 `usageCalls` 和 `calls` 可了解上报覆盖情况。Token 数为 `null` 表示缺少上报。账号级后台预算还可能包含其他助理的用量。参数无效、请求失败或响应中的查询条件不匹配时，退出码为 1。
+
 ```sh
 ./hh memory generate --profile codex --text "Cedarviolet 项目每次发布使用 R17 检查清单。"
 ./hh memory recall --query "Cedarviolet 检查清单" --mode keyword
