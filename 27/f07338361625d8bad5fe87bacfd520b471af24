@@ -1,0 +1,23 @@
+packages/harness-adapter/src/acp-session-driver.ts
+  s_8cc84325b436aa::t_3c5299c3a343b1 1257
+packages/harness-driver-gemini/tests/driver.integration.test.mjs
+  s_8cc84325b436aa::t_fcea535c3be851 2,172,185-192,197-215
+packages/harness-driver-gemini/tests/fixtures/mock-acp.mjs
+  s_8cc84325b436aa::t_c6525400e0608d 399-402,414-417
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "27f07338361625d8bad5fe87bacfd520b471af24",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
