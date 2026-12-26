@@ -136,7 +136,11 @@ async function main(
   let restartPending = false;
   const shutdown = (code = 0) => {
     stopping = true;
-    if (!service) return;
+    if (!service) {
+      // Standalone startup waits for saved harnesses before it can return a service handle.
+      harnesses?.beginClose();
+      return;
+    }
     return (closing ??= (async () => {
       if (supervised && process.connected) {
         try {
@@ -313,6 +317,7 @@ async function main(
     const bundledResources = launch?.resources ?? env['HH_DEV_HARNESS_RESOURCES'] ?? resources;
     const installations = createHarnessInstallations(directory, resources, launch?.codexLogin);
     harnesses = createManagedHarnesses(directory, bundledResources, installations);
+    if (stopping) harnesses.beginClose();
     startupPhase('codex_provision');
     monitoring = supervised ? startRuntimeMonitoring() : undefined;
     const migrationReporter =
