@@ -111,6 +111,64 @@ test('goal deliveries isolate targets and keep the host handoff; missing capabil
   assert.equal(original.eventBatch.events[0].event.body.length, 60009);
   assert.match(original.messages[1].text, /x{60000}/);
 });
+test('Main can cite identical short messages from active and held deliveries by their own event IDs', async () => {
+  const active = batch(['Which time?']);
+  const held = batch(['Which time?']);
+  held.batch_id = 'earlier';
+  held.events[0].event.request_id = 'earlier-request';
+  held.events[0].decision_result.tag = 'wait';
+  const original = structuredClone(active);
+  const compiler = withEventContext(() => ({ getDelivery: async () => ({ batch: active }) }), {
+    compile: async (_, input) => input,
+  });
+  const trigger = { messageId: 't', seq: 2, text: 'summary' };
+  const pending = {
+    messageId: 'h',
+    seq: 1,
+    sourceRef: 'event:earlier',
+    text: JSON.stringify(held),
+  };
+  const result = await compiler.compile(context, {
+    conversation: { purpose: 'main', conversationId: 'main' },
+    trigger,
+    messages: [pending, trigger],
+    runTrigger: { kind: 'event', sourceId: 'b', summary: 'ready' },
+    eventPaging: true,
+  });
+  for (const [text, source] of [
+    [result.eventBatchText, original],
+    [result.messages[0].text, held],
+  ]) {
+    const entry = source.events[0];
+    assert.deepEqual(JSON.parse(text), {
+      ...source,
+      events: [{ ...entry, eventId: eventIdFromRequestId(entry.event.request_id) }],
+    });
+  }
+  assert.deepEqual(result.eventBatch, original);
+  assert.deepEqual(active, original);
+  assert.equal(pending.text, JSON.stringify(held));
+});
+
+test('Main counts event IDs before deciding whether the full batch fits', async () => {
+  const active = batch(['']);
+  active.events[0].event.body = 'x'.repeat(24576 - JSON.stringify(active).length);
+  const compiler = withEventContext(() => ({ getDelivery: async () => ({ batch: active }) }), {
+    compile: async (_, input) => input,
+  });
+  const result = await compiler.compile(context, {
+    conversation: { purpose: 'main', conversationId: 'main' },
+    messages: [],
+    trigger: { messageId: 't' },
+    runTrigger: { kind: 'event', sourceId: 'b', summary: 'ready' },
+    eventPaging: true,
+  });
+  const preview = JSON.parse(result.eventBatchText);
+  assert.ok(result.eventBatchText.length <= 24576);
+  assert.equal(preview.partial, true);
+  assert.equal(preview.events[0].eventId, eventId);
+});
+
 test('Main queues share an allowance, leaving human text, prior deliveries and host actions unchanged', async () => {
   const pending = JSON.stringify(batch(['Q'.repeat(15000)]));
   const active = batch([{ instruction: 'schedule', body: 'X'.repeat(15000) }]);

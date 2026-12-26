@@ -3,11 +3,13 @@ import { observePreparation } from '@hi-harness/observability';
 import {
   ApplicationError,
   DecidedEventsBatchSchema,
+  type DecidedEventsBatch,
   type DecisionSnapshot,
   type Goal,
   type ReceivedEvent,
   type RequestContext,
 } from '@hi-harness/contracts';
+import { eventIdFromRequestId } from '@hi-harness/contracts/event-id';
 import type { ConversationContextPort, ConversationService } from '@hi-harness/conversations';
 import type { EventDeliveryReceiver, EventService } from '@hi-harness/events';
 import { listActiveGoals } from '@hi-harness/goals';
@@ -238,6 +240,18 @@ export function createConversationEventReceiver(
   };
 }
 
+// Main keeps the channel request ID, but events_search and request_output need the stored
+// event ID. Count both in the shared allowance without changing the delivery snapshot.
+function mainBatchWithIds(batch: DecidedEventsBatch) {
+  return {
+    ...batch,
+    events: batch.events.map((entry) => ({
+      ...entry,
+      eventId: eventIdFromRequestId(entry.event.request_id),
+    })),
+  };
+}
+
 /** The queued trigger points to an immutable batch, even after delivery is acknowledged. */
 export function withEventContext(
   events: () => EventService | undefined,
@@ -341,7 +355,9 @@ export function withEventContext(
           : undefined;
       for (const item of messages ?? []) if (item.batch) batches.push(item.batch);
       const projection =
-        input.eventPaging && batches.length ? renderEventBatches(batches, goal) : undefined;
+        input.eventPaging && batches.length
+          ? renderEventBatches(goal ? batches : batches.map(mainBatchWithIds), goal)
+          : undefined;
       function compile(rendered?: typeof projection) {
         let index = eventBatch ? 1 : 0;
         return compiler.compile(context, {
@@ -352,7 +368,7 @@ export function withEventContext(
                   if (!batch) return message;
                   const text = rendered?.texts[index++];
                   if (goal) return { ...message, text: text ?? goalEventMaterial(batch) };
-                  return rendered?.partial ? { ...message, text: text! } : message;
+                  return text === undefined ? message : { ...message, text };
                 }),
               }
             : {}),

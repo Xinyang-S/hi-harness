@@ -83,6 +83,10 @@ Goal 工具由本应用的装配层补齐产品绑定：goals_create 自动使�
 
 Decision 每批读取当前有效 Goal 与唯一主聊，按目标将需要推进的批次持久交付同一会话队列。完整事件正文保存在不可变批次中，编译当前事件轮次时按目标取出；聊天摘要不代替事件证据。暂停 Goal 保留尚未派发的事件，允许人工对话继续；恢复后处理积压，同一会话仍串行，结果未知的执行仍阻塞后续轮次。主聊事件的成功回复直接显示，Goal 执行通过 goals_notify 汇报。
 
+When Main Chat can page through events with `events_search`, both current and held batches include the stored `eventId` for each entry. Use it to reopen the event or set `request_output.itemRef` to `{ type: "event", id: eventId }`. Full entries also keep the channel’s `event.request_id`. The IDs count toward the shared preview budget.
+
+主聊可通过 `events_search` 分页读取事件时，当前批次和暂存批次的每一项都会提供已存储的 `eventId`。可用它回读事件，或将 `request_output.itemRef` 设为 `{ type: "event", id: eventId }`。完整条目同时保留渠道的 `event.request_id`。这些 ID 计入共享预览预算。
+
 Runtime 配置文件可用 `sessions.main`、`sessions.goal` 和 `sessions.goals[goalId]` 设置会话级 systemPrompt、toolNames、cwd；单个 Goal 按字段覆盖默认值，可信 Context 编译结果的 runtime 优先。配置与本轮上下文一起冻结，cwd 相对于配置文件解析；客户端消息不接受这些参数。示例、OpenClaw 插件及版本限制见 [Runtime Host](../../packages/runtime/README.md#本地服务与端侧)。
 
 Goal 会话每轮编译前按 scope 和 ownerPrincipalId 读取目标、全部未完成任务与最近五条进展，再交给 Context 渲染；不存在或无权访问的目标明确失败。主聊沿用原编译路径。新请求读取最新状态，已冻结请求在恢复时复用原上下文；两种启动入口共用同一装配逻辑，不额外创建 Goal 调度器。
