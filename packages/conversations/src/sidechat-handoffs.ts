@@ -81,14 +81,20 @@ export function sidechatHandoffView(record: SidechatHandoffRecord): SidechatHand
 
 const resultTurnId = (record: SidechatHandoffRecord) => record.continuationTurnId ?? record.turnId;
 
-// Called in the transaction that settles the old turn and enqueues its replacement.
-// A continuation of a later user question cannot take over the original dispatch.
-export async function sidechatDispatchToContinue(
+export async function pendingSidechatHandoff(
   state: ConversationRows,
   { conversationId, turnId }: TurnView,
 ) {
   const record = await state.get(sidechatHandoffCollection, conversationId);
-  if (!record || record.received || resultTurnId(record) !== turnId) return;
+  if (record && !record.received && resultTurnId(record) === turnId) return record;
+}
+
+// Called in the transaction that settles the old turn and enqueues its replacement.
+// A continuation of a later user question cannot take over the original dispatch.
+export async function sidechatDispatchToContinue(state: ConversationRows, turn: TurnView) {
+  const record = await pendingSidechatHandoff(state, turn);
+  if (!record) return;
+  const { conversationId, turnId } = turn;
   // Check before enqueue. A recovery appended after a user's question may
   // deliver its own result but must never auto-settle the user's newer work.
   const [latest] = await state.work({ conversationId, latest: true, limit: 1 });

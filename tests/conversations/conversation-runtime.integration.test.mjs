@@ -61,6 +61,7 @@ function fakeRuntimes({
   answer = 'answer',
   approvals = false,
   beforeSession,
+  steer,
   unknown = false,
   wakeFailure = false,
   shutdown,
@@ -74,7 +75,8 @@ function fakeRuntimes({
       kind: 'codex',
       version: 'fixture',
       supportsResume: false,
-      supportsSteer: false,
+      supportsSteer: !!steer,
+      supportsCurrentRunSteer: !!steer,
       supportsInterrupt: true,
       supportsToolBridge: true,
       promptModes: ['append'],
@@ -153,6 +155,7 @@ function fakeRuntimes({
       assert.equal(decision, 'allow');
       approval.resolve();
     },
+    ...(steer && { steer }),
     ...(persisted && { reconcilePersisted: async () => persisted }),
     reconcile: async () => ({
       state: unknown && calls.length === 1 ? 'unknown_outcome' : 'succeeded',
@@ -679,7 +682,7 @@ for (const [outcome, expected] of [
   });
 }
 
-async function interruptedWorker(t, shutdown = 'unknown_outcome') {
+async function interruptedWorker(t, shutdown = 'unknown_outcome', steer) {
   const dataRoot = await directory(t);
   let storage, runtime, watcher;
   async function close() {
@@ -717,7 +720,7 @@ async function interruptedWorker(t, shutdown = 'unknown_outcome') {
       },
     };
   }
-  const initial = await open({ shutdown });
+  const initial = await open({ shutdown, steer });
   const { conversationId, permission } = await initial.chat.createHistoryDraft(
     owner,
     'codex',
@@ -789,9 +792,14 @@ for (const [shutdown, persisted, wakeFailure] of [
 test('sidechat recovery rejects early delivery and excludes a later user turn', async (t) => {
   const { open, conversationId, turnId, waitFor } = await interruptedWorker(t);
   let firstRun;
-  const { queue, delivery, runtimes } = await open({
+  const steered = [];
+  const { queue, chat, delivery, runtimes } = await open({
     persisted: { state: 'unknown_outcome' },
     approvals: true,
+    steer: async (handle) => {
+      steered.push(handle.runId);
+      return { status: 'accepted' };
+    },
     answer: (run) => (run.runId === firstRun ? 'Recovered findings' : 'Private answer'),
   });
   firstRun = (await waitFor(1, 'awaiting_approval')).runId;
@@ -808,14 +816,21 @@ test('sidechat recovery rejects early delivery and excludes a later user turn', 
     { code: 'invalid_request' },
   );
   assert.equal((await queue.sidechatHandoff(owner, conversationId)).status, 'pending');
-  await queue.deliver(owner, {
-    conversationId,
-    clientMessageId: randomUUID(),
-    text: 'New question',
-    wake: 'now',
-    steer: false,
-  });
-  runtimes.approval.resolve();
+  const question = { conversationId, clientMessageId: randomUUID(), text: 'New question' };
+  try {
+    await chat.steer(owner, {
+      conversationId,
+      clientMessageId: randomUUID(),
+      runId: firstRun,
+      text: 'Include the release date in the findings',
+    });
+    const receipt = await chat.append(owner, question, 'receipt');
+    assert.equal(receipt.steering, undefined);
+    assert.deepEqual(await chat.append(owner, question, 'receipt'), receipt);
+    assert.deepEqual(steered, [firstRun]);
+  } finally {
+    runtimes.approval.resolve();
+  }
   const recovered = await waitFor(1, 'succeeded');
   const followup = await waitFor(2, 'succeeded');
   assert.notEqual(followup.runId, recovered.runId);
@@ -865,14 +880,17 @@ for (const [shutdown, persisted, terminal] of [
 }
 
 test('sidechat recovery cannot settle an intervening question queued before restart', async (t) => {
-  const { open, initial, conversationId, turnId, waitFor } = await interruptedWorker(t);
-  await initial.queue.deliver(owner, {
-    conversationId,
-    clientMessageId: randomUUID(),
-    text: 'Unrelated question',
-    wake: 'now',
-    steer: false,
-  });
+  const { open, initial, conversationId, turnId, waitFor } = await interruptedWorker(
+    t,
+    'unknown_outcome',
+    async () => ({ status: 'accepted' }),
+  );
+  const receipt = await initial.chat.append(
+    owner,
+    { conversationId, clientMessageId: randomUUID(), text: 'Unrelated question' },
+    'receipt',
+  );
+  assert.equal(receipt.steering, undefined);
   const next = await open({ persisted: { state: 'unknown_outcome' }, answer: 'Answer' });
   await waitFor(2, 'succeeded');
   await next.resumeDelivery();

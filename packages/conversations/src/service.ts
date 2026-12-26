@@ -75,6 +75,7 @@ import {
   writeRuntimeSelection,
 } from './runtime-selection.js';
 import {
+  pendingSidechatHandoff,
   receiveSidechatResult,
   recordSidechatDispatch,
   reportSidechatResults,
@@ -2915,13 +2916,24 @@ export function createManagedConversationService(
               : input.eventAdmission.runId === null);
           if (!eligible) throw new ApplicationError('conflict', 'event_target_busy');
         }
+        const userQuestion =
+          input.wake === 'now' &&
+          (!input.trigger || input.trigger.kind === 'human') &&
+          !input.sourceRef &&
+          !input.cardResponse;
         const runId =
           input.steer !== false &&
           backgroundAllowed &&
           (!backgroundTrigger(input.trigger) || backgroundTrigger(work?.trigger)) &&
           !work?.background &&
           work?.phase === 'submitted' &&
-          ['running', 'awaiting_approval'].includes(work.view.state)
+          ['running', 'awaiting_approval'].includes(work.view.state) &&
+          // A new question must not become the answer delivered to Main Chat.
+          !(
+            userQuestion &&
+            target.purpose === 'history' &&
+            (await pendingSidechatHandoff(state, work.view))
+          )
             ? work.view.runId
             : undefined;
         await input.bindAttachments?.(state.tx);
