@@ -20,7 +20,7 @@ export async function flushInboxes(
     const inbox = await deps.storage.transaction(context, (tx) =>
       tx.list('event_inbox', { limit: 1 }),
     );
-    if (!inbox.items.length) return;
+    if (!inbox.items.length && !inbox.nextCursor) return;
     if (backgroundPauseFor(await deps.canStartBackground(context))) return cursor;
   }
   const page = await deps.storage.transaction(context, (tx) =>

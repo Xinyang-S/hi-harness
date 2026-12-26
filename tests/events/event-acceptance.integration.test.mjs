@@ -60,6 +60,13 @@ test('empty delivery ticks skip budget reads and a paused inbox still drains on 
           (tx) =>
             work({
               ...tx,
+              async list(collection, query) {
+                const page = await tx.list(collection, query);
+                // A plugin can hide the first row and preserve the next page.
+                if (collection === 'event_inbox' && page.items.length)
+                  return { items: [], nextCursor: 'filtered' };
+                return page;
+              },
               eventInboxTargets(query) {
                 queries.push('targets');
                 return tx.eventInboxTargets(query);
