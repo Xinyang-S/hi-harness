@@ -104,6 +104,9 @@ export function createSubagentResults(options: {
 }) {
   const contexts = new Map<string, RequestContext>();
   const observations = new Set<Promise<void>>();
+  // Preserve the order of input observations on a reused native thread.
+  // Never hold a transaction open while reading the driver or awaiting a reply.
+  const captures = new Map<string, Promise<void>>();
   const draining = new Map<string, Promise<void>>();
   type Retry = { activityKey: string; attempts: number; nextRetryAt: number };
   const retryScopes = new Map<string, Map<string, Retry>>();
@@ -170,10 +173,11 @@ export function createSubagentResults(options: {
     const { context, activity } = row.value;
     const parent = await conversations.get(context, activity.conversationId);
     let inputId: string | undefined;
-    await readChild(row.value, parent, (id) => {
+    const result = await readChild(row.value, parent, (id) => {
       inputId = id;
     });
     if (!inputId || inputId === row.value.inputId || closed) return;
+    if (result && result.nativeId === row.value.lastDeliveredRunId) return;
     // Bind a changed input at the status that observed it. A later replay
     // on another parent cannot claim the same input before the next poll.
     const value = row.value.inputId ? assignInput(row.value, inputId) : { ...row.value, inputId };
@@ -529,221 +533,230 @@ export function createSubagentResults(options: {
       const id = digest(
         incoming.profileId + ':' + incoming.parentThreadId + ':' + incoming.childThreadId,
       );
-      const write = storage.transaction(context, async (tx) => {
-        let activity = incoming;
-        const existing = await tx.get<RecordValue>(collection, id);
-        if (existing && existing.value.context.principalId !== context.principalId)
-          throw new ApplicationError('forbidden', 'Subagent owner mismatch');
-        // A terminal notification can omit the parent. A new interaction must prove its own origin.
-        const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
-        const prior = existing?.value.activity;
-        // A delayed native item can arrive during a different platform Run.
-        // Its current host origin cannot replace a delegation we already know.
-        const receipt =
-          activity.nativeTurnId || activity.activityIdKind === 'item'
-            ? activityReceipt(id, context.principalId, activity, activity.nativeTurnId ?? null)
-            : undefined;
-        if (receipt && (await tx.get(activityReceipts, receipt))) return;
-        // Record each stable item with the observation it identifies. A child
-        // can receive several inputs before returning a single native result.
-        async function rememberActivity() {
-          if (receipt)
-            await tx.put(activityReceipts, { id: receipt, expectedRevision: null, value: true });
-          // A replay can omit the turn even when the original item included
-          // it. Only unversioned inputs consult this additional receipt.
-          if (activity.activityIdKind === 'item' && activity.nativeTurnId) {
-            const item = activityReceipt(id, context.principalId, activity, null);
-            if (!(await tx.get(activityReceipts, item)))
-              await tx.put(activityReceipts, { id: item, expectedRevision: null, value: true });
+      const lane = JSON.stringify([key, id]);
+      const write = () =>
+        storage.transaction(context, async (tx) => {
+          let activity = incoming;
+          const existing = await tx.get<RecordValue>(collection, id);
+          if (existing && existing.value.context.principalId !== context.principalId)
+            throw new ApplicationError('forbidden', 'Subagent owner mismatch');
+          // A terminal notification can omit the parent. A new interaction must prove its own origin.
+          const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
+          const prior = existing?.value.activity;
+          // A delayed native item can arrive during a different platform Run.
+          // Its current host origin cannot replace a delegation we already know.
+          const receipt =
+            activity.nativeTurnId || activity.activityIdKind === 'item'
+              ? activityReceipt(id, context.principalId, activity, activity.nativeTurnId ?? null)
+              : undefined;
+          if (receipt && (await tx.get(activityReceipts, receipt))) return;
+          // Record each stable item with the observation it identifies. A child
+          // can receive several inputs before returning a single native result.
+          async function rememberActivity() {
+            if (receipt)
+              await tx.put(activityReceipts, { id: receipt, expectedRevision: null, value: true });
+            // A replay can omit the turn even when the original item included
+            // it. Only unversioned inputs consult this additional receipt.
+            if (activity.activityIdKind === 'item' && activity.nativeTurnId) {
+              const item = activityReceipt(id, context.principalId, activity, null);
+              if (!(await tx.get(activityReceipts, item)))
+                await tx.put(activityReceipts, { id: item, expectedRevision: null, value: true });
+            }
           }
-        }
-        // Older rows predate item receipts. Recover only identities the
-        // stored thread still proves, without borrowing the active parent.
-        if (activity.activityIdKind === 'item' && !activity.nativeTurnId && existing) {
-          const { start, deliveredStart, nextStart } = existing.value;
+          // Older rows predate item receipts. Recover only identities the
+          // stored thread still proves, without borrowing the active parent.
+          if (activity.activityIdKind === 'item' && !activity.nativeTurnId && existing) {
+            const { start, deliveredStart, nextStart } = existing.value;
+            if (
+              [prior, start, deliveredStart, nextStart].some(
+                (item) => item && sameActivity(item, activity),
+              )
+            ) {
+              await rememberActivity();
+              return;
+            }
+          }
+          if (!terminal && existing && prior?.conversationId === activity.conversationId) {
+            const { start, nextStart, deliveredStart, lastDeliveredRunId, pending } =
+              existing.value;
+            const latest = nextStart ?? start ?? prior;
+            const parent = nextStart ? nextStart.parentRunId : prior.parentRunId;
+            // One platform run owns one native turn. An old item can arrive
+            // while its successor is active, even on rows predating receipts.
+            const sameParent = !activity.parentRunId || parent === activity.parentRunId;
+            const sameTurn =
+              !!activity.nativeTurnId && latest.nativeTurnId === activity.nativeTurnId;
+            const differentTurn =
+              pending &&
+              parent &&
+              sameParent &&
+              latest.nativeTurnId &&
+              activity.nativeTurnId &&
+              !sameTurn;
+            // An interaction proves the child has started. A late, unbound start
+            // cannot replace a pending input, even on drivers that omit turn IDs.
+            const afterInput = latest.kind === 'interacted' && sameParent;
+            const unboundReplay =
+              afterInput &&
+              !activity.parentRunId &&
+              pending &&
+              (!existing.value.result || nextStart);
+            const lateStart =
+              activity.kind === 'started' &&
+              (unboundReplay ||
+                (afterInput && sameTurn) ||
+                (activity.nativeTurnId &&
+                  lastDeliveredRunId &&
+                  (prior.nativeTurnId === activity.nativeTurnId ||
+                    deliveredStart?.nativeTurnId === activity.nativeTurnId ||
+                    afterInput)));
+            if (differentTurn || lateStart) {
+              await rememberActivity();
+              return;
+            }
+            // An additional input can first arrive after its parent stopped.
+            // Keep the parent for cancellation even when usage stays in the background.
+            if (
+              activity.kind === 'interacted' &&
+              !activity.parentRunId &&
+              activity.userRequested === undefined &&
+              pending &&
+              parent &&
+              sameTurn
+            ) {
+              const userRequested = nextStart
+                ? nextStart.userRequested === true
+                : prior.userRequested === true && existing.value.requestedRunId === parent;
+              activity = { ...activity, parentRunId: parent, userRequested };
+            }
+          }
+          const matchesPrior = prior && sameActivity(prior, activity);
+          const matchesStart =
+            !terminal && prior && sameActivity(existing?.value.start ?? prior, activity);
+          // After the parent finishes, the execution layer no longer attaches an origin.
+          // An unbound replay cannot supersede the recorded delegation or a saved result.
+          if ((matchesPrior || matchesStart) && !activity.parentRunId) return;
           if (
-            [prior, start, deliveredStart, nextStart].some(
-              (item) => item && sameActivity(item, activity),
-            )
+            matchesPrior &&
+            activity.activityIdKind === 'status' &&
+            activity.parentRunId &&
+            prior.parentRunId !== activity.parentRunId &&
+            existing?.value.pending &&
+            !existing.value.result
           ) {
-            await rememberActivity();
-            return;
-          }
-        }
-        if (!terminal && existing && prior?.conversationId === activity.conversationId) {
-          const { start, nextStart, deliveredStart, lastDeliveredRunId, pending } = existing.value;
-          const latest = nextStart ?? start ?? prior;
-          const parent = nextStart ? nextStart.parentRunId : prior.parentRunId;
-          // One platform run owns one native turn. An old item can arrive
-          // while its successor is active, even on rows predating receipts.
-          const sameParent = !activity.parentRunId || parent === activity.parentRunId;
-          const sameTurn = !!activity.nativeTurnId && latest.nativeTurnId === activity.nativeTurnId;
-          const differentTurn =
-            pending &&
-            parent &&
-            sameParent &&
-            latest.nativeTurnId &&
-            activity.nativeTurnId &&
-            !sameTurn;
-          // An interaction proves the child has started. A late, unbound start
-          // cannot replace a pending input, even on drivers that omit turn IDs.
-          const afterInput = latest.kind === 'interacted' && sameParent;
-          const unboundReplay =
-            afterInput && !activity.parentRunId && pending && (!existing.value.result || nextStart);
-          const lateStart =
-            activity.kind === 'started' &&
-            (unboundReplay ||
-              (afterInput && sameTurn) ||
-              (activity.nativeTurnId &&
-                lastDeliveredRunId &&
-                (prior.nativeTurnId === activity.nativeTurnId ||
-                  deliveredStart?.nativeTurnId === activity.nativeTurnId ||
-                  afterInput)));
-          if (differentTurn || lateStart) {
-            await rememberActivity();
-            return;
-          }
-          // An additional input can first arrive after its parent stopped.
-          // Keep the parent for cancellation even when usage stays in the background.
-          if (
-            activity.kind === 'interacted' &&
-            !activity.parentRunId &&
-            activity.userRequested === undefined &&
-            pending &&
-            parent &&
-            sameTurn
-          ) {
-            const userRequested = nextStart
-              ? nextStart.userRequested === true
-              : prior.userRequested === true && existing.value.requestedRunId === parent;
-            activity = { ...activity, parentRunId: parent, userRequested };
-          }
-        }
-        const matchesPrior = prior && sameActivity(prior, activity);
-        const matchesStart =
-          !terminal && prior && sameActivity(existing?.value.start ?? prior, activity);
-        // After the parent finishes, the execution layer no longer attaches an origin.
-        // An unbound replay cannot supersede the recorded delegation or a saved result.
-        if ((matchesPrior || matchesStart) && !activity.parentRunId) return;
-        if (
-          matchesPrior &&
-          activity.activityIdKind === 'status' &&
-          activity.parentRunId &&
-          prior.parentRunId !== activity.parentRunId &&
-          existing?.value.pending &&
-          !existing.value.result
-        ) {
-          return tx.put<RecordValue>(collection, {
-            id,
-            expectedRevision: existing.revision,
-            value: {
-              ...existing.value,
-              candidate: {
-                runId: activity.parentRunId,
-                userRequested: activity.userRequested === true,
-              },
-            },
-          });
-        }
-        const repeated =
-          matchesPrior &&
-          prior.parentRunId === activity.parentRunId &&
-          (terminal || !!prior.userRequested === !!activity.userRequested);
-        // OpenCode can reuse an activity ID within one parent run. Once polling
-        // has settled a start, deduplicate its next result by native ID instead.
-        if (repeated && (terminal || (existing?.value.pending && !existing.value.result))) return;
-        // The current execution can lend its origin to a replayed start. Never
-        // replace a saved result or change its delivery payload before the ACK.
-        // A later start can claim only a different native result.
-        if (
-          existing?.value.pending &&
-          existing.value.result &&
-          prior?.conversationId === activity.conversationId
-        ) {
-          const next = existing.value.nextStart;
-          // Even without a native turn, replaying the original start in its
-          // own parent must not displace a distinct queued interaction.
-          if (next && matchesStart && prior.parentRunId === activity.parentRunId) return;
-          if (
-            next &&
-            sameActivity(next, activity) &&
-            (!activity.parentRunId || next.parentRunId === activity.parentRunId)
-          )
-            return;
-          if (!terminal) {
-            // With no reliable turn ID an input cannot claim user usage, but
-            // overwriting the queued delegation must not drop its cancellation.
-            if (!activity.parentRunId && next?.parentRunId)
-              activity = { ...activity, parentRunId: next.parentRunId, userRequested: false };
-            await rememberActivity();
-            await tx.put(collection, {
+            return tx.put<RecordValue>(collection, {
               id,
               expectedRevision: existing.revision,
               value: {
                 ...existing.value,
-                nextStart: {
-                  ...activity,
-                  ...(prior.nativeSession ? { nativeSession: true } : {}),
+                candidate: {
+                  runId: activity.parentRunId,
+                  userRequested: activity.userRequested === true,
                 },
               },
             });
           }
-          return;
-        }
-        const previous =
-          terminal &&
-          existing &&
-          (existing.value.pending || (existing.value.repeatedStart && !existing.value.result)) &&
-          existing.value.activity.conversationId === activity.conversationId
-            ? existing.value
-            : undefined;
-        const start = previous?.start ?? previous?.activity;
-        // Preserve cancellation checks even when an interaction cannot establish usage ownership.
-        const parentRunId = activity.parentRunId ?? existing?.value.activity.parentRunId;
-        const userRequested =
-          activity.userRequested ??
-          (parentRunId === previous?.activity.parentRunId &&
-            previous?.activity.userRequested === true);
-        const requestedRunId = terminal ? previous?.requestedRunId : activity.parentRunId;
-        await rememberActivity();
-        const saved = await tx.put<RecordValue>(collection, {
-          id,
-          expectedRevision: existing?.revision ?? null,
-          value: {
-            context: existing?.value.context ?? context,
-            activity: {
-              ...activity,
-              userRequested,
-              ...(activity.nativeSession || existing?.value.activity.nativeSession
-                ? { nativeSession: true }
+          const repeated =
+            matchesPrior &&
+            prior.parentRunId === activity.parentRunId &&
+            (terminal || !!prior.userRequested === !!activity.userRequested);
+          // OpenCode can reuse an activity ID within one parent run. Once polling
+          // has settled a start, deduplicate its next result by native ID instead.
+          if (repeated && (terminal || (existing?.value.pending && !existing.value.result))) return;
+          // The current execution can lend its origin to a replayed start. Never
+          // replace a saved result or change its delivery payload before the ACK.
+          // A later start can claim only a different native result.
+          if (
+            existing?.value.pending &&
+            existing.value.result &&
+            prior?.conversationId === activity.conversationId
+          ) {
+            const next = existing.value.nextStart;
+            // Even without a native turn, replaying the original start in its
+            // own parent must not displace a distinct queued interaction.
+            if (next && matchesStart && prior.parentRunId === activity.parentRunId) return;
+            if (
+              next &&
+              sameActivity(next, activity) &&
+              (!activity.parentRunId || next.parentRunId === activity.parentRunId)
+            )
+              return;
+            if (!terminal) {
+              // With no reliable turn ID an input cannot claim user usage, but
+              // overwriting the queued delegation must not drop its cancellation.
+              if (!activity.parentRunId && next?.parentRunId)
+                activity = { ...activity, parentRunId: next.parentRunId, userRequested: false };
+              await rememberActivity();
+              await tx.put(collection, {
+                id,
+                expectedRevision: existing.revision,
+                value: {
+                  ...existing.value,
+                  nextStart: {
+                    ...activity,
+                    ...(prior.nativeSession ? { nativeSession: true } : {}),
+                  },
+                },
+              });
+            }
+            return;
+          }
+          const previous =
+            terminal &&
+            existing &&
+            (existing.value.pending || (existing.value.repeatedStart && !existing.value.result)) &&
+            existing.value.activity.conversationId === activity.conversationId
+              ? existing.value
+              : undefined;
+          const start = previous?.start ?? previous?.activity;
+          // Preserve cancellation checks even when an interaction cannot establish usage ownership.
+          const parentRunId = activity.parentRunId ?? existing?.value.activity.parentRunId;
+          const userRequested =
+            activity.userRequested ??
+            (parentRunId === previous?.activity.parentRunId &&
+              previous?.activity.userRequested === true);
+          const requestedRunId = terminal ? previous?.requestedRunId : activity.parentRunId;
+          await rememberActivity();
+          const saved = await tx.put<RecordValue>(collection, {
+            id,
+            expectedRevision: existing?.revision ?? null,
+            value: {
+              context: existing?.value.context ?? context,
+              activity: {
+                ...activity,
+                userRequested,
+                ...(activity.nativeSession || existing?.value.activity.nativeSession
+                  ? { nativeSession: true }
+                  : {}),
+                ...(parentRunId ? { parentRunId } : {}),
+              },
+              ...(userRequested && requestedRunId && parentRunId === requestedRunId
+                ? { requestedRunId }
                 : {}),
-              ...(parentRunId ? { parentRunId } : {}),
+              pending: true,
+              ...(start && (start.kind === 'started' || start.kind === 'interacted')
+                ? {
+                    start: identity(start),
+                  }
+                : {}),
+              ...(existing?.value.deliveredStart && {
+                deliveredStart: existing.value.deliveredStart,
+              }),
+              ...(previous?.inputId && { inputId: previous.inputId }),
+              ...(previous?.candidate && { candidate: previous.candidate }),
+              ...(matchesStart &&
+                existing?.value.lastDeliveredRunId &&
+                repeatedStart(prior, activity) && { repeatedStart: true }),
+              ...(existing?.value.lastDeliveredRunId
+                ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }
+                : {}),
             },
-            ...(userRequested && requestedRunId && parentRunId === requestedRunId
-              ? { requestedRunId }
-              : {}),
-            pending: true,
-            ...(start && (start.kind === 'started' || start.kind === 'interacted')
-              ? {
-                  start: identity(start),
-                }
-              : {}),
-            ...(existing?.value.deliveredStart && {
-              deliveredStart: existing.value.deliveredStart,
-            }),
-            ...(previous?.inputId && { inputId: previous.inputId }),
-            ...(previous?.candidate && { candidate: previous.candidate }),
-            ...(matchesStart &&
-              existing?.value.lastDeliveredRunId &&
-              repeatedStart(prior, activity) && { repeatedStart: true }),
-            ...(existing?.value.lastDeliveredRunId
-              ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }
-              : {}),
-          },
+          });
+          if (!terminal && activity.activityIdKind === 'status') return saved;
         });
-        if (!prior && !terminal && activity.activityIdKind === 'status') return saved;
-      });
-      const work = write.then(async (status) => {
+      const previous = captures.get(lane);
+      const persisted = previous ? previous.then(write, write) : write();
+      const capture = persisted.then(async (status) => {
         if (closed) return;
         const markPending = () => {
           contexts.set(key, structuredClone(context));
@@ -756,8 +769,17 @@ export function createSubagentResults(options: {
           // Keep the scope active until a poll sees the new revision.
           if (captured && !closed) markPending();
         }
-        if (incoming.kind === 'completed' || incoming.kind === 'interrupted') await drain(context);
       });
+      if (previous || incoming.activityIdKind === 'status') captures.set(lane, capture);
+      // A delivery can wait for its parent. Release the thread before draining.
+      const work = capture
+        .finally(() => {
+          if (captures.get(lane) === capture) captures.delete(lane);
+        })
+        .then(async () => {
+          if (incoming.kind === 'completed' || incoming.kind === 'interrupted')
+            await drain(context);
+        });
       observations.add(work);
       try {
         await work;

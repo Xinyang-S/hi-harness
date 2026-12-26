@@ -1409,3 +1409,71 @@ for (const human of [false, true]) {
     },
   );
 }
+
+for (const human of [true, false]) {
+  for (const stage of ['first', 'second', 'settled']) {
+    test(
+      'child assignment keeps its input across a delayed status, stage=' +
+        stage +
+        ', user=' +
+        human,
+      async (t) => {
+        const firstUser = stage === 'first' ? !human : stage === 'settled' || human;
+        const secondUser = stage === 'settled' ? !human : human;
+        const f = await fixture(t, firstUser ? 'main' : 'event');
+        const status = (parentRunId, userRequested) =>
+          f.observe('started', {
+            activityIdKind: 'status',
+            activityId: 'running',
+            parentRunId,
+            userRequested,
+          });
+        f.childInput('first');
+        const firstRead = stage === 'first' ? f.holdRead() : undefined;
+        const first = status(f.parentRunId, firstUser);
+        if (firstRead) await firstRead.started.promise;
+        else await first;
+        if (stage === 'settled') {
+          await f.observe('completed');
+          await f.resume();
+          await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+          f.clearHistory();
+        }
+        const next = stage === 'settled' ? 2 : 1;
+        const second = await f.redelegate(secondUser, next);
+        f.childInput('second');
+        const secondRead = stage === 'second' ? f.holdRead() : undefined;
+        const secondStatus = status(second, secondUser);
+        if (firstRead) {
+          // Wait behind any writes already submitted to SQLite.
+          await f.turns();
+          firstRead.resolve(null);
+          await first;
+        }
+        if (secondRead) await secondRead.started.promise;
+        else await secondStatus;
+        if (stage !== 'first') {
+          const third = await f.redelegate(!secondUser, next + 1, 'third');
+          if (stage === 'settled') f.childInput('third');
+          const last = status(third, !secondUser);
+          await f.turns();
+          secondRead?.resolve(null);
+          await Promise.all([secondStatus, last]);
+        }
+        f.childResult('result');
+        await f.observe('completed');
+        await f.resume();
+        const index = next + (stage === 'first' ? 1 : 2);
+        await t.waitFor(async () => {
+          const result = (await f.turns())[index];
+          assert.ok(result?.reason || result?.state === 'succeeded');
+        });
+        const turns = await f.turns();
+        if (human) assert.equal(turns[index].state, 'succeeded');
+        else assert.equal(turns[index].reason, 'background_budget_exhausted');
+        assert.equal(turns.length, index + 1);
+        assert.deepEqual(f.errors, []);
+      },
+    );
+  }
+}
