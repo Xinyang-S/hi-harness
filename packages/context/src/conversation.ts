@@ -8,7 +8,7 @@ import { createPromptService } from '@hi-harness/prompts';
 import { enabledSkills, type Skill } from '@hi-harness/skills';
 import { ensureMemory, isCurrentAgentDefault, memoryFiles, memoryMaxChars } from './memory.js';
 import { readEnterpriseContext } from './enterprise-context.js';
-import { restoredHistoryWithSteering, writeTranscript } from './transcript.js';
+import { reminderLiteral, restoredHistoryWithSteering, writeTranscript } from './transcript.js';
 import { goalEditNotice } from './goal-edit-notice.js';
 import {
   goalContextSnapshot,
@@ -855,10 +855,6 @@ export async function compileConversationContext(
           );
     return history;
   }
-}
-
-function reminderLiteral(text: string) {
-  return text.replace(/<(\/?system-reminder)(?=[\s>])/gi, '&lt;$1');
 }
 
 function messageSource(message: MessageView): 'human' | 'event' | 'session' | 'platform' {
