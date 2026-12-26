@@ -428,6 +428,17 @@ test('a new snippet reveals the selected row without scrolling on unrelated rend
     assert.equal(render().scrolled, undefined);
   }));
 
+test('an empty search response leaves the list in place after choosing a result', () =>
+  withSearchPalette(async ({ render, settleRecall }) => {
+    render().input.onChange({ target: { value: 'roll' } });
+    render().focusOption(1);
+    assert.equal(render().scrolled, 1);
+    await settleRecall();
+    const refreshed = render();
+    assert.deepEqual(refreshed.selected, [1]);
+    assert.equal(refreshed.scrolled, undefined);
+  }));
+
 test('Enter follows the best match until the user selects a row', () =>
   withSearchPalette(async ({ render, opened, settleRecall }) => {
     render().input.onChange({ target: { value: 'rollout' } });
@@ -554,6 +565,7 @@ async function withSearchPalette(run) {
       return {
         memoryClient: {
           async recallRecentMessages({ query }) {
+            if (query === 'roll') return { items: [] };
             if (query === 'alpha' || query === 'rollout') {
               return {
                 items: [
@@ -574,6 +586,7 @@ async function withSearchPalette(run) {
             });
           },
           async recall({ query }) {
+            if (query === 'roll') return { items: [] };
             if (query === 'alpha' || query === 'rollout') {
               return {
                 items: [

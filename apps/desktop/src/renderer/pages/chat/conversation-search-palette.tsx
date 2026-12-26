@@ -76,6 +76,7 @@ export function ConversationSearchPalette({
   });
   const [searching, setSearching] = useState(false);
   const [activeKey, setActiveKey] = useState<string>();
+  const resultsRef = useRef<HTMLDivElement>(null);
   const activeRow = useRef<HTMLButtonElement>(null);
   const optionFocused = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -222,7 +223,24 @@ export function ConversationSearchPalette({
       }
     }
     row?.scrollIntoView({ block: 'nearest' });
-  }, [open, query, scope, searching, activeIndex, selectedKey, rowLines]);
+  }, [open, query, scope, activeIndex, selectedKey, rowLines]);
+
+  useLayoutEffect(() => {
+    const list = resultsRef.current;
+    if (!list) return;
+    let height = list.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const previous = height;
+      height = list.clientHeight;
+      const row = activeRow.current;
+      if (!row || height >= previous) return;
+      // Reveal a row clipped by the resize, but leave a manually scrolled list alone.
+      const bottom = row.getBoundingClientRect().bottom - list.getBoundingClientRect().top;
+      if (bottom > height && bottom <= previous + 1) row.scrollIntoView({ block: 'nearest' });
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [open]);
 
   function optionProps(key: string) {
     const active = key === selectedKey;
@@ -303,26 +321,25 @@ export function ConversationSearchPalette({
             placeholder={t('desktop.search.placeholder', { agentName })}
             onChange={(event) => changeQuery(event.target.value)}
           />
-          {searching ? (
-            <LoadingSpinner />
-          ) : query ? (
+          {query ? (
             <button
               type="button"
               className="icon-button conv-search-clear"
+              disabled={searching}
               aria-label={t('desktop.search.clear')}
               onClick={() => {
                 changeQuery('');
                 inputRef.current?.focus();
               }}
             >
-              <Icon name="close" />
+              {searching ? <LoadingSpinner /> : <Icon name="close" />}
             </button>
           ) : (
             <kbd className="conv-search-kbd">Esc</kbd>
           )}
         </div>
 
-        <div className="conv-search-body" role="listbox">
+        <div ref={resultsRef} className="conv-search-body" role="listbox">
           {quickActions.length > 0 && (
             <div className="conv-search-group">
               <div className="conv-search-group-label">{t('desktop.search.quickActions')}</div>
