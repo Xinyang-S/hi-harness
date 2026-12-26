@@ -1,0 +1,31 @@
+apps/desktop/dev/locale-switch-acceptance.jsx
+  s_8cc84325b436aa::t_7e5aa4dc5c5059 10,303,308-334,893-917
+apps/desktop/src/renderer/pages/chat/chat.tsx
+  s_8cc84325b436aa::t_e4e4bab54df424 1366,1377-1401,1534
+apps/desktop/src/renderer/pages/chat/sidechats.tsx
+  s_8cc84325b436aa::t_18f95b79c98ab2 161,371-373,376,422,925
+apps/desktop/tests/sidechats-async.unit.test.mjs
+  s_8cc84325b436aa::t_b1b71fcdc4a135 1068-1177
+docs/developers/source-dev.md
+  s_8cc84325b436aa::t_feee177fff869f 127-128
+docs/zh/developers/source-dev.md
+  s_8cc84325b436aa::t_2dfef4feee6134 127-128
+tests/desktop/desktop-locale-switch.platform.test.mjs
+  s_8cc84325b436aa::t_2f4a18222dab04 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c807478b68e2377d7346484b8b2d5ef22a1c3e7d",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
