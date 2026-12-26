@@ -85,6 +85,8 @@ export function formatHumanTaskCreatedNotice(input: {
 
 export const HUMAN_TASK_NOTICE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const HUMAN_TASK_NOTICE_PRUNE_MAX_PAGES = 50;
+const NOTICE_SWEEP_INTERVAL_MS = 60_000;
+const NOTICE_SWEEP_MAX_OWNERS = 256;
 const DELIVER_CONFLICT_MAX_ATTEMPTS = 3;
 
 export type HumanTaskNoticeDeliveryResult = 'delivered' | 'skipped';
@@ -362,9 +364,38 @@ export function createHumanTaskNoticeSync(options: {
     }
   }
 
+  // Sync connections can resume the same owner many times a second. Only
+  // coalesce retention work. Pending delivery above must run on every resume.
+  const pruning = new Map<string, Promise<void>>();
+  const progress = new Map<string, { cursor: string } | { completedAt: number }>();
+
   async function pruneDeliveredNotices(context: RequestContext): Promise<void> {
-    const cutoffMs = now().getTime() - retentionMs;
-    let cursor: string | undefined;
+    const owner = JSON.stringify([dataScopeKey(context.scope), context.principalId]);
+    const active = pruning.get(owner);
+    if (active) return active;
+    const previous = progress.get(owner);
+    const startedAt = now().getTime();
+    if (previous && 'completedAt' in previous) {
+      const elapsed = startedAt - previous.completedAt;
+      if (elapsed >= 0 && elapsed < NOTICE_SWEEP_INTERVAL_MS) return;
+    }
+    const cursor = previous && 'cursor' in previous ? previous.cursor : undefined;
+    const work = prunePages(context, startedAt - retentionMs, cursor).then((next) => {
+      // Only advance after successful transactions. A capped sweep resumes
+      // immediately on the next call instead of rereading the first 5,000 rows.
+      progress.delete(owner);
+      progress.set(owner, next ? { cursor: next } : { completedAt: now().getTime() });
+      if (progress.size > NOTICE_SWEEP_MAX_OWNERS) progress.delete(progress.keys().next().value!);
+    });
+    pruning.set(owner, work);
+    try {
+      await work;
+    } finally {
+      pruning.delete(owner);
+    }
+  }
+
+  async function prunePages(context: RequestContext, cutoffMs: number, cursor?: string) {
     for (let pages = 0; pages < HUMAN_TASK_NOTICE_PRUNE_MAX_PAGES; pages++) {
       const nextCursor = await storage.transaction(context, async (tx) => {
         const page = await tx.list<HumanTaskNoticeRecord>(HUMAN_TASK_NOTICES_COLLECTION, {
@@ -381,9 +412,10 @@ export function createHumanTaskNoticeSync(options: {
         }
         return page.nextCursor;
       });
-      if (!nextCursor) break;
+      if (!nextCursor) return;
       cursor = nextCursor;
     }
+    return cursor;
   }
 
   return {
