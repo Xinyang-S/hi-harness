@@ -8,6 +8,42 @@ import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { root, read } from '../core/files.mjs';
+import { fieldsOf } from '../trajectories/schema.mjs';
+
+// The temporary archive is removed after the test. Keep the failing identities
+// and worker diagnostics, never observations, labels or free-form reasons.
+function failureSummary(trials) {
+  const failed = trials.filter((trial) => trial.verdict !== 'pass' || trial.traceError);
+  const lines = failed.slice(0, 12).map((trial) => {
+    const { caseId, sampleId, verdict, reason, diagnostics = [] } = trial;
+    const { phase, errorCode, hint } = diagnostics[0] ?? {};
+    const details = fieldsOf({ stage: phase, errorCode, hint });
+    const fixedReason =
+      [
+        'setup_timeout',
+        'timeout',
+        'cleanup_timeout',
+        'worker_exit',
+        'worker_error',
+        'worker_failed',
+        'ipc_error',
+        'cancelled',
+        'build_unavailable',
+      ].includes(reason) && reason;
+    return [
+      caseId + '/' + sampleId,
+      verdict,
+      fixedReason,
+      trial.traceError && 'trace_error',
+      ...Object.values(details),
+    ]
+      .filter(Boolean)
+      .join(' ');
+  });
+  if (failed.length > lines.length)
+    lines.push('Additional affected trials: ' + (failed.length - lines.length));
+  return lines.join('\n');
+}
 
 async function suite(t, filters, env = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'hh-eval-test-'));
@@ -15,10 +51,23 @@ async function suite(t, filters, env = {}) {
   const out = join(dir, 'run');
   const command = [join(root, 'run.mjs')];
   const exec = promisify(execFile);
-  await exec(process.execPath, [...command, 'suite', ...filters, '--parallel', '2', '--out', out], {
-    env: { PATH: process.env.PATH, ...env },
-    timeout: 90000,
-  });
+  try {
+    await exec(
+      process.execPath,
+      [...command, 'suite', ...filters, '--parallel', '2', '--out', out],
+      {
+        env: { PATH: process.env.PATH, ...env },
+        timeout: 90000,
+      },
+    );
+  } catch (error) {
+    // A process that exits before scoring may leave a missing or partial report.
+    const summary = await read(join(out, 'report.json'))
+      .then(({ trials }) => failureSummary(trials))
+      .catch(() => '');
+    if (summary) error.message += '\n' + summary;
+    throw error;
+  }
   const { stdout } = await exec(process.execPath, [...command, 'score', '--out', out], { env: {} });
   assert.equal(stdout, await readFile(join(out, 'report.json'), 'utf8'));
   const { stdout: trace } = await exec(process.execPath, [...command, 'trace', '--out', out], {
@@ -26,6 +75,45 @@ async function suite(t, filters, env = {}) {
   });
   return { ...(await read(join(out, 'report.json'))), trace: JSON.parse(trace).trials };
 }
+
+test('trial summaries distinguish missing evidence, business failures and trace errors', () => {
+  const sample = { caseId: 'events.delivery', sampleId: 'payments', verdict: 'pass' };
+  const trials = [
+    sample,
+    { ...sample, verdict: 'unknown', reason: 'setup_timeout' },
+    {
+      ...sample,
+      verdict: 'unknown',
+      reason: 'build_unavailable',
+      diagnostics: [{ phase: 'setup', errorCode: 'ERR_MODULE_NOT_FOUND' }],
+    },
+    { ...sample, verdict: 'fail', reason: 'private text', checks: [{ expected: 'private label' }] },
+    { ...sample, traceError: 'private path' },
+  ];
+  assert.equal(
+    failureSummary(trials),
+    [
+      'events.delivery/payments unknown setup_timeout',
+      'events.delivery/payments unknown build_unavailable setup ERR_MODULE_NOT_FOUND',
+      'events.delivery/payments fail',
+      'events.delivery/payments pass trace_error',
+    ].join('\n'),
+  );
+  assert.match(failureSummary(Array(13).fill(trials[1])), /Additional affected trials: 1$/);
+});
+
+test('public suite failures identify the affected trials before temporary reports are removed', async (t) => {
+  // The child gets no judge endpoint or model configuration.
+  await assert.rejects(suite(t, ['--case', 'events.judge']), (error) => {
+    assert.equal(error.code, 1);
+    assert.match(error.message, /events\.judge\/payments not_executed/);
+    assert.doesNotMatch(
+      error.message.slice(error.message.indexOf('events.judge/payments')),
+      /R-42|juniper|Alice|HH_EVAL_JEV_URL/,
+    );
+    return true;
+  });
+});
 
 test('public Goal API, event inbox, attention and memory run offline and replay exactly', async (t) => {
   const report = await suite(t, ['--suite', 'offline']);
