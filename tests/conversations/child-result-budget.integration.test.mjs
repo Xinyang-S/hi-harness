@@ -68,6 +68,10 @@ async function fixture(t, purpose = 'main') {
         async submit(ctx, request) {
           submissions.push({ trigger: request.trigger, source });
           const update = await execution.submit(ctx, request);
+          if (purpose === 'starting' && submissions.length === 1) {
+            running = { ...update, state: 'starting' };
+            return running;
+          }
           if (purpose === 'pending' && submissions.length === 1) running = update;
           return update;
         },
@@ -152,7 +156,11 @@ async function fixture(t, purpose = 'main') {
   await t.waitFor(async () =>
     assert.equal(
       (await turns())[0].state,
-      purpose === 'cancel' || purpose === 'pending' ? 'running' : 'succeeded',
+      purpose === 'starting'
+        ? 'starting'
+        : purpose === 'cancel' || purpose === 'pending'
+          ? 'running'
+          : 'succeeded',
     ),
   );
   const parentRunId = (await turns())[0].runId;
@@ -539,24 +547,54 @@ for (const kind of ['started', 'interacted']) {
   });
 }
 
-test('a repeated start still polls for a new native result while the parent runs', async (t) => {
-  const f = await fixture(t, 'pending');
-  const owner = { parentRunId: f.parentRunId, userRequested: true };
-  await f.observe('started', owner);
-  f.childResult('one');
-  await f.resume();
-  await f.observe('started', owner);
-  await f.resume();
-  assert.equal(f.isIdle(), false);
-  f.childResult('two');
-  await f.resume();
-  f.finishParent();
-  await f.resume();
-  await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
-  assert.equal(f.isIdle(), true);
-  assert.deepEqual(
-    f.submissions.map((call) => call.source),
-    ['user', 'user', 'user'],
-  );
-  assert.deepEqual(f.errors, []);
-});
+for (const state of ['pending', 'starting']) {
+  test('a repeated start still polls for a new native result: ' + state, async (t) => {
+    const f = await fixture(t, state);
+    const owner = { parentRunId: f.parentRunId, userRequested: true };
+    await f.observe('started', owner);
+    f.childResult('one');
+    await f.resume();
+    await f.observe('started', owner);
+    await f.resume();
+    assert.equal(f.isIdle(), false);
+    f.childResult('two');
+    await f.resume();
+    f.finishParent();
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+    assert.equal(f.isIdle(), true);
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['user', 'user', 'user'],
+    );
+    assert.deepEqual(f.errors, []);
+  });
+}
+
+for (const phase of ['before polling', 'receipt lost', 'delivered']) {
+  test('an unbound replay cannot replace a known delegation: ' + phase, async (t) => {
+    const f = await fixture(t);
+    await f.observe('started', { parentRunId: f.parentRunId, userRequested: true });
+    f.childResult('one');
+    if (phase === 'receipt lost') f.loseReceipt();
+    if (phase !== 'before polling') {
+      await f.resume();
+      await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+    }
+    // The runtime clears its origin when the parent finishes. The same notification
+    // can then arrive without a parent ID or a usage source.
+    await f.observe('started');
+    await f.reopen();
+    await f.resume();
+    await t.waitFor(async () => {
+      const turn = (await f.turns())[1];
+      assert.ok(turn?.state === 'succeeded' || turn?.reason === 'background_budget_exhausted');
+    });
+    assert.deepEqual(f.errors, phase === 'receipt lost' ? ['lost receipt'] : []);
+    assert.equal(f.isIdle(), true);
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['user', 'user'],
+    );
+  });
+}

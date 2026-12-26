@@ -152,7 +152,9 @@ export function createSubagentResults(options: {
                   parentTurn !== null &&
                   (parentTurn.state === 'queued' ||
                     parentTurn.state === 'running' ||
-                    (!missingThread && parentTurn.state === 'awaiting_approval'));
+                    (!missingThread &&
+                      (parentTurn.state === 'starting' ||
+                        parentTurn.state === 'awaiting_approval')));
               }
               if (!parentActive) {
                 retries.delete(row.id);
@@ -361,13 +363,17 @@ export function createSubagentResults(options: {
         // A terminal notification can omit the parent. A new interaction must prove its own origin.
         const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
         const prior = existing?.value.activity;
-        const repeated =
+        const sameActivity =
           prior?.activityId === activity.activityId &&
           prior.conversationId === activity.conversationId &&
-          prior.kind === activity.kind &&
-          ((terminal && !activity.parentRunId) ||
-            (prior.parentRunId === activity.parentRunId &&
-              (terminal || !!prior.userRequested === !!activity.userRequested)));
+          prior.kind === activity.kind;
+        // After the parent finishes, the execution layer no longer attaches an origin.
+        // An unbound replay cannot supersede the recorded delegation or a saved result.
+        if (sameActivity && !activity.parentRunId) return;
+        const repeated =
+          sameActivity &&
+          prior.parentRunId === activity.parentRunId &&
+          (terminal || !!prior.userRequested === !!activity.userRequested);
         // OpenCode can reuse an activity ID within one parent run. Once polling
         // has settled a start, deduplicate its next result by native ID instead.
         if (
