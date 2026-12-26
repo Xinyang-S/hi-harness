@@ -68,7 +68,7 @@ export function useGoalPages<T>(
 ) {
   const [items, setItems] = useState<readonly T[]>([]);
   const [cursor, setCursor] = useState<string>();
-  const [loading, setLoading] = useState(true);
+  const [firstPage, setFirstPage] = useState<'loading' | 'refreshing' | 'idle'>('loading');
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const generation = useRef(0);
@@ -101,11 +101,12 @@ export function useGoalPages<T>(
         generation.current++;
       };
     }
-    if (applied.current?.read !== read) {
+    const refreshing = applied.current?.read === read;
+    if (!refreshing) {
       setItems([]);
       setCursor(undefined);
-      setLoading(true);
     }
+    setFirstPage(refreshing ? 'refreshing' : 'loading');
     busy.current = true;
     void read()
       .then((page) => {
@@ -126,7 +127,7 @@ export function useGoalPages<T>(
       .finally(() => {
         if (id === generation.current) {
           busy.current = false;
-          setLoading(false);
+          setFirstPage('idle');
           setVersion(newest.current);
         }
       });
@@ -158,5 +159,14 @@ export function useGoalPages<T>(
       }
     }
   }
-  return { items, setItems, loading, failed, reload, more, cursor };
+  return {
+    items,
+    setItems,
+    loading: firstPage === 'loading',
+    refreshing: firstPage === 'refreshing',
+    failed,
+    reload,
+    more,
+    cursor,
+  };
 }

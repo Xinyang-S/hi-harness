@@ -915,6 +915,7 @@ export function GoalRuntimeDetail({
       tasks={tasks.items}
       counts={counts.loading || counts.failed ? undefined : counts.items}
       loading={tasks.loading}
+      refreshing={tasks.refreshing}
       failed={tasks.failed}
       hasMore={Boolean(tasks.cursor)}
       onMore={tasks.more}

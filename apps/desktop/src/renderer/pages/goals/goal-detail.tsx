@@ -255,6 +255,16 @@ export interface GoalTaskRestore {
   scrollTop: number;
 }
 
+function focusGoalTask(section: HTMLElement, { taskId, openerTaskId }: GoalTaskRestore) {
+  const findRow = (id: string) =>
+    section.querySelector<HTMLButtonElement>(`[data-goal-task-row="${CSS.escape(id)}"]`);
+  const row = (openerTaskId ? findRow(openerTaskId) : null) ?? findRow(taskId);
+  const target = row ?? section.closest<HTMLElement>('[role="tabpanel"]') ?? section;
+  target.focus({ preventScroll: true });
+  row?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  return row;
+}
+
 export function GoalTaskPreviewList({
   inline = false,
   selectedId,
@@ -264,6 +274,7 @@ export function GoalTaskPreviewList({
   tasks,
   counts,
   loading,
+  refreshing,
   failed,
   hasMore,
   onMore,
@@ -279,6 +290,7 @@ export function GoalTaskPreviewList({
   tasks: readonly Task[];
   counts?: readonly import('@hi-harness/contracts').TaskGroupCount[] | undefined;
   loading?: boolean | undefined;
+  refreshing: boolean;
   failed?: boolean | undefined;
   hasMore?: boolean | undefined;
   onMore?: (() => void) | undefined;
@@ -287,21 +299,34 @@ export function GoalTaskPreviewList({
   restoreTask?: GoalTaskRestore | undefined;
 }) {
   const sectionRef = useRef<HTMLElement>(null);
+  const restoredRow = useRef<HTMLButtonElement | null>(null);
 
   useLayoutEffect(() => {
     const section = sectionRef.current;
     if (!restoreTask || !section) return;
-    // Resolve once against the rows present at close. Later pages must not reclaim focus.
-    const { taskId, openerTaskId, scrollTop } = restoreTask;
-    const findRow = (id: string) =>
-      section.querySelector<HTMLButtonElement>(`[data-goal-task-row="${CSS.escape(id)}"]`);
-    const row = (openerTaskId ? findRow(openerTaskId) : null) ?? findRow(taskId);
-    const scroller = findScrollParent(section);
-    scroller.scrollTo({ top: scrollTop, behavior: 'instant' });
-    const target = row ?? section.closest<HTMLElement>('[role="tabpanel"]') ?? section;
-    target.focus({ preventScroll: true });
-    row?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    findScrollParent(section).scrollTo({ top: restoreTask.scrollTop, behavior: 'instant' });
+    restoredRow.current = focusGoalTask(section, restoreTask);
+    return () => {
+      restoredRow.current = null;
+    };
   }, [restoreTask]);
+
+  // Protect the returned focus only until the current first-page request settles or the user leaves.
+  useLayoutEffect(() => {
+    const row = restoredRow.current;
+    if (!row || (refreshing && row.isConnected)) return;
+    restoredRow.current = null;
+    const section = sectionRef.current;
+    if (
+      !row.isConnected &&
+      document.activeElement === document.body &&
+      section &&
+      restoreTask &&
+      !section.closest('[hidden]')
+    ) {
+      focusGoalTask(section, restoreTask);
+    }
+  }, [refreshing, restoreTask, tasks]);
 
   const ordered = orderedGoalTasks(tasks);
   const done = counts?.reduce((n, row) => n + (row.state === 'done' ? row.count : 0), 0);
@@ -310,6 +335,9 @@ export function GoalTaskPreviewList({
   return (
     <section
       ref={sectionRef}
+      onBlur={(event) => {
+        if (event.target === restoredRow.current) restoredRow.current = null;
+      }}
       tabIndex={-1}
       className="goal-detail-tasks"
       aria-label={t('desktop.task.title')}

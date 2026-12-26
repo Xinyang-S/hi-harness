@@ -2,6 +2,7 @@ import { preserveNewerGoals, useGoalPages } from '../src/renderer/pages/goals/go
 import { GoalRuntimeDetail, useGoalTaskSelection } from '../src/renderer/app/App';
 import { ItemsPage } from '../src/renderer/pages/goals/items-page';
 import { client } from '../src/renderer/host/chat-client';
+import { saveDesktopLanguage } from '../src/renderer/i18n/locale';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -193,6 +194,7 @@ for (const row of rows) {
 }
 
 async function verifyWorkspace() {
+  await saveDesktopLanguage(narrow ? 'zh-CN' : 'en');
   const now = new Date().toISOString();
   const goal = {
     ...goals[0],
@@ -228,6 +230,7 @@ async function verifyWorkspace() {
     },
   };
   let tasksVersion = 1;
+  let pendingRefresh;
   let tasks = [
     ...Array.from({ length: 24 }, (_, index) => ({
       ...pending,
@@ -295,6 +298,10 @@ async function verifyWorkspace() {
     goalScheduleRuns: async () => page([]),
     taskCounts: async () => page(tasks.map(({ worker, state }) => ({ state, worker, count: 1 }))),
     tasks: async (_goalId, cursor, limit) => {
+      if (!cursor && pendingRefresh) {
+        pendingRefresh.started.resolve();
+        await pendingRefresh.response.promise;
+      }
       const start = Number(cursor ?? 0);
       const end = start + limit;
       return {
@@ -521,10 +528,13 @@ async function verifyWorkspace() {
   taskPanel.scrollTop = 0;
   const first = find('.goal-task-row');
   flushSync(() => first.click());
-  const close = await waitFor('.workspace-sheet .workspace-return');
-  flushSync(() =>
-    close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
-  );
+  async function escapeTask() {
+    const close = await waitFor('.workspace-sheet .workspace-return');
+    flushSync(() =>
+      close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    );
+  }
+  await escapeTask();
   await waitFor('.goal-task-row:focus');
   if (document.activeElement !== first || taskPanel.scrollTop !== 0)
     throw Error('Escape did not return to the newly selected task');
@@ -539,7 +549,7 @@ async function verifyWorkspace() {
       bounds.top < panel.top ||
       bounds.bottom > panel.bottom
     )
-      throw Error('Expected visible focus on ' + id);
+      throw Error('Expected visible focus on ' + id + ', got ' + row.dataset.goalTaskRow);
   }
   taskPanel.scrollTop = listOffset;
   click('.goal-task-row[data-state=open]');
@@ -579,6 +589,55 @@ async function verifyWorkspace() {
   await refreshTasks();
   click('.workspace-sheet .workspace-return');
   await expectVisibleTask('review-1');
+
+  async function refreshAfterEscape(id, direction, afterClose) {
+    await loadMoreTasks();
+    const row = find(`[data-goal-task-row="${id}"]`);
+    row.focus();
+    flushSync(() => row.click());
+    const pager = direction === 'previous' ? 'first' : 'last';
+    click(`.workspace-sheet .sheet-pager button:${pager}-of-type`);
+    pendingRefresh = { started: Promise.withResolvers(), response: Promise.withResolvers() };
+    const refreshed = refreshTasks();
+    await pendingRefresh.started.promise;
+    await escapeTask();
+    await expectVisibleTask(id);
+    afterClose?.();
+    pendingRefresh.response.resolve();
+    pendingRefresh = undefined;
+    await refreshed;
+  }
+  async function reopenFocusedTask(id) {
+    await expectVisibleTask(id);
+    flushSync(() => document.activeElement.click());
+    await waitFor(`.workspace-sheet[data-task-detail-id="${id}"]`);
+    await escapeTask();
+  }
+
+  // The first row was deleted above, so the second page now begins at review-21.
+  await refreshAfterEscape('review-21', 'previous');
+  await reopenFocusedTask('review-20');
+
+  const otherRow = find('[data-goal-task-row="review-10"]');
+  await refreshAfterEscape('review-21', 'previous', () => otherRow.focus());
+  if (document.activeElement !== otherRow) throw Error('Refreshing stole focus from another row');
+
+  await refreshAfterEscape('review-21', 'previous', () => document.activeElement.blur());
+  if (document.activeElement !== document.body) throw Error('Refreshing undid an intentional blur');
+
+  await refreshAfterEscape('review-21', 'previous', () => flushSync(() => otherRow.click()));
+  if (document.activeElement !== find('.workspace-sheet .workspace-return'))
+    throw Error('Refreshing moved focus away from the new detail');
+  await escapeTask();
+
+  await refreshAfterEscape('review-22', 'previous');
+  await waitFor('.goal-task-panel:focus');
+
+  await refreshAfterEscape('review-1', 'next', () => {
+    tasks = tasks.slice(1);
+  });
+  await reopenFocusedTask('review-2');
+
   click('.goal-detail-tasks .goal-add-task');
   await waitFor('.goal-workspace .workspace-sheet .sheet-title');
   const items = (state) => (
