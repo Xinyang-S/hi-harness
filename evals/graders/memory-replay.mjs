@@ -1,8 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 
-export const revision = 1;
+export const revision = 2;
 
-export function grade(observation, { stage, unitId, predicate }, { memoryId, versions }) {
+export function grade(
+  observation,
+  { stage, unitId, predicate },
+  { memoryId, initialOperationId, versions },
+) {
   const snapshot = observation[stage];
   const missing = { observed: null, reason: 'incomplete_memory_evidence' };
   if (!snapshot) return missing;
@@ -18,6 +22,7 @@ export function grade(observation, { stage, unitId, predicate }, { memoryId, ver
       observed:
         first.status === 'accepted' &&
         first.memoryId === memoryId &&
+        first.operationId === initialOperationId &&
         first.revision === revision &&
         isDeepStrictEqual(snapshot.receipt, first),
       evidence: ['/memory-initial/receipt', path + '/receipt'],

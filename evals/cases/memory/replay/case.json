@@ -1,6 +1,6 @@
 {
   "id": "memory.replay",
-  "revision": 1,
+  "revision": 2,
   "suites": ["memory", "offline"],
   "scope": "stage",
   "adapter": "memory-replay",
@@ -13,9 +13,10 @@
   },
   "grader": {
     "ref": "memory-replay",
-    "revision": 1,
+    "revision": 2,
     "params": {
       "memoryId": "dispatch",
+      "initialOperationId": "write-dispatch",
       "versions": {
         "initial": { "revision": 1, "content": "The dispatch desk is at Alder." },
         "corrected": { "revision": 2, "content": "The dispatch desk is at Birch." },

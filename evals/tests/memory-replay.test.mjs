@@ -57,5 +57,13 @@ test('retrying a write after restart preserves the correction or tombstone and t
     assert.equal(score('old-hit', { original: { ...after.original, partial: true } }), null);
     assert.equal(score('old-hit', { original: undefined }), null);
     assert.equal(score('receipt', { receipt: { ...after.receipt, revision: 2 } }), false);
+    assert.equal(score('receipt', { receipt: { ...after.receipt, operationId: undefined } }), null);
+
+    const misattributed = structuredClone(observation);
+    const changedId = observation['memory-changed'].receipt.operationId;
+    misattributed['memory-initial'].receipt.operationId = changedId;
+    misattributed['memory-replay'].receipt.operationId = changedId;
+    const receipt = checks.find((check) => check.predicate === 'receipt');
+    assert.equal(grade(misattributed, receipt, grader.params).observed, false, sampleId);
   }
 });
