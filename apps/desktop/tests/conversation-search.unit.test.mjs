@@ -370,7 +370,79 @@ async function checkOpeningRetry(mode, superseded = false) {
   }
 }
 
-test('ConversationSearchPalette pressing Enter after changing query A to B ignores stale A remote hits before B resolves', async () => {
+test('ConversationSearchPalette pressing Enter after changing query A to B ignores stale A remote hits before B resolves', () =>
+  withSearchPalette(async ({ render, opened, settleRecall }) => {
+    render().input.onChange({ target: { value: 'alpha' } });
+    render();
+    await settleRecall();
+
+    render().input.onChange({ target: { value: 'beta' } });
+    render().press('Enter');
+    assert.deepEqual(opened, ['beta-chat']);
+  }));
+
+test('remote matches can reorder results without redirecting an explicit keyboard selection', () =>
+  withSearchPalette(async ({ render, opened, settleRecall }) => {
+    render().input.onChange({ target: { value: 'rollout' } });
+    render().press('ArrowDown');
+    assert.deepEqual(render().selected, [1]);
+    await settleRecall();
+    const ranked = render();
+    ranked.press('Enter');
+    assert.deepEqual(opened, ['alpha-chat']);
+    assert.deepEqual(ranked.selected, [0]);
+  }));
+
+test('Enter follows the best match until the user selects a row', () =>
+  withSearchPalette(async ({ render, opened, settleRecall }) => {
+    render().input.onChange({ target: { value: 'rollout' } });
+    render();
+    await settleRecall();
+    render().press('Enter');
+    assert.deepEqual(opened, ['alpha-chat']);
+  }));
+
+test('when the chosen result leaves the list, Enter waits for another choice', () =>
+  withSearchPalette(async ({ render, opened }) => {
+    render().input.onChange({ target: { value: 'rollout' } });
+    render().press('ArrowDown');
+    const goals = Array.from({ length: 20 }, (_, index) => ({
+      goalId: 'goal-' + index,
+      title: 'rollout',
+    }));
+    const changed = render(true, goals);
+    assert.deepEqual(changed.selected, []);
+    changed.press('Enter');
+    assert.deepEqual(opened, []);
+    changed.press('ArrowUp');
+    render(true, goals).press('Enter');
+    assert.deepEqual(opened, ['goal-19']);
+  }));
+
+test('a workspace read from a closed search cannot replace the next selection', () =>
+  withSearchPalette(async ({ render, opened, client, flush }) => {
+    const load = client.sidechats;
+    const workspace = await load();
+    let finish;
+    render(false);
+    client.sidechats = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    render();
+    render(false);
+    client.sidechats = load;
+    render();
+    await flush();
+    render().input.onChange({ target: { value: 'rollout' } });
+    render().press('ArrowDown');
+    finish({ ...workspace, sessions: [workspace.sessions[1]] });
+    await flush();
+    render().press('Enter');
+    assert.deepEqual(opened, ['alpha-chat']);
+  }));
+
+async function withSearchPalette(run) {
   const source = readFileSync(
     new URL('../src/renderer/pages/chat/conversation-search-palette.tsx', import.meta.url),
     'utf8',
@@ -385,6 +457,7 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
 
   const slots = [];
   const effectDeps = [];
+  const cleanups = [];
   let cursor = 0;
   let effectCursor = 0;
   let pendingEffects = [];
@@ -410,7 +483,10 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
       const changed = !prev || !deps || deps.some((d, idx) => !Object.is(d, prev[idx]));
       if (changed) {
         effectDeps[i] = deps;
-        pendingEffects.push(fn);
+        pendingEffects.push(() => {
+          cleanups[i]?.();
+          cleanups[i] = fn();
+        });
       }
     },
   };
@@ -436,7 +512,7 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
       return {
         memoryClient: {
           async recallRecentMessages({ query }) {
-            if (query === 'alpha') {
+            if (query === 'alpha' || query === 'rollout') {
               return {
                 items: [
                   {
@@ -456,7 +532,7 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
             });
           },
           async recall({ query }) {
-            if (query === 'alpha') {
+            if (query === 'alpha' || query === 'rollout') {
               return {
                 items: [
                   {
@@ -509,7 +585,7 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
           },
           {
             conversationId: 'beta-chat',
-            title: 'Beta deployment',
+            title: 'Beta rollout',
             profileId: 'codex',
             folderId: null,
             archived: false,
@@ -522,59 +598,63 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
 
   try {
     const flush = () => new Promise((resolve) => setImmediate(resolve));
-    const render = () => {
+    const render = (open = true, goals = []) => {
       cursor = 0;
       effectCursor = 0;
       pendingEffects = [];
+      const options = [];
       let input;
       let onKeyDown;
       const walk = (node) => {
         if (!node || typeof node !== 'object') return;
         if (Array.isArray(node)) return node.forEach(walk);
         if (node.type === 'input') input = node.props;
+        if (node.props?.role === 'option') options.push(node.props);
         if (typeof node.props?.onKeyDown === 'function') onKeyDown = node.props.onKeyDown;
         walk(node.props?.children);
       };
       walk(
         exp.ConversationSearchPalette({
-          open: true,
+          open,
           onClose() {},
           client: sidechatClient,
           agentName: 'Hi',
-          goals: [],
+          goals,
           onOpenMain() {},
-          onOpenGoal() {},
+          onOpenGoal: (goal) => opened.push(goal.goalId),
           onOpenSidechat: (id) => opened.push(id),
           onNewSidechat() {},
         }),
       );
       for (const fn of pendingEffects) fn();
-      return { input, onKeyDown };
+      return {
+        input,
+        selected: options.flatMap((row, index) => (row['aria-selected'] ? [index] : [])),
+        press: (key) =>
+          onKeyDown({ key, nativeEvent: { isComposing: false }, preventDefault() {} }),
+      };
     };
 
-    // Mount & load sidechat workspace
     render();
     await flush();
-
-    // Type query A ('alpha') and let its remote search resolve
-    render().input.onChange({ target: { value: 'alpha' } });
-    render();
-    timers.pop()?.();
-    await flush();
-
-    // Replace query with B ('beta') and press Enter BEFORE B's delayed response arrives
-    render().input.onChange({ target: { value: 'beta' } });
-    const afterB = render();
-    afterB.onKeyDown({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} });
-
-    assert.deepEqual(opened, ['beta-chat']);
+    await run({
+      render,
+      opened,
+      client: sidechatClient,
+      flush,
+      async settleRecall() {
+        timers.pop()?.();
+        await flush();
+      },
+    });
     resolveBetaRecall?.();
   } finally {
+    for (const cleanup of cleanups) cleanup?.();
     globalThis.setTimeout = prevSetTimeout;
     globalThis.clearTimeout = prevClearTimeout;
     globalThis.document = prevDocument;
   }
-});
+}
 
 test('navigation intent guard discards delayed open of A after B is selected', async () => {
   const guard = createNavigationIntentGuard();

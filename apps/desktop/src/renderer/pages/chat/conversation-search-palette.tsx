@@ -6,7 +6,7 @@ import type {
   GoalSummary,
   MemoryRecallItem,
   RecentMessageHit,
-  SidechatSummary,
+  SidechatWorkspace,
 } from '@hi-harness/contracts';
 import { memoryClient } from '../../host/chat-client.js';
 import { Icon } from '../../ui/components.js';
@@ -61,15 +61,11 @@ export function ConversationSearchPalette({
   onOpenMain(): void;
   onOpenGoal(goal: GoalSummary): void;
   onOpenSidechat(conversationId: string): Promise<void> | void;
-  onNewSidechat(sources: import('@hi-harness/contracts').SidechatWorkspace['sources']): void;
+  onNewSidechat(sources: SidechatWorkspace['sources']): void;
 }) {
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<SearchScope>('all');
-  const [sidechats, setSidechats] = useState<SidechatSummary[]>([]);
-  const [sources, setSources] = useState<
-    import('@hi-harness/contracts').SidechatWorkspace['sources']
-  >([]);
-  const [folderNames, setFolderNames] = useState<Map<string, string>>(new Map());
+  const [workspace, setWorkspace] = useState<SidechatWorkspace>();
   const [recentState, setRecentState] = useState<RemoteHitsState<RecentMessageHit>>({
     query: '',
     items: [],
@@ -79,40 +75,40 @@ export function ConversationSearchPalette({
     items: [],
   });
   const [searching, setSearching] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeKey, setActiveKey] = useState<string>();
+  const activeRow = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const backdrop = useBackdropDismiss(onClose);
-  const searchSeq = useRef(0);
 
   useEffect(() => {
-    if (!open) return;
     setQuery('');
     setScope('all');
-    setRecentState({ query: '', items: [] });
-    setMemoryState({ query: '', items: [] });
-    setActiveIndex(0);
+    setActiveKey(undefined);
+    setWorkspace(undefined);
+    if (!open) return;
+    let disposed = false;
     const timer = globalThis.setTimeout(() => inputRef.current?.focus(), 20);
     void client
       .sidechats()
       .then((ws) => {
-        setSidechats(ws.sessions);
-        setSources(ws.sources);
-        setFolderNames(new Map(ws.folders.map((f) => [f.id, f.name])));
+        if (!disposed) setWorkspace(ws);
       })
       .catch(() => {});
-    return () => globalThis.clearTimeout(timer);
+    return () => {
+      disposed = true;
+      globalThis.clearTimeout(timer);
+    };
   }, [open, client]);
 
   useEffect(() => {
-    if (!open) return;
     const trimmed = query.trim();
-    if (!trimmed) {
+    if (!open || !trimmed) {
       setRecentState({ query: '', items: [] });
       setMemoryState({ query: '', items: [] });
       setSearching(false);
       return;
     }
-    const seq = ++searchSeq.current;
+    let disposed = false;
     setSearching(true);
     const timer = globalThis.setTimeout(() => {
       void Promise.allSettled([
@@ -130,7 +126,7 @@ export function ConversationSearchPalette({
           topK: 15,
         }),
       ]).then(([recentRes, memoryRes]) => {
-        if (seq !== searchSeq.current) return;
+        if (disposed) return;
         const recentFromApi = recentRes.status === 'fulfilled' ? [...recentRes.value.items] : [];
         const recentFromMemory =
           memoryRes.status === 'fulfilled' && memoryRes.value.recent?.state === 'used'
@@ -144,16 +140,26 @@ export function ConversationSearchPalette({
         setSearching(false);
       });
     }, 150);
-    return () => globalThis.clearTimeout(timer);
+    return () => {
+      disposed = true;
+      globalThis.clearTimeout(timer);
+    };
   }, [open, query]);
 
   const searchCtx = useMemo(
-    () => ({ agentName, mainPreview, goals, sidechats, folderNames }),
-    [agentName, mainPreview, goals, sidechats, folderNames],
+    () => ({
+      agentName,
+      mainPreview,
+      goals,
+      sidechats: workspace?.sessions ?? [],
+      folderNames: new Map(workspace?.folders.map((folder) => [folder.id, folder.name])),
+    }),
+    [agentName, mainPreview, goals, workspace],
   );
 
   const trimmedQuery = query.trim();
   const hits = useMemo(() => {
+    if (!open) return [];
     const local = buildLocalConversationHits(query, searchCtx);
     // Only merge remote BM25 / vector hits when they belong to the current query,
     // preventing stale results from query A from leaking into query B while debouncing.
@@ -164,7 +170,7 @@ export function ConversationSearchPalette({
       : local;
     const scoped = scope === 'all' ? merged : merged.filter((item) => item.scope === scope);
     return scoped.slice(0, 20);
-  }, [query, trimmedQuery, searchCtx, recentState, memoryState, scope]);
+  }, [open, query, trimmedQuery, searchCtx, recentState, memoryState, scope]);
 
   const quickActions = useMemo(() => {
     if (trimmedQuery.length > 0) return [];
@@ -176,7 +182,7 @@ export function ConversationSearchPalette({
         icon: 'plus' as const,
         run: () => {
           onClose();
-          onNewSidechat(sources);
+          onNewSidechat(workspace?.sources ?? []);
         },
       },
       {
@@ -190,13 +196,30 @@ export function ConversationSearchPalette({
         },
       },
     ];
-  }, [trimmedQuery, agentName, onClose, onNewSidechat, onOpenMain, sources]);
+  }, [trimmedQuery, agentName, onClose, onNewSidechat, onOpenMain, workspace]);
 
-  const totalCount = quickActions.length + hits.length;
+  // Only follow the top-ranked result until the user chooses a specific option.
+  const keys = [...quickActions.map((action) => action.id), ...hits.map((hit) => hit.key)];
+  const activeIndex = activeKey === undefined ? 0 : keys.indexOf(activeKey);
 
   useEffect(() => {
-    setActiveIndex(0);
+    setActiveKey(undefined);
   }, [query, scope]);
+
+  useEffect(() => {
+    if (activeKey) activeRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [activeKey, activeIndex]);
+
+  function optionProps(key: string) {
+    const active = key === keys[activeIndex];
+    return {
+      'aria-selected': active,
+      className: active ? 'conv-search-row is-active' : 'conv-search-row',
+      ref: active ? activeRow : undefined,
+      onMouseMove: () => setActiveKey(key),
+      onFocus: () => setActiveKey(key),
+    };
+  }
 
   function openHit(hit: ConversationSearchResult) {
     onClose();
@@ -215,14 +238,14 @@ export function ConversationSearchPalette({
     if (event.key === 'Escape') {
       event.preventDefault();
       onClose();
-    } else if (event.key === 'ArrowDown') {
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      if (totalCount > 0) setActiveIndex((i) => (i + 1) % totalCount);
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (totalCount > 0) setActiveIndex((i) => (i - 1 + totalCount) % totalCount);
+      if (!keys.length) return;
+      const next = event.key === 'ArrowDown' ? activeIndex + 1 : Math.max(0, activeIndex) - 1;
+      setActiveKey(keys[(next + keys.length) % keys.length]);
     } else if (event.key === 'Enter') {
       event.preventDefault();
+      if (activeIndex < 0) return;
       if (activeIndex < quickActions.length) {
         quickActions[activeIndex]?.run();
       } else {
@@ -280,14 +303,12 @@ export function ConversationSearchPalette({
           {quickActions.length > 0 && (
             <div className="conv-search-group">
               <div className="conv-search-group-label">{t('desktop.search.quickActions')}</div>
-              {quickActions.map((action, idx) => (
+              {quickActions.map((action) => (
                 <button
                   key={action.id}
                   type="button"
                   role="option"
-                  aria-selected={activeIndex === idx}
-                  className={`conv-search-row${activeIndex === idx ? ' is-active' : ''}`}
-                  onMouseEnter={() => setActiveIndex(idx)}
+                  {...optionProps(action.id)}
                   onClick={action.run}
                 >
                   <span className="conv-search-row-icon">
@@ -313,8 +334,7 @@ export function ConversationSearchPalette({
                 {searching ? t('desktop.search.searching') : t('desktop.search.empty')}
               </div>
             ) : (
-              hits.map((hit, idx) => {
-                const rowIndex = quickActions.length + idx;
+              hits.map((hit) => {
                 const runtimeIcon =
                   hit.runtimeKind && Object.hasOwn(runtimeIcons, hit.runtimeKind)
                     ? runtimeIcons[hit.runtimeKind as keyof typeof runtimeIcons]
@@ -326,9 +346,7 @@ export function ConversationSearchPalette({
                     key={hit.key}
                     type="button"
                     role="option"
-                    aria-selected={activeIndex === rowIndex}
-                    className={`conv-search-row${activeIndex === rowIndex ? ' is-active' : ''}`}
-                    onMouseEnter={() => setActiveIndex(rowIndex)}
+                    {...optionProps(hit.key)}
                     onClick={() => openHit(hit)}
                   >
                     <span className="conv-search-row-icon">
