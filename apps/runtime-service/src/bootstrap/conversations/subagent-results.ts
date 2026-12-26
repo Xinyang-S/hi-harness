@@ -461,7 +461,7 @@ export function createSubagentResults(options: {
         ) {
           const { start, nextStart, deliveredStart, lastDeliveredRunId, pending } = existing.value;
           const latest = nextStart ?? start ?? prior;
-          const parent = nextStart?.parentRunId ?? prior.parentRunId;
+          const parent = nextStart ? nextStart.parentRunId : prior.parentRunId;
           // One platform run owns one native turn. An old item can arrive
           // while its successor is active, even on rows predating receipts.
           const sameParent = !activity.parentRunId || parent === activity.parentRunId;
@@ -483,19 +483,19 @@ export function createSubagentResults(options: {
             return;
           }
           // An additional input can first arrive after its parent stopped.
-          // The same pending native turn can prove its original user binding.
+          // Keep the parent for cancellation even when usage stays in the background.
           if (
             activity.kind === 'interacted' &&
             !activity.parentRunId &&
             activity.userRequested === undefined &&
             pending &&
             parent &&
-            latest.nativeTurnId === activity.nativeTurnId &&
-            (nextStart
-              ? nextStart.userRequested === true
-              : prior.userRequested === true && existing.value.requestedRunId === parent)
+            latest.nativeTurnId === activity.nativeTurnId
           ) {
-            activity = { ...activity, parentRunId: parent, userRequested: true };
+            const userRequested = nextStart
+              ? nextStart.userRequested === true
+              : prior.userRequested === true && existing.value.requestedRunId === parent;
+            activity = { ...activity, parentRunId: parent, userRequested };
           }
         }
         const matchesPrior = prior && sameActivity(prior, activity);

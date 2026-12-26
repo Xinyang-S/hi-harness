@@ -68,7 +68,11 @@ async function fixture(t, purpose = 'main') {
         },
         async submit(ctx, request) {
           submissions.push({ trigger: request.trigger, source });
-          const update = await execution.submit(ctx, request);
+          const task =
+            purpose === 'cancel-event' && request.trigger?.kind === 'event'
+              ? createDebugExecution(storage, 60_000)
+              : execution;
+          const update = await task.submit(ctx, request);
           if (purpose === 'starting' && submissions.length === 1) {
             running = { ...update, state: 'starting' };
             return running;
@@ -206,7 +210,7 @@ async function fixture(t, purpose = 'main') {
     get budget() {
       return budget;
     },
-    async redelegate(human) {
+    async redelegate(human, index = 1) {
       await budget.update(context, { limit: 200_000_000 });
       const next = { ...input, clientMessageId: 'next' };
       if (human) await queue.send(context, next);
@@ -216,9 +220,14 @@ async function fixture(t, purpose = 'main') {
           wake: 'now',
           trigger: { kind: 'event', sourceId: 'timer', summary: 'Check' },
         });
-      await t.waitFor(async () => assert.equal((await turns())[1].state, 'succeeded'));
+      await t.waitFor(async () =>
+        assert.equal(
+          (await turns())[index]?.state,
+          purpose === 'cancel-event' ? 'running' : 'succeeded',
+        ),
+      );
       await budget.update(context, { limit: 100_000_000 });
-      return (await turns())[1].runId;
+      return (await turns())[index].runId;
     },
     async delayRead() {
       const read = { ...Promise.withResolvers(), started: Promise.withResolvers() };
@@ -247,9 +256,9 @@ async function fixture(t, purpose = 'main') {
       }
       await t.waitFor(async () => assert.equal((await turns())[0].state, 'cancelled'));
     },
-    async cancel() {
-      await queue.cancelTurn(context, conversationId, (await turns())[0].turnId);
-      await t.waitFor(async () => assert.equal((await turns())[0].state, 'cancelled'));
+    async cancel(index = 0) {
+      await queue.cancelTurn(context, conversationId, (await turns())[index].turnId);
+      await t.waitFor(async () => assert.equal((await turns())[index].state, 'cancelled'));
     },
     async goalState(state) {
       const goal = await storage.goals.get(context.scope, parent.goalId);
@@ -1034,4 +1043,39 @@ for (const missingOwner of [false, true]) {
       assert.deepEqual(f.errors, []);
     },
   );
+}
+
+for (const phase of ['before', 'after']) {
+  test('a delayed input respects event cancellation ' + phase + ' the first receipt', async (t) => {
+    const f = await fixture(t, 'cancel-event');
+    await f.observe('started', {
+      parentRunId: f.parentRunId,
+      userRequested: true,
+      nativeTurnId: 'initial',
+    });
+    f.loseReceipt();
+    await f.observe('completed', { nativeTurnId: 'initial' });
+    await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+    const parentRunId = await f.redelegate(false, 2);
+    const nativeTurnId = 'next';
+    await f.observe('interacted', {
+      parentRunId,
+      nativeTurnId,
+      activityId: 'first-input',
+      userRequested: false,
+    });
+    await f.cancel(2);
+    if (phase === 'after') await f.resume();
+    await f.observe('interacted', { nativeTurnId, activityId: 'late-input' });
+    await f.reopen();
+    f.childResult('two');
+    await f.resume();
+    await f.resume();
+    assert.equal(f.isIdle(), true);
+    assert.deepEqual(f.errors, ['lost receipt']);
+    assert.deepEqual(
+      (await f.turns()).map((turn) => turn.state),
+      ['succeeded', 'succeeded', 'cancelled'],
+    );
+  });
 }
