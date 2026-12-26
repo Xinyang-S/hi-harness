@@ -52,7 +52,23 @@ test('empty delivery ticks skip budget reads and a paused inbox still drains on 
   let paused = false;
   let pauseBeforeSend = false;
   const service = createEventService({
-    storage: db.storage,
+    storage: {
+      ...db.storage,
+      transaction(ctx, work, options) {
+        return db.storage.transaction(
+          ctx,
+          (tx) =>
+            work({
+              ...tx,
+              eventInboxTargets(query) {
+                queries.push('targets');
+                return tx.eventInboxTargets(query);
+              },
+            }),
+          options,
+        );
+      },
+    },
     snapshot: async () => snapshot,
     decision: decision(async ({ questions }) =>
       Object.fromEntries(questions.map(({ id }) => [id, 'do'])),
@@ -91,7 +107,7 @@ test('empty delivery ticks skip budget reads and a paused inbox still drains on 
   pauseBeforeSend = true;
   queries.length = 0;
   await service.processDeliveries(context);
-  assert.deepEqual(queries, ['admission', 'window', 'admission']);
+  assert.deepEqual(queries, ['admission', 'targets', 'window', 'admission']);
   assert.deepEqual(delivered, []);
 
   // The frozen batch still needs admission even though its inbox is empty.
