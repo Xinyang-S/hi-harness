@@ -105,6 +105,8 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 
 返回值为 `Goal`。使用 `goalId` 查询目标，编辑时保留 `revision` 以检测版本冲突。`goalSessionId` 标识目标的执行上下文，`homeConversationId` 标识主会话，二者均由服务分配。
 
+启用默认巡检时，Runtime 在同一事务中保存目标、目标会话和定时任务登记记录。提交后才开始安装定时任务。如果 Runtime 在此期间退出，重启后会继续安装，并保留你对定时任务的修改和删除。即使回执包含 `trigger_registration_failed`，也请继续使用原来的 `goalId`。
+
 ## 保存手动修改的目标
 
 目标名称最多 120 个字符。编辑进行中或已暂停的目标时，先通过 `GET /v1/goals/{goalId}` 读取详情。将完整表单和读取时的版本号一起提交到 `POST /v1/goals/{goalId}/edit`。规则传空数组即可清空。暂停、恢复和结束仍需单独操作。

@@ -105,6 +105,8 @@ The client SDK’s `followGoal` sends `POST /v1/goals`. Send the user’s goal d
 
 The response is a `Goal`. Retain its `goalId` for goal queries and its `revision` for guarded edits. `goalSessionId` identifies the goal’s execution context; `homeConversationId` identifies the home conversation. Let the service assign both.
 
+When default check-ins are enabled, the Runtime saves the goal, its session and a request to install its schedules in one transaction. Installation runs after the commit. If the Runtime exits during setup, it resumes the installation on restart and preserves any schedules you edited or deleted. Keep the original `goalId` if the response includes `trigger_registration_failed`.
+
 ## Save a manual goal edit
 
 Goal titles are limited to 120 characters. For an active or paused goal, read `GET /v1/goals/{goalId}` when opening the editor. Send the complete form to `POST /v1/goals/{goalId}/edit` with the revision you read. Use an empty array to clear the rules. Pause, resume and end remain separate actions.
