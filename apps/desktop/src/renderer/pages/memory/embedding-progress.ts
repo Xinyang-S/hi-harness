@@ -13,7 +13,7 @@ export function watchEmbeddingProgress(options: {
 
   // Each endpoint owns at most one read. A download tick must not restart a slow index read.
   function poll<T>(
-    interval: number,
+    nextDelay: (failures: number) => number | undefined,
     read: () => Promise<T>,
     apply: (value: T) => void,
     active: () => boolean,
@@ -22,7 +22,7 @@ export function watchEmbeddingProgress(options: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let reading = false;
     let queued = false;
-    async function refresh(retrying = false) {
+    async function refresh(failures = 0) {
       clearTimeout(timer);
       if (!visible()) return;
       if (reading) {
@@ -44,9 +44,10 @@ export function watchEmbeddingProgress(options: {
       const failed = 'error' in result;
       if (failed) onError?.(result.error);
       else apply(result.value);
-      // Give an active poll one retry. A later explicit refresh can resume it.
-      if (active() && !(failed && retrying))
-        timer = setTimeout(() => void refresh(failed), interval);
+      if (!active()) return;
+      const consecutive = failed ? failures + 1 : 0;
+      const delay = nextDelay(consecutive);
+      if (delay !== undefined) timer = setTimeout(() => void refresh(consecutive), delay);
     }
     return refresh;
   }
@@ -60,8 +61,11 @@ export function watchEmbeddingProgress(options: {
     if (opening.delete(source) && !opening.size && !rebuilding) void index();
   }
 
+  // A rebuild has no manual retry button. Keep checking while visible,
+  // but back off during an outage and reset the delay on success.
+  const rebuildDelays = [2000, 2000, 4000, 8000, 16000];
   const index = poll(
-    2000,
+    (failures) => rebuildDelays[failures] ?? 30000,
     options.rebuilding,
     (value) => {
       rebuilding = value;
@@ -72,7 +76,7 @@ export function watchEmbeddingProgress(options: {
     () => opened('index'),
   );
   const download = poll(
-    1000,
+    (failures) => (failures > 1 ? undefined : 1000),
     options.settings,
     (value) => {
       options.onSettings(value);

@@ -219,22 +219,68 @@ test('two unsuccessful opening probes leave the page idle', async (t) => {
   assert.equal(checks.length, 2);
 });
 
-test('consecutive failures suspend active polls until the user returns', async (t) => {
-  const { reads, checks, show } = fixture(t);
+test('consecutive settings failures suspend download polling until the user returns', async (t) => {
+  const { reads, results, show } = fixture(t);
   reads[0]!.resolve(downloading);
-  checks[0]!.resolve(true);
   await settle();
   for (let i = 1; i <= 2; i++) {
-    t.mock.timers.tick(2000);
+    t.mock.timers.tick(1000);
     reads[i]!.reject(new Error('unavailable'));
-    checks[i]!.reject(new Error('unavailable'));
     await settle();
   }
   t.mock.timers.tick(60000);
   assert.equal(reads.length, 3);
-  assert.equal(checks.length, 3);
+  assert.deepEqual(results, [downloading, 'error', 'error']);
   show(false);
   show(true);
   assert.equal(reads.length, 4);
+});
+
+test('a visible rebuild backs off through an outage and resumes its normal cadence', async (t) => {
+  const { reads, checks, states } = fixture(t);
+  reads[0]!.resolve(local);
+  checks[0]!.resolve(true);
+  await settle();
+  t.mock.timers.tick(2000);
+  for (const delay of [2000, 4000, 8000, 16000, 30000, 30000]) {
+    const count = checks.length;
+    checks.at(-1)!.reject(new Error('unavailable'));
+    await settle();
+    t.mock.timers.tick(delay - 1);
+    assert.equal(checks.length, count);
+    t.mock.timers.tick(1);
+    assert.equal(checks.length, count + 1);
+  }
+  assert.deepEqual(states, [true]);
+  checks.at(-1)!.resolve(true);
+  await settle();
+  t.mock.timers.tick(2000);
+  checks.at(-1)!.resolve(false);
+  await settle();
+  t.mock.timers.tick(60000);
+  assert.deepEqual(states, [true, true, false]);
+  assert.equal(checks.length, 9);
+  assert.equal(reads.length, 1);
+});
+
+test('hiding cancels a rebuild retry and returning checks immediately', async (t) => {
+  const { reads, checks, states, show } = fixture(t);
+  reads[0]!.resolve(local);
+  checks[0]!.resolve(true);
+  await settle();
+  for (let i = 1; i <= 2; i++) {
+    t.mock.timers.tick(2000);
+    checks[i]!.reject(new Error('unavailable'));
+    await settle();
+  }
+  show(false);
+  t.mock.timers.tick(60000);
+  assert.equal(checks.length, 3);
+  show(true);
+  assert.equal(checks.length, 4);
+  checks[3]!.resolve(false);
+  await settle();
+  t.mock.timers.tick(60000);
+  assert.deepEqual(states, [true, false]);
   assert.equal(checks.length, 4);
 });
