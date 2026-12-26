@@ -263,8 +263,12 @@ export async function startWithConfiguredIngestion(
       ...(service.hubAccess ? { hubAccess: service.hubAccess } : {}),
       ...(service.storage ? { storage: service.storage } : {}),
       ...(service.localRuntimes ? { localRuntimes: service.localRuntimes } : {}),
-      ...(service.tryPauseForRestart ? { tryPauseForRestart: service.tryPauseForRestart } : {}),
-      ...(service.beginStorageRestart ? { beginStorageRestart: service.beginStorageRestart } : {}),
+      ...(service.tryPauseForRestart
+        ? { tryPauseForRestart: service.tryPauseForRestart.bind(service) }
+        : {}),
+      ...(service.beginStorageRestart
+        ? { beginStorageRestart: service.beginStorageRestart.bind(service) }
+        : {}),
       async stop() {
         try {
           await service.stop();

@@ -149,19 +149,33 @@ test('a configured custom ingestion launcher still publishes its gateway URL', a
   const config = join(root, 'ingestion.json');
   await writeFile(config, '{"captureOnly":true}');
   const dataRoot = join(root, 'data');
+  const launcher = {
+    url: 'http://127.0.0.1:4321',
+    ready: true,
+    async tryPauseForRestart() {
+      return this.ready;
+    },
+    beginStorageRestart() {
+      this.ready = false;
+    },
+    async stop() {},
+  };
   const service = await startConfiguredIngestionService(
     config,
     { host: '127.0.0.1', port: 0 },
     {
       dataRoot,
       installedPlugins: await createCatalog(root),
-      start: async () => ({ url: 'http://127.0.0.1:4321', async stop() {} }),
+      start: async () => launcher,
     },
   );
   t.after(() => service.stop());
   assert.deepEqual(JSON.parse(await readFile(join(dataRoot, 'runtime-state.json'), 'utf8')), {
     url: service.url,
   });
+  service.beginStorageRestart();
+  assert.equal(launcher.ready, false);
+  assert.equal(await service.tryPauseForRestart(), false);
 });
 
 test('deferBackgroundStartup registers local runtimes synchronously, starts them asynchronously, and aborts cleanly on stop()', async (t) => {
