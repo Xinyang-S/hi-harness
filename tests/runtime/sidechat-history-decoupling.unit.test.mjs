@@ -161,6 +161,7 @@ test('createRuntimeHost separates sidechatSources from native historySources and
 
   const codexPage = await host.listHistorySessions(context, 'codex', {});
   assert.deepEqual(codexPage.items, []);
+  assert.equal(await host.isHistoryWriteLocked(context, 'legacy-pi', 'native-1'), false);
   const legacyRead = await host.readHistorySession(context, 'legacy-pi', 'native-1');
   assert.equal(legacyRead.session.nativeSessionId, 'native-1');
   assert.equal(await host.isHistoryWriteLocked(context, 'codex', 'native-1'), false);

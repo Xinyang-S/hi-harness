@@ -78,6 +78,8 @@ export interface RuntimeProfileConfiguration extends RuntimeProfile {
   sidechatForks?: import('@hi-harness/harness-adapter').SidechatForkCapabilities;
   /** Whether this trusted Profile supports browsing and reading external native history. */
   nativeHistory?: boolean;
+  /** False when the driver has no history write-lock query. Otherwise consult the adapter. */
+  nativeHistoryWriteLock?: boolean;
   /**
    * @deprecated Use `sidechat` and `nativeHistory` separately.
    * When set without explicit `sidechat` / `nativeHistory`, enables both.

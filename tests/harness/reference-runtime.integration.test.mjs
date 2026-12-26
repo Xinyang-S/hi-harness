@@ -94,6 +94,41 @@ test('Pi references read the existing native directory only for its owning profi
   await assert.rejects(other.read({ id: 'pi-native' }), { code: 'not_found' });
 });
 
+test('a Pi sidechat can check its write lock without starting the native history reader', async (t) => {
+  const root = await testDirectory('hh-pi-lock-');
+  const owner = {
+    principalId: 'owner',
+    scope: { tenantId: 'test', accountId: 'test', agentId: 'default' },
+  };
+  const discover = t.mock.fn(async () => undefined);
+  const host = createRuntimeHost({
+    profiles: [
+      {
+        profileId: 'local-pi',
+        principalId: owner.principalId,
+        hostId: 'local',
+        kind: 'pi',
+        nativeHistory: true,
+        driver: { kind: 'pi', options: { cwd: root }, historyDirectory: root },
+      },
+    ],
+    harnessInstallations: { discover },
+  });
+  t.after(() => host.close());
+  const lock = (context) => host.isHistoryWriteLocked(context, 'local-pi', 'native-1');
+  await assert.rejects(lock({ ...owner, principalId: 'other' }), { code: 'forbidden' });
+  assert.equal(await lock(owner), undefined);
+  assert.equal(discover.mock.callCount(), 0);
+
+  // A concurrent history read still requires the CLI and reports its own failure.
+  const [locked] = await Promise.all([
+    lock(owner),
+    assert.rejects(host.listHistorySessions(owner, 'local-pi', {}), /harness_cli_missing/),
+  ]);
+  assert.equal(locked, undefined);
+  assert.equal(discover.mock.callCount(), 1);
+});
+
 test('Codex references distinguish a missing CLI from a failed reader startup and retry on reopen', async () => {
   const root = await testDirectory('hh-reference-startup-');
   let entry;

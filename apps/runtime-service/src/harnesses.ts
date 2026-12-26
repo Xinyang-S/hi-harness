@@ -209,7 +209,7 @@ function configureRuntimeProfile(
     ...(configured.kind === 'codex' || openCodeAcp
       ? { nativeSessionScope: 'thread' as const }
       : configured.kind === 'pi'
-        ? { nativeSessionScope: 'conversation-model' as const }
+        ? { nativeSessionScope: 'conversation-model' as const, nativeHistoryWriteLock: false }
         : {}),
     ...(source && { referenceSource: source }),
     ...(configured.kind === 'pi' || openCodeAcp ? { defaultPermission: 'ask' as const } : {}),

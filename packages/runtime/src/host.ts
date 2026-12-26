@@ -1140,7 +1140,11 @@ export function createRuntimeHost(
     },
     async isHistoryWriteLocked(context, profileId, nativeId) {
       const profile = authorized(context, profileId);
-      if (!exposesHistory(profile) || profile.historyRoute?.(nativeId) === 'managed')
+      if (
+        !exposesHistory(profile) ||
+        profile.nativeHistoryWriteLock === false ||
+        profile.historyRoute?.(nativeId) === 'managed'
+      )
         return undefined;
       const writer = connections.get(cachePrefix(context, profileId) + 'sidechat:' + nativeId);
       const { harness } = await (writer ?? historyConnection(context, profile));
