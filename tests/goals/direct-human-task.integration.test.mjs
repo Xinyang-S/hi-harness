@@ -1565,6 +1565,7 @@ test('notice retention advances past full pages without rescanning a quiet inbox
           fn({
             ...tx,
             list(collection, query) {
+              if (ctx.scope.agentId !== context.scope.agentId) return tx.list(collection, query);
               if (collection === HUMAN_TASK_NOTICES_PENDING_COLLECTION) count.pending++;
               if (collection === HUMAN_TASK_NOTICES_COLLECTION) {
                 if (failPage) throw new Error('retention read failed');
@@ -1621,6 +1622,10 @@ test('notice retention advances past full pages without rescanning a quiet inbox
   await sync.resume(context);
   assert.deepEqual(errors, ['retention read failed']);
   failPage = false;
+  // A burst of empty scopes must not displace the continuation of a full scan.
+  for (let i = 0; i < 256; i++) {
+    await sync.resume({ ...context, scope: { ...context.scope, agentId: 'idle-' + i } });
+  }
   await sync.resume(context);
   assert.equal(await get('tail'), null);
   assert.ok(await get('tail-other'));

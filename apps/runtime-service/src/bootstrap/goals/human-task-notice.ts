@@ -387,7 +387,16 @@ export function createHumanTaskNoticeSync(options: {
       // immediately on the next call instead of rereading the first 5,000 rows.
       progress.delete(owner);
       progress.set(owner, next ? { cursor: next } : { completedAt: startedAt });
-      if (progress.size > NOTICE_SWEEP_MAX_OWNERS) progress.delete(progress.keys().next().value!);
+      if (progress.size > NOTICE_SWEEP_MAX_OWNERS) {
+        // Empty scopes can afford to rescan. Prefer keeping unfinished sweeps.
+        for (const [key, state] of progress) {
+          if ('completedAt' in state) {
+            progress.delete(key);
+            return;
+          }
+        }
+        progress.delete(progress.keys().next().value!);
+      }
     });
     pruning.set(owner, work);
     try {
