@@ -363,6 +363,69 @@ for (const entry of ['main', 'goal', 'accepted steer']) {
   );
 }
 
+for (const direct of [false, true]) {
+  test(
+    'a reply reminder excludes a steer that may run next turn (direct: ' + direct + ')',
+    async (t) => {
+      let running,
+        finish = false;
+      const f = await fixture(t, (storage) => {
+        const execution = createDebugExecution(storage, 0);
+        return {
+          context: {
+            async compile(ctx, input) {
+              const pack = await debugContext.compile(ctx, input);
+              return { ...pack, runtime: { toolNames: ['request_output'] } };
+            },
+          },
+          execution: {
+            ...execution,
+            async submit(ctx, request) {
+              running = await execution.submit(ctx, request);
+              return running;
+            },
+            canSteerCurrent: async () => true,
+            steer: async () => ({
+              status: 'accepted',
+              disposition: 'current-or-next-turn',
+              nativeInputId: 'native',
+            }),
+            reconcile: (ctx, runId) =>
+              finish ? execution.reconcile(ctx, runId) : Promise.resolve(running),
+          },
+          pollIntervalMs: 20,
+        };
+      });
+      const { conversationId } = await f.conversations.main(context);
+      const snapshot = () => f.conversations.snapshot(context, conversationId);
+      await f.conversations.deliver(context, {
+        conversationId,
+        clientMessageId: 'first',
+        text: 'Original task',
+        wake: 'now',
+        ...(!direct && { trigger: { kind: 'event', sourceId: 'event', summary: 'Check' } }),
+      });
+      await t.waitFor(async () => assert.equal((await snapshot()).turns[0].state, 'running'));
+      const message = await f.conversations.steer(context, {
+        conversationId,
+        runId: running.runId,
+        clientMessageId: 'steer',
+        text: 'Follow up tomorrow',
+      });
+      assert.equal(message.steering.receipt.disposition, 'current-or-next-turn');
+      finish = true;
+      await t.waitFor(async () => assert.equal((await snapshot()).turns[0].state, 'succeeded'));
+      const { messages, turns } = await snapshot();
+      assert.equal(turns.length, direct ? 2 : 1);
+      if (direct) {
+        const reminder = messages.find((m) => m.replyToRunId === turns[0].runId);
+        assert.match(reminder.text, /Original task/);
+        assert.doesNotMatch(reminder.text, /Follow up tomorrow/);
+      }
+    },
+  );
+}
+
 for (const extra of ['none', 'earlier event', 'second decision', 'later event']) {
   test(
     'a legacy reply reminder selected for a paused Goal checks its own quota after a task decision (extra: ' +

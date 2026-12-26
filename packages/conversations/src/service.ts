@@ -1227,7 +1227,11 @@ export function createManagedConversationService(
         }
       if (result.state !== 'succeeded' || work.cancelRequested || !work.requestRef) return;
       if (work.background || conversation.purpose === 'history' || trigger.replyToRunId) return;
-      const humanMessages = await humanInputsForTurn(state, work, trigger, result.runId);
+      // A native queue may accept a steer for the next turn. Do not repeat it
+      // in this turn's reminder or use it to reclassify background work.
+      const humanMessages = (await humanInputsForTurn(state, work, trigger, result.runId)).filter(
+        (m) => m.messageId === trigger.messageId || !m.steering?.receipt.disposition,
+      );
       if (!humanMessages.length || spoken || (recoveredReply && fallback)) return;
       const request = await getWorkRequest(state.tx, work.view.turnId, work.requestRef);
       if (!request.context.runtime?.toolNames?.includes('request_output')) return;
@@ -1271,7 +1275,6 @@ export function createManagedConversationService(
             kind: 'platform',
             sourceId: 'hh.reply-reminder',
             summary: 'Recover the user reply',
-            // humanInputsForTurn verified a direct message or an accepted human steer.
             userAction: 'reply_reminder',
           },
         },
