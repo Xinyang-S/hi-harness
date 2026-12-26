@@ -1,0 +1,21 @@
+apps/hub/src/server.js
+  s_8cc84325b436aa::t_1dbe2717bd82c0 462-463,481,552-553,572-573
+apps/hub/tests/service.integration.test.mjs
+  s_8cc84325b436aa::t_f60fe23757c253 143-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "9254ac52ca356482f219bd8ecff9961c67b309a6",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
