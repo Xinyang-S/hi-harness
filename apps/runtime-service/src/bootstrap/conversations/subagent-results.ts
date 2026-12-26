@@ -14,6 +14,8 @@ type RecordValue = {
   activity: RuntimeSubagentActivity;
   context: RequestContext;
   pending: boolean;
+  /** A settled start was repeated. A later terminal update may still identify a new result. */
+  repeatedStart?: boolean;
   lastDeliveredRunId?: string;
   /** Older rows could inherit userRequested across unrelated interactions on the same thread. */
   requestedRunId?: string;
@@ -130,7 +132,11 @@ export function createSubagentResults(options: {
                   }
                   throw error;
                 }));
-            if (missingThread) {
+            const repeatedResult =
+              record.repeatedStart && result && result.nativeId === record.lastDeliveredRunId;
+            if (missingThread || repeatedResult) {
+              // A repeated start alone cannot keep a completed parent polling forever.
+              // While the parent is running the child may still produce a second result.
               const terminalActivity =
                 record.activity.kind === 'completed' || record.activity.kind === 'interrupted';
               let parentActive = false;
@@ -144,7 +150,9 @@ export function createSubagentResults(options: {
                   });
                 parentActive =
                   parentTurn !== null &&
-                  (parentTurn.state === 'queued' || parentTurn.state === 'running');
+                  (parentTurn.state === 'queued' ||
+                    parentTurn.state === 'running' ||
+                    (!missingThread && parentTurn.state === 'awaiting_approval'));
               }
               if (!parentActive) {
                 retries.delete(row.id);
@@ -157,7 +165,7 @@ export function createSubagentResults(options: {
                       value: {
                         ...current.value,
                         pending: false,
-                        suppressed: 'result_unavailable',
+                        ...(missingThread && { suppressed: 'result_unavailable' }),
                       },
                     });
                 });
@@ -353,21 +361,24 @@ export function createSubagentResults(options: {
         // A terminal notification can omit the parent. A new interaction must prove its own origin.
         const terminal = activity.kind === 'completed' || activity.kind === 'interrupted';
         const prior = existing?.value.activity;
-        if (
+        const repeated =
           prior?.activityId === activity.activityId &&
           prior.conversationId === activity.conversationId &&
           prior.kind === activity.kind &&
-          // OpenCode can reuse an activity ID within one parent run. Once polling
-          // has settled a start, deduplicate its next result by native ID instead.
-          (terminal || existing?.value.pending) &&
           ((terminal && !activity.parentRunId) ||
             (prior.parentRunId === activity.parentRunId &&
-              (terminal || !!prior.userRequested === !!activity.userRequested)))
+              (terminal || !!prior.userRequested === !!activity.userRequested)));
+        // OpenCode can reuse an activity ID within one parent run. Once polling
+        // has settled a start, deduplicate its next result by native ID instead.
+        if (
+          repeated &&
+          (terminal || existing?.value.pending || !existing?.value.lastDeliveredRunId)
         )
           return;
         const previous =
           terminal &&
-          existing?.value.pending &&
+          existing &&
+          (existing.value.pending || (existing.value.repeatedStart && !existing.value.result)) &&
           existing.value.activity.conversationId === activity.conversationId
             ? existing.value
             : undefined;
@@ -395,6 +406,7 @@ export function createSubagentResults(options: {
               ? { requestedRunId }
               : {}),
             pending: true,
+            ...(repeated && { repeatedStart: true }),
             ...(existing?.value.lastDeliveredRunId
               ? { lastDeliveredRunId: existing.value.lastDeliveredRunId }
               : {}),

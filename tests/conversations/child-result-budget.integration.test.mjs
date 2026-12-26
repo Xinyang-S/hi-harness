@@ -173,6 +173,7 @@ async function fixture(t, purpose = 'main') {
   return {
     submissions,
     steered,
+    isIdle: () => bridge.isIdle(),
     async confirm() {
       await queue.deliver(context, {
         conversationId,
@@ -515,3 +516,47 @@ for (const kind of ['started', 'interacted']) {
     assert.deepEqual(f.errors, []);
   });
 }
+
+for (const kind of ['started', 'interacted']) {
+  test('replaying a settled ' + kind + ' does not block idle restart', async (t) => {
+    const f = await fixture(t);
+    const owner = { parentRunId: f.parentRunId, userRequested: true };
+    await f.observe(kind, owner);
+    f.childResult('one');
+    await f.resume();
+    await t.waitFor(async () => assert.equal((await f.turns())[1]?.state, 'succeeded'));
+    await f.observe(kind, owner);
+    await f.resume();
+    assert.equal(f.isIdle(), true);
+    await f.reopen();
+    await f.resume();
+    assert.equal(f.isIdle(), true);
+    assert.deepEqual(
+      f.submissions.map((call) => call.source),
+      ['user', 'user'],
+    );
+    assert.deepEqual(f.errors, []);
+  });
+}
+
+test('a repeated start still polls for a new native result while the parent runs', async (t) => {
+  const f = await fixture(t, 'pending');
+  const owner = { parentRunId: f.parentRunId, userRequested: true };
+  await f.observe('started', owner);
+  f.childResult('one');
+  await f.resume();
+  await f.observe('started', owner);
+  await f.resume();
+  assert.equal(f.isIdle(), false);
+  f.childResult('two');
+  await f.resume();
+  f.finishParent();
+  await f.resume();
+  await t.waitFor(async () => assert.equal((await f.turns())[2]?.state, 'succeeded'));
+  assert.equal(f.isIdle(), true);
+  assert.deepEqual(
+    f.submissions.map((call) => call.source),
+    ['user', 'user', 'user'],
+  );
+  assert.deepEqual(f.errors, []);
+});
