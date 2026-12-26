@@ -1,0 +1,23 @@
+apps/desktop/src/renderer/pages/connections/channel-settings-poll.ts
+  s_8cc84325b436aa::t_009c81b39a9633 1-50
+apps/desktop/src/renderer/pages/connections/channel-settings-poll.unit.test.ts
+  s_8cc84325b436aa::t_b2de5f7540b70f 1-105
+apps/desktop/src/renderer/pages/connections/channel-settings.tsx
+  s_8cc84325b436aa::t_6614002ca7fc83 19,464-470,472-473,475-476
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "af08013639772891efa4132df6ff180187ec4c30",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
