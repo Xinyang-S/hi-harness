@@ -66,6 +66,50 @@ async function fixture(t, at = '2026-11-25T00:00:00Z', timezone = 'Asia/Shanghai
   };
 }
 
+test('admission requests only background usage while public policy reads stay complete', async (t) => {
+  const at = '2026-11-25T00:00:00Z';
+  const f = await fixture(t, at);
+  const other = { ...context, scope: { ...context.scope, agentId: 'other' } };
+  await f.record(100_000_000, { source: 'user' });
+  await f.record(200, { source: 'unknown' });
+  await f.record(null);
+  await f.record(99_999_990, { context: other });
+
+  const reads = [];
+  const budget = createBackgroundBudgetService({
+    storage: f.storage,
+    usage: {
+      async accountTotals(ctx, start, end, source) {
+        const totals = await f.storage.stats.usage.accountTotals(ctx, start, end, source);
+        reads.push({ source, totals });
+        return totals;
+      },
+    },
+    now: () => Date.parse(at),
+    defaultTimezone: 'UTC',
+  });
+  assert.deepEqual(await budget.checkAdmission(context), { allowed: true });
+  assert.equal(reads[0].source, 'background');
+  assert.deepEqual(reads[0].totals.background, {
+    calls: 2,
+    usageCalls: 1,
+    totalTokens: 99_999_990,
+  });
+  for (const key of ['user', 'unknown'])
+    assert.deepEqual(reads[0].totals[key], { calls: 0, usageCalls: 0, totalTokens: null });
+
+  await f.record(10);
+  const denied = await budget.checkAdmission(other);
+  assert.equal(denied.reason, 'background_budget_exhausted');
+  assert.equal(denied.budget.usedTokens, 100_000_000);
+  assert.ok(await budget.claimPauseNotification(context, denied.budget.cycleStart));
+  assert.ok(reads.every((read) => read.source === 'background'));
+  const snapshot = await budget.snapshot(context);
+  assert.equal(snapshot.usage.user.totalTokens, 100_000_000);
+  assert.equal(snapshot.usage.unknown.totalTokens, 200);
+  assert.deepEqual((await budget.executionPolicy(other)).usage, snapshot.usage);
+});
+
 test('same account shares observed totals across Agents; user/unknown and other accounts never consume budget', async (t) => {
   const f = await fixture(t);
   await f.record(20);

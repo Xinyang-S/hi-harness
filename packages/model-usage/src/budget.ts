@@ -187,10 +187,12 @@ export function createBackgroundBudgetService(options: {
   async function observe(
     context: RequestContext,
     includeUnlimitedUsage: false,
+    onlySource?: 'background',
   ): Promise<BackgroundBudgetSnapshot | UnlimitedBudgetPolicy>;
   async function observe(
     context: RequestContext,
     includeUnlimitedUsage: boolean,
+    onlySource?: 'background',
   ): Promise<BackgroundBudgetSnapshot | UnlimitedBudgetPolicy> {
     assertDataScope(context.scope);
     // Optimistic read: usage SQL never runs inside Storage's transaction queue. A concurrent
@@ -215,6 +217,7 @@ export function createBackgroundBudgetService(options: {
         context,
         new Date(row.value.start).toISOString(),
         new Date(row.value.end).toISOString(),
+        onlySource,
       );
       const result = await options.storage.accountTransaction(context, async (tx) => {
         const latest = await tx.get<State>(collection, id);
@@ -274,6 +277,7 @@ export function createBackgroundBudgetService(options: {
       if (result) return result;
     }
   }
+  const admissionPolicy = (context: RequestContext) => observe(context, false, 'background');
   const snapshot = (context: RequestContext) => observe(context, true);
   const executionPolicy = (context: RequestContext) => observe(context, false);
   async function checkAdmission(context: RequestContext): Promise<BackgroundAdmission> {
@@ -282,7 +286,7 @@ export function createBackgroundBudgetService(options: {
     if ((await read(context, now())).value.pausedByUser)
       return { allowed: false, reason: 'background_paused_by_user' };
     for (;;) {
-      const observed = await executionPolicy(context);
+      const observed = await admissionPolicy(context);
       if (observed.limit === null || observed.allowed || observed.usedTokens === null)
         return { allowed: true };
       const { cycleStart, cycleEnd, limit, usedTokens, timezone, observedAt } = observed;
@@ -320,7 +324,7 @@ export function createBackgroundBudgetService(options: {
       return (await checkAdmission(context)).allowed;
     },
     async claimPauseNotification(context, cycleStart) {
-      const observed = await executionPolicy(context);
+      const observed = await admissionPolicy(context);
       if (observed.allowed || !observed.pausedThisCycle || observed.cycleStart !== cycleStart)
         return false;
       return options.storage.accountTransaction(context, async (tx) => {
