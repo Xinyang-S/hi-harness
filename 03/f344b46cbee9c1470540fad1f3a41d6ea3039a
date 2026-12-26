@@ -1,0 +1,21 @@
+packages/execution/src/harness-runtime.ts
+  s_8cc84325b436aa::t_6f0c4aa47b2cfe 100-124
+tests/conversations/conversation-runtime.integration.test.mjs
+  s_8cc84325b436aa::t_8eb558de9a6432 3343-3346,3352,3366-3371,3374-3376,3396-3431,3458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "03f344b46cbee9c1470540fad1f3a41d6ea3039a",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}
