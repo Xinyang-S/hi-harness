@@ -439,6 +439,14 @@ const enMessages = {
   'settings.quietHoursHint':
     'Uses the Runtime host’s local time. Direct replies and approval requests can still come through.',
   'settings.proactiveReminders': 'Proactive reminders',
+  'settings.digest': 'Daily digest times',
+  'settings.digestHint':
+    'Choose up to three times on the device running hi harness. New messages assigned to a digest use the next slot. Queued messages keep their times. Quiet hours can delay delivery.',
+  'settings.digestTime': 'Time {index}',
+  'settings.digestReset': 'Reset to 18:00',
+  'settings.digestSave': 'Save times',
+  'settings.digestError': 'Enter one to three different times in HH:MM format.',
+  'settings.digestEmpty': 'Leave unused fields blank.',
   'settings.reminderInterval': 'Reminder interval',
   'settings.noInterval': 'No interval',
   'settings.minutes': '{count} minutes',
@@ -885,6 +893,14 @@ const zhMessages: Record<MobileMessageKey, string> = {
   'settings.quietHoursHint':
     '按 Runtime 宿主机本地时间生效。直接对话回复和审批请求不受免打扰限制。',
   'settings.proactiveReminders': '主动提醒',
+  'settings.digest': '每日摘要时间',
+  'settings.digestHint':
+    '最多设置三个时间，按 hi harness 服务所在设备的本地时间计算。新加入摘要的消息排到下一个时段，已排队的消息保留原定时间。免打扰期间可能延后送达。',
+  'settings.digestTime': '时间 {index}',
+  'settings.digestReset': '恢复为 18:00',
+  'settings.digestSave': '保存时间',
+  'settings.digestError': '请输入一至三个不同的时间，格式为 HH:MM。',
+  'settings.digestEmpty': '不需要的时段留空。',
   'settings.reminderInterval': '提醒间隔',
   'settings.noInterval': '不间隔',
   'settings.minutes': '{count} 分钟',

@@ -16,6 +16,12 @@ Choose **Confirm and continue** to approve the proposed next step, or give feedb
 
 Review the provider account and the requested scopes when connecting a source. Disconnecting collection for one assistant and revoking the provider’s credentials have different effects. The [Feishu walkthrough](sources.md) shows both.
 
+## Choose daily digest times
+
+Open **Settings → Output rules → Daily digest times** on desktop or mobile. Set one to three different times, then choose **Save times**. On mobile, enter times in 24-hour format and leave unused fields blank. To go back to a single evening summary, choose **Reset to 18:00** and save.
+
+The clock follows the device running hi harness, which may be in a different time zone from your phone. For example, with 09:00 and 16:30 saved, a message assigned to a digest at noon joins the 16:30 batch. Previously queued messages keep their scheduled times. Quiet hours can delay delivery. Empty batches do not send reminders. These times only affect messages selected for grouping.
+
 ## Review a runtime request
 
 Read the tool, command or file target before approving. Pi’s ask mode can request approval for commands and file writes. A task confirmation answers a workflow question; the runtime can still ask separately for permission to perform the underlying operation.

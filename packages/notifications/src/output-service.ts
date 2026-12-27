@@ -19,6 +19,8 @@ import {
   type OutputChannelDeclaration,
   defaultOutputQuietHours,
   requireInferenceModel,
+  defaultDigestMinute,
+  DigestMinutesSchema,
   type OutputSettings,
   type ToolOrigin,
   type JsonValue,
@@ -287,13 +289,22 @@ function storedSettings(value?: Partial<OutputSettings>): OutputSettings {
     settings.quietStartMinute === settings.quietEndMinute
   )
     settings.quietEnabled = false;
+  settings.digestMinutes ??= [defaultDigestMinute];
   return settings;
 }
-function digestTime(at: Date) {
-  const next = new Date(at);
-  next.setHours(18, 0, 0, 0);
-  if (next <= at) next.setDate(next.getDate() + 1);
-  return next.toISOString();
+// Rebuild each local date before applying the clock time. A daylight saving
+// gap can move one candidate past a later slot, so compare actual instants.
+function digestTime(at: Date, minutes: readonly number[] = [defaultDigestMinute]) {
+  const candidates = minutes.map((minute) => {
+    const today = new Date(at);
+    today.setHours(Math.floor(minute / 60), minute % 60, 0, 0);
+    if (today > at) return +today;
+    const tomorrow = new Date(at);
+    tomorrow.setDate(at.getDate() + 1);
+    tomorrow.setHours(Math.floor(minute / 60), minute % 60, 0, 0);
+    return +tomorrow;
+  });
+  return new Date(Math.min(...candidates)).toISOString();
 }
 function nextWindow(now: Date, settings: OutputSettings): Date | undefined {
   if (!settings.quietEnabled) return;
@@ -1855,7 +1866,8 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         if (parts?.outcomes) v.actionOutcomes = parts.outcomes;
         v.status = 'deferred';
         v.digestTarget = target;
-        v.nextReviewAt = digestTime(now());
+        // Once queued, the saved time survives preference changes and restart.
+        v.nextReviewAt = digestTime(now(), settings.digestMinutes);
         delete v.reservedAt;
       });
       schedule(context, waiting);
@@ -2341,6 +2353,11 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       return { ...result(record), candidate: record.input };
     },
     async settings(context, update) {
+      if (update && 'digestMinutes' in update) {
+        const times = DigestMinutesSchema.safeParse(update.digestMinutes);
+        if (!times.success) throw new ApplicationError('invalid_request', 'Invalid digest times');
+        update = { ...update, digestMinutes: times.data };
+      }
       if (update?.reviewModel) {
         requireInferenceModel(
           await service.reviewModels(context),

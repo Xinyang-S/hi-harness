@@ -2,6 +2,7 @@ import { FeedbackToast } from '../../ui/result-toast.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { I18nProvider } from '@heroui/react/rac';
 import {
+  defaultDigestMinute,
   defaultOutputQuietHours,
   outputReviewModelKey,
   type OutputReviewModelOption,
@@ -18,6 +19,78 @@ import { LoadingLabel } from '../../ui/loading.js';
 import { SettingsFormRow } from './settings-form-row.js';
 import { SettingsTimeSelect } from './settings-time-select.js';
 import { VoiceCallSettings } from './voice-call-settings.js';
+
+function DigestTimes({ times, onSave }: { times: number[]; onSave: (minutes: number[]) => void }) {
+  const [draft, setDraft] = useState(times);
+  const errorId = useId();
+  const invalid = new Set(draft).size !== draft.length;
+  const sorted = [...draft].sort((a, b) => a - b);
+  const changed = sorted.join(',') !== times.join(',');
+  const next = [9 * 60, 13 * 60, defaultDigestMinute].find((time) => !draft.includes(time));
+  return (
+    <SettingsFieldGroup
+      title={t('settings.output.digest')}
+      description={t('settings.output.digestHint')}
+      cardClassName="settings-form-group settings-rows-card"
+    >
+      <I18nProvider locale={desktopLanguage()}>
+        {draft.map((minute, index) => {
+          const label = t('settings.output.digestTime', { index: index + 1 });
+          return (
+            <SettingsFormRow
+              key={index}
+              label={label}
+              action={
+                <div className="settings-inline-actions">
+                  <SettingsTimeSelect
+                    label={label}
+                    hideLabel
+                    hour={Math.floor(minute / 60)}
+                    minute={minute % 60}
+                    errorId={
+                      draft.indexOf(minute) !== draft.lastIndexOf(minute) ? errorId : undefined
+                    }
+                    onTime={(h, m) =>
+                      setDraft(draft.map((old, i) => (i === index ? h * 60 + m : old)))
+                    }
+                  />
+                  {draft.length > 1 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t('settings.scheduleEdit.remove', { index: index + 1 })}
+                      onPress={() => setDraft(draft.filter((_, i) => i !== index))}
+                    >
+                      {t('settings.output.digestRemove')}
+                    </Button>
+                  )}
+                </div>
+              }
+            />
+          );
+        })}
+      </I18nProvider>
+      {invalid && (
+        <div role="alert" className="output-rule-footer" id={errorId}>
+          {t('settings.output.digestError')}
+        </div>
+      )}
+      <div className="output-rule-footer settings-inline-actions">
+        {draft.length < 3 && next !== undefined && (
+          <Button size="sm" variant="ghost" onPress={() => setDraft([...draft, next])}>
+            {t('settings.scheduleEdit.add')}
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onPress={() => setDraft([defaultDigestMinute])}>
+          {t('settings.output.digestReset')}
+        </Button>
+        <Button size="sm" isDisabled={invalid || !changed} onPress={() => onSave(sorted)}>
+          {t('settings.output.digestSave')}
+        </Button>
+      </div>
+    </SettingsFieldGroup>
+  );
+}
 
 const cooldownPresets = [0, 5, 10, 15, 30, 60, 120];
 
@@ -315,6 +388,13 @@ export function OutputRulesSettings() {
               )}
             </SettingsFormRow>
           </SettingsFieldGroup>
+          {settings.digestMinutes && (
+            <DigestTimes
+              key={settings.digestMinutes.join(',')}
+              times={settings.digestMinutes}
+              onSave={(digestMinutes) => void apply({ digestMinutes })}
+            />
+          )}
           {saveUnconfirmed && (
             <FeedbackToast tone="danger">{t('settings.output.changeUnconfirmed')}</FeedbackToast>
           )}

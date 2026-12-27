@@ -112,6 +112,8 @@ export function SettingsScreen({
   const [loadingOutput, setLoadingOutput] = useState(false);
   const [savingOutput, setSavingOutput] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [digestDraft, setDigestDraft] = useState<string[] | null>(null);
+  const [digestInvalid, setDigestInvalid] = useState(false);
   const [quietSheetOpen, setQuietSheetOpen] = useState(false);
   const [startDraft, setStartDraft] = useState('22:00');
   const [endDraft, setEndDraft] = useState('08:00');
@@ -331,6 +333,28 @@ export function SettingsScreen({
     const endDisplay = isOvernight ? (isZh ? `次日 ${endStr}` : `${endStr} next day`) : endStr;
 
     const cooldown = outputSettings?.cooldownMinutes ?? 15;
+    const digestTimes = outputSettings?.digestMinutes?.map((time) =>
+      formatHm(Math.floor(time / 60), time % 60),
+    );
+    const saveDigest = async () => {
+      if (!digestDraft) return;
+      const times: number[] = [];
+      for (const value of digestDraft) {
+        if (!value.trim()) continue;
+        const parsed = parseHm(value);
+        if (!parsed) {
+          setDigestInvalid(true);
+          return;
+        }
+        times.push(parsed.hour * 60 + parsed.minute);
+      }
+      if (!times.length || new Set(times).size !== times.length) {
+        setDigestInvalid(true);
+        return;
+      }
+      setDigestInvalid(false);
+      if (await updateOutput({ digestMinutes: times.sort((a, b) => a - b) })) setDigestDraft(null);
+    };
     const intervalLabel =
       cooldown <= 0 ? t('settings.noInterval') : t('settings.minutes', { count: String(cooldown) });
 
@@ -376,7 +400,7 @@ export function SettingsScreen({
         ) : (
           <ScrollView contentContainerStyle={styles.scrollPadded}>
             <SectionHeader label={t('settings.delivery')} />
-            {!quietSheetOpen && !intervalSheetOpen ? saveError : null}
+            {!quietSheetOpen && !intervalSheetOpen && !digestDraft ? saveError : null}
             <View style={[styles.switchRow, { borderBottomColor: theme.colors.border }]}>
               <Text style={[styles.switchLabel, { color: theme.colors.inkStrong }]}>
                 {t('settings.quietHours')}
@@ -420,9 +444,98 @@ export function SettingsScreen({
                     }
               }
             />
+            {digestTimes && (
+              <ListRow
+                title={t('settings.digest')}
+                trailingText={digestTimes.join(' · ')}
+                showChevron
+                onPress={
+                  savingOutput
+                    ? undefined
+                    : () => {
+                        setSaveFailed(false);
+                        setDigestInvalid(false);
+                        setDigestDraft(Array.from({ length: 3 }, (_, i) => digestTimes[i] ?? ''));
+                      }
+                }
+              />
+            )}
           </ScrollView>
         )}
 
+        <AppBottomSheet
+          visible={Boolean(digestDraft)}
+          title={t('settings.digest')}
+          onClose={() => {
+            setDigestDraft(null);
+            setSaveFailed(false);
+          }}
+        >
+          <View style={styles.quietSheetBody}>
+            <Text style={[styles.hintText, { color: theme.colors.inkSecondary }]}>
+              {t('settings.digestHint')} {t('settings.digestEmpty')}
+            </Text>
+            <View style={styles.quietRow}>
+              {digestDraft?.map((value, index) => {
+                const label = t('settings.digestTime', { index: String(index + 1) });
+                return (
+                  <View key={index} style={styles.flexOne}>
+                    <Text style={[styles.quietFieldLabel, { color: theme.colors.inkSecondary }]}>
+                      {label}
+                    </Text>
+                    <FieldInput
+                      editable={!savingOutput}
+                      accessibilityLabel={label}
+                      value={value}
+                      placeholder="HH:MM"
+                      placeholderTextColor={theme.colors.inkFaint}
+                      keyboardType="numbers-and-punctuation"
+                      onChangeText={(text) => {
+                        setDigestInvalid(false);
+                        setDigestDraft(digestDraft.map((v, i) => (i === index ? text : v)));
+                      }}
+                      style={[
+                        styles.timeInput,
+                        {
+                          paddingHorizontal: 6,
+                          textAlign: 'center',
+                          borderColor: theme.colors.borderStrong,
+                          color: theme.colors.inkStrong,
+                          backgroundColor: theme.colors.canvas,
+                        },
+                      ]}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+            {digestInvalid ? (
+              <Text
+                accessibilityRole="alert"
+                style={[styles.quietError, { color: theme.colors.danger }]}
+              >
+                {t('settings.digestError')}
+              </Text>
+            ) : (
+              saveError
+            )}
+            <Button
+              label={t('settings.digestReset')}
+              variant="ghost"
+              disabled={savingOutput}
+              onPress={() => {
+                setDigestInvalid(false);
+                setDigestDraft(['18:00', '', '']);
+              }}
+            />
+            <Button
+              label={t('settings.digestSave')}
+              fullWidth
+              disabled={savingOutput}
+              onPress={() => void saveDigest()}
+            />
+          </View>
+        </AppBottomSheet>
         <AppBottomSheet
           visible={quietSheetOpen}
           title={t('settings.quietHours')}

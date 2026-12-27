@@ -168,6 +168,64 @@ async function digestFixture(t) {
   return { ...f, queue, messages };
 }
 
+test('custom digest times choose the next local slot and leave already queued batches intact across restart', async (t) => {
+  const f = await digestFixture(t);
+  const at = (hour, minute = 0, day = 23) => new Date(2026, 10, day, hour, minute);
+  const noon = await f.queue('existing');
+  assert.equal(noon.nextReviewAt, at(18).toISOString());
+  const saved = await f.service.settings(context, { digestMinutes: [1170, 720, 905] });
+  assert.deepEqual(saved.digestMinutes, [720, 905, 1170]);
+  const first = await f.queue('after-noon');
+  assert.equal(first.nextReviewAt, at(15, 5).toISOString());
+  assert.equal((await f.service.get(context, noon.requestId)).nextReviewAt, at(18).toISOString());
+  await f.service.close();
+  const restarted = f.create();
+  await restarted.resume(context);
+  assert.deepEqual((await restarted.settings(context)).digestMinutes, [720, 905, 1170]);
+  const fire = () => Promise.all([...f.state.scheduled.values()].map((row) => row.callback()));
+  f.state.time = at(15, 5);
+  await fire();
+  assert.equal(f.messages.length, 1);
+  assert.match(f.messages[0].text, /after-noon/);
+  assert.doesNotMatch(f.messages[0].text, /existing/);
+  f.state.time = at(18);
+  await fire();
+  await fire();
+  assert.equal(f.messages.length, 2);
+  assert.match(f.messages[1].text, /existing/);
+  assert.deepEqual(f.state.errors, []);
+});
+
+test('digest slots reject duplicate or malformed times, roll past midnight and honor quiet hours', async (t) => {
+  const f = await digestFixture(t);
+  for (const digestMinutes of [[], [-1], [1440], [15.5], [0, 0], [1, 2, 3, 4], ['09:00'], null]) {
+    await assert.rejects(f.service.settings(context, { digestMinutes }), {
+      code: 'invalid_request',
+    });
+  }
+  assert.deepEqual((await f.service.settings(context)).digestMinutes, [1080]);
+  await f.service.settings(context, {
+    digestMinutes: [0, 500, 720],
+    quietEnabled: true,
+    quietStart: 22,
+    quietEnd: 8,
+  });
+  const r = await f.queue('next-day');
+  assert.equal(r.nextReviewAt, new Date(2026, 10, 24, 0).toISOString());
+  f.state.time = new Date(r.nextReviewAt);
+  const fire = () => Promise.all([...f.state.scheduled.values()].map((row) => row.callback()));
+  await fire();
+  assert.equal(f.messages.length, 0);
+  f.state.time = new Date(2026, 10, 24, 8);
+  assert.equal(
+    (await f.service.get(context, r.requestId)).nextReviewAt,
+    f.state.time.toISOString(),
+  );
+  await fire();
+  assert.equal(f.messages.length, 1);
+  assert.deepEqual(f.state.errors, []);
+});
+
 test('digest resumes a partially settled batch without replaying or reviving dropped members', async (t) => {
   const f = await digestFixture(t);
   const a = await f.queue('one');

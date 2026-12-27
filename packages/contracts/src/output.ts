@@ -238,6 +238,8 @@ export function requireInferenceModel(
     throw new ApplicationError(catalog.incomplete ? 'unavailable' : 'invalid_request', message);
 }
 export interface OutputSettings {
+  /** Absent on Runtime versions with a fixed evening digest. */
+  digestMinutes?: number[];
   reviewModel: OutputReviewModel | null;
   dailyLimit: number;
   cooldownMinutes: number;
@@ -257,6 +259,15 @@ export const defaultOutputQuietHours = {
   OutputSettings,
   'quietStart' | 'quietStartMinute' | 'quietEnd' | 'quietEndMinute'
 >;
+
+/** One to three distinct daily digest times, in minutes after local midnight on the Runtime host. */
+export const DigestMinutesSchema = z
+  .array(z.int().min(0).max(1439))
+  .min(1)
+  .max(3)
+  .refine((values) => new Set(values).size === values.length)
+  .transform((values) => [...values].sort((a, b) => a - b));
+export const defaultDigestMinute = 18 * 60;
 
 export interface OutputService {
   request(
@@ -290,6 +301,7 @@ export interface OutputService {
 }
 
 export const OutputSettingsUpdateSchema = z.strictObject({
+  digestMinutes: DigestMinutesSchema.optional(),
   reviewModel: OutputReviewModelSchema.nullable().optional(),
   dailyLimit: z.number().int().min(0).max(100).optional(),
   cooldownMinutes: z.number().int().min(0).max(1440).optional(),
