@@ -22,6 +22,14 @@ Read the tool, command or file target before approving. Pi’s ask mode can requ
 
 On macOS and Windows, open the pet panel to review a short command or an app control request. For a command, **Approve once** allows that command only. For app control, it allows viewing and controlling the named app until the current run ends. Choose **Review request** to open the conversation for details, other permission options, or a request that needs more input.
 
+## Keep some days quiet
+
+On desktop or mobile, open **Settings → Output rules → Quiet days**. Select up to six days to hold routine reminders each week. Select a day again to clear it. The setting follows the local calendar on the computer running the service, even when your phone is elsewhere. Older services hide this control.
+
+Quiet days work even with **Quiet hours** off. If you choose Saturday and Sunday and set quiet hours from 22:00 to 08:00, a reminder due late Friday waits until at least Monday at 08:00. Expired reminders can drop out. Direct replies and approval requests still appear.
+
+Calls set to **Follow output quiet hours** skip calls due on quiet days. Custom hours and **Always allow** keep their own rules.
+
 ## Escalate unanswered approvals with urgent phone calls
 
 Urgent phone calls are off by default. When you are away from your computer, you can configure hi harness to call your verified phone number if an approval sits unanswered past a delay or when you ask to be called for a specific urgent alert.

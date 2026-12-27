@@ -621,6 +621,9 @@ export const zhCN = {
   'settings.output.reviewModelHint': '自动优先使用可用的低成本模型，没有匹配时跟随主聊。',
   'settings.output.modelsFailed': '模型列表加载失败。',
   'settings.output.title': '输出规则',
+  'settings.quietDays': '整日免打扰',
+  'settings.quietDaysHint':
+    '所选日期全天延后普通主动提醒，关闭免打扰时段后仍生效。按服务端当地时间计算，每周最多选六天。直接回复仍可送达。',
   'settings.output.quiet': '免打扰时段',
   'settings.output.cooldown': '普通提醒间隔',
   'settings.output.noCooldown': '无间隔',
@@ -4709,6 +4712,9 @@ export const en = {
     'Automatic uses a preferred available model. If none is available, it uses the Main Chat model.',
   'settings.output.modelsFailed': 'Could not load the model list.',
   'settings.output.title': 'Output rules',
+  'settings.quietDays': 'Quiet days',
+  'settings.quietDaysHint':
+    'Hold routine reminders all day, even when quiet hours are off. Choose up to six days a week in the Runtime’s local time. Direct replies still arrive.',
   'settings.output.quiet': 'Quiet hours',
   'settings.output.cooldown': 'Minimum reminder interval',
   'settings.output.noCooldown': 'No minimum',

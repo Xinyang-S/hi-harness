@@ -13,6 +13,7 @@ import {
   type OutputMessage,
   type OutputMessageQuery,
   type OutputPresence,
+  OutputQuietDaysSchema,
   type OutputContextStamp,
   type OutputService,
   type OutputChannel,
@@ -280,7 +281,7 @@ function storedSettings(value?: Partial<OutputSettings>): OutputSettings {
   const { customCooldown: _custom, ...preferences } = (value ?? {}) as Partial<OutputSettings> & {
     customCooldown?: boolean;
   };
-  const settings = { ...defaults, ...preferences };
+  const settings = { ...defaults, ...preferences, quietDays: preferences.quietDays ?? [] };
   if (
     value?.quietEnabled === undefined &&
     settings.quietStart === settings.quietEnd &&
@@ -296,6 +297,23 @@ function digestTime(at: Date) {
   return next.toISOString();
 }
 function nextWindow(now: Date, settings: OutputSettings): Date | undefined {
+  // Walk local calendar boundaries, never fixed 24-hour offsets. A daily window
+  // can end on a quiet day and a quiet day can end inside the overnight window.
+  let candidate = now;
+  for (let step = 0; step < 10; step++) {
+    if (settings.quietDays?.includes(candidate.getDay() || 7)) {
+      candidate = new Date(candidate);
+      candidate.setHours(24, 0, 0, 0);
+      continue;
+    }
+    const next = dailyWindowEnd(candidate, settings);
+    if (!next) return candidate === now ? undefined : candidate;
+    candidate = next;
+  }
+  // A damaged stored week must never cause an unbounded loop. Recheck at wake.
+  return candidate;
+}
+function dailyWindowEnd(now: Date, settings: OutputSettings): Date | undefined {
   if (!settings.quietEnabled) return;
   const minute = now.getHours() * 60 + now.getMinutes();
   const start = settings.quietStart * 60 + settings.quietStartMinute;
@@ -2357,6 +2375,12 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         const previous = storedSettings(row?.value);
         if (!update) return previous;
         const settings = { ...previous, ...update };
+        if (update.quietDays !== undefined) {
+          const parsed = OutputQuietDaysSchema.safeParse(update.quietDays);
+          if (!parsed.success)
+            throw new ApplicationError('invalid_request', 'Choose up to six distinct quiet days');
+          settings.quietDays = parsed.data.sort((a, b) => a - b);
+        }
         // An hour-only caller used identical endpoints to disable the old window.
         if (
           update.quietEnabled === undefined &&
@@ -2389,6 +2413,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         if (
           previous.cooldownMinutes === settings.cooldownMinutes &&
           previous.dailyLimit === settings.dailyLimit &&
+          previous.quietDays?.join() === settings.quietDays?.join() &&
           previous.quietEnabled === settings.quietEnabled &&
           (!settings.quietEnabled ||
             (previous.quietStart === settings.quietStart &&
@@ -2408,6 +2433,23 @@ export function createOutputService(deps: OutputDependencies): OutputService {
           if (!ids.length) break;
           for (const row of await t.getMany<Record>(collection, ids)) {
             const r = row.value;
+            // Only move a digest already held past its cutoff. Never move a scheduled
+            // evening digest forward or touch a reserved batch.
+            if (waitingDigest(r) && !r.digestKey && r.deferReason === 'quiet_hours') {
+              const opens = nextWindow(current, settings);
+              const wake = (opens ?? current).toISOString();
+              if (wake === r.nextReviewAt) continue;
+              r.nextReviewAt = wake;
+              if (!opens) delete r.deferReason;
+              r.version++;
+              await t.put(collection, {
+                id: r.requestId,
+                expectedRevision: row.revision,
+                value: r,
+              });
+              pending.push(r.requestId);
+              continue;
+            }
             if (r.mergedInto || r.status !== 'deferred' || r.reason !== 'quiet_or_budget') continue;
             const at = earliestReview(next, current, r.input, r.actionOutcomes);
             if (at === r.nextReviewAt && r.deferReason === delay?.reason) continue;

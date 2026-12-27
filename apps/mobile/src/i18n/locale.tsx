@@ -433,6 +433,9 @@ const enMessages = {
   'settings.hostOnlyNote':
     'Connectors, models, and memory rules are configured on your Runtime host.',
   'settings.delivery': 'Delivery',
+  'settings.quietDays': 'Quiet days',
+  'settings.quietDaysHint':
+    'Hold routine reminders all day, even when quiet hours are off. Choose up to six days a week in the Runtime’s local time. Direct replies still arrive.',
   'settings.quietHours': 'Quiet hours',
   'settings.start': 'Start',
   'settings.end': 'End',
@@ -879,6 +882,9 @@ const zhMessages: Record<MobileMessageKey, string> = {
     '仅退出当前方式，保留登录记录，下次需重新验证。其他方式仍可使用。此账号没有其他登录凭据时，会清除本机草稿和缓存。',
   'settings.hostOnlyNote': '连接器、模型配置与记忆规则需在桌面端或 Runtime 宿主机中管理。',
   'settings.delivery': '消息送达',
+  'settings.quietDays': '整日免打扰',
+  'settings.quietDaysHint':
+    '所选日期全天延后普通主动提醒，关闭免打扰时段后仍生效。按服务端当地时间计算，每周最多选六天。直接回复仍可送达。',
   'settings.quietHours': '免打扰时段',
   'settings.start': '开始时间',
   'settings.end': '结束时间',

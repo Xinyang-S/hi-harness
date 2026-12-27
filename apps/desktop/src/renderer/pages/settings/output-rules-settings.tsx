@@ -87,6 +87,8 @@ export function OutputRulesSettings() {
     };
   }, [attempt]);
   const quiet = settings ? (invalidHours ?? quietHours(settings)) : undefined;
+  const quietDays = settings?.quietDays;
+  const weekday = new Intl.DateTimeFormat(desktopLanguage(), { weekday: 'short' });
   const start = quiet ? quiet.quietStart * 60 + quiet.quietStartMinute : 0;
   const end = quiet ? quiet.quietEnd * 60 + quiet.quietEndMinute : 0;
   const quietHoursAreDefault = quiet
@@ -254,6 +256,37 @@ export function OutputRulesSettings() {
               <FeedbackToast tone="danger" id={quietErrorId}>
                 {t('settings.output.invalid')}
               </FeedbackToast>
+            )}
+            {quietDays && (
+              <SettingsFormRow
+                label={t('settings.quietDays')}
+                description={t('settings.quietDaysHint')}
+              >
+                <div className="output-quiet-days">
+                  {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+                    const selected = quietDays.includes(day);
+                    return (
+                      <Button
+                        key={day}
+                        size="sm"
+                        variant={selected ? 'primary' : 'secondary'}
+                        aria-pressed={selected}
+                        isDisabled={!selected && quietDays.length >= 6}
+                        onPress={() =>
+                          void apply({
+                            quietDays: selected
+                              ? quietDays.filter((d) => d !== day)
+                              : [...quietDays, day],
+                          })
+                        }
+                      >
+                        {/* January 1, 2024 was a Monday. */}
+                        {weekday.format(new Date(2024, 0, day, 12))}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </SettingsFormRow>
             )}
           </SettingsFieldGroup>
           <SettingsFieldGroup

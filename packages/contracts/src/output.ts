@@ -241,6 +241,8 @@ export interface OutputSettings {
   reviewModel: OutputReviewModel | null;
   dailyLimit: number;
   cooldownMinutes: number;
+  /** Whole days in Runtime local time, Monday = 1 through Sunday = 7. Independent of quietEnabled. */
+  quietDays?: number[];
   quietEnabled: boolean;
   quietStartMinute: number;
   quietEndMinute: number;
@@ -248,6 +250,11 @@ export interface OutputSettings {
   quietEnd: number;
   mutedItems: string[];
 }
+export const OutputQuietDaysSchema = z
+  .array(z.number().int().min(1).max(7))
+  .max(6)
+  .refine((days) => new Set(days).size === days.length, 'Quiet days must be unique');
+
 export const defaultOutputQuietHours = {
   quietStartMinute: 0,
   quietEndMinute: 0,
@@ -293,6 +300,7 @@ export const OutputSettingsUpdateSchema = z.strictObject({
   reviewModel: OutputReviewModelSchema.nullable().optional(),
   dailyLimit: z.number().int().min(0).max(100).optional(),
   cooldownMinutes: z.number().int().min(0).max(1440).optional(),
+  quietDays: OutputQuietDaysSchema.optional(),
   quietEnabled: z.boolean().optional(),
   quietStartMinute: z.number().int().min(0).max(59).optional(),
   quietEndMinute: z.number().int().min(0).max(59).optional(),

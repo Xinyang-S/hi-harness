@@ -219,6 +219,94 @@ test('digest resumes a partially settled batch without replaying or reviving dro
   assert.deepEqual(f.state.errors, []);
 });
 
+test('quiet days bridge both ends of a weekend across a clock change and survive restart', async (t) => {
+  const previous = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  t.after(() => {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  });
+  const f = await fixture(t);
+  f.state.time = new Date('2026-03-07T04:30:00Z'); // Friday 23:30
+  assert.deepEqual((await f.service.settings(context)).quietDays, []);
+  for (const quietDays of [[0], [8], [1.5], [1, 1], [1, 2, 3, 4, 5, 6, 7]]) {
+    await assert.rejects(f.service.settings(context, { quietDays }), { code: 'invalid_request' });
+  }
+  await f.service.settings(context, {
+    quietDays: [7, 6],
+    quietEnabled: true,
+    quietStart: 22,
+    quietEnd: 8,
+    quietEndMinute: 15,
+  });
+  const first = await settled(f.service, (await f.request()).requestId);
+  assert.equal(first.deferReason, 'quiet_hours');
+  assert.equal(first.nextReviewAt, '2026-03-09T12:15:00.000Z');
+  await f.service.close();
+  const resumed = f.create();
+  f.state.time = new Date('2026-03-08T22:00:00Z');
+  await resumed.resume(context);
+  assert.deepEqual((await resumed.settings(context, { cooldownMinutes: 0 })).quietDays, [6, 7]);
+  assert.equal((await settled(resumed, first.requestId)).status, 'deferred');
+  f.state.time = new Date(first.nextReviewAt);
+  await Promise.all([...f.state.scheduled.values()].map((x) => x.callback()));
+  assert.equal((await settled(resumed, first.requestId)).status, 'written');
+  assert.equal(f.state.delivered.length, 1);
+});
+
+test('whole quiet days work without daily hours and recheck outstanding desktop offers', async (t) => {
+  const f = await fixture(t);
+  await f.service.settings(context, { quietEnabled: false, cooldownMinutes: 0 });
+  const row = await settled(f.service, (await f.request()).requestId);
+  assert.equal(row.status, 'written');
+  await f.service.settings(context, { quietDays: [1, 2, 3, 4, 5, 6] });
+  assert.deepEqual(await f.service.claim(context, row.requestId, 'desktop_notification'), {});
+  assert.equal(
+    (await f.service.get(context, row.requestId)).nextReviewAt,
+    new Date(2026, 10, 29).toISOString(),
+  );
+  await f.service.settings(context, { quietDays: [1] });
+  assert.equal(
+    (await f.service.get(context, row.requestId)).nextReviewAt,
+    new Date(2026, 10, 24).toISOString(),
+  );
+  await f.service.settings(context, { quietDays: [] });
+  await Promise.all([...f.state.scheduled.values()].map((x) => x.callback()));
+  assert.equal((await settled(f.service, row.requestId)).status, 'written');
+  assert.ok((await f.service.claim(context, row.requestId, 'desktop_notification')).deliveryId);
+  assert.equal(f.state.delivered.length, 1);
+});
+
+test('clearing a quiet day wakes only held digests and direct replies stay immediate', async (t) => {
+  const f = await digestFixture(t);
+  await f.service.settings(context, { quietEnabled: false, quietDays: [1] });
+  const human = { ...origin, trigger: { kind: 'human', sourceId: 'u', summary: 'u' } };
+  assert.equal(
+    (await settled(f.service, (await f.request('direct', 'direct', human)).requestId)).status,
+    'written',
+  );
+  const row = await f.queue('held');
+  f.state.time = new Date(row.nextReviewAt);
+  await digestTimer(f, row.requestId)();
+  assert.equal(f.messages.length, 0);
+  assert.equal(
+    (await f.service.get(context, row.requestId)).nextReviewAt,
+    new Date(2026, 10, 24).toISOString(),
+  );
+  const tomorrow = await f.queue('future');
+  await f.service.settings(context, { quietDays: [] });
+  assert.equal(
+    (await f.service.get(context, tomorrow.requestId)).nextReviewAt,
+    tomorrow.nextReviewAt,
+  );
+  assert.equal(
+    (await f.service.get(context, row.requestId)).nextReviewAt,
+    f.state.time.toISOString(),
+  );
+  await digestTimer(f, row.requestId)();
+  assert.equal(f.messages.length, 1);
+});
+
 test('digest survives restart and concurrent timers across overnight quiet hours', async (t) => {
   const f = await digestFixture(t);
   await f.service.settings(context, { quietEnabled: true, quietStart: 17, quietEnd: 8 });

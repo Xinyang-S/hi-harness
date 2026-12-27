@@ -74,11 +74,12 @@ export function isVoiceCallQuiet(
   quietHours: VoiceCallQuietHours,
   outputSettings?: Pick<
     OutputSettings,
-    'quietEnabled' | 'quietStart' | 'quietStartMinute' | 'quietEnd' | 'quietEndMinute'
+    'quietDays' | 'quietEnabled' | 'quietStart' | 'quietStartMinute' | 'quietEnd' | 'quietEndMinute'
   >,
 ): boolean {
   if (quietHours.mode === 'off') return false;
   if (quietHours.mode === 'inherit') {
+    if (outputSettings?.quietDays?.includes(now.getDay() || 7)) return true;
     if (!outputSettings?.quietEnabled) return false;
     return isWithinQuietWindow(now, outputSettings);
   }

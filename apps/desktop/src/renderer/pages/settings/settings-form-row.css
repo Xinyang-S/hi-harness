@@ -197,6 +197,23 @@
   width: var(--settings-select-width);
   max-width: 100%;
 }
+.output-quiet-days {
+  display: grid;
+  max-width: 32rem;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--hh-space-1);
+  margin-top: var(--hh-space-2);
+}
+.output-quiet-days > button {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0;
+}
+@media (max-width: 360px) {
+  .output-quiet-days {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .output-rule-footer {
   display: flex;
   justify-content: flex-end;

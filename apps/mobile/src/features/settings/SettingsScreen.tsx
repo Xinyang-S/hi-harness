@@ -339,6 +339,8 @@ export function SettingsScreen({
         {t('common.saveFailed')}
       </Text>
     ) : null;
+    const quietDays = outputSettings?.quietDays;
+    const weekday = new Intl.DateTimeFormat(language, { weekday: 'short' });
     const editQuietHours = () => {
       setQuietError(null);
       setSaveFailed(false);
@@ -406,6 +408,55 @@ export function SettingsScreen({
               {t('settings.quietHoursHint')}
             </Text>
 
+            {quietDays && (
+              <>
+                <SectionHeader label={t('settings.quietDays')} />
+                <View style={styles.quietDays}>
+                  {[1, 2, 3, 4, 5, 6, 7].map((day) => {
+                    const selected = quietDays.includes(day);
+                    const disabled =
+                      savingOutput || loadingOutput || (!selected && quietDays.length >= 6);
+                    return (
+                      <Pressable
+                        key={day}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: selected, disabled }}
+                        disabled={disabled}
+                        onPress={() =>
+                          void updateOutput({
+                            quietDays: selected
+                              ? quietDays.filter((d) => d !== day)
+                              : [...quietDays, day],
+                          })
+                        }
+                        style={[
+                          styles.quietDay,
+                          {
+                            backgroundColor: selected
+                              ? theme.colors.inkStrong
+                              : theme.colors.canvas,
+                            borderColor: selected
+                              ? theme.colors.inkStrong
+                              : theme.colors.borderStrong,
+                            opacity: disabled ? 0.5 : 1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{ color: selected ? theme.colors.canvas : theme.colors.inkStrong }}
+                        >
+                          {/* January 1, 2024 was a Monday. */}
+                          {weekday.format(new Date(2024, 0, day, 12))}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={[styles.hintText, { color: theme.colors.inkMuted }]}>
+                  {t('settings.quietDaysHint')}
+                </Text>
+              </>
+            )}
             <SectionHeader label={t('settings.proactiveReminders')} />
             <ListRow
               title={t('settings.reminderInterval')}
@@ -773,6 +824,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  quietDays: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 4 },
+  quietDay: {
+    flexBasis: '23%',
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   switchLabel: { fontSize: 15, fontWeight: '500' },
   hintText: {

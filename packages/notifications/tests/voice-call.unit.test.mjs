@@ -81,6 +81,11 @@ test('quiet hours evaluation supports inherit, custom overnight windows, and off
   };
   assert.equal(isVoiceCallQuiet(new Date(2026, 10, 23, 14, 0), customDay), true);
   assert.equal(isVoiceCallQuiet(midday, customDay), false);
+  const monday = { ...inheritedOutput, quietEnabled: false, quietDays: [1] };
+  assert.equal(isVoiceCallQuiet(midday, inheritConfig, monday), true);
+  assert.equal(isVoiceCallQuiet(new Date(2026, 10, 24, 12), inheritConfig, monday), false);
+  assert.equal(isVoiceCallQuiet(midday, customDay, monday), false);
+  assert.equal(isVoiceCallQuiet(midday, { ...customDay, mode: 'off' }, monday), false);
 
   assert.equal(isVoiceCallQuiet(lateNight, { ...customDay, mode: 'off' }, inheritedOutput), false);
 });
