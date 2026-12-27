@@ -1,0 +1,28 @@
+.output-delivery-list {
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.output-delivery-list p {
+  margin: 0;
+}
+.output-delivery-list ol {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.output-delivery-list li {
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+}
+.output-delivery-list li > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.output-delivery-list strong {
+  font-weight: 500;
+  color: var(--ink);
+}

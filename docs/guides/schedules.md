@@ -26,6 +26,10 @@ _The example is a single check-in. Confirm the next run and timezone before rely
 
 ## Check the outcome
 
+If a check-in ran but you missed an alert, open **Settings → Output rules → Delivery history** and choose **View history**. Match the time and item type to your check-in. The list shows proactive reminders among your assistant’s last 50 distinct text requests. Direct replies count toward the window and are hidden. Message text and review notes stay private.
+
+Filter for **Deferred** to see when the service will review a reminder again, or **No desktop alert** to find muted items and chat-only updates. **Failed or uncertain** includes unconfirmed desktop receipts. A message can reach chat while a desktop alert waits for quiet hours to end. Times use the device displaying the history. Refresh to check for changes.
+
 If you move a recurring check-in you created from a goal to Main, a delivery already in progress still retries at the original goal. If the goal ends and that delivery is canceled, future check-ins continue in Main.
 
 If a one-time reminder misses its start window, its history entry and details show **Missed (did not run)**. **Triggered** means the queue accepted the reminder. It does not confirm that the assistant completed the task.

@@ -1570,6 +1570,7 @@ private final class DesktopTitlebarDragView: NSView {
                       ((verb == "GET" || verb == "POST") && path == "/v1/devices/push/settings") ||
                       (verb == "POST" && path == "/v1/devices/push/settings/test") ||
                       (verb == "POST" && (path == "/v1/notifications/read" || path == "/v1/notifications/items/read")) ||
+                      (verb == "GET" && path == "/v1/outputs/deliveries/recent") ||
                       (verb == "GET" && (path == "/v1/direct-access/status" || path == "/v1/devices" || path == "/v1/harness-installations/progress")) ||
                       (verb == "GET" && path.range(of: #"^/v1/channel-applications(?:\?logos=deferred(?:&(?:search|category|cursor)=[^&#\s]{0,8192}){0,3}|/[a-z][a-z0-9-]{0,63}/logos/[a-f0-9]{64})$"#, options: .regularExpression) != nil) ||
                       (verb == "POST" && (path == "/v1/direct-access/settings" || path == "/v1/devices/pairing" || path == "/v1/devices/pairing/clear" || path.range(of: #"^/v1/devices/[a-zA-Z0-9_-]{1,128}/(?:revoke|rename)$"#, options: .regularExpression) != nil)) ||

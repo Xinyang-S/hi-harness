@@ -1,3 +1,4 @@
+import { DeliveryHistory } from './delivery-history.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { I18nProvider } from '@heroui/react/rac';
@@ -320,6 +321,7 @@ export function OutputRulesSettings() {
           )}
         </>
       )}
+      <DeliveryHistory />
       <VoiceCallSettings />
     </div>
   );

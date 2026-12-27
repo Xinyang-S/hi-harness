@@ -256,6 +256,7 @@ export type OutputIndexQuery =
   | { kind: 'history'; item: string }
   | { kind: 'attention' }
   | { kind: 'pendingText' }
+  | { kind: 'recentText' }
   | { kind: 'textByRun'; runIds: readonly string[] }
   | { kind: 'resume'; after: string };
 

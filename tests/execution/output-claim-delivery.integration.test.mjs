@@ -95,6 +95,128 @@ async function fixture(t) {
   return { state, deps, service, create, request, storage, directory };
 }
 
+test('recent delivery history separates conversation writes and desktop receipts without exposing content', async (t) => {
+  const f = await fixture(t);
+  const { startGateway } = await import('../../packages/gateway/dist/index.js');
+  const { createChatClient, createGatewayClient } = await import(
+    '../../packages/client-sdk/dist/index.js'
+  );
+  const token = crypto.randomUUID();
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      status: { ready: true },
+      outputs: f.service,
+      conversations: {},
+      authenticate: async (value) => {
+        assert.equal(value, token);
+        return context;
+      },
+    },
+  );
+  t.after(() => gateway.close());
+  const api = createGatewayClient({ baseUrl: gateway.url, token });
+  const client = createChatClient({
+    request: (path, method, body) => api.request(method, path, body),
+  });
+  assert.deepEqual(await client.recentDeliveries(), { scanned: 0, items: [] });
+  const r = await settled(f.service, (await f.request('Confidential alert')).requestId);
+  const createdAt = f.state.time.toISOString();
+  const base = {
+    createdAt,
+    subject: 'task',
+    status: 'written',
+    decision: 'now',
+    writtenAt: r.writtenAt,
+  };
+  assert.deepEqual(await client.recentDeliveries(), {
+    scanned: 1,
+    items: [{ ...base, desktop: { channel: 'desktop', state: 'pending' } }],
+  });
+  const claim = await f.service.claim(context, r.requestId, 'desktop_notification');
+  f.state.time = new Date(+f.state.time + 1000);
+  const acceptedAt = f.state.time.toISOString();
+  await f.service.receipt(context, r.requestId, claim.deliveryId, 'accepted');
+  await settled(
+    f.service,
+    (
+      await f.request('Direct reply', 'direct', {
+        ...origin,
+        trigger: { kind: 'human', messageId: 'direct' },
+      })
+    ).requestId,
+  );
+  const before = await f.service.get(context, r.requestId);
+  const reviews = f.state.reviews;
+  assert.deepEqual(await client.recentDeliveries(), {
+    scanned: 2,
+    items: [
+      { ...base, desktop: { channel: 'desktop_notification', state: 'accepted', acceptedAt } },
+    ],
+  });
+  assert.deepEqual(await f.service.get(context, r.requestId), before);
+  assert.equal(f.state.reviews, reviews);
+  for (const ctx of [
+    { ...context, principalId: 'other' },
+    { ...context, scope: { ...context.scope, agentId: 'another' } },
+  ]) {
+    assert.deepEqual(await f.service.recentDeliveries(ctx), { scanned: 0, items: [] });
+  }
+});
+
+test('recent deliveries explain quiet hours and muted items without running timers', async (t) => {
+  const f = await fixture(t);
+  await f.service.settings(context, { quietEnabled: true, quietStart: 11, quietEnd: 14 });
+  const r = await settled(f.service, (await f.request('Sensitive reminder')).requestId);
+  assert.equal(r.status, 'deferred');
+  const timers = [...f.state.scheduled];
+  assert.deepEqual((await f.service.recentDeliveries(context)).items, [
+    {
+      subject: 'task',
+      createdAt: f.state.time.toISOString(),
+      status: 'deferred',
+      decision: 'now',
+      reason: 'quiet_hours',
+      nextReviewAt: r.nextReviewAt,
+    },
+  ]);
+  assert.deepEqual([...f.state.scheduled], timers);
+  await f.service.settings(context, { mutedItems: ['task:t1'] });
+  f.state.time = new Date(+f.state.time + 1000);
+  await settled(f.service, (await f.request('Muted reminder', 'muted')).requestId);
+  const [latest] = (await f.service.recentDeliveries(context)).items;
+  assert.equal(latest.status, 'suppressed');
+  assert.equal(latest.reason, 'muted');
+});
+
+test('the latest 50 distinct text requests bound history before filtering direct replies', async (t) => {
+  const f = await fixture(t);
+  const r = await settled(f.service, (await f.request()).requestId);
+  await f.storage.transaction(context, async (tx) => {
+    const { value } = await tx.get('output-requests', r.requestId);
+    for (let i = 1; i <= 55; i++) {
+      const id = 'fixture-' + i;
+      await tx.put('output-requests', {
+        id,
+        expectedRevision: null,
+        value: {
+          ...value,
+          requestId: id,
+          createdAt: new Date(+f.state.time + i).toISOString(),
+          direct: i === 54,
+          ...(i === 55 ? { mergedInto: r.requestId } : {}),
+        },
+      });
+    }
+  });
+  const summary = await f.service.recentDeliveries(context);
+  assert.equal(summary.scanned, 50);
+  assert.equal(summary.items.length, 49);
+  assert.equal(summary.items[0].createdAt, new Date(+f.state.time + 53).toISOString());
+  assert.equal(summary.items.at(-1).createdAt, new Date(+f.state.time + 5).toISOString());
+  assert.doesNotMatch(JSON.stringify(summary), /fixture|material_change|message-|t1|expression/);
+});
+
 test('desktop previews preserve complete emoji and leave the full conversation text intact', async (t) => {
   for (const size of [158, 159, 160]) {
     const f = await fixture(t);

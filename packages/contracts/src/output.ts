@@ -81,6 +81,40 @@ export interface OutputContextStamp {
   observedAt: string;
   device?: OutputPresence;
 }
+/** A content-free summary of a proactive text request, including any desktop handoff. */
+export interface ProactiveDelivery {
+  createdAt: string;
+  subject: 'task' | 'goal' | 'event' | 'other';
+  status: OutputResult['status'];
+  decision?: OutputDecision;
+  reason?:
+    | 'quiet_hours'
+    | 'daily_limit'
+    | 'cooldown'
+    | 'timing'
+    | 'muted'
+    | 'viewing'
+    | 'inactive'
+    | 'expired'
+    | 'changed'
+    | 'answered'
+    | 'review'
+    | 'review_unavailable'
+    | 'duplicate';
+  writtenAt?: string;
+  nextReviewAt?: string;
+  desktop?: {
+    channel: 'desktop' | 'desktop_notification' | 'companion_bubble';
+    state: OutputDelivery['state'];
+    acceptedAt?: string;
+  };
+}
+export interface ProactiveDeliveryHistory {
+  /** The number of distinct text requests examined, including direct replies. */
+  scanned: number;
+  items: ProactiveDelivery[];
+}
+
 export interface OutputDelivery {
   reason?: string;
   expressionVersion?: number;
@@ -278,6 +312,7 @@ export interface OutputService {
     requestId: string,
     channelId: string,
   ): Promise<{ deliveryId?: string; preview?: string }>;
+  recentDeliveries(context: RequestContext): Promise<ProactiveDeliveryHistory>;
   receipt(
     context: RequestContext,
     requestId: string,

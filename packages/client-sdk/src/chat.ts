@@ -362,6 +362,10 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       closed = true;
       for (const subscription of subscriptions) subscription.close();
     },
+    recentDeliveries: () =>
+      request<import('@hi-harness/contracts').ProactiveDeliveryHistory>(
+        '/v1/outputs/deliveries/recent',
+      ),
     outputReviewModels: () =>
       request<import('@hi-harness/contracts').OutputReviewModelCatalog>(
         '/v1/outputs/review-models',

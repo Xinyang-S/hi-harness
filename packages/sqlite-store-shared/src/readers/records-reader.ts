@@ -890,6 +890,15 @@ export function createSqliteRecordsReader(
       if (!db) return [];
       const scopeVals = scopeTuple(scope);
       ensureOutputIndex(db, scopeVals);
+      if (query.kind === 'recentText') {
+        // Bound the candidate window before reading any request payloads.
+        return prepareCached(
+          db,
+          'SELECT id AS value FROM output_index WHERE tenant=? AND account=? AND agent=? AND principal=? AND text=1 AND merged IS NULL ORDER BY created DESC,id DESC LIMIT 50',
+        )
+          .all(...scopeVals, principal)
+          .map((row) => String(row['value']));
+      }
       if (query.kind === 'textByRun') {
         if (!query.runIds.length) return [];
         return prepareCached(

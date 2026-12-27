@@ -842,6 +842,7 @@ export function desktopAccounts(
             !memoryRoute &&
             !activityRoute &&
             !cancelTurnRoute &&
+            !(request.method === 'GET' && target === '/v1/outputs/deliveries/recent') &&
             !modelUsageRoute &&
             !runtimeProfileRoute &&
             !applicationLogoRoute &&

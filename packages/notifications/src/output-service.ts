@@ -12,6 +12,7 @@ import {
   type OutputResult,
   type OutputMessage,
   type OutputMessageQuery,
+  type ProactiveDelivery,
   type OutputPresence,
   type OutputContextStamp,
   type OutputService,
@@ -233,6 +234,70 @@ const hostReasons = new Set([
 // Free-form review reasons may quote a conversation. The scoped ledger retains the original.
 function reasonCode(reason: string, fallback: string) {
   return hostReasons.has(reason) ? reason : fallback;
+}
+function deliveryReason(record: Record, suppression?: string): ProactiveDelivery['reason'] {
+  // Free-form review and adapter reasons can contain private message text.
+  if (record.status === 'deferred' && record.deferReason) return record.deferReason;
+  switch (suppression ?? record.reason) {
+    case 'item_muted':
+      return 'muted';
+    case 'already_viewing':
+      return 'viewing';
+    case 'task_resolved':
+    case 'item_not_found':
+    case 'goal_inactive':
+      return 'inactive';
+    case 'expired':
+      return 'expired';
+    case 'conversation_changed':
+    case 'context_changed':
+    case 'item_changed':
+      return 'changed';
+    case 'source_reply_confirmed':
+      return 'answered';
+    case 'review_unavailable':
+    case 'context_unavailable':
+      return 'review_unavailable';
+    case 'human_task_notice_already_claimed':
+      return 'duplicate';
+    case 'quiet_or_budget':
+      return 'timing';
+    default:
+      return record.status === 'suppressed' || suppression ? 'review' : undefined;
+  }
+}
+function deliverySummary(record: Record): ProactiveDelivery {
+  const desktop = record.deliveries.find((d) =>
+    ['desktop', 'desktop_notification', 'companion_bubble'].includes(d.channelId),
+  );
+  const reason = deliveryReason(
+    record,
+    desktop?.state === 'suppressed' ? desktop.reason : undefined,
+  );
+  return {
+    createdAt: record.createdAt,
+    subject: record.input.itemRef?.type ?? 'other',
+    status: record.status,
+    ...(record.decision ? { decision: record.decision } : {}),
+    ...(reason ? { reason } : {}),
+    ...(record.writtenAt ? { writtenAt: record.writtenAt } : {}),
+    ...(record.status === 'deferred' && record.nextReviewAt
+      ? { nextReviewAt: record.nextReviewAt }
+      : {}),
+    ...(desktop
+      ? {
+          desktop: {
+            channel:
+              desktop.channelId === 'desktop_notification' ||
+              desktop.channelId === 'companion_bubble'
+                ? desktop.channelId
+                : 'desktop',
+            state: desktop.state,
+            ...(record.desktopAcceptedAt ? { acceptedAt: record.desktopAcceptedAt } : {}),
+          },
+        }
+      : {}),
+  };
 }
 const collection = 'output-requests';
 const desktopPreview = (text: string) => notificationText(text, 160);
@@ -2648,6 +2713,25 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         claiming.delete(lock);
         release();
       }
+    },
+    async recentDeliveries(context) {
+      return tx(context, async (t) => {
+        const rows = await indexed(t, context, { kind: 'recentText' });
+        const items = rows
+          .filter(
+            (r) =>
+              r.principalId === context.principalId &&
+              r.direct === false &&
+              !r.mergedInto &&
+              r.input.content.type === 'text',
+          )
+          .sort(
+            (a, b) =>
+              b.createdAt.localeCompare(a.createdAt) || b.requestId.localeCompare(a.requestId),
+          )
+          .map(deliverySummary);
+        return { scanned: rows.length, items };
+      });
     },
     async receipt(context, id, deliveryId, state) {
       const current = await read(context, id);

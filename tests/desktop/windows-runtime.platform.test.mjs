@@ -398,6 +398,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
       'GET',
       '/v1/runtime-profiles?kind=' + kind + '&view=selection',
     ]),
+    ['GET', '/v1/outputs/deliveries/recent'],
     ['GET', '/v1/harness-installations/codex?view=selected'],
     ['GET', '/v1/harness-installations/opencode/setup'],
     ['GET', '/v1/harness-installations/antigravity/setup'],
@@ -443,6 +444,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     403,
   );
   for (const route of [
+    '/v1/outputs/deliveries/recent?extra=1',
     '/v1/runtime-profiles?profileId=pi',
     '/v1/tasks?limit=20&section=unknown',
     '/v1/tasks?limit=20&view=needs_me&worker=agent',

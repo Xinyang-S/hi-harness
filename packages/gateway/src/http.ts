@@ -833,6 +833,9 @@ export class ConversationController {
     );
     return { ok: true };
   }
+  @Get('outputs/deliveries/recent') recentDeliveries(@Req() request: GatewayRequest) {
+    return this.outputs().recentDeliveries(request.context);
+  }
   @Get('outputs/channels') outputChannels(@Req() request: GatewayRequest) {
     return this.outputs().channels(request.context);
   }
