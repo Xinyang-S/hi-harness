@@ -237,6 +237,19 @@ export function requireInferenceModel(
   if (!catalog.options.some(({ selection }) => outputReviewModelKey(selection) === key))
     throw new ApplicationError(catalog.incomplete ? 'unavailable' : 'invalid_request', message);
 }
+export interface OutputTimingPreview {
+  timezone: string;
+  observedAt: string;
+  /** Now, or the next occurrence of a selected minute on the service clock. */
+  at: string;
+  dailyLimit: number;
+  remaining: number;
+  delay?: {
+    reason: NonNullable<OutputResult['deferReason']>;
+    nextReviewAt: string;
+  };
+}
+
 export interface OutputSettings {
   reviewModel: OutputReviewModel | null;
   dailyLimit: number;
@@ -272,6 +285,7 @@ export interface OutputService {
   observeUserMessage(context: RequestContext, conversationId: string): void;
   register(channel: OutputChannel): () => void;
   settings(context: RequestContext, update?: Partial<OutputSettings>): Promise<OutputSettings>;
+  previewTiming(context: RequestContext, minuteOfDay?: number): Promise<OutputTimingPreview>;
   attention(context: RequestContext, snapshot: AttentionSnapshot): Promise<AttentionSnapshot>;
   claim(
     context: RequestContext,

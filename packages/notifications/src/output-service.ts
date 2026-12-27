@@ -17,6 +17,7 @@ import {
   type OutputService,
   type OutputChannel,
   type OutputChannelDeclaration,
+  hostTimezone,
   defaultOutputQuietHours,
   requireInferenceModel,
   type OutputSettings,
@@ -356,7 +357,22 @@ function earliestReview(
   );
   return new Date(Math.max(+now, nextTime)).toISOString();
 }
-async function nextEligibleAt(
+function previewInstant(current: Date, minuteOfDay?: number) {
+  if (minuteOfDay === undefined) return current;
+  if (!Number.isInteger(minuteOfDay) || minuteOfDay < 0 || minuteOfDay >= 1440)
+    throw new ApplicationError('invalid_request', 'Invalid minute of day');
+  // Walk real minutes so both instances of a repeated hour are reachable. A
+  // skipped local time occurs on the next day. Include a possible skipped date.
+  const candidate = new Date(+current - (+current % 60_000));
+  for (let i = 0; i < 3 * 1440; i++) {
+    if (candidate.getHours() * 60 + candidate.getMinutes() === minuteOfDay)
+      return candidate < current ? current : candidate;
+    candidate.setTime(+candidate + 60_000);
+  }
+  throw new ApplicationError('unavailable', 'Could not resolve the local time');
+}
+
+async function outputTiming(
   t: StorageTransaction,
   principalId: string,
   exceptId: string,
@@ -400,7 +416,10 @@ async function nextEligibleAt(
       reason = 'cooldown';
     }
   }
-  return next ? { at: nextWindow(next, settings) ?? next, reason } : undefined;
+  return {
+    remaining: Math.max(0, settings.dailyLimit - spent),
+    delay: next ? { at: nextWindow(next, settings) ?? next, reason } : undefined,
+  };
 }
 export function createOutputService(deps: OutputDependencies): OutputService {
   const now = deps.now ?? (() => new Date());
@@ -1688,7 +1707,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         );
         const saved = preferences?.value;
         const custom = saved?.customCooldown ?? saved?.cooldownMinutes !== undefined;
-        return nextEligibleAt(
+        const { delay } = await outputTiming(
           t,
           context.principalId,
           id,
@@ -1698,6 +1717,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
           !custom,
           skipCooldown,
         );
+        return delay;
       }
       if (
         deps.verifyCooldownException &&
@@ -2336,6 +2356,24 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       void start(context, id).catch(deps.onError);
       return result(record);
     },
+    async previewTiming(context, minuteOfDay) {
+      const observed = now();
+      const at = previewInstant(observed, minuteOfDay);
+      return tx(context, async (t) => {
+        const settings = storedSettings(
+          (await t.get<OutputSettings>('output-settings', context.principalId))?.value,
+        );
+        const { delay, remaining } = await outputTiming(t, context.principalId, '', at, settings);
+        return {
+          timezone: hostTimezone(),
+          observedAt: observed.toISOString(),
+          at: at.toISOString(),
+          dailyLimit: settings.dailyLimit,
+          remaining,
+          ...(delay && { delay: { reason: delay.reason, nextReviewAt: delay.at.toISOString() } }),
+        };
+      });
+    },
     async get(context, id) {
       const record = await read(context, id);
       return { ...result(record), candidate: record.input };
@@ -2400,7 +2438,7 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         // A timing or budget change can move a waiting reminder. Persist the wake-up with the preference
         // so a restart also checks the new window, cooldown, quota and validity.
         const current = now();
-        const delay = await nextEligibleAt(t, context.principalId, '', current, settings);
+        const { delay } = await outputTiming(t, context.principalId, '', current, settings);
         const next = delay?.at ?? current;
         let after = '';
         for (;;) {

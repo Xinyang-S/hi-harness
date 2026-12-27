@@ -24,6 +24,14 @@ Built-in titles and instructions follow the app display language. For example, *
 
 _The example is a single check-in. Confirm the next run and timezone before relying on it._
 
+## Check when a reminder can appear
+
+In the desktop app, open **Settings → Output rules**. Under **Preview reminder timing**, choose **Check now**. To try another time, choose a time on the service clock and select **Check time**. The preview uses the current minute or the next occurrence of the selected time, even if the clocks change. Compare the displayed date and service time zone with your schedule.
+
+For example, suppose the last reminder arrived at 21:59 and your minimum interval is ten minutes. If quiet hours start at 22:00 and end at 08:00, the next review moves to the following morning. The preview shows the reason and the remaining daily allowance, assuming no new reminders arrive. A zero daily limit keeps routine reminders on hold.
+
+Checking sends nothing and leaves both the schedule and allowance unchanged. The estimate covers timing rules for routine proactive reminders. Whether a reminder still matters and which channels are available can change before delivery. Direct replies and approvals follow separate rules.
+
 ## Check the outcome
 
 If you move a recurring check-in you created from a goal to Main, a delivery already in progress still retries at the original goal. If the goal ends and that delivery is canceled, future check-ins continue in Main.

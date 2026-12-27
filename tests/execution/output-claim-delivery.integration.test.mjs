@@ -2,6 +2,9 @@ import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { startGateway } from '../../packages/gateway/dist/index.js';
+import { createChatClient, createGatewayClient } from '../../packages/client-sdk/dist/index.js';
 import { tmpdir } from 'node:os';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import {
@@ -1383,6 +1386,110 @@ test('action windows reserve default cooldown early but honor an explicit interv
   assert.ok(
     (await restarted.claim(context, deferred.requestId, 'desktop_notification')).deliveryId,
   );
+});
+
+test('the desktop can check a service-local time without sending or reserving a reminder', async (t) => {
+  const f = await fixture(t);
+  const token = randomUUID();
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      status: { ready: true },
+      outputs: f.service,
+      conversations: {},
+      authenticate: async (value) => {
+        assert.equal(value, token);
+        return context;
+      },
+    },
+  );
+  t.after(() => gateway.close());
+  const api = createGatewayClient({ baseUrl: gateway.url, token });
+  const chat = createChatClient({
+    request: (path, method, body) => api.request(method, path, body),
+  });
+  const settings = await chat.outputSettings();
+  const daytime = await chat.previewOutputTiming();
+  assert.deepEqual(daytime, {
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    at: f.state.time.toISOString(),
+    observedAt: f.state.time.toISOString(),
+    dailyLimit: settings.dailyLimit,
+    remaining: settings.dailyLimit,
+  });
+  const nextMorning = new Date(2026, 10, 24, 8).toISOString();
+  for (const minute of [22 * 60, 1439, 0, 7 * 60 + 59]) {
+    const preview = await chat.previewOutputTiming(minute);
+    assert.deepEqual(preview.delay, { reason: 'quiet_hours', nextReviewAt: nextMorning });
+  }
+  const end = await chat.previewOutputTiming(8 * 60);
+  assert.equal(end.at, nextMorning);
+  assert.equal(end.delay, undefined);
+  assert.equal((await chat.previewOutputTiming(22 * 60 - 1)).delay, undefined);
+  for (const query of [
+    'minute=',
+    'minute=1440',
+    'minute=-1',
+    'minute=7.5',
+    'minute=6&minute=9',
+    'accountId=other',
+  ]) {
+    await assert.rejects(api.request('GET', '/v1/outputs/timing?' + query), {
+      code: 'invalid_request',
+    });
+  }
+  assert.deepEqual(await chat.outputSettings(), settings);
+  assert.deepEqual(await chat.previewOutputTiming(), daytime);
+  assert.equal(f.state.reviews, 0);
+  assert.deepEqual(f.state.delivered, []);
+  assert.equal(f.state.scheduled.size, 0);
+});
+
+test('timing previews share the actual cooldown and daily limit, with no cross-principal history', async (t) => {
+  const f = await fixture(t);
+  f.state.time = new Date(2026, 10, 23, 21, 59, 30);
+  await f.service.settings(context, { dailyLimit: 2, cooldownMinutes: 10 });
+  await settled(f.service, (await f.request('first')).requestId);
+  const preview = await f.service.previewTiming(context, 21 * 60 + 59);
+  assert.equal(preview.at, f.state.time.toISOString());
+  assert.equal(preview.remaining, 1);
+  assert.equal(preview.delay.reason, 'cooldown');
+  // The cooldown would end in quiet hours, so the next review moves again.
+  assert.equal(preview.delay.nextReviewAt, new Date(2026, 10, 24, 8).toISOString());
+  const deferred = await settled(f.service, (await f.request('another', 'next')).requestId);
+  assert.equal(deferred.deferReason, preview.delay.reason);
+  assert.equal(deferred.nextReviewAt, preview.delay.nextReviewAt);
+  const other = await f.service.previewTiming({ ...context, principalId: 'bob' });
+  assert.equal(other.remaining, other.dailyLimit);
+  assert.equal(other.delay, undefined);
+  await f.service.settings(context, { dailyLimit: 1, quietEnabled: false });
+  const capped = await f.service.previewTiming(context);
+  assert.equal(capped.remaining, 0);
+  assert.deepEqual(capped.delay, {
+    reason: 'daily_limit',
+    nextReviewAt: new Date(2026, 10, 24).toISOString(),
+  });
+  const midnight = await f.service.previewTiming(context, 0);
+  assert.equal(midnight.remaining, 1);
+  assert.equal(midnight.delay, undefined);
+  await f.service.settings(context, { dailyLimit: 0 });
+  assert.equal((await f.service.previewTiming(context, 0)).remaining, 0);
+});
+
+test('preview finds the next real local minute across clock changes', async (t) => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  t.after(() => {
+    if (previousTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimezone;
+  });
+  const f = await fixture(t);
+  f.state.time = new Date('2026-11-01T05:55:00Z');
+  const repeated = await f.service.previewTiming(context, 90);
+  assert.equal(repeated.timezone, 'America/New_York');
+  assert.equal(repeated.at, '2026-11-01T06:30:00.000Z');
+  f.state.time = new Date('2026-03-08T06:55:00Z');
+  assert.equal((await f.service.previewTiming(context, 150)).at, '2026-03-09T06:30:00.000Z');
 });
 
 for (const { label, timezone, now, endHour, endMinute, expected, claim = false } of [

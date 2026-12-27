@@ -382,6 +382,11 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         input,
       ),
+    previewOutputTiming: (minuteOfDay?: number) =>
+      request<import('@hi-harness/contracts').OutputTimingPreview>(
+        '/v1/outputs/timing' +
+          (minuteOfDay === undefined ? '' : '?minute=' + encodeURIComponent(minuteOfDay)),
+      ),
     voiceCallProviders: () =>
       request<readonly import('@hi-harness/contracts').VoiceCallProviderDescriptor[]>(
         '/v1/notifications/voice-call/providers',

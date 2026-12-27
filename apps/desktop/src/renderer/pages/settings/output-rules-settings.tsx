@@ -17,6 +17,7 @@ import { desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { SettingsFormRow } from './settings-form-row.js';
 import { SettingsTimeSelect } from './settings-time-select.js';
+import { OutputTimingSettings } from './output-timing-settings.js';
 import { VoiceCallSettings } from './voice-call-settings.js';
 
 const cooldownPresets = [0, 5, 10, 15, 30, 60, 120];
@@ -46,6 +47,7 @@ export function OutputRulesSettings() {
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
   const needsRefresh = useRef(false);
   const quietErrorId = useId();
@@ -109,6 +111,7 @@ export function OutputRulesSettings() {
 
   async function apply(change: Partial<OutputSettings>) {
     setSettings((current) => current && { ...current, ...change });
+    setSaving(true);
     setSaveUnconfirmed(false);
     const identity = desktopIdentity();
     const write = () => {
@@ -128,6 +131,7 @@ export function OutputRulesSettings() {
       needsRefresh.current = true;
     } finally {
       if (pendingWrite?.request === request) {
+        setSaving(false);
         pendingWrite = undefined;
         if (needsRefresh.current) {
           needsRefresh.current = false;
@@ -278,6 +282,19 @@ export function OutputRulesSettings() {
                   onChange={(value) => void apply({ cooldownMinutes: Number(value) })}
                 />
               }
+            />
+            <OutputTimingSettings
+              key={[
+                start,
+                end,
+                quiet.quietEnabled,
+                settings.cooldownMinutes,
+                settings.dailyLimit,
+                saving,
+                !!invalidHours,
+              ].join('-')}
+              defaultMinute={start}
+              disabled={saving || !!invalidHours}
             />
             <SettingsFormRow
               className="output-cooldown"

@@ -847,6 +847,19 @@ export class ConversationController {
     if (!input.success) throw new ApplicationError('invalid_request', 'Invalid output settings');
     return this.outputs().settings(request.context, input.data as Partial<OutputSettings>);
   }
+  @Get('outputs/timing') outputTiming(@Req() request: GatewayRequest) {
+    const search = new URL(request.url!, 'http://localhost').searchParams;
+    if (!search.size) return this.outputs().previewTiming(request.context);
+    const minute = search.get('minute');
+    if (
+      search.size !== 1 ||
+      !minute ||
+      !/^(?:0|[1-9][0-9]{0,3})$/.test(minute) ||
+      Number(minute) >= 1440
+    )
+      throw new ApplicationError('invalid_request', 'Expected a minute of day from 0 to 1439');
+    return this.outputs().previewTiming(request.context, Number(minute));
+  }
   @Post('outputs/presence')
   @HttpCode(200)
   async outputPresence(@Req() request: GatewayRequest) {
