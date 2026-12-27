@@ -8,6 +8,7 @@ import {
 import { resolveTheme, type HhTheme } from '@hi-harness/design-tokens';
 import { applyThemeAssets, selected, selectedMode } from './themes/desktop-theme.js';
 import { useSyncExternalStore } from 'react';
+import { paletteTheme } from './themes/palette.js';
 import { applyDesktopTheme } from './theme-style.js';
 
 export type DesktopColorMode = 'light' | 'dark';
@@ -29,7 +30,7 @@ export function readAppliedDesktopColorMode(target: Document = document): Deskto
 
 export function applyDesktopColorMode(
   mode: DesktopColorMode,
-  theme: HhTheme = resolveTheme(selected().theme, mode),
+  theme: HhTheme = resolveTheme(paletteTheme(selected().theme, selected().palette), mode),
   target: Document = document,
 ) {
   const changed = readAppliedDesktopColorMode(target) !== mode;

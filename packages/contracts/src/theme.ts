@@ -108,6 +108,7 @@ export const themePreferencesSchema = z.strictObject({
   id: manifest.shape.id,
   contentDigest: z.string().regex(/^[a-f0-9]{64}$/),
   colors: manifest.shape.appearance,
+  palette: z.enum(['paper', 'sand', 'mist']).optional(),
   hideDecoration: z.literal(true).optional(),
   light: layer.nullable().optional(),
   dark: layer.nullable().optional(),

@@ -22,6 +22,7 @@ export type Skin = {
   theme: ThemePluginManifest;
   files: Record<string, Blob>;
   source?: Skin;
+  palette?: ThemePreferences['palette'];
   item?: ThemeCatalogItem;
 };
 export const initialSkin: Skin = { theme: standard, files: {} };
@@ -89,6 +90,7 @@ function overrides(skin: Skin) {
   const patch: ThemePreferences = { id: theme.id, contentDigest: item.contentDigest };
   const files: Skin['files'] = {};
   if (source) {
+    if (skin.palette) patch.palette = skin.palette;
     for (const mode of ['light', 'dark'] as const) {
       const layer = theme[mode]?.backgrounds?.chat;
       if (
@@ -132,6 +134,7 @@ export async function saveOverrides(skin: Skin, identity: string | null, saved?:
   if (!source) return skin;
   if (
     !patch.colors &&
+    !patch.palette &&
     !patch.hideDecoration &&
     patch.light === undefined &&
     patch.dark === undefined
@@ -159,7 +162,13 @@ export async function withOverrides(source: Skin, identity: string | null): Prom
     if (settings[mode] !== undefined) theme = withWallpaper(theme, mode, settings[mode]);
   if (settings.colors) theme.appearance = settings.colors;
   if (settings.hideDecoration) delete theme.decorations;
-  return { ...source, source, theme, files: { ...source.files, ...files } };
+  return {
+    ...source,
+    source,
+    theme,
+    palette: settings.palette,
+    files: { ...source.files, ...files },
+  };
 }
 function checkSession(identity: string | null) {
   if (!identity || identity !== desktopIdentity()) throw new Error('identity_changed');

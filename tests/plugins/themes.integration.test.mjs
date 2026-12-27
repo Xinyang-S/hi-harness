@@ -583,7 +583,7 @@ test('theme tools expose localization and resolve relative and symlinked workspa
   const artifactRoot = join(root, 'artifacts');
   await mkdir(realWorkspace);
   await mkdir(artifactRoot);
-  await symlink(realWorkspace, linkedWorkspace);
+  await symlink(realWorkspace, linkedWorkspace, process.platform === 'win32' ? 'junction' : 'dir');
   const official = JSON.parse(await readFile('plugins/themes/default/theme.json', 'utf8'));
   const themes = createManagedThemes(
     {
@@ -839,6 +839,21 @@ test('a slow selection cannot override a newer choice or outlive the picker', as
   assert.equal((await themes.catalog(ctx)).currentId, 'newer');
 });
 
+test('a palette follows its account and theme across reloads and clears without touching the source', async (t) => {
+  const { a, b, current, personalize, selectTheme, themes, ctx } = await desktopFixture(t);
+  const source = current();
+  await personalize({ ...source, source, palette: 'paper' });
+  await selectTheme(b);
+  assert.equal(current().palette, undefined);
+  await selectTheme(a);
+  assert.equal(current().palette, 'paper');
+  const restored = current();
+  assert.deepEqual(restored.theme, source.theme);
+  await personalize({ ...restored, palette: undefined });
+  assert.equal(current().source, undefined);
+  assert.equal((await themes.preferences(ctx, a.manifest.id, a.contentDigest)).length, 0);
+});
+
 test('a wallpaper edit preserves another window’s color and refresh reads it back', async (t) => {
   const { customWallpaper } = await import(
     '../../apps/desktop/dist/renderer/app/themes/catalog.js'
@@ -859,6 +874,7 @@ test('a wallpaper edit preserves another window’s color and refresh reads it b
   other.colors.mainChatCardColor = '#777777';
   other.light.opacity = 0.7;
   other.colors.accent = 'green';
+  other.palette = 'mist';
   await themes.savePreferences(
     ctx,
     zipSync({ 'preferences.json': Buffer.from(JSON.stringify(other)) }),
@@ -873,6 +889,7 @@ test('a wallpaper edit preserves another window’s color and refresh reads it b
   assert.deepEqual(await read(), other);
   await refreshThemes();
   assert.deepEqual(current().theme.appearance, other.colors);
+  assert.equal(current().palette, 'mist');
   assert.equal(current().theme.light.backgrounds.chat.opacity, 0.7);
   await personalize(current().source);
   assert.equal((await themes.preferences(ctx, a.manifest.id, a.contentDigest)).length, 0);

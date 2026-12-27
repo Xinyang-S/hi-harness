@@ -369,6 +369,7 @@ export function createManagedThemes(builtin: InstalledThemes, root: string) {
             colors.mainChatCardColor === defaults.mainChatCardColor
               ? undefined
               : colors;
+          if (base.palette === patch.palette) patch.palette = latest?.palette;
           if (base.hideDecoration === patch.hideDecoration)
             patch.hideDecoration = latest?.hideDecoration;
           for (const mode of ['light', 'dark'] as const) {

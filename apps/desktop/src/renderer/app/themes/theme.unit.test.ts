@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { paletteTheme } from './palette.js';
 import { hhTheme } from '@hi-harness/design-tokens';
 import { packSkin, readPackage } from './archive.js';
 import {
@@ -51,6 +52,58 @@ test('mode choices are determined by the declared palettes, independent of plugi
   assert.equal(singleMode({}), undefined);
   assert.equal(singleMode({ light: {} }), 'light');
   assert.equal(singleMode({ dark: {} }), 'dark');
+});
+
+test('reading palettes export as ordinary colors and respect single-mode themes', async () => {
+  const theme = themeSchema.parse({
+    ...standard,
+    dark: {
+      tokens: { colors: { 'app-dark': '#080808', 'bubble-dark': '#777777', green: '#00ff00' } },
+      colors: { accent: '#880000' },
+    },
+  });
+  const bytes = await packSkin({ theme, palette: 'paper', files: {} });
+  const restored = await readPackage(new File([bytes], 'theme.zip'));
+  assert.equal(singleMode(restored.theme), 'dark');
+  const dark = resolveTheme(restored.theme, 'dark');
+  assert.equal(dark.colors['bubble-dark'], '#00000000');
+  assert.equal(dark.colors.green, '#00ff00');
+  assert.notEqual(dark.colors['app-dark'], '#080808');
+  assert.equal(paletteTheme(theme), theme);
+  assert.equal(resolveTheme(theme, 'dark').colors['bubble-dark'], '#777777');
+});
+
+test('reading palettes keep text, links and primary actions legible in both modes', () => {
+  function luminance(color: string) {
+    const [red, green, blue] = [1, 3, 5].map((offset) => {
+      const value = Number.parseInt(color.slice(offset, offset + 2), 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  }
+  function readable(text: string, fill: string) {
+    const a = luminance(text);
+    const b = luminance(fill);
+    assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, text + ' on ' + fill);
+  }
+  for (const preset of ['paper', 'sand', 'mist'] as const) {
+    const theme = paletteTheme(standard, preset);
+    assert.equal(singleMode(theme), undefined);
+    for (const mode of ['light', 'dark'] as const) {
+      const { colors } = resolveTheme(theme, mode);
+      const suffix = mode === 'dark' ? '-dark' : '';
+      const ink = colors[`ink${suffix}`];
+      const app = colors[`app${suffix}`];
+      const bubble = colors[`bubble${suffix}`];
+      for (const fill of [app, colors[`navigation${suffix}`], preset === 'paper' ? app : bubble]) {
+        readable(ink, fill);
+        readable(colors.blue, fill);
+        readable(colors.muted, fill);
+      }
+      readable(mode === 'light' ? ink : '#ffffff', colors[`user${suffix}`]);
+      readable(colors['hh-primary-foreground'], colors['hh-primary-background']);
+    }
+  }
 });
 
 test('adding a wallpaper preserves all supported modes through export and import', async () => {

@@ -2,6 +2,7 @@ import { desktopIdentity } from '../../host/account-client.js';
 import { desktopBridge } from '../../host/desktop-bridge.js';
 import { Unzip, UnzipInflate, strToU8, zipSync } from 'fflate';
 import { ThemeSizeError, type Skin } from './catalog.js';
+import { paletteTheme } from './palette.js';
 import { themeResources, themeSchema } from './theme.js';
 
 import {
@@ -82,8 +83,8 @@ export async function readPackage(file: File): Promise<Skin> {
   return { theme, files };
 }
 
-export async function packSkin({ theme, files }: Skin) {
-  return pack('theme.json', theme, themeResources(theme), files);
+export async function packSkin({ theme, files, palette }: Skin) {
+  return pack('theme.json', paletteTheme(theme, palette), themeResources(theme), files);
 }
 export function packPreferences(settings: ThemePreferences, files: Skin['files']) {
   return pack('preferences.json', settings, Object.keys(files), files);

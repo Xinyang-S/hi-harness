@@ -239,6 +239,22 @@
   border-radius: 11px;
   background: var(--subtle);
 }
+.skin-palettes {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.skin-palettes button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.skin-palette-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
 .skin-modes button {
   min-width: 66px;
   font-size: 13px;

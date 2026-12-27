@@ -26,6 +26,7 @@ import {
 } from './desktop-theme.js';
 import { updateAppearance, useAppearance } from './preferences.js';
 import { localizePluginDisplay } from '@hi-harness/plugin-sdk/browser';
+import { palettes } from './palette.js';
 import { chatWallpaper, singleMode, withWallpaper } from './theme.js';
 
 import { desktopIdentity } from '../../host/account-client.js';
@@ -238,6 +239,34 @@ export function ThemePicker({
             <button type="button" disabled={!skin.source} onClick={() => save(base)}>
               {t('skin.reset')}
             </button>
+          </div>
+          <div className="skin-actions">
+            <strong>{t('skin.palette')}</strong>
+            <div className="skin-modes skin-palettes" role="group" aria-label={t('skin.palette')}>
+              {(['theme', 'paper', 'sand', 'mist'] as const).map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  aria-pressed={(skin.palette ?? 'theme') === choice}
+                  onClick={() =>
+                    save({
+                      ...skin,
+                      source: base,
+                      palette: choice === 'theme' ? undefined : choice,
+                    })
+                  }
+                >
+                  {choice !== 'theme' && (
+                    <span
+                      className="skin-palette-dot"
+                      aria-hidden="true"
+                      style={{ backgroundColor: palettes[choice][mode].accent }}
+                    />
+                  )}
+                  {t(`skin.palette.${choice}`)}
+                </button>
+              ))}
+            </div>
           </div>
           <AccentSettings
             accent={colors.accent === base.theme.appearance?.accent ? 'theme' : colors.accent}

@@ -276,6 +276,8 @@ In **Settings → Appearance**, choose **Design a theme**. Describe the style in
 
 The built-in `hh-theme-builder` skill prepares a JSON file for colors alone or a ZIP with `theme.json` and local images in `assets/`. Choose **Import** in Appearance to apply the file. Use a new theme ID for a remix. To switch back, select your previous theme.
 
+Under **Settings → Appearance → Color palette**, choose **Paper** for assistant replies without a colored fill, **Sand** for warm tones or **Mist** for cool tones. Each palette adapts to the modes your theme supports. **Use theme** restores the original palette and keeps your other edits. Export writes the visible palette into the theme’s color fields, so recipients can use it without installing another plugin.
+
 In Main Chat, ask to import the generated file and apply it, install only, list themes or switch to an installed theme. Name a custom theme to remove it, or say “delete this theme” to remove the current custom theme and restore the default. Built-in themes cannot be removed. The local runtime saves the selection even when the desktop is closed. Colors, wallpapers and decoration settings are saved separately for each local account and theme. Removing a custom theme clears its settings and keeps the original import file.
 
 ## Add a forward-facing pose to a Pet
