@@ -53,6 +53,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 
+## Set the Main chat reply style on your phone
+
+Open **Settings → General → Reply style**. Check the assistant’s name, then choose a base tone or adjust warmth, enthusiasm, emoji, visual responses, or headings and lists. The examples on your phone are local samples.
+
+Tap **Save** to update one preference for this assistant’s Main chat across your devices. Choose **Default** to reset the base tone or **Follow base tone** to remove an individual override. Other assistants keep their own preferences.
+
 ## Connection help
 
 - **Can’t scan?** Click **Copy pairing link** on your computer and tap **Paste link** on your phone. Each code works once. Clicking the refresh icon replaces the current code.

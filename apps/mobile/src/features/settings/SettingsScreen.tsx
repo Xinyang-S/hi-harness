@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { OutputSettings } from '@hi-harness/contracts';
 import { useTheme, type AppearancePreference } from '../../theme/theme';
 import { PushSettings } from './PushSettings';
+import { ReplyStyleSetting } from './ReplyStyleSetting';
 import { dictationPreference } from '../chat/useDictation';
 import { PrivacyPolicy } from '../privacy/PrivacyPolicy';
 import { useLocale } from '../../i18n/locale';
@@ -564,6 +565,10 @@ export function SettingsScreen({
             <Text style={[styles.chevronText, { color: theme.colors.inkFaint }]}>›</Text>
           </Pressable>
 
+          <ReplyStyleSetting
+            key={JSON.stringify([session?.epoch, session?.agentId])}
+            assistantName={assistantName}
+          />
           <SectionHeader label={t('settings.thisDevice')} />
           <ListRow
             title={t('settings.appearance')}
