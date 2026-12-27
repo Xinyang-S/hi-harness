@@ -18,6 +18,8 @@ import { Drawer, Icon, IconButton, type IconName } from '../../ui/components.js'
 import { TopicIcon, isTopicIconKind } from '../../ui/topic-icon.js';
 import { IdeaPreview, type IdeaActions } from './idea-preview.js';
 import { IdeaDrawing } from './idea-drawing.js';
+import { ideaIdentity } from './saved-ideas.js';
+import type { SaveIdeaControl } from './use-saved-ideas.js';
 import '../chat/followups.css';
 
 // 优化既有点子图标的展示语义，沿用已发布的插件图标字段。
@@ -188,6 +190,61 @@ function localizedIdea(idea: IdeaView, agentName?: string, inGallery = false) {
   };
 }
 
+export function SavedIdeas({
+  ideas,
+  control,
+  agentName,
+  onCreate,
+}: {
+  ideas: readonly IdeaView[];
+  control: (idea: IdeaView) => SaveIdeaControl | undefined;
+  agentName: string;
+  onCreate: (idea: IdeaView) => void;
+}) {
+  if (!ideas.length) return null;
+  return (
+    <details open className="goal-page-group saved-ideas">
+      <summary>
+        {t('desktop.ideas.savedHeading')}
+        <span>{ideas.length}</span>
+        <Icon name="chevron" />
+      </summary>
+      <ul className="goal-page-list">
+        {ideas.map((idea) => {
+          const { title } = localizedIdea(idea, agentName, true);
+          const action = control(idea);
+          if (!action) return null;
+          return (
+            <li key={ideaIdentity(idea)}>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                className="saved-idea-create"
+                aria-label={t('desktop.ideas.createFrom', { title })}
+                data-ui-tooltip={t('desktop.ideas.createFrom', { title })}
+                onClick={() => onCreate(idea)}
+              >
+                <Icon name="ideas" />
+                <span>{title}</span>
+              </button>
+              <button
+                type="button"
+                className="saved-idea-remove"
+                aria-label={t('desktop.ideas.remove', { title })}
+                data-ui-tooltip={t('desktop.ideas.remove', { title })}
+                onClick={action.toggle}
+              >
+                <Icon name="close" />
+              </button>
+              {action.failed && <p role="alert">{t('desktop.ideas.saveFailed')}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
 export function IdeaChoice({
   idea,
   placement,
@@ -320,6 +377,9 @@ export function IdeaDialog({
         preparing={preparing || uncertain}
         error={error}
         direct={!!direct}
+        ideaDraft={
+          direct?.savedSource ? localizedIdea(direct.savedSource, agentName, true) : undefined
+        }
         agentName={agentName}
         onCompose={(goalTitle, goalDescription, rules) => {
           if (direct) void create(goalTitle, goalDescription, rules);

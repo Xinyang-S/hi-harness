@@ -57,10 +57,12 @@ import { ChatView, type AttentionNavigation, type MainDraftRequest } from '../pa
 import { UiSelect } from '../ui/ui-select.js';
 import { SchedulesPanel } from '../pages/schedules/schedules.js';
 import type { IdeaView } from '@hi-harness/contracts';
+import { useSavedIdeas } from '../pages/ideas/use-saved-ideas.js';
 import {
   IdeaChoice,
   IdeaDialog,
   IdeasPanel,
+  SavedIdeas,
   InspirationMenu,
   compareGalleryIdeas,
   ideaGroupFor,
@@ -1651,17 +1653,28 @@ function PersonalAgentApp({
     scrollTop: number;
     seq: number;
   }>();
+  const savedIdeas = useSavedIdeas(dataScopeKey(scope), ui.ideas);
   const [selection, setSelectedIdea] = useState<{
     idea: IdeaView;
+    savedSource?: IdeaView;
     scope: string;
     reviewOnly?: boolean;
   }>();
   const [pendingIdeaKey, setPendingIdeaKey] = useState('');
   const [ideaStartError, setIdeaStartError] = useState('');
   const ideaStartSeq = useRef(0);
+  const savedSource =
+    selection?.savedSource &&
+    savedIdeas.ideas.find(
+      (idea) =>
+        idea.pluginId === selection.savedSource?.pluginId &&
+        idea.id === selection.savedSource.id &&
+        idea.activationId === selection.savedSource.activationId,
+    );
   const selectedIdea = ui.ideas.find(
     (idea) =>
       selection?.scope === connectionScope &&
+      (!selection.savedSource || savedSource) &&
       idea.pluginId === selection.idea.pluginId &&
       idea.id === selection.idea.id &&
       idea.activationId === selection.idea.activationId,
@@ -2687,6 +2700,18 @@ function PersonalAgentApp({
         <GoalPage
           key={scopeKey}
           goals={goals}
+          savedIdeas={
+            manualGoal && (
+              <SavedIdeas
+                ideas={savedIdeas.ideas}
+                control={savedIdeas.control}
+                agentName={agentName}
+                onCreate={(source) =>
+                  setSelectedIdea({ idea: manualGoal, scope: connectionScope, savedSource: source })
+                }
+              />
+            )
+          }
           onMore={goalPage.cursor ? goalPage.more : undefined}
           loaded={goalsLoaded}
           error={
@@ -3100,6 +3125,8 @@ function PersonalAgentApp({
               selection?.reviewOnly
                 ? undefined
                 : {
+                    savedSource,
+                    save: manualGoal ? savedIdeas.control(selectedIdea) : undefined,
                     onOpen(target) {
                       setSelectedIdea(undefined);
                       navigate(target);

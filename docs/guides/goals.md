@@ -4,6 +4,12 @@ Keep one outcome, its remaining work and its progress together. For example, **F
 
 When the assistant retries the same task creation call after a lost reply, it gets the existing task and its current revision. For example, retrying the original checksum call after an edit keeps the edit. A new call can still create a separate task with the same title.
 
+## Save an idea for later
+
+Open a prompt in **Ideas** on desktop and select **Save to Goals**. You can close the preview without sending a message. The saved list belongs to this assistant on this device. Connection shortcuts and prompts that require extra fields do not offer this action.
+
+In **Goals → Saved ideas**, open the idea to start a goal with its current title and description. Edit the outcome, add any tracking rules and choose **Create goal**. You can reuse the idea or remove it from the list without affecting existing goals. If the plugin is disabled, its ideas stay hidden until available again.
+
 ## Create a goal or start from an idea
 
 In **Goals**, choose **New goal**, fill in the outcome and how the assistant can help, then select **Create goal**. The saved goal opens immediately.

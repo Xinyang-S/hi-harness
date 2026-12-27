@@ -6,8 +6,11 @@ import { Drawer, Icon } from '../../ui/components.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { sendIdea } from './idea-submission.js';
+import type { SaveIdeaControl } from './use-saved-ideas.js';
 
 export interface IdeaActions {
+  savedSource?: IdeaView | undefined;
+  save?: SaveIdeaControl | undefined;
   onOpen(target: 'chat' | 'connections'): void;
   onCreated(goal: Goal): void;
 }
@@ -132,7 +135,20 @@ export function IdeaPreview({
       )}
       {uncertain && <p role="alert">{t('desktop.chat.deliveryUnconfirmed')}</p>}
       {tooLong && <p role="alert">{t('desktop.ideas.messageTooLong')}</p>}
+      {actions.save?.failed && <p role="alert">{t('desktop.ideas.saveFailed')}</p>}
       <footer className="idea-detail-actions">
+        {actions.save && !uncertain && (
+          <button
+            className="pill save-idea"
+            type="button"
+            aria-pressed={actions.save.saved}
+            disabled={sending}
+            onClick={actions.save.toggle}
+          >
+            <Icon name="pin" />
+            {t(actions.save.saved ? 'desktop.ideas.saved' : 'desktop.ideas.save')}
+          </button>
+        )}
         {uncertain ? (
           <button type="button" className="pill primary" onClick={() => actions.onOpen('chat')}>
             {t('desktop.ideas.checkMain')}

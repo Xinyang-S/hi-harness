@@ -111,8 +111,12 @@ for (const row of rows) {
   const expectedBody = row === rows[0] ? 'Activity body' : 'No updates yet';
   if (row === rows[1] && document.querySelector('.goal-tabs small'))
     throw new Error('Zero counts should be hidden');
-  if (!narrow && (!toggle || !document.body.innerText.includes(expectedBody)))
+  // Browser chrome and scrollbars can leave room for the list but not a second column.
+  const split = document.querySelector('.goal-workspace').getBoundingClientRect().width > 820;
+  if (split && (!toggle || !document.body.innerText.includes(expectedBody)))
     throw new Error('All goals must have a progress panel');
+  if (!split && (toggle || document.querySelectorAll('.goal-tabs [role="tab"]').length !== 5))
+    throw new Error('Compact workspaces need a progress tab');
   if (toggle) {
     flushSync(() => toggle.click());
     if (
@@ -507,18 +511,26 @@ async function verifyWorkspace() {
   if (find('.item-actions button')) throw Error('Ended goal still accepts responses');
 
   client.previewIdea = async () => ({ draft: 'A long plan. '.repeat(800) });
+  let saves = 0;
   flushSync(() =>
     root.render(
       <IdeaPreview
         idea={{ id: 'daily-plan', pluginId: 'hh-ideas' }}
         title="Plan today"
+        actions={{ save: { saved: false, failed: false, toggle: () => saves++ } }}
         onClose={() => {}}
       />,
     ),
   );
   await waitFor('.idea-preview .idea-message p');
   const preview = find('.idea-preview-body');
-  const action = find('.idea-detail-actions button');
+  const action = find('.idea-detail-actions .primary');
+  const save = find('.idea-detail-actions .save-idea');
+  if (!save || save.disabled || save.getBoundingClientRect().bottom > window.innerHeight)
+    throw Error('The idea preview needs an accessible Save to Goals action');
+  click('.idea-detail-actions .save-idea');
+  if (saves !== 1 || !find('.idea-preview'))
+    throw Error('Saving should leave the idea preview open');
   if (
     !preview.clientHeight ||
     preview.scrollHeight <= preview.clientHeight ||

@@ -215,6 +215,7 @@ export function GoalPage({
   onListResize,
   detail,
   goals,
+  savedIdeas,
   loaded,
   error,
   onCreate,
@@ -230,6 +231,7 @@ export function GoalPage({
   onListResize?: (wide: boolean) => void;
   detail?: ReactNode;
   goals: readonly GoalSummary[];
+  savedIdeas?: ReactNode;
   loaded: boolean;
   error: string;
   onCreate?: (() => void) | undefined;
@@ -364,6 +366,7 @@ export function GoalPage({
           </header>
           <div className="goal-page-content">
             {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
+            {savedIdeas}
             {!loaded && !error && (
               <p role="status">
                 <LoadingLabel>{t('desktop.goal.loading')}</LoadingLabel>
@@ -428,6 +431,7 @@ export function GoalPage({
 
 export function CreateGoalDialog({
   onClose,
+  ideaDraft,
   preparing,
   error,
   direct,
@@ -435,6 +439,7 @@ export function CreateGoalDialog({
   onCompose,
 }: {
   onClose(): void;
+  ideaDraft?: { title: string; description: string } | undefined;
   preparing: boolean;
   error: string;
   direct: boolean;
@@ -444,8 +449,14 @@ export function CreateGoalDialog({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [rules, setRules] = useState<RuleRow[]>([]);
+  const overLimit = title.length > goalTitleLimit || description.length > 1600;
   const nameField = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
+    // Seed once when the form opens. Catalog and locale changes must preserve edits.
+    if (ideaDraft) {
+      setTitle(ideaDraft.title.replace(/[\r\n]+/g, ' '));
+      setDescription(ideaDraft.description);
+    }
     nameField.current?.focus();
   }, []);
   const valid = !preparing && !!title.trim() && !!description.trim();
@@ -461,7 +472,7 @@ export function CreateGoalDialog({
         className="goal-create-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid)
+          if (valid && !overLimit)
             onCompose(
               title.trim(),
               description.trim(),
@@ -499,13 +510,19 @@ export function CreateGoalDialog({
             />
           </label>
           {direct && <GoalRuleFields rows={rules} change={setRules} disabled={preparing} />}
+          {overLimit && <p role="alert">{t('desktop.ideas.shortenGoal')}</p>}
           {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
         </div>
         <footer>
           <Button type="button" variant="ghost" onPress={onClose} isDisabled={preparing && !error}>
             {t('desktop.action.cancel')}
           </Button>
-          <Button type="submit" className="pill primary" variant="primary" isDisabled={!valid}>
+          <Button
+            type="submit"
+            className="pill primary"
+            variant="primary"
+            isDisabled={!valid || overLimit}
+          >
             {t(direct ? 'desktop.goal.create' : 'desktop.goal.reviewInMainChat')}
           </Button>
         </footer>

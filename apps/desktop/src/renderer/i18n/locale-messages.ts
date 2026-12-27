@@ -3684,6 +3684,13 @@ export const zhCN = {
   'desktop.chat.assistantPanel': '助手面板',
   'desktop.chat.collapseAssistantPanel': '收起助手面板',
 
+  'desktop.ideas.save': '保存到目标',
+  'desktop.ideas.saved': '已保存到目标',
+  'desktop.ideas.savedHeading': '已保存的点子',
+  'desktop.ideas.createFrom': '从“{title}”新建目标',
+  'desktop.ideas.remove': '移除已保存的“{title}”',
+  'desktop.ideas.saveFailed': '未能在这台设备上更新已保存的点子，请重试。',
+  'desktop.ideas.shortenGoal': '请将目标名称缩短到 120 个字符以内，描述缩短到 1,600 个字符以内。',
   'desktop.ideas.repository': 'GitHub 仓库地址',
   'desktop.ideas.reviewSchedule': '检查时间（本地时区）',
   'desktop.ideas.reviewScheduleDefault': '每小时 :20 和 :50',
@@ -8063,6 +8070,14 @@ export const en = {
   'desktop.chat.assistantPanel': 'Assistant panel',
   'desktop.chat.collapseAssistantPanel': 'Collapse assistant panel',
 
+  'desktop.ideas.save': 'Save to Goals',
+  'desktop.ideas.saved': 'Saved to Goals',
+  'desktop.ideas.savedHeading': 'Saved ideas',
+  'desktop.ideas.createFrom': 'Create a goal from “{title}”',
+  'desktop.ideas.remove': 'Remove “{title}” from saved ideas',
+  'desktop.ideas.saveFailed': 'Could not update saved ideas on this device. Try again.',
+  'desktop.ideas.shortenGoal':
+    'Shorten the name to 120 characters or fewer and the description to 1,600 or fewer.',
   'desktop.ideas.repository': 'GitHub repository URL',
   'desktop.ideas.reviewSchedule': 'Check schedule (local time)',
   'desktop.ideas.reviewScheduleDefault': 'At :20 and :50 every hour',

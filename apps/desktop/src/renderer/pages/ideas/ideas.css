@@ -400,9 +400,59 @@ dialog.prd-dialog.idea-preview .detail-head-actions {
 .prd-dialog.idea-preview > .detail-panel > .idea-detail-actions:last-child {
   margin-block-start: 0;
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--hh-space-2);
   align-items: center;
   justify-content: flex-end;
   flex: none;
+}
+.idea-preview .save-idea {
+  margin-inline-end: auto;
+  gap: 6px;
+}
+.idea-preview .save-idea[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.saved-ideas .goal-page-list {
+  max-height: min(210px, 32vh);
+  overflow: auto;
+}
+.saved-ideas li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+}
+.saved-ideas button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--hh-button-height-sm);
+  padding: var(--hh-space-2);
+  border-radius: var(--hh-control-radius);
+  gap: var(--hh-space-2);
+  cursor: var(--cursor-interactive);
+  text-align: start;
+}
+.saved-ideas button:is(:hover, :focus-visible) {
+  background: var(--default);
+}
+.saved-ideas button svg {
+  color: var(--muted);
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.saved-ideas .saved-idea-create span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.saved-ideas [role='alert'] {
+  grid-column: 1/-1;
+  color: var(--danger);
 }
 .idea-preview .idea-detail-actions .pill.primary {
   font-size: 14px;
