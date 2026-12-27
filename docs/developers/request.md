@@ -79,6 +79,8 @@ For a dispatched sidechat, `handoff` tracks the turn that Main Chat requested. L
 
 For a received result, `sidechat_list` returns the exact citation as `resultRef`. Main Chat reports a result by citing `sidechat-result:<turnId>` in the `evidenceRefs` of `request_output`. Without that reference the status remains `received`, even if the output mentions the title or comes from the turn that received the result. The sidechat settles automatically once its latest turn is reported. `sidechat_list` returns the same `handoff`, and later turns in the sidechat receive its status without Main Chat content. None of these states shows that a desktop notification was delivered or that the user read the report.
 
+In Desktop, open the conversation sidebar and choose **Delegated tasks** under **Side chats**. This appears when the current project and search include a non-archived side chat dispatched by Main Chat. Filter by the latest activity or choose **Not reported** to find both pending and received results. A task can show a reported result while a follow-up is in progress. Select a row to open its side chat. Opening the overview alone leaves the chats unread.
+
 The sidechat list excludes native Codex sessions outside hi harness. Opening the list does not scan the Codex history directory.
 
 ## Preview an idea

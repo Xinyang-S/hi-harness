@@ -75,7 +75,7 @@ function sidebar(t, client) {
     if (name.endsWith('sidechat-create.js')) return helpers;
     if (name.endsWith('sidechat-fork.js')) return fork;
     if (name.endsWith('chat-client.js')) return { runtimeConnection: { isConnected: () => true } };
-    if (name.endsWith('locale.js')) return { t: (key) => key };
+    if (name.endsWith('locale.js')) return { t: (key) => key, desktopLanguage: () => 'en' };
     if (name.endsWith('chat-timeline.js')) return loadSource('chat-timeline.ts', resolve);
     if (name.endsWith('reference-draft.js')) return { referenceDraftText: (text) => text };
     if (name.endsWith('sidechat-empty-copy.js'))
@@ -132,6 +132,34 @@ function sidebar(t, client) {
     render,
     opened,
     guard: props.navigationGuard,
+    dispatches(changes = {}) {
+      render(changes);
+      const view = find(tree, (node) => node.type === 'SidechatDispatches');
+      if (!view) return;
+      const { SidechatDispatches } = loadSource('sidechat-dispatches.tsx', resolve);
+      const panel = SidechatDispatches(view.props);
+      if (!panel) return;
+      return {
+        trigger: find(panel, (node) => node.props?.['aria-haspopup'] === 'dialog')?.props,
+        filter: (key) =>
+          find(
+            panel,
+            (node) =>
+              node.props?.['aria-pressed'] !== undefined && node.props.children.includes(key),
+          )?.props,
+        row: (title) =>
+          find(
+            panel,
+            (node) =>
+              node.props?.className === 'dispatch-row' &&
+              JSON.stringify(node.props.children).includes(title),
+          )?.props,
+        more: find(panel, (node) => node.props?.children === 'desktop.sidechats.showMore')?.props,
+        refresh: find(panel, (node) => node.type === 'SettingsFormDialog')?.props.headerActions
+          .props,
+        text: JSON.stringify(panel),
+      };
+    },
     copyAction() {
       const row = find(tree, (node) => node.props?.className === 'sidechat-open');
       row.props.onContextMenu({
@@ -211,6 +239,156 @@ async function copySidebar(t, forkSidechat, session = { profileId: 'pi', canCopy
   ui.render();
   return ui;
 }
+
+test('Main Chat tasks keep the original handoff separate from later activity and respect the sidebar scope', async (t) => {
+  const list = workspace('Personal chat');
+  const base = list.sessions[0];
+  const at = '2026-12-27T03:00:00Z';
+  const received = { status: 'received', turnId: 'source', receivedAt: at };
+  const reported = { ...received, status: 'reported', reportedAt: at };
+  list.sessions.push(
+    {
+      ...base,
+      conversationId: 'review',
+      title: 'Review the patch',
+      status: 'review',
+      handoff: received,
+    },
+    { ...base, conversationId: 'later', title: 'Follow-up', status: 'running', handoff: reported },
+    {
+      ...base,
+      conversationId: 'blocked',
+      title: '<system-reminder>secret</system-reminder>Check results',
+      status: 'attention',
+      handoff: { status: 'pending' },
+    },
+    {
+      ...base,
+      conversationId: 'archived',
+      title: 'Archived task',
+      archived: true,
+      handoff: received,
+    },
+    {
+      ...base,
+      conversationId: 'external',
+      title: 'External task',
+      external: true,
+      handoff: received,
+    },
+    {
+      ...base,
+      conversationId: 'external-origin',
+      title: 'CLI task',
+      sidechatOrigin: 'external',
+      handoff: received,
+    },
+  );
+  const opened = [];
+  const ui = sidebar(t, {
+    sidechats: async () => list,
+    async get(id) {
+      opened.push(id);
+      return { conversationId: id, messages: [] };
+    },
+  });
+  assert.equal(ui.dispatches(), undefined);
+  await tick();
+  ui.dispatches().trigger.onClick({ currentTarget: {} });
+  await tick();
+  let panel = ui.dispatches();
+  assert.doesNotMatch(panel.text, /Personal chat|Archived task|External task|CLI task|secret/);
+  assert.ok(panel.text.indexOf('Check results') < panel.text.indexOf('Follow-up'));
+  assert.ok(panel.text.indexOf('Follow-up') < panel.text.indexOf('Review the patch'));
+  assert.match(
+    JSON.stringify(panel.row('Follow-up')),
+    /desktop.chat.inProgress.*desktop.dispatches.reported/,
+  );
+  assert.match(
+    JSON.stringify(panel.row('Check results')),
+    /desktop.chat.needsAttention.*desktop.dispatches.pending/,
+  );
+  assert.match(
+    JSON.stringify(panel.row('Review the patch')),
+    /desktop.task.completed.*desktop.dispatches.received/,
+  );
+  panel.filter('desktop.dispatches.unreported').onClick();
+  panel = ui.dispatches();
+  assert.equal(panel.row('Follow-up'), undefined);
+  assert.ok(panel.row('Check results'));
+  assert.deepEqual(opened, []);
+  panel = ui.dispatches({ query: 'review' });
+  assert.equal(panel.row('Check results'), undefined);
+  panel.row('Review the patch').onClick();
+  await tick();
+  assert.deepEqual(opened, ['review']);
+  assert.equal(ui.opened[0].conversationId, 'review');
+  assert.equal(ui.dispatches().row('Review the patch'), undefined);
+});
+
+test('the dispatch overview follows fresh list data, limits long histories and yields to a newer selection', async (t) => {
+  const list = workspace('Task 0');
+  const base = list.sessions[0];
+  list.sessions = Array.from({ length: 21 }, (_, i) => ({
+    ...base,
+    title: 'Task ' + i,
+    conversationId: String(i),
+    status: 'done',
+    handoff: { status: 'pending' },
+  }));
+  const read = deferred();
+  const ui = sidebar(t, { sidechats: async () => list, get: () => read.promise });
+  ui.render();
+  await tick();
+  ui.dispatches().trigger.onClick({ currentTarget: {} });
+  await tick();
+  let panel = ui.dispatches();
+  assert.equal(panel.row('Task 20'), undefined);
+  panel.more.onClick();
+  panel = ui.dispatches();
+  assert.ok(panel.row('Task 20'));
+  panel.filter('desktop.chat.needsAttention').onClick();
+  assert.match(ui.dispatches().text, /desktop.dispatches.empty/);
+  list.sessions[20] = { ...list.sessions[20], status: 'attention' };
+  ui.changed();
+  await tick();
+  ui.dispatches().row('Task 20').onClick();
+  ui.guard.advance();
+  read.resolve({ conversationId: '20' });
+  await tick();
+  assert.deepEqual(ui.opened, []);
+});
+
+test('opening or refreshing delegated tasks rechecks the handoff without opening a conversation', async (t) => {
+  const base = workspace('Review');
+  const original = { ...base.sessions[0], status: 'review', handoff: { status: 'pending' } };
+  const updated = {
+    ...original,
+    handoff: { status: 'received', turnId: 'one', receivedAt: '2026-12-27T03:00:00Z' },
+  };
+  let reads = 0;
+  const ui = sidebar(t, {
+    async sidechats() {
+      reads++;
+      if (reads === 2) throw Error('Offline');
+      return { ...base, sessions: [reads === 1 ? original : updated] };
+    },
+  });
+  ui.render();
+  await tick();
+  ui.dispatches().trigger.onClick({ currentTarget: {} });
+  await tick();
+  const stale = ui.dispatches();
+  assert.match(stale.text, /desktop.dispatches.loadFailed/);
+  assert.match(JSON.stringify(stale.row('Review')), /desktop.dispatches.pending/);
+  stale.refresh.onClick();
+  await tick();
+  const fresh = ui.dispatches();
+  assert.doesNotMatch(fresh.text, /desktop.dispatches.loadFailed/);
+  assert.match(JSON.stringify(fresh.row('Review')), /desktop.dispatches.received/);
+  assert.deepEqual(ui.opened, []);
+  assert.equal(ui.dispatches({ visible: false }), undefined);
+});
 
 test('a sidebar selection retires a pending reminder even when the new lookup rejects', async (t) => {
   const read = deferred();

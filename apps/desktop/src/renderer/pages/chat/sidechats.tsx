@@ -20,6 +20,7 @@ import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { sidechatEmptyCopy } from './sidechat-empty-copy.js';
 import { sidechatDisplayTitle, unreadQuestion, type SeenMessage } from './chat-timeline.js';
 import { SidechatCreateMenu } from './sidechat-create-menu.js';
+import { SidechatDispatches, type Dispatch } from './sidechat-dispatches.js';
 import {
   ProjectSwitcherPopover,
   projectMonogram,
@@ -825,6 +826,7 @@ export function Sidechats({
   }
 
   const activeItems: SidechatSummary[] = [];
+  const dispatches: Dispatch[] = [];
   const workingItems: SidechatSummary[] = [];
   const settledItems: SidechatSummary[] = [];
   const returnAt = (session: SidechatSummary) =>
@@ -887,6 +889,15 @@ export function Sidechats({
   for (const session of sessions) {
     if (!matchesProject(session)) continue;
     if (!matches(session.title)) continue;
+    if (!showArchived && session.handoff && session.sidechatOrigin !== 'external') {
+      dispatches.push({
+        session,
+        handoff: session.handoff,
+        project:
+          session.repo?.trim() ||
+          (session.folderId ? folderById.get(session.folderId)?.name : undefined),
+      });
+    }
     const settled = !showArchived && isSessionSettled(session);
     if (showArchived) activeItems.push(session);
     else if (session.status === 'running') workingItems.push(session);
@@ -1297,6 +1308,17 @@ export function Sidechats({
         )}
         {workspace && (
           <>
+            {visible && !showArchived && (
+              <SidechatDispatches
+                dispatches={dispatches}
+                loading={loading}
+                failed={visibleError?.kind === 'load'}
+                onRefresh={() => void refresh()}
+                onOpen={(session) =>
+                  void open(session.conversationId, sessionStatusKind(session) === 'review')
+                }
+              />
+            )}
             {rows(activeItems)}
             {!showArchived && (
               <div
