@@ -201,6 +201,28 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 
 预览返回 `upcoming`，包含最多三个 UTC 时间，不写入任务或会话。保存时将 `preview` 改成 `patch`。二者不能同时提交。`additionalExpressions` 可选，最多 59 条，与主表达式合并，同一时刻只触发一次。
 
+## 在终端从旁聊回复创建分支
+
+如果想从之前的某条回复换个思路继续，先按[命令行客户端说明](source-dev.md)配置原会话所在的账号和助手。Windows 下使用 `hh.cmd`。
+
+```sh
+./hh chat fork-points --conversation "$CHAT_ID" --limit 60
+```
+
+命令读取一页已保存的会话记录，列出可分支回复的 ID、时间和建议使用的请求 UUID。默认不显示正文。添加 `--preview` 可显示每条回复的前 160 个字符，其中可能包含私人内容或文件路径。每页默认读取 60 条记录，可设为 1 至 200 条。若返回 `nextBeforeSeq`，将其值作为 `--before-seq` 传入即可查看更早的记录。即使本页没有可分支的回复，也可以继续翻页。
+
+选中一条后，**先保存它的 `messageId` 和 `suggestedRequestId`**，分别作为下例中的消息 ID 和请求 ID。
+
+```sh
+./hh chat fork --conversation "$CHAT_ID" --message "$MESSAGE_ID" --request-id "$REQUEST_ID"
+```
+
+状态为 `forked` 的回执会返回新分支的 `conversationId`。新分支包含选中的回复及之前的历史。命令不会发送新指令，原会话中的后续消息仍保留。文件、目标、计划任务和已执行的外部操作保持原状。
+
+Runtime 会检查归属、保存的轮次和原生历史。内置的 Codex 支持对符合条件的 hi harness 旁聊执行此操作。CLI 依据回复上的 `canFork` 标志列出候选项。导入的历史、不可用的回复或跨 Runtime 的会话可能没有可选项。CLI 不会重放历史来模拟分支。
+
+失败时命令返回非零退出码。遇到 `access_denied` 请核对账号和助手。遇到 `point_unavailable` 或 `history_mismatch` 请检查原会话。回执丢失或状态为 `unconfirmed` 时，重试请**保持助手、会话 ID、消息 ID 和 UUID 完全一致**。每次查询都会生成新的建议 UUID，更换后可能创建额外的分支。CLI 不会自动重试。若原生创建结果仍不明确，或已返回的消息范围不包含父会话链接，请先核对旁聊列表，再决定是否使用新 UUID。
+
 ## 切换旁聊 Runtime
 
 旁聊空闲时，从 `ChatSnapshot.sidechatRuntimeIds` 选择配置，向 `POST /v1/chat/conversations/{conversationId}/runtime` 发送请求，例如 `{"profileId":"pi","model":{"id":"example"}}`。没有该列表时请保留当前配置。有未结束的轮次时无法切换。

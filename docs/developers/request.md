@@ -201,6 +201,28 @@ To preview daily runs at 11:30 and 18:15 in Shanghai, send the following body to
 
 The response contains `upcoming` with up to three UTC timestamps. A preview changes neither the schedule nor its conversations. Replace `preview` with `patch` to save. The two fields are mutually exclusive. The optional `additionalExpressions` array accepts up to 59 more cron expressions. Matching instants trigger only once.
 
+## Branch a side chat from the terminal
+
+If you want to try a different approach after an earlier reply, use the [command-line client](source-dev.md) with the same account and assistant as the source chat. On Windows use `hh.cmd`.
+
+```sh
+./hh chat fork-points --conversation "$CHAT_ID" --limit 60
+```
+
+The command reads one page of saved conversation rows and shows eligible reply IDs, timestamps and suggested request UUIDs. It omits message bodies by default. Add `--preview` to show up to 160 characters per reply, which may include private text or file paths. The row limit is 1–200 and defaults to 60. If you see `nextBeforeSeq`, pass its value as `--before-seq` to look further back, even if this page has no eligible replies.
+
+Choose a point and **save its `messageId` and `suggestedRequestId` before submitting**. Set the following shell variables to those values.
+
+```sh
+./hh chat fork --conversation "$CHAT_ID" --message "$MESSAGE_ID" --request-id "$REQUEST_ID"
+```
+
+A `forked` receipt gives the new `conversationId`. The branch includes the selected reply and earlier history. The command sends no new prompt. The source keeps its later messages. Files, Goals, schedules and external actions stay as they were.
+
+The Runtime checks ownership, the saved turn and native history. Bundled Codex supports this operation on eligible hi harness side chats. The CLI uses each reply’s `canFork` flag. Imported history, unavailable replies and sessions spanning multiple Runtimes may have no eligible points. There is no transcript replay fallback.
+
+A failed fork exits with a nonzero status. For `access_denied`, check the account and assistant. For `point_unavailable` or `history_mismatch`, inspect the original chat. If the response is lost or `unconfirmed`, retry with the **same assistant, conversation ID, message ID and UUID**. A new UUID can create another branch. Each listing suggests fresh UUIDs. The CLI never retries automatically. If native creation remains uncertain or the parent link is outside the returned history window, check the side chat list before trying another UUID.
+
 ## Switch a sidechat Runtime
 
 For an idle sidechat, choose a profile from `ChatSnapshot.sidechatRuntimeIds` and send `POST /v1/chat/conversations/{conversationId}/runtime` with a body such as `{"profileId":"pi","model":{"id":"example"}}`. If the list is absent, keep the current profile. A pending turn blocks a switch.

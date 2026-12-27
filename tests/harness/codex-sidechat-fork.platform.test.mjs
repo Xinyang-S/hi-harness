@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -106,7 +109,8 @@ test(
         {
           conversations: bundle.conversations,
           services: { conversations: bundle.chat },
-          authenticate: async () => context,
+          authenticate: async (token) =>
+            token === 'different-principal' ? { ...context, principalId: 'other' } : context,
           status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
         },
       );
@@ -115,6 +119,24 @@ test(
         token: 'isolated-sidechat-fork-test',
       });
       return {
+        cli(...args) {
+          return this.cliAs('isolated-sidechat-fork-test', ...args);
+        },
+        async cliAs(token, ...args) {
+          const file = fileURLToPath(
+            new URL('../../packages/client-sdk/dist/cli.js', import.meta.url),
+          );
+          const { stdout } = await promisify(execFile)(process.execPath, [file, 'chat', ...args], {
+            env: {
+              ...process.env,
+              HH_URL: gateway.url,
+              HH_API_TOKEN: token,
+              HH_AGENT_ID: context.scope.agentId,
+            },
+            timeout: 20000,
+          });
+          return JSON.parse(stdout);
+        },
         client: createChatClient({
           request: (path, method = 'GET', body) => transport.request(method, path, body),
         }),
@@ -144,17 +166,64 @@ test(
       const source = await turn(conversationId, 'original-only');
       const answer = first.messages.at(-1);
       assert.equal(answer.canFork, true);
+      const pointArgs = ['fork-points', '--conversation', conversationId, '--limit', '2'];
+      const recent = await app.cli(...pointArgs);
+      assert.deepEqual(
+        recent.points.map((point) => point.messageId),
+        [source.messages.at(-1).id],
+      );
+      const earlier = await app.cli(...pointArgs, '--before-seq', String(recent.nextBeforeSeq));
+      assert.deepEqual(
+        earlier.points.map((point) => point.messageId),
+        [answer.id],
+      );
+      assert.equal(earlier.points[0].preview, undefined);
       const input = {
         conversationId,
         messageId: answer.id,
-        requestId: randomUUID(),
+        requestId: earlier.points[0].suggestedRequestId,
       };
+      const cliFork = [
+        'fork',
+        '--conversation',
+        conversationId,
+        '--message',
+        input.messageId,
+        '--request-id',
+        input.requestId,
+      ];
       await assert.rejects(app.client.forkSidechat({ ...input, messageId: first.messages[0].id }));
       await assert.rejects(app.client.forkSidechat({ ...input, nativeSessionId: 'forged' }));
-      const [fork, retry] = await Promise.all([
+      const [fork, retry, cliReceipt] = await Promise.all([
         app.client.forkSidechat(input),
         app.client.forkSidechat(input),
+        app.cli(...cliFork),
       ]);
+      assert.equal(cliReceipt.status, 'forked');
+      assert.equal(cliReceipt.conversationId, fork.conversationId);
+      await assert.rejects(app.cliAs('different-principal', ...cliFork), (error) => {
+        assert.equal(error.code, 1);
+        const declined = JSON.parse(error.stdout);
+        assert.equal(declined.status, 'access_denied');
+        assert.equal(declined.conversationId, undefined);
+        return true;
+      });
+      await assert.rejects(
+        app.cli(
+          'fork',
+          '--conversation',
+          fork.conversationId,
+          '--message',
+          answer.id,
+          '--request-id',
+          randomUUID(),
+        ),
+        (error) => {
+          assert.equal(error.code, 1);
+          assert.equal(JSON.parse(error.stdout).status, 'point_unavailable');
+          return true;
+        },
+      );
       assert.equal(fork.conversationId, retry.conversationId);
       assert.equal(fork.title, 'Original (2)');
       assert.equal(fork.canSend, true);
@@ -169,6 +238,7 @@ test(
       await app.close();
       app = await open();
       assert.equal((await app.client.forkSidechat(input)).conversationId, fork.conversationId);
+      assert.deepEqual(await app.cli(...cliFork), cliReceipt);
       assert.equal((await app.client.sidechats()).sessions.length, 2);
       const next = await turn(fork.conversationId, 'branch-only');
       assert.deepEqual(
@@ -228,6 +298,21 @@ test(
       assert.equal(immediate.messages.at(-1).text, 'answer-5');
       assert.match(JSON.stringify(requests[4]), /branch-only/);
       assert.doesNotMatch(JSON.stringify(requests[4]), /continue-original|original-only/);
+      const cliBranch = await app.cli(
+        'fork',
+        '--conversation',
+        source.conversationId,
+        '--message',
+        answer.id,
+        '--request-id',
+        randomUUID(),
+      );
+      assert.notEqual(cliBranch.conversationId, fork.conversationId);
+      assert.deepEqual(
+        (await app.client.get(cliBranch.conversationId)).messages.map((message) => message.text),
+        ['keep-this', 'answer-1'],
+      );
+      assert.equal(requests.length, 5);
     } finally {
       await app.close();
       await storage.close();

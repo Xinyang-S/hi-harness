@@ -13,6 +13,7 @@ import {
   type RecallMode,
 } from '@hi-harness/contracts';
 import { createChatClient } from './chat.js';
+import { forkPoints, forkPointsUsage, forkReply, forkUsage } from './cli-sidechat-fork.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
@@ -32,6 +33,9 @@ const usage = `Usage
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
+  ${forkPointsUsage}
+  ${forkUsage}
+      Copies conversation history through a reply. Files and external actions are unchanged.
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
   hh device status
@@ -70,7 +74,7 @@ async function poll<T>(
   }
 }
 
-function clients() {
+function clients(options?: { includeEvents?: boolean }) {
   const gateway = createGatewayClient({
     baseUrl: required(process.env.HH_URL, 'HH_URL'),
     token: required(process.env.HH_API_TOKEN, 'HH_API_TOKEN'),
@@ -80,7 +84,7 @@ function clients() {
     request: (path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
       gateway.request(method, path, body),
   };
-  return { chat: createChatClient(transport), memory: createMemoryClient(transport) };
+  return { chat: createChatClient(transport, options), memory: createMemoryClient(transport) };
 }
 
 const stringOption = { type: 'string' } as const;
@@ -469,6 +473,16 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'device') {
     console.log(JSON.stringify(await deviceCommand(command, args)));
+    return;
+  }
+  if (group === 'chat' && (command === 'fork-points' || command === 'fork')) {
+    const client = () => clients({ includeEvents: false }).chat;
+    if (command === 'fork-points') console.log(JSON.stringify(await forkPoints(args, client)));
+    else {
+      const receipt = await forkReply(args, client);
+      console.log(JSON.stringify(receipt));
+      if (receipt.status !== 'forked') process.exitCode = 1;
+    }
     return;
   }
   if (group === 'plugin') {
