@@ -934,16 +934,18 @@ export async function routeRuntime(
   if (services.scheduler && url.pathname === '/v1/schedules' && request.method === 'GET') {
     const cursor = url.searchParams.get('cursor');
     const goalId = url.searchParams.get('goalId');
-    if (cursor === '' || goalId === '') throw new ChannelError('invalid_input');
-    send(
-      await services.scheduler.list(context, {
-        ...(goalId ? { goalId } : {}),
-        state: 'all',
-        groupForDisplay: true,
-        limit: Number(url.searchParams.get('limit') ?? 20),
-        ...(cursor ? { cursor } : {}),
-      }),
-    );
+    const view = url.searchParams.get('view');
+    if (cursor === '' || goalId === '' || (view !== null && view !== 'upcoming'))
+      throw new ChannelError('invalid_input');
+    const page = await services.scheduler.list(context, {
+      ...(goalId ? { goalId } : {}),
+      ...(view === 'upcoming'
+        ? { state: 'active' as const, upcoming: true }
+        : { state: 'all' as const, groupForDisplay: true }),
+      limit: Number(url.searchParams.get('limit') ?? 20),
+      ...(cursor ? { cursor } : {}),
+    });
+    send(view === 'upcoming' ? { ...page, view } : page);
     return true;
   }
   if (

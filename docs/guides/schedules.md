@@ -8,6 +8,8 @@ For example, in **Friday release**, ask: “This Friday at 4 pm London time, rev
 
 ## Inspect the saved schedule
 
+In the chat sidebar, open **Schedules** and choose **Next up** to see the next planned run of each active schedule across chats. The list combines one-time and recurring schedules in chronological order, grouped by day in your device’s time zone. Open an entry to see its original time zone. Paused schedules and those without a planned time stay out of this view. Delivery can still wait for a paused goal or a background budget to resume.
+
 Open the goal’s details and find **Schedules**. The list shows active one-time schedules first, then recurring schedules, then paused schedules. Each group shows the most recently created schedule first. Expand **History** to see completed and canceled schedules in the same order. Open an entry to check its frequency, next run, timezone, and delivery destination.
 
 Open a schedule assigned to a goal to see runs from its current target conversation. Running entries refresh automatically. When editing a built-in schedule, the text field contains the full instructions. Changing the time zone updates an unchanged check-in template and preserves custom instructions. A trigger with no recorded result has an unconfirmed outcome. Choose **Edit** to open **Edit schedule** and change the instructions or timing. Use the switch beside the title to pause or enable the schedule, then save the change. Saving keeps previous runs and does not trigger a new one.

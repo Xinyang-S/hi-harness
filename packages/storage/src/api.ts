@@ -169,6 +169,8 @@ export interface StoredScheduleQuery extends PageQuery {
   state?: string;
   goalId?: string;
   groupForDisplay?: boolean;
+  /** Active schedules with a next planned time, ordered by that instant and ID. */
+  upcoming?: boolean;
 }
 /** Historical message IDs can repeat, even within the same conversation. */
 export const conversationMessageKey = (conversationId: string, seq: number): string =>

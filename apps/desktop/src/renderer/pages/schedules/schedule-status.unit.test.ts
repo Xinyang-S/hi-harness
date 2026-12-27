@@ -6,7 +6,27 @@ import {
   runInstruction,
   scheduleRunDuration,
   scheduleDisplayState,
+  scheduleDays,
 } from './schedule-status.js';
+
+test('the agenda groups device-local days and preserves both hours of the fall transition', () => {
+  const plan = (nextFireAt: string | null) => ({ state: 'active' as const, nextFireAt });
+  const a = plan('2026-11-01T03:59:00.000Z');
+  const b = plan('2026-11-01T05:30:00.000Z');
+  const c = plan('2026-11-01T06:30:00.000Z');
+  const schedules = [a, b, c, plan(null), { ...c, state: 'paused' as const }];
+  const local = scheduleDays(schedules, 'en', 'America/New_York');
+  assert.deepEqual(
+    local.map((group) => group.items),
+    [[a], [b, c]],
+  );
+  assert.match(local[0]!.label, /Oct/);
+  assert.match(local[1]!.label, /Nov/);
+  assert.deepEqual(
+    scheduleDays(schedules, 'zh-CN', 'Asia/Shanghai').map((group) => group.items),
+    [[a, b, c]],
+  );
+});
 
 test('a completed one-time reminder needs a receipt for that occurrence', () => {
   const once = {

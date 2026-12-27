@@ -188,6 +188,52 @@ test(
 );
 
 test(
+  'Next up combines active goal schedules and keeps the existing list available',
+  { timeout: 30000 },
+  async (t) => {
+    const start = await goalRuntime(t, () => {
+      throw new Error('Reading schedules should not call the model');
+    });
+    const { chat, gateway } = await start();
+    const a = await chat.followGoal({ title: 'A', description: 'First goal' });
+    const b = await chat.followGoal({ title: 'B', description: 'Second goal' });
+    const inGoal = (await chat.upcomingSchedules(undefined, a.goalId)).items;
+    const elsewhere = (await chat.upcomingSchedules(undefined, b.goalId)).items;
+    const all = (await chat.upcomingSchedules()).items;
+    assert.ok(inGoal.length && elsewhere.length);
+    for (const schedule of [...inGoal, ...elsewhere]) {
+      assert.ok(all.some((row) => row.scheduleId === schedule.scheduleId));
+    }
+    assert.ok(!inGoal.some((s) => elsewhere.some((other) => s.scheduleId === other.scheduleId)));
+    const expected = (await chat.schedules()).items.filter(
+      (s) => s.state === 'active' && s.nextFireAt,
+    );
+    assert.deepEqual(
+      all.map((s) => s.nextFireAt),
+      expected.map((s) => s.nextFireAt).sort(),
+    );
+    const first = await gateway.request('GET', '/v1/schedules?view=upcoming&limit=1');
+    const rest = await chat.upcomingSchedules(first.nextCursor);
+    assert.deepEqual([...first.items, ...rest.items], all);
+    const [schedule] = inGoal;
+    await chat.editGoalSchedule(schedule.scheduleId, schedule.version, { state: 'paused' });
+    assert.ok(
+      !(await chat.upcomingSchedules()).items.some((s) => s.scheduleId === schedule.scheduleId),
+    );
+    assert.ok(
+      (await chat.schedules(undefined, a.goalId)).items.some(
+        (s) => s.scheduleId === schedule.scheduleId && s.state === 'paused',
+      ),
+    );
+    await assert.rejects(gateway.request('GET', '/v1/schedules?view=other'), {
+      code: 'invalid_input',
+    });
+    const older = createChatClient({ request: async () => ({ items: [] }) });
+    await assert.rejects(older.upcomingSchedules(), /upcoming_schedules_unavailable/);
+  },
+);
+
+test(
   'manual edits reach main and only the owning goal in the next model request after restart',
   { timeout: 30000 },
   async (t) => {

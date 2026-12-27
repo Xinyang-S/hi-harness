@@ -1071,6 +1071,16 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
           (cursor ? '&cursor=' + encodeURIComponent(cursor) : '') +
           (goalId ? '&goalId=' + encodeURIComponent(goalId) : ''),
       ),
+    upcomingSchedules: async (cursor?: string, goalId?: string) => {
+      const page = await request<Page<Schedule> & { view?: string }>(
+        '/v1/schedules?view=upcoming&limit=100' +
+          (cursor ? '&cursor=' + encodeURIComponent(cursor) : '') +
+          (goalId ? '&goalId=' + encodeURIComponent(goalId) : ''),
+      );
+      // Older services silently ignore the view parameter and return creation order.
+      if (page.view !== 'upcoming') throw new Error('upcoming_schedules_unavailable');
+      return page;
+    },
     previewGoalSchedule: (
       id: string,
       expectedVersion: number,

@@ -2974,6 +2974,9 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   min-height: 0;
   overflow-y: auto;
 }
+.schedules-list > .hh-underline-tabs .tabs__tab {
+  padding-inline: var(--hh-space-1);
+}
 .schedules-list > .hh-underline-tabs {
   min-height: 100%;
 }
@@ -3042,6 +3045,23 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   padding-block: var(--hh-space-3);
   border-radius: var(--hh-control-radius);
   cursor: var(--cursor-interactive);
+}
+.schedule-zone {
+  color: var(--muted);
+  font-size: 12px;
+  margin-block: var(--hh-space-3);
+  overflow-wrap: anywhere;
+}
+.schedule-item > .tab-card:has(.schedule-clock) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--hh-space-3);
+}
+.schedule-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 500;
 }
 .schedule-history > summary::-webkit-details-marker {
   display: none;

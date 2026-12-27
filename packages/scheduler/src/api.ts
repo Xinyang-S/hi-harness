@@ -17,6 +17,8 @@ export interface ScheduleQuery extends PageQuery {
   state?: Schedule['state'] | 'all';
   goalId?: string;
   groupForDisplay?: boolean;
+  /** Active schedules with a next planned time, ordered by that instant and ID. */
+  upcoming?: boolean;
 }
 export interface ScheduledDelivery {
   scheduleId: string;

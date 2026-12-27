@@ -974,6 +974,68 @@ describe('@hi-harness/sqlite-store-shared', () => {
     }
   });
 
+  it('pages upcoming schedules by instant and ID within the owner, agent and optional goal', async () => {
+    const manager = createManagerWithBackends(createSqliteV2MemoryBackend('v2-primary'), []);
+    const first = '2026-04-10T01:00:00.000Z';
+    const later = '2026-04-11T01:00:00.000Z';
+    const put = (id, override = {}, context = ctxA, expectedRevision = null) =>
+      manager.transaction(context, (tx) =>
+        tx.put('schedules', {
+          id,
+          expectedRevision,
+          value: {
+            ownerPrincipalId: 'user-1',
+            state: 'active',
+            nextFireAt: first,
+            source: { goalId: 'goal-1' },
+            ...override,
+          },
+        }),
+      );
+    const read = (extra = {}) =>
+      manager.transaction(ctxA, (tx) =>
+        tx.listSchedules({
+          ownerPrincipalId: 'user-1',
+          upcoming: true,
+          limit: 1,
+          ...extra,
+        }),
+      );
+    try {
+      await put('other-agent', {}, ctxB);
+      await put('other-owner', { ownerPrincipalId: 'user-2' });
+      await put('deleted', { deleted: true });
+      await put('paused', { state: 'paused' });
+      await put('done', { state: 'completed' });
+      await put('parked', { pending: { parked: true } });
+      await put('no-time', { nextFireAt: null });
+      await put('a', { nextFireAt: later });
+      await put('c', { source: { goalId: 'goal-2' } });
+      await put('b');
+      const one = await read();
+      assert.deepEqual(
+        one.items.map((item) => item.id),
+        ['b'],
+      );
+      assert.ok(one.nextCursor);
+      await put('b', { state: 'paused' }, ctxA, one.items[0].revision);
+      const two = await read({ cursor: one.nextCursor, limit: 10 });
+      assert.deepEqual(
+        two.items.map((item) => item.id),
+        ['c', 'a'],
+      );
+      assert.equal(two.nextCursor, undefined);
+      assert.deepEqual(
+        (await read({ goalId: 'goal-1', limit: 10 })).items.map((item) => item.id),
+        ['a'],
+      );
+      for (const cursor of ['invalid', '[]', '["yesterday","a"]', JSON.stringify([first, 0])])
+        await assert.rejects(read({ cursor }), { code: 'invalid_request' });
+    } finally {
+      await manager.close();
+    }
+  });
+
   it('only returns the closest original messages in the same account, agent and thread', async () => {
     const primary = createSqliteV2MemoryBackend('v2-primary');
     const manager = createManagerWithBackends(primary, []);

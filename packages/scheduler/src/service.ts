@@ -323,6 +323,14 @@ export function createSchedulerService(deps: {
     list(context, query) {
       if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100)
         return Promise.reject(new ApplicationError('invalid_request', 'Invalid page size'));
+      if (
+        query.upcoming &&
+        (query.groupForDisplay ||
+          (query.state && query.state !== 'active' && query.state !== 'all'))
+      )
+        return Promise.reject(
+          new ApplicationError('invalid_request', 'Incompatible schedule view'),
+        );
       return deps.storage.transaction(context, async (tx) => {
         const page = await tx.listSchedules<Record>({
           ...query,

@@ -14,7 +14,7 @@ import type { Schedule } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { Drawer, Icon } from '../../ui/components.js';
 import { ScheduleRuns } from './schedule-runs.js';
-import { defaultScheduleLabel, scheduleDisplayState } from './schedule-status.js';
+import { defaultScheduleLabel, scheduleDisplayState, scheduleDays } from './schedule-status.js';
 
 const stateLabels = {
   get active() {
@@ -69,16 +69,18 @@ function workspaceTiming(schedule: Schedule) {
 
 function ScheduleItem({
   workspace,
+  clock,
   selected,
   schedule,
   onOpen,
 }: {
   workspace?: boolean;
+  clock?: Intl.DateTimeFormat | undefined;
   selected?: boolean;
   schedule: Schedule;
   onOpen(scheduleId: string, button: HTMLButtonElement): void;
 }) {
-  const label = workspace && defaultScheduleLabel(schedule.instruction);
+  const label = (workspace || clock) && defaultScheduleLabel(schedule.instruction);
   const title = label
     ? t(label)
     : schedule.instruction
@@ -100,11 +102,27 @@ function ScheduleItem({
         onClick={(event) => onOpen(schedule.scheduleId, event.currentTarget)}
       >
         {workspace && <Icon name="calendar" />}
+        {clock && next && (
+          <time className="schedule-clock" dateTime={next}>
+            {clock.format(new Date(next))}
+          </time>
+        )}
         <span className="schedule-item-text">
           <strong>{title}</strong>
           <span className="schedule-item-meta">
-            <span>{workspace ? workspaceTiming(schedule) : frequency(schedule.rule)}</span>
-            {next && (!workspace || schedule.rule.kind === 'once') && (
+            {clock ? (
+              <>
+                <span>
+                  {schedule.rule.kind === 'once'
+                    ? t('settings.schedules.oneTime')
+                    : t('settings.schedules.recurringTask')}
+                </span>
+                <span>{deliveryLabel(schedule)}</span>
+              </>
+            ) : (
+              <span>{workspace ? workspaceTiming(schedule) : frequency(schedule.rule)}</span>
+            )}
+            {!clock && next && (!workspace || schedule.rule.kind === 'once') && (
               <time dateTime={next}>
                 {t('settings.schedules.next')} {scheduleTime(next, schedule.timezone)}
               </time>
@@ -393,11 +411,13 @@ export function SchedulesPanel({
 }) {
   const goalOnly = !!renderWorkspace;
   const [drafts] = useState<ScheduleDrafts | undefined>(() => (goalOnly ? new Map() : undefined));
-  const [showAll, setShowAll] = useState(false);
-  const filterGoalId = showAll ? undefined : goalId;
-  const previousScope = useRef(filterGoalId);
+  const [scope, setScope] = useState<'current' | 'all' | 'upcoming'>('current');
+  const upcoming = scope === 'upcoming';
+  const filterGoalId = scope === 'current' ? goalId : undefined;
+  const queryKey = JSON.stringify([scope, filterGoalId]);
+  const previousScope = useRef(queryKey);
   const [loaded, setSchedules] = useState<Schedule[]>();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<boolean | 'unsupported'>(false);
   const [refresh, setRefresh] = useState(0);
   const [pages, setPages] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -421,21 +441,26 @@ export function SchedulesPanel({
   useEffect(() => {
     if (!active) return;
     let stopped = false;
-    if (previousScope.current !== filterGoalId) {
-      previousScope.current = filterGoalId;
+    if (previousScope.current !== queryKey) {
+      previousScope.current = queryKey;
+      list.current?.scrollTo(0, 0);
+      setHasMore(false);
       setSchedules(undefined);
       setPages(1);
       setSelectedId(undefined);
+      if (pages !== 1) return;
     }
     setError(false);
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     async function load() {
       setLoading(true);
       try {
         const items = new Map<string, Schedule>();
         let cursor: string | undefined;
         for (let index = 0; index < pages; index++) {
-          const page = await client.schedules(cursor, filterGoalId);
+          const page = upcoming
+            ? await client.upcomingSchedules(cursor)
+            : await client.schedules(cursor, filterGoalId);
           if (stopped) return;
           for (const item of page.items) {
             if (!items.has(item.scheduleId)) items.set(item.scheduleId, item);
@@ -446,8 +471,18 @@ export function SchedulesPanel({
         setHasMore(Boolean(cursor));
         setSchedules([...items.values()]);
         setError(false);
-      } catch {
-        if (!stopped) setError(true);
+      } catch (cause) {
+        if (stopped) return;
+        if (
+          upcoming &&
+          cause instanceof Error &&
+          cause.message === 'upcoming_schedules_unavailable'
+        ) {
+          setSchedules(undefined);
+          setError('unsupported');
+          stopped = true;
+          setLoading(false);
+        } else setError(true);
       } finally {
         if (!stopped) {
           setLoading(false);
@@ -460,35 +495,47 @@ export function SchedulesPanel({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [active, refresh, filterGoalId, pages]);
+  }, [active, refresh, filterGoalId, pages, queryKey, upcoming]);
 
   const schedules =
-    showAll || goalId
-      ? loaded
-      : loaded?.filter(
-          (schedule) =>
-            schedule.source.conversationId === conversationId ||
-            !schedule.target ||
-            schedule.target.type === 'decision',
-        );
-  const groups = [
-    {
-      label: t('settings.schedules.oneTime'),
-      items: schedules?.filter((s) => s.state === 'active' && s.rule.kind === 'once') ?? [],
-    },
-    {
-      label: t('settings.schedules.recurringTask'),
-      items: schedules?.filter((s) => s.state === 'active' && s.rule.kind !== 'once') ?? [],
-    },
-    {
-      label: t('settings.schedules.paused'),
-      items: schedules?.filter((s) => s.state === 'paused') ?? [],
-    },
-  ];
+    previousScope.current !== queryKey
+      ? undefined
+      : scope !== 'current' || goalId
+        ? loaded
+        : loaded?.filter(
+            (schedule) =>
+              schedule.source.conversationId === conversationId ||
+              !schedule.target ||
+              schedule.target.type === 'decision',
+          );
+  const clock = upcoming
+    ? new Intl.DateTimeFormat(desktopLanguage(), {
+        hourCycle: 'h23',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'shortOffset',
+      })
+    : undefined;
+  const zone = clock?.resolvedOptions().timeZone;
+  const groups = zone
+    ? scheduleDays(schedules ?? [], desktopLanguage(), zone)
+    : [
+        {
+          label: t('settings.schedules.oneTime'),
+          items: schedules?.filter((s) => s.state === 'active' && s.rule.kind === 'once') ?? [],
+        },
+        {
+          label: t('settings.schedules.recurringTask'),
+          items: schedules?.filter((s) => s.state === 'active' && s.rule.kind !== 'once') ?? [],
+        },
+        {
+          label: t('settings.schedules.paused'),
+          items: schedules?.filter((s) => s.state === 'paused') ?? [],
+        },
+      ];
   const history =
     schedules?.filter((s) => s.state === 'completed' || s.state === 'cancelled') ?? [];
   const selected = schedules?.find((schedule) => schedule.scheduleId === selectedId);
-  const scope = showAll ? 'all' : 'current';
   const currentScopeHint = goalId
     ? t('settings.schedules.showingSchedulesCreatedInThis')
     : t('settings.schedules.showingSchedulesCreatedInMain');
@@ -503,9 +550,11 @@ export function SchedulesPanel({
             onPress: () => setRefresh((value) => value + 1),
           }}
         >
-          {schedules
-            ? t('settings.schedules.couldNotUpdateShowingThe')
-            : t('settings.schedules.couldNotLoadSchedules')}
+          {error === 'unsupported'
+            ? t('settings.schedules.upcomingUnsupported')
+            : schedules
+              ? t('settings.schedules.couldNotUpdateShowingThe')
+              : t('settings.schedules.couldNotLoadSchedules')}
         </FeedbackToast>
       )}
       {!schedules && !error && (
@@ -527,6 +576,9 @@ export function SchedulesPanel({
             description={!filterGoalId && t('settings.schedules.tellHhWhatToDo')}
           />
         )}
+      {zone && groups.length > 0 && (
+        <p className="schedule-zone">{t('settings.schedules.upcomingHint', { zone })}</p>
+      )}
       {groups
         .filter((group) => group.items.length)
         .map((group) => (
@@ -535,6 +587,7 @@ export function SchedulesPanel({
             {group.items.map((schedule) => (
               <ScheduleItem
                 workspace={goalOnly}
+                clock={clock}
                 selected={goalOnly && selectedId === schedule.scheduleId}
                 key={schedule.scheduleId}
                 schedule={schedule}
@@ -561,7 +614,7 @@ export function SchedulesPanel({
           ))}
         </details>
       )}
-      {hasMore && (
+      {schedules && hasMore && (
         <ScrollLoader
           busy={loading}
           automatic={!error}
@@ -580,6 +633,7 @@ export function SchedulesPanel({
       schedule={selected}
       onClose={closeDetails}
       onUpdate={(next) => {
+        if (upcoming && (next.state !== 'active' || !next.nextFireAt)) closeDetails();
         setSchedules((current) =>
           current?.map((item) => (item.scheduleId === next.scheduleId ? next : item)),
         );
@@ -604,7 +658,9 @@ export function SchedulesPanel({
           className="hh-underline-tabs"
           variant="secondary"
           selectedKey={scope}
-          onSelectionChange={(key: string | number) => setShowAll(key === 'all')}
+          onSelectionChange={(key: string | number) => {
+            if (key === 'all' || key === 'current' || key === 'upcoming') setScope(key);
+          }}
         >
           <Tabs.ListContainer>
             <Tabs.List aria-label={t('settings.schedules.schedules')}>
@@ -617,6 +673,12 @@ export function SchedulesPanel({
               <Tabs.Tab id="all">
                 <span className="assistant-scope-label">
                   {t('settings.refinement.allSchedules')}
+                  <Tabs.Indicator />
+                </span>
+              </Tabs.Tab>
+              <Tabs.Tab id="upcoming">
+                <span className="assistant-scope-label">
+                  {t('settings.schedules.upcoming')}
                   <Tabs.Indicator />
                 </span>
               </Tabs.Tab>

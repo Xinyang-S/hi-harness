@@ -1,6 +1,29 @@
 import { en, zhCN } from '../../i18n/locale-messages.js';
 import type { Schedule } from '@hi-harness/contracts';
 
+export function scheduleDays<T extends Pick<Schedule, 'nextFireAt' | 'state'>>(
+  schedules: T[],
+  locale: string,
+  timeZone: string,
+) {
+  const day = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+  const days = new Map<string, T[]>();
+  for (const schedule of schedules) {
+    if (schedule.state !== 'active' || !schedule.nextFireAt) continue;
+    const label = day.format(new Date(schedule.nextFireAt));
+    const items = days.get(label);
+    if (items) items.push(schedule);
+    else days.set(label, [schedule]);
+  }
+  return Array.from(days, ([label, items]) => ({ label, items }));
+}
+
 export function scheduleDisplayState(schedule: Pick<Schedule, 'state' | 'rule' | 'lastFiredAt'>) {
   if (schedule.state === 'completed' && schedule.rule.kind === 'once') {
     // An edited recurring schedule can retain a receipt from its previous rule.

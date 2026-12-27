@@ -535,6 +535,45 @@ export function createSqliteRecordsReader(
     const ownerScope = `${OWNER} AND collection='schedules'
       AND json_extract(value, '$.ownerPrincipalId')=?`;
     const ownerArgs: SQLInputValue[] = [...scope, query.ownerPrincipalId];
+    const goalFilter = query.goalId
+      ? `AND CASE json_extract(value,'$.target.type')
+            WHEN 'goal_session' THEN (SELECT goal_id FROM goal_sessions WHERE goal_session_id=json_extract(value,'$.target.id'))
+            ELSE CASE WHEN json_extract(value,'$.target.type') IS NULL THEN json_extract(value,'$.source.goalId') END
+          END = ?`
+      : '';
+    if (!timing && query.upcoming) {
+      // Keep the actual boundary in the cursor. Its schedule may have fired,
+      // moved to another day or been removed before the next read.
+      let boundary: string[] = [];
+      if (query.cursor !== undefined) {
+        try {
+          const pair: unknown = JSON.parse(query.cursor);
+          if (
+            !Array.isArray(pair) ||
+            pair.length !== 2 ||
+            !pair.every((part) => typeof part === 'string' && part.length > 0) ||
+            new Date(pair[0]).toISOString() !== pair[0]
+          )
+            throw new Error();
+          boundary = pair;
+        } catch {
+          throw new ApplicationError('invalid_request', 'Invalid upcoming schedule cursor');
+        }
+      }
+      const instant = "json_extract(value, '$.nextFireAt')";
+      return prepareCached(
+        db,
+        `SELECT id, revision, value, ${instant} AS next_fire FROM ${table} INDEXED BY records_schedule_timing
+         WHERE ${ownerScope}
+           AND coalesce(json_extract(value, '$.deleted'), 0)=0
+           AND json_extract(value, '$.state')='active'
+           AND coalesce(json_extract(value, '$.pending.parked'), 0)=0
+           AND ${instant} IS NOT NULL
+           ${goalFilter}
+           ${boundary.length ? `AND (${instant},id) > (?,?)` : ''}
+         ORDER BY next_fire, id LIMIT ?`,
+      ).all(...ownerArgs, ...(query.goalId ? [query.goalId] : []), ...boundary, query.limit + 1);
+    }
     const createdAt = "json_extract(value, '$.createdAt')";
     const displayCursor =
       !timing && query.groupForDisplay && query.cursor?.match(/^([0-3])\.(.+)$/);
@@ -553,14 +592,7 @@ export function createSqliteRecordsReader(
       ${timing ? '' : "AND coalesce(json_extract(value, '$.deleted'), 0)=0"}
       ${query.cursor ? `AND ${afterCursor}` : ''}
       ${query.state && query.state !== 'all' ? "AND json_extract(value, '$.state')=?" : ''}
-      ${
-        query.goalId
-          ? `AND CASE json_extract(value,'$.target.type')
-            WHEN 'goal_session' THEN (SELECT goal_id FROM goal_sessions WHERE goal_session_id=json_extract(value,'$.target.id'))
-            ELSE CASE WHEN json_extract(value,'$.target.type') IS NULL THEN json_extract(value,'$.source.goalId') END
-          END = ?`
-          : ''
-      }
+      ${goalFilter}
       ORDER BY ${grouped ? 'schedule_group DESC, ' : ''}${timing ? 'id' : `${createdAt} DESC, id DESC`} LIMIT ?`,
     ).all(
       ...ownerArgs,
@@ -1159,6 +1191,8 @@ export function createSqliteRecordsReader(
       const items = rows.slice(0, query.limit).map((row) => decodeRecord<T>(row));
       if (rows.length <= query.limit) return { items };
       const last = rows[query.limit - 1]!;
+      if (query.upcoming)
+        return { items, nextCursor: JSON.stringify([last['next_fire'], last['id']]) };
       const group = last['schedule_group'];
       return {
         items,
