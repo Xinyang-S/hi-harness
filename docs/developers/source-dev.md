@@ -218,6 +218,30 @@ Generation opens a sidechat and waits for background extraction to produce a rec
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
 
+### Find slow stages from the terminal
+
+With the service URL and account token configured, run the summary against the Runtime that handled the conversation. Use `hh.cmd` on Windows.
+
+```sh
+./hh trace summary
+./hh trace summary --harness codex --since-minutes 30 --stage first-text --slow-ms 3000
+```
+
+The second command counts successful first-text observations that took at least three seconds. The time filter uses the end of each observed span and the CLI clock. The range for `--since-minutes` is 1 to 10080. The range for `--slow-ms` is 1 to 86400000. Both accept whole numbers. Use a built-in harness kind to include only traces with a single matching harness among the measured stages. Without that filter, traces with multiple or unidentified harnesses also count.
+
+Check `queue-age` for time since admission at a dispatch attempt, `history` and `context` for preparation, then `submit`, `create-session`, `resume-session` and `accept` for startup. Compare `first-text` with `run` and `tool` to investigate later waits. First text may arrive only in a final result. Stages overlap and can repeat, so their durations cannot be summed into response time. Periodic reconciliation traces are excluded.
+
+Read `tracesWithoutStage` to see how many selected traces lacked a measurement. A stage can be optional or may have fallen out of the in-memory buffer. Only successful spans contribute to durations and threshold counts. The report separates failed and unset spans, including cases where first text never arrived. Percentiles use nearest rank.
+
+| Stage state   | Meaning                                                                  |
+| ------------- | ------------------------------------------------------------------------ |
+| `missing`     | No visible sample. Check the filters and whether the Runtime restarted.  |
+| `no_success`  | Samples exist but none recorded success. Timings are null.               |
+| `few_samples` | 1–19 successful samples. Read p50 and maximum. The p95 field stays null. |
+| `ok`          | At least 20 successful samples. Both p50 and p95 are available.          |
+
+The CLI reads one authenticated snapshot for the selected assistant. Filters operate locally. The command prints aggregate timings and counts, omitting trace IDs, conversation content, native attributes and tool arguments. The snapshot can be partial even if no parent spans are missing. Use a Runtime endpoint that provides debug traces. Paired Direct connections do not expose this endpoint.
+
 ## Package a macOS disk image
 
 On Apple silicon, use the official standalone Node.js 22.x distribution (22.22.3 or later), Xcode Command Line Tools, and Swift 6.2 or later on your path. Run `pnpm package:mac:unsigned` for a local build. The DMG and SHA-256 checksum are written to `.runtime/macos-dist/unsigned/`. This package includes the desktop client, Runtime Service, local launcher, and Node.js. Local and Developer ID builds both bundle JavaScript dependencies and plugins before signing to reduce the DMG size.

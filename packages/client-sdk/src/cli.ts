@@ -15,6 +15,7 @@ import {
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
+import { traceStageHelp, traceSummary, traceUsage } from './cli-trace.js';
 import { createMemoryClient } from './memory.js';
 
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
@@ -41,6 +42,8 @@ const usage = `Usage
   hh device clear-pairing
   hh device list
   hh device revoke <deviceId>
+  ${traceUsage}
+      Stages: ${traceStageHelp}
 
 Set HH_URL and HH_API_TOKEN to connect. Set HH_AGENT_ID to select an Agent.
 For multi-device commands, set HH_ACCOUNT_TOKEN for the formal account session and HH_API_TOKEN for the host credential.
@@ -473,6 +476,15 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'plugin') {
     console.log(JSON.stringify(await pluginCommand(command, args)));
+    return;
+  }
+  if (group === 'trace') {
+    if (command !== 'summary') throw new Error('Usage: ' + traceUsage);
+    console.log(
+      JSON.stringify(
+        await traceSummary(args, () => clients().chat.listDebugTraces(), process.env.HH_AGENT_ID),
+      ),
+    );
     return;
   }
   if (group === 'update') {
