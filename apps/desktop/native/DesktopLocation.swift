@@ -154,6 +154,11 @@ struct DesktopLocation {
         return id.addingPercentEncoding(withAllowedCharacters: allowed) == encoded
     }
 
+    static func allowsScheduleAgenda(verb: String, path: String) -> Bool {
+        verb == "GET" &&
+            path.range(of: #"\A/v1/schedules\?view=upcoming&limit=100(?:&cursor=[A-Za-z0-9%_.~-]{1,768})?(?:&goalId=[A-Za-z0-9_-]{1,200})?\z"#, options: .regularExpression) != nil
+    }
+
     static func allowsGoalUpdatesV2Route(verb: String, path: String) -> Bool {
         guard verb == "GET", path.utf8.count <= 1024, !path.contains("#") else { return false }
         let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)

@@ -384,6 +384,16 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
       headers: { ...headers, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+  assert.equal(
+    (
+      await fetch(origin + '/hh-api/v1/schedules?view=upcoming&limit=100', {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: '{}',
+      })
+    ).status,
+    403,
+  );
   const archive = Buffer.alloc(96 * 1024).toString('base64');
   for (const trial of [{ trial: { archive }, inspect: true }, { trial: { archive } }]) {
     const uploaded = await post('install', trial);
@@ -411,6 +421,12 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ['POST', '/v1/sidechat-title/settings'],
     ['GET', '/v1/chat/conversations/side-1/approvals?runId=run_1'],
     ['POST', '/v1/chat/conversations/side-1/approvals'],
+    ['GET', '/v1/schedules?view=upcoming&limit=100'],
+    [
+      'GET',
+      '/v1/schedules?view=upcoming&limit=100&cursor=%5B%222026-12-01T12%3A30%3A00.000Z%22%2C%22s-1%22%5D&goalId=g-1',
+    ],
+    ['GET', '/v1/schedules?view=upcoming&limit=100&goalId=g-1'],
     ['GET', '/v1/schedules/plan-1/runs?cursor=schedule%3Aplan-1%3A2026-01-02T09%3A00%3A00.000Z'],
     ['GET', '/v1/tasks/counts'],
     ['GET', '/v1/goal-updates/v2/feed?goalId=goal-id&limit=30&afterSeq=4'],
@@ -444,6 +460,9 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
   );
   for (const route of [
     '/v1/runtime-profiles?profileId=pi',
+    '/v1/schedules?view=upcoming&limit=100&extra=1',
+    '/v1/schedules?view=upcoming&limit=100&goalId=',
+    '/v1/schedules?view=upcoming&limit=100&cursor=a&cursor=b',
     '/v1/tasks?limit=20&section=unknown',
     '/v1/tasks?limit=20&view=needs_me&worker=agent',
     '/v1/goals/goal-id/attention',
