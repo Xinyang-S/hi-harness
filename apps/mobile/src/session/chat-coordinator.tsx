@@ -258,10 +258,12 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   }, [target]);
 
   // Create one ChatClient per authenticated (runtime, account, agentId, epoch) scope
+  // A directory refresh can replace session metadata without changing the chat scope.
+  const transport = session?.transport;
   const client = useMemo<ChatClientInstance | null>(() => {
-    if (!session) return null;
-    return createChatClient(session.transport, { includeEvents: true });
-  }, [session]);
+    if (!transport) return null;
+    return createChatClient(transport, { includeEvents: true });
+  }, [transport, session?.epoch]);
 
   useLayoutEffect(() => {
     const prev = clientRef.current;

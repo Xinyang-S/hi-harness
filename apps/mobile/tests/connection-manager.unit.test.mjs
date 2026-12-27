@@ -363,6 +363,43 @@ test('Mobile connection lifecycle, saved logins and device metadata', async (t) 
     ['second', 'second'],
   );
 
+  // Older directory reads and offline refreshes must not roll back saved metadata or switch chats.
+  const loggedInResponse = respond;
+  const beforeDirectory = state.session.epoch;
+  const savedAgent = { agentId: 'third', accountId: 'a', name: 'Inspector' };
+  const updatedAgents = [
+    ...state.session.agents.map((item) => ({ ...item, accountId: 'a' })),
+    savedAgent,
+  ];
+  const earlier = Promise.withResolvers();
+  respond = () => earlier.promise;
+  let olderRead;
+  await act(async () => {
+    olderRead = state.refreshAgents();
+  });
+  respond = () => ok({ items: updatedAgents });
+  await act(async () => {
+    assert.equal(await state.refreshAgents(savedAgent), true);
+  });
+  earlier.resolve(ok({ items: [] }));
+  await act(async () => {
+    assert.equal(await olderRead, false);
+  });
+  assert.deepEqual(state.session.agents, updatedAgents);
+  respond = () => Promise.reject(new Error('offline'));
+  await act(async () => {
+    assert.equal(await state.refreshAgents({ ...savedAgent, name: 'Renamed' }), false);
+  });
+  assert.equal(state.session.agents.at(-1).name, 'Renamed');
+  respond = () => ok({ items: [{ ...savedAgent, accountId: 'another' }] });
+  await act(async () => {
+    assert.equal(await state.refreshAgents(), false);
+  });
+  assert.equal(state.session.agents.at(-1).name, 'Renamed');
+  assert.equal(state.session.agentId, 'second');
+  assert.equal(state.session.epoch, beforeDirectory);
+  respond = loggedInResponse;
+
   // A transient Keychain read failure must not clear the active sibling's data.
   db.prepare('INSERT INTO scoped_drafts VALUES(?,?,?,?)').run(
     'local::a::second',

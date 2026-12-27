@@ -62,6 +62,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 - **Direct works on your phone but fails in a browser?** Ask the administrator to check that the browser trusts the certificate and add `https://web.hi-harness.com` to `gateway.allowedOrigins`.
 - **Lost a phone or stopped using a browser?** On your computer, open **Settings → Multi-device → Connected devices**. Click the trash icon on the device row, check its name and click **Revoke access** for each matching entry.
 
+## Manage assistants on your phone
+
+Open **Settings → General → Current assistant**. Search by name or ID. If two assistants have the same name, check their IDs before selecting a row to switch. Tap the pencil to rename an assistant across your devices. Its conversations and goals stay in place.
+
+Choose **Create assistant** to add a separate assistant to the same account. After creation, switch to the new assistant or keep using the current one. If the connection drops during creation, choose **Retry** to reuse that request. Check the assistant list before starting a new request.
+
 ## Advanced settings
 
 For [public Direct access](../developers/source-dev.md#pair-a-device-with-direct-or-hub), expose only the Direct port. Never forward the management port. If an iPhone reports an untrusted certificate, [check the fingerprint](../developers/source-dev.md#trust-an-automatic-direct-certificate-on-iphone). Stop if it differs or you cannot verify it.

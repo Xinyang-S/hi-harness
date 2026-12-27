@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { OutputSettings } from '@hi-harness/contracts';
 import { useTheme, type AppearancePreference } from '../../theme/theme';
 import { PushSettings } from './PushSettings';
+import { AssistantManager } from './AssistantManager';
 import { dictationPreference } from '../chat/useDictation';
 import { PrivacyPolicy } from '../privacy/PrivacyPolicy';
 import { useLocale } from '../../i18n/locale';
@@ -99,7 +100,7 @@ export function SettingsScreen({
   const { theme, preference, setPreference } = useTheme();
   const { language, languagePreference, setLanguage, t } = useLocale();
   const isZh = language === 'zh-CN';
-  const { session, activeProfile, selectAgent, signOut, iosPush } = useConnection();
+  const { session, activeProfile, signOut, iosPush } = useConnection();
   const profile = session?.profile ?? activeProfile;
   const { client, syncState } = useChatCoordinator();
 
@@ -558,7 +559,7 @@ export function SettingsScreen({
                 {t('settings.currentAssistant')}
               </Text>
             </View>
-            <Text style={[styles.rightValue, { color: theme.colors.inkMuted }]}>
+            <Text numberOfLines={1} style={[styles.rightValue, { color: theme.colors.inkMuted }]}>
               {assistantName}
             </Text>
             <Text style={[styles.chevronText, { color: theme.colors.inkFaint }]}>›</Text>
@@ -591,24 +592,11 @@ export function SettingsScreen({
           {dictationPreference && <DictationSetting />}
         </ScrollView>
 
-        <AppBottomSheet
+        <AssistantManager
+          key={session?.epoch}
           visible={assistantSheetOpen}
-          title={t('settings.currentAssistant')}
           onClose={() => setAssistantSheetOpen(false)}
-        >
-          {(session?.agents ?? []).map((agent, idx, arr) => (
-            <ListRow
-              key={agent.agentId}
-              title={agent.name}
-              selected={agent.agentId === session?.agentId}
-              showDivider={idx < arr.length - 1}
-              onPress={() => {
-                setAssistantSheetOpen(false);
-                void selectAgent(agent.agentId);
-              }}
-            />
-          ))}
-        </AppBottomSheet>
+        />
 
         <AppBottomSheet
           visible={appearanceSheetOpen}
@@ -722,7 +710,7 @@ const styles = StyleSheet.create({
   },
   profileRowMeta: { flex: 1, gap: 2 },
   profileRowTitle: { fontSize: 15, fontWeight: '500' },
-  rightValue: { fontSize: 14, marginRight: 4 },
+  rightValue: { fontSize: 14, marginRight: 4, flexShrink: 1 },
   chevronText: { fontSize: 18 },
   accountHeader: {
     flexDirection: 'row',

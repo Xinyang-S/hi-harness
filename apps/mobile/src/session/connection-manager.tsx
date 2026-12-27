@@ -131,7 +131,7 @@ export interface ConnectionContextValue {
   switchProfile(loginId: string): Promise<void>;
   removeProfile(loginId: string): Promise<void>;
   selectAgent(agentId: string): Promise<void>;
-  refreshAgents(): Promise<void>;
+  refreshAgents(saved?: AgentView): Promise<boolean>;
   signOut(): Promise<void>;
   retryLastConnection(): Promise<void>;
   cancelConnecting(): void;
@@ -897,19 +897,45 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     [appState, reloadProfiles, handleAuthInvalidated],
   );
 
-  const refreshAgents = useCallback(async () => {
-    const current = sessionRef.current;
-    if (!current) return;
-    try {
-      const result = await current.transport.gateway.agents();
-      if (attemptIdRef.current !== current.attempt) return;
-      setSession((prev) =>
-        prev?.epoch === current.epoch ? { ...prev, agents: result.items } : prev,
-      );
-    } catch (error) {
-      if (isAuthError(error)) await handleAuthInvalidated(current, error.message);
-    }
-  }, [handleAuthInvalidated]);
+  const directoryRequest = useRef(0);
+  const refreshAgents = useCallback(
+    async (saved?: AgentView) => {
+      const current = sessionRef.current;
+      if (!current || current.attempt !== attemptIdRef.current) return false;
+      const request = ++directoryRequest.current;
+      // Keep an acknowledged create or rename even if the directory refresh fails.
+      if (saved && saved.accountId === current.profile.accountId) {
+        setSession((prev) => {
+          if (prev?.epoch !== current.epoch) return prev;
+          const agents = new Map(prev.agents.map((agent) => [agent.agentId, agent]));
+          agents.set(saved.agentId, saved);
+          return { ...prev, agents: [...agents.values()] };
+        });
+      }
+      try {
+        const result = await current.transport.gateway.agents();
+        if (
+          request !== directoryRequest.current ||
+          attemptIdRef.current !== current.attempt ||
+          result.items.some((item) => item.accountId !== current.profile.accountId)
+        )
+          return false;
+        setSession((prev) =>
+          prev?.epoch === current.epoch ? { ...prev, agents: result.items } : prev,
+        );
+        return true;
+      } catch (error) {
+        if (
+          request === directoryRequest.current &&
+          attemptIdRef.current === current.attempt &&
+          isAuthError(error)
+        )
+          await handleAuthInvalidated(current, error.message);
+        return false;
+      }
+    },
+    [handleAuthInvalidated],
+  );
 
   const signOut = useCallback(async () => {
     const current = sessionRef.current;
