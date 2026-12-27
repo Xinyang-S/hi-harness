@@ -85,6 +85,8 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
     '/v1/plugins/other/http/pair-invite',
     '/v1/plugins/hub-connector/http/pair-invite',
     '/v1/plugins/direct-lan-connector/http/revoke',
+    '/v1/notifications/voice-call/watches/list',
+    '/v1/notifications/voice-call/watches/remove',
     '/v1/plugins/hub-connector/http/unrelated',
   ]) {
     const result = await fetch(owned.base + '/hh-api' + path, {
@@ -94,6 +96,18 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
     });
     assert.equal(result.status, 200);
     assert.equal(seen.at(-1).hostCred, undefined);
+  }
+
+  for (const [method, path] of [
+    ['POST', '/v1/notifications/voice-call/watches/list?cursor=x'],
+    ['POST', '/v1/notifications/voice-call/watches/remove/extra'],
+  ]) {
+    const blocked = await fetch(owned.base + '/hh-api' + path, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-hh-identity': owned.identity },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    });
+    assert.equal(blocked.status, 403, path);
   }
 
   // Disallowed device route must be blocked with 403.

@@ -832,6 +832,13 @@ export function desktopAccounts(
               request.method === 'POST' &&
               /^\/v1\/chat\/conversations\/[a-zA-Z0-9_-]+\/preview-file$/.test(target)
             ) &&
+            !(
+              request.method === 'POST' &&
+              [
+                '/v1/notifications/voice-call/watches/list',
+                '/v1/notifications/voice-call/watches/remove',
+              ].includes(target)
+            ) &&
             !receiptRoute &&
             !approvalLookup &&
             !isPagedChatRoute(request.method, target) &&
