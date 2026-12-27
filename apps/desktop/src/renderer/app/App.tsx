@@ -2598,6 +2598,7 @@ function PersonalAgentApp({
       />
       {page === 'chat' && chatTarget.kind === 'new-sidechat' && (
         <NewSidechatPage
+          key={scopeKey}
           navigationGuard={navigationGuard}
           client={client}
           scopeKey={scopeKey}

@@ -81,6 +81,14 @@ For a received result, `sidechat_list` returns the exact citation as `resultRef`
 
 The sidechat list excludes native Codex sessions outside hi harness. Opening the list does not scan the Codex history directory.
 
+### Prepare a side chat from a goal task
+
+On **New chat**, choose **Use a goal task**. Choose an active goal and an open or in-progress task. Tasks with unfinished dependencies or requests awaiting your decision stay in the goal.
+
+Choose **Plan** or **Review risks**. The draft includes the task title. You can add the goal name, task description, deadline, individual completion criteria and individual rules. **Preview text** shows the exact addition. Go back to change the selection. **Append to draft** keeps your existing message and attachments.
+
+The picker checks the assistant, goal and task again before adding up to 8,000 characters. After that the text is an editable snapshot. Review it and choose the model before sending. The request for advice is part of the text. The side chat uses its normal permissions. The picker never changes the task owner or reports progress to the goal.
+
 ## Preview an idea
 
 For a prompt, the desktop can request a preview with the same locale and validated selection used for starting the idea. For example, a built-in idea that takes no parameters accepts this call.

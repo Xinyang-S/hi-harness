@@ -22,6 +22,7 @@ import {
   type Attachment,
 } from './attachments.js';
 import './attachments.css';
+import { TaskBriefPicker } from './task-brief-picker.js';
 import './new-sidechat-page.css';
 
 type Client = ReturnType<typeof createChatClient>;
@@ -65,6 +66,7 @@ export function NewSidechatPage({
   const [profileId, setProfileId] = useState(ordered[0]?.profileId ?? '');
   const [selectedModel, setSelectedModel] = useState<RuntimeModelSelection | undefined>(undefined);
   const [text, setText] = useState('');
+  const composer = useRef<HTMLTextAreaElement>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -310,6 +312,7 @@ export function NewSidechatPage({
             />
             <div className="composer-input-row">
               <textarea
+                ref={composer}
                 rows={2}
                 autoFocus
                 disabled={submitting}
@@ -383,6 +386,23 @@ export function NewSidechatPage({
               </div>
             </div>
           </form>
+          <TaskBriefPicker
+            agentName={agentName}
+            client={client}
+            scopeKey={scopeKey}
+            disabled={submitting || attachmentBusy || Boolean(pendingSubmission.current)}
+            onAppend={(brief) => {
+              if (pendingSubmission.current) return;
+              setText((current) => (current ? current + '\n\n' + brief : brief));
+              requestAnimationFrame(() => {
+                const el = composer.current;
+                if (el) {
+                  el.focus();
+                  el.setSelectionRange(el.value.length, el.value.length);
+                }
+              });
+            }}
+          />
 
           {error && (
             <p role="alert" className="new-sidechat-error">

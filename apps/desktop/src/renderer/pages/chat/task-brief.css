@@ -1,0 +1,111 @@
+.task-brief-open {
+  justify-self: start;
+}
+.task-brief .detail-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.task-brief-body {
+  padding: var(--hh-space-4) var(--hh-space-6);
+  overflow: auto;
+  min-height: 0;
+  outline: none;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hh-space-3);
+}
+.task-brief-body > * {
+  flex: none;
+}
+.task-brief-body p,
+.task-brief-body small,
+.task-brief footer {
+  color: var(--muted);
+}
+.task-brief-list button,
+.task-brief-fields label {
+  width: 100%;
+  text-align: start;
+  display: flex;
+  align-items: start;
+  gap: var(--hh-space-2);
+  padding-block: var(--hh-space-3);
+  border-bottom: var(--hh-divider-width) solid var(--line);
+  min-width: 0;
+}
+.task-brief-list button {
+  flex-direction: column;
+  gap: var(--hh-space-1);
+}
+.task-brief-list button span {
+  font-weight: 500;
+}
+.task-brief-list button small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.task-brief-list button:hover:not(:disabled),
+.task-brief-fields label:hover {
+  background: var(--surface-secondary);
+}
+.task-brief-fields label {
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+.task-brief-fields span {
+  min-width: 0;
+}
+.task-brief-fields small {
+  display: block;
+}
+.task-brief-fields input {
+  margin-block-start: 4px;
+  flex: none;
+}
+.task-brief-intent,
+.task-brief-intent label,
+.task-brief footer {
+  display: flex;
+  align-items: center;
+  gap: var(--hh-space-2);
+  flex-wrap: wrap;
+}
+.task-brief-intent {
+  gap: var(--hh-space-4);
+  min-width: 0;
+}
+.task-brief-intent legend {
+  margin-bottom: var(--hh-space-1);
+}
+.task-brief-preview {
+  white-space: pre-wrap;
+  background: var(--surface-secondary);
+  border-radius: var(--hh-space-2);
+  padding: var(--hh-space-3);
+}
+.task-brief-body > .pill {
+  align-self: start;
+}
+.task-brief footer {
+  justify-content: flex-end;
+  padding: var(--hh-space-3) var(--hh-space-6);
+  border-top: var(--hh-divider-width) solid var(--line);
+}
+.task-brief footer span {
+  flex: 1;
+  min-width: min(180px, 100%);
+  overflow-wrap: anywhere;
+}
+.task-brief [role='alert'] {
+  color: var(--danger);
+}
+@media (max-width: 500px) {
+  .task-brief-body,
+  .task-brief footer {
+    padding-inline: var(--hh-space-3);
+  }
+}
