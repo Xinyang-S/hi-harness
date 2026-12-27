@@ -349,6 +349,10 @@ export class CodexDriver implements DriverPort {
     // Codex's list index can omit threadSource, so distinguish this child from the desktop launcher.
     if (options.preserveNativeSession) env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE = 'hh-sidechat';
     for (const model of this.custom) {
+      // The window is process-wide. Only the active, dedicated custom provider
+      // may override it. Merely listing other models must not affect native sessions.
+      if (model.provider === options.modelProvider && model.contextWindow !== undefined)
+        config['model_context_window'] = model.contextWindow;
       const key = 'HH_CUSTOM_MODEL_' + createHash('sha256').update(model.provider).digest('hex');
       config[`model_providers.${model.provider}.name`] = model.name ?? model.provider;
       config[`model_providers.${model.provider}.base_url`] = model.baseUrl;

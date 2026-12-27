@@ -57,13 +57,33 @@ export function createLlmMemoryModel(options: {
     },
   ) => Promise<string>;
   contextWindow?: number;
+  configuredWindow?: (
+    context: RequestContext,
+    configurationId: string,
+    model: string,
+  ) => Promise<number | undefined>;
   timeoutMs?: number;
 }): MemoryModel {
   const log = createLogger('memory-model');
   const contextWindow = options.contextWindow ?? 128_000;
+  async function windowFor(context: RequestContext, ref: MemoryGenerationModelRef | null) {
+    if (ref?.kind === 'settings' && ref.settings.configurationId && ref.settings.model)
+      return (
+        (await options.configuredWindow?.(
+          context,
+          ref.settings.configurationId,
+          ref.settings.model,
+        )) ?? contextWindow
+      );
+    return contextWindow;
+  }
   return {
     model: 'model-settings',
     contextWindow,
+    ...(options.configuredWindow && {
+      contextWindowFor: async (context: RequestContext) =>
+        windowFor(context, await options.resolve(context)),
+    }),
     async generate(context, request: MemoryRequest, callOptions) {
       callOptions?.signal?.throwIfAborted();
       const resolved = await options.resolve(context);
@@ -73,7 +93,10 @@ export function createLlmMemoryModel(options: {
         ...request.events.map((event) => event.sourceId),
         ...request.sessions.map((session) => session.sourceId),
       ];
-      if (estimateMemoryInputTokens(request) > memoryInputBudget(contextWindow))
+      // Recheck the live selection when sending. The user may have changed it since batching.
+      if (
+        estimateMemoryInputTokens(request) > memoryInputBudget(await windowFor(context, resolved))
+      )
         throw new Error('memory_input_exceeds_budget');
       const prompt = memoryGenerationPrompt(request);
       const timeout = AbortSignal.timeout(options.timeoutMs ?? 600_000);

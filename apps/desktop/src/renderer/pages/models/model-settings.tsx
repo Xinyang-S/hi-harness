@@ -263,6 +263,11 @@ export function ModelSettingsPanel({
                     <span>
                       {item.model} /{' '}
                       {item.protocol === 'responses' ? 'Responses' : 'Chat Completions'}
+                      {item.contextWindow !== undefined &&
+                        ' / ' +
+                          t('settings.modelSettings.contextWindowSummary', {
+                            count: item.contextWindow,
+                          })}
                       {item.maxOutputTokens !== undefined &&
                         ' / ' +
                           t('settings.modelSettings.maxOutputTokensSummary', {
@@ -367,6 +372,50 @@ export function parseMaxOutputTokens(raw: string): number | null | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : undefined;
 }
 
+export function parseContextWindow(raw: string, output: number | null) {
+  const value = parseMaxOutputTokens(raw);
+  if (value === null) return null;
+  return value !== undefined && value > 1 && (output === null || output < value)
+    ? value
+    : undefined;
+}
+
+export function ContextWindowField({
+  value,
+  invalid,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  invalid: boolean;
+  disabled: boolean;
+  onChange(value: string): void;
+}) {
+  return (
+    <label className="settings-form-field">
+      {t('settings.modelSettings.contextWindow')}
+      <Input
+        aria-label={t('settings.modelSettings.contextWindow')}
+        variant="secondary"
+        inputMode="numeric"
+        type="text"
+        placeholder={t('settings.modelSettings.contextWindowPlaceholder')}
+        disabled={disabled}
+        value={value}
+        aria-invalid={invalid}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <small className="settings-form-description" role={invalid ? 'alert' : undefined}>
+        {t(
+          invalid
+            ? 'settings.modelSettings.contextWindowInvalid'
+            : 'settings.modelSettings.contextWindowHelp',
+        )}
+      </small>
+    </label>
+  );
+}
+
 export function MaxOutputTokensField({
   protocol,
   value,
@@ -420,6 +469,9 @@ function ModelForm({
     [model, setModel] = useState(value?.model ?? ''),
     [baseUrl, setBaseUrl] = useState(value?.baseUrl ?? '');
   const [protocol, setProtocol] = useState<RuntimeModelProtocol>(value?.protocol ?? protocols[0]!);
+  const [windowText, setWindowText] = useState(
+    value?.contextWindow === undefined ? '' : String(value.contextWindow),
+  );
   const [maxOutputTokens, setMaxOutputTokens] = useState(
     value?.maxOutputTokens === undefined ? '' : String(value.maxOutputTokens),
   );
@@ -438,9 +490,19 @@ function ModelForm({
   const url = provider === 'custom' ? baseUrl : provider;
   const [id] = useState(value?.id ?? crypto.randomUUID());
   const limitSupported = protocol === 'responses';
-  const limitInvalid = limitSupported && parseMaxOutputTokens(maxOutputTokens) === undefined;
+  const output = limitSupported ? parseMaxOutputTokens(maxOutputTokens) : null;
+  const windowSize = parseContextWindow(windowText, output ?? null);
+  const limitInvalid = output === undefined || windowSize === undefined;
+  const windowField = (
+    <ContextWindowField
+      value={windowText}
+      invalid={windowSize === undefined}
+      disabled={busy}
+      onChange={setWindowText}
+    />
+  );
   async function submit() {
-    if (busy) return;
+    if (busy || output === undefined || windowSize === undefined) return;
     setBusy(true);
     setError('');
     try {
@@ -451,7 +513,10 @@ function ModelForm({
         model: model.trim(),
         protocol,
         baseUrl: !value ? url.trim() : baseUrl.trim(),
-        maxOutputTokens: limitSupported ? (parseMaxOutputTokens(maxOutputTokens) ?? null) : null,
+        maxOutputTokens: output,
+        ...(windowSize !== null || value?.contextWindow !== undefined
+          ? { contextWindow: windowSize }
+          : {}),
         ...(editingKey ? { apiKey: key.trim() || null } : {}),
       });
       await onSaved();
@@ -501,6 +566,7 @@ function ModelForm({
           ]}
           onChange={(next) => {
             setProvider(next);
+            setWindowText('');
             setBaseUrl(next === 'custom' ? '' : next);
             setKey('');
             setModel('');
@@ -537,6 +603,7 @@ function ModelForm({
             onChange={(e) => {
               setKey(e.target.value);
               setEditingKey(true);
+              setWindowText('');
               setIds(undefined);
               setModel('');
               setError('');
@@ -556,6 +623,7 @@ function ModelForm({
                 value={baseUrl}
                 onChange={(e) => {
                   setBaseUrl(e.target.value);
+                  setWindowText('');
                   setIds(undefined);
                   setModel('');
                 }}
@@ -579,11 +647,13 @@ function ModelForm({
             disabled={busy}
             options={ids.map((id) => ({ label: id, value: id }))}
             onChange={(id) => {
+              if (id !== model) setWindowText('');
               setModel(id);
               setName(id);
             }}
           />
         )}
+        {ids && windowField}
         <MaxOutputTokensField
           protocol={protocol}
           value={maxOutputTokens}
@@ -672,6 +742,7 @@ function ModelForm({
           }}
         />
       </label>
+      {windowField}
       <MaxOutputTokensField
         protocol={protocol}
         value={maxOutputTokens}

@@ -65,9 +65,74 @@ const draft = (baseUrl, overrides = {}) => ({
   ...overrides,
 });
 
+test('context metadata reaches direct custom bindings and stays separate from the wire protocol', async (t) => {
+  const f = await fixture(t);
+  const input = draft(f.baseUrl, { protocol: 'chat-completions', contextWindow: 32768 });
+  const first = await f.settings.api.save(context, input);
+  assert.equal(first.contextWindow, 32768);
+  assert.equal(await f.settings.contextWindow(context, input.id, input.model), 32768);
+  await assert.rejects(f.settings.contextWindow(context, input.id, 'changed'), {
+    code: 'conflict',
+  });
+  await assert.rejects(
+    f.settings.contextWindow({ ...context, principalId: 'other' }, input.id, input.model),
+    { code: 'not_found' },
+  );
+  for (const kind of ['pi', 'opencode', 'openclaw']) {
+    const target = { kind, protocols: ['chat-completions'] };
+    const [selection] = await f.settings.registry.list(context, target);
+    assert.equal(selection.contextWindow, 32768);
+    const binding = await f.settings.registry.resolve(context, target, selection, 'direct-' + kind);
+    assert.equal(binding.model.contextWindow, 32768);
+    assert.equal(binding.model.baseUrl, f.baseUrl);
+    assert.equal(binding.model.maxOutputTokens, undefined);
+  }
+  assert.equal((await f.settings.inferenceModelCatalogs(context)[0])[0].contextWindow, 32768);
+  const legacy = draft(f.baseUrl, {
+    id: input.id,
+    expectedRevision: first.revision,
+    protocol: 'chat-completions',
+  });
+  const second = await f.settings.api.save(context, legacy);
+  assert.equal(second.contextWindow, 32768);
+  await assert.rejects(f.settings.api.save(context, { ...legacy, contextWindow: 16000 }), {
+    code: 'conflict',
+  });
+  const cleared = await f.settings.api.save(context, {
+    ...legacy,
+    expectedRevision: second.revision,
+    contextWindow: null,
+  });
+  assert.ok(!('contextWindow' in cleared));
+  assert.equal(await f.settings.contextWindow(context, input.id, input.model), undefined);
+  assert.equal(f.requests.length, 0);
+});
+
+test('validate the context window against the effective output limit before saving', async (t) => {
+  const f = await fixture(t);
+  for (const contextWindow of [-1, 0, 1, 1.5, '32768', 2 ** 53, Number.NaN])
+    await assert.rejects(f.settings.api.save(context, draft(f.baseUrl, { contextWindow })), {
+      code: 'invalid_request',
+    });
+  const first = await f.settings.api.save(
+    context,
+    draft(f.baseUrl, { contextWindow: 65536, maxOutputTokens: 4096 }),
+  );
+  const update = draft(f.baseUrl, { id: first.id, expectedRevision: first.revision });
+  for (const invalid of [{ maxOutputTokens: 65536 }, { contextWindow: 4095 }]) {
+    await assert.rejects(f.settings.api.save(context, { ...update, ...invalid }), {
+      code: 'invalid_request',
+    });
+  }
+  assert.deepEqual(await f.settings.api.list(context), [first]);
+});
+
 test('a saved output token limit reaches the Responses API request as max_output_tokens', async (t) => {
   const f = await fixture(t);
-  const saved = await f.settings.api.save(context, draft(f.baseUrl, { maxOutputTokens: 2048 }));
+  const saved = await f.settings.api.save(
+    context,
+    draft(f.baseUrl, { maxOutputTokens: 2048, contextWindow: 65536 }),
+  );
   assert.equal(saved.maxOutputTokens, 2048);
   assert.deepEqual(
     (await f.settings.api.list(context)).map((item) => item.maxOutputTokens),
@@ -83,6 +148,7 @@ test('a saved output token limit reaches the Responses API request as max_output
   binding.beginRun('run-1');
   assert.notEqual(binding.model.baseUrl, f.baseUrl);
   assert.equal(binding.model.maxOutputTokens, 2048);
+  assert.equal(binding.model.contextWindow, 65536);
 
   const response = await fetch(binding.model.baseUrl + '/responses', {
     method: 'POST',

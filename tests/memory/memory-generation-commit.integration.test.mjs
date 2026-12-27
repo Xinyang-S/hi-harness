@@ -4,7 +4,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
-import { createMemoryService } from '../../packages/memory/dist/generation.js';
+import {
+  createMemoryService,
+  createLlmMemoryModel,
+} from '../../packages/memory/dist/generation.js';
 
 const fixture = JSON.parse(
   await readFile(new URL('../fixtures/memory/input.json', import.meta.url), 'utf8'),
@@ -39,6 +42,69 @@ async function database(t) {
   });
   return storage;
 }
+
+test('memory generation uses the current account capacity before splitting input', async (t) => {
+  const storage = await database(t);
+  const input = {
+    ...fixture,
+    sessions: [],
+    events: [{ ...fixture.events[0], text: 'release activity '.repeat(16000) }],
+  };
+  const calls = new Map();
+  const compact = context;
+  const large = { ...context, scope: { ...context.scope, accountId: 'larger' } };
+  const service = createMemoryService(storage, {
+    ...config,
+    contextWindowFor: async (ctx) =>
+      ctx.scope.accountId === compact.scope.accountId ? 24576 : 128000,
+    generate: async (ctx, request) => {
+      const id = ctx.scope.accountId;
+      calls.set(id, (calls.get(id) ?? '') + request.events.map((event) => event.text).join(''));
+      return { output: { memories: [], supersede: [], conflicts: [], promote: [] } };
+    },
+  });
+  const [small, big] = await Promise.all([
+    service.generate(compact, input),
+    service.generate(large, input),
+  ]);
+  assert.equal(calls.get(compact.scope.accountId), input.events[0].text.trim());
+  assert.equal(calls.get(large.scope.accountId), input.events[0].text.trim());
+  assert.ok(small.batches > big.batches);
+});
+
+test('a smaller custom window is checked again before sending a planned memory request', async () => {
+  let size = 32768;
+  let calls = 0;
+  const model = createLlmMemoryModel({
+    resolve: async () => ({
+      kind: 'settings',
+      settings: { configurationId: 'custom', model: 'example' },
+    }),
+    configuredWindow: async (ctx, id, name) => {
+      assert.equal(ctx, context);
+      assert.equal(id, 'custom');
+      assert.equal(name, 'example');
+      return size;
+    },
+    complete: async () => {
+      calls++;
+      return '{}';
+    },
+  });
+  assert.equal(await model.contextWindowFor(context), 32768);
+  size = 8192;
+  await assert.rejects(
+    model.generate(context, {
+      systemPrompt: 'Review',
+      environment: fixture.environment,
+      sessions: [],
+      events: fixture.events,
+      outputSchema: {},
+    }),
+    /memory_input_exceeds_budget/,
+  );
+  assert.equal(calls, 0);
+});
 
 test('invalid citations never commit a processed batch and corrected rerun succeeds', async (t) => {
   const storage = await database(t);

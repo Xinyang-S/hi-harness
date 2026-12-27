@@ -53,6 +53,23 @@ test('the max output tokens field parses positive integers and rejects other inp
     assert.equal(settings.parseMaxOutputTokens(raw), undefined, raw);
 });
 
+test('a custom context window must leave room for input', () => {
+  assert.equal(settings.parseContextWindow('', 4096), null);
+  assert.equal(settings.parseContextWindow(' 32768 ', 4096), 32768);
+  assert.equal(settings.parseContextWindow('32768', null), 32768);
+  for (const raw of ['1', '-2', '1.5', '3e3', '4096', '4095', '9007199254740992']) {
+    assert.equal(settings.parseContextWindow(raw, 4096), undefined);
+  }
+  for (const lang of ['en', 'zh-CN'] as const) {
+    initializeLanguageFor(lang);
+    const field = renderToStaticMarkup(
+      <settings.ContextWindowField value="1024" invalid disabled={false} onChange={() => {}} />,
+    );
+    assert.match(field, /aria-invalid="true"/);
+    assert.match(field, lang === 'en' ? /above the output limit/ : /高于输出上限/);
+  }
+});
+
 test('the output token limit field explains the Responses limit and disables it for Chat Completions', () => {
   initializeLanguageFor('zh-CN');
   const supported = renderToStaticMarkup(
