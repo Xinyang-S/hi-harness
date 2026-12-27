@@ -167,6 +167,23 @@ Run `hh plugin list` for the selected assistant, then use the manifest ID with `
 - For an installed npm plugin, choose **Revoke** to withdraw a permission. This stops the plugin and keeps it disabled across restarts. Use **Review permissions** to approve all required permissions again. Enabling alone cannot restore them. Approval restores the revoked permissions for the selected installation and enables it without downloading or switching versions. One confirmation covers the full set, including any basic capabilities declared only in the JavaScript manifest. The limit for `hhPlugin.permissions` remains 32.
 - **Roll back** downloads an exact version from the registry. The history keeps up to ten other versions successfully installed for this assistant. Check any permissions requested again. Successful changes keep the current configuration and enabled or disabled state. Rollback does not restore an earlier data snapshot. If the package is unavailable, incompatible or requires downgrading the data schema, the current version stays installed.
 
+### Compare npm plugins between assistants
+
+On the source assistant, open **Settings → Plugins** and choose **Copy or compare plugin snapshots** beside the install actions. Review the contents before copying. Open the same dialog on the target assistant, paste the JSON and choose **Compare**. Reopen the dialog to refresh the current list.
+
+The CLI accepts the same snapshots. Run the first command with your source assistant selected. Switch your Runtime connection or `HH_AGENT_ID` to the target assistant before running the second command.
+
+```sh
+hh plugin snapshot > plugins.json
+hh plugin diff plugins.json --check
+```
+
+Save the file as UTF-8. In a built checkout, use `pnpm --silent hh` in place of `hh` to keep the output free of package manager logs. A difference appears as `missing`, `extra`, `changed` (version or desired enablement) or `conflict` (package or plugin ID mismatch). A bundled plugin or local trial can occupy a required ID. With `--check`, a difference sets exit code 2. A successful comparison otherwise exits with 0. Invalid snapshots and request failures exit with 1.
+
+Snapshots contain npm package names, exact versions, manifest IDs and desired enablement. A matching setting does not guarantee successful activation. Package names can identify private projects. Configuration, grants, plugin data, bundled plugins and temporary trials stay on the source. Comparing snapshots never installs, enables or removes plugins. Review any required permissions separately when installing on the target.
+
+The tool checks the package count and rejects incomplete lists, duplicate names or IDs, and conflicting installation records. The limits are 1,024 plugins and a 512 KiB JSON file. If the list changed while loading, refresh before copying.
+
 ### Uninstall and manage local data
 
 Run `hh uninstall <target> [--id|--package] [--purge]` in a terminal or Main Chat. Use a plugin ID or npm package name without a version. If the target matches two different plugins, the Runtime rejects the command without removing either. Built-in plugins cannot be uninstalled.

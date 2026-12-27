@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@hi-harness/contracts": "workspace:*",
+    "@hi-harness/fs": "workspace:*",
     "@hi-harness/plugin-sdk": "workspace:*"
   },
   "devDependencies": {

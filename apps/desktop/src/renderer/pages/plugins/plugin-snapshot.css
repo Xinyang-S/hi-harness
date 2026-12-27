@@ -1,0 +1,39 @@
+.plugin-install-actions .pill.plugin-snapshot-open {
+  --hh-button-padding-x: 0;
+  width: var(--hh-button-height-sm);
+}
+dialog.plugin-snapshot-dialog {
+  width: min(540px, calc(100vw - 32px));
+}
+.plugin-snapshot-dialog .settings-form-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.plugin-snapshot-local {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.plugin-snapshot-dialog summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.plugin-snapshot-dialog ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.plugin-snapshot-dialog li {
+  border-top: 1px solid var(--line);
+  padding-block: 10px;
+  line-height: 1.55;
+}
+.plugin-snapshot-dialog details ul {
+  margin-top: 8px;
+}
+.plugin-snapshot-dialog li p {
+  color: var(--muted);
+}

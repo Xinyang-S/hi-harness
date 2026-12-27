@@ -20,6 +20,7 @@ import type { JsonValue, PluginCatalogEntry, PluginView } from '@hi-harness/cont
 import { client } from '../../host/chat-client.js';
 import { PluginDetailsDialog } from './plugin-details.js';
 import { LocalPluginTrial } from './local-plugin-trial.js';
+import { PluginSnapshotDialog } from './plugin-snapshot.js';
 import type { usePluginUpdates } from './plugin-updates.js';
 
 type PluginAction =
@@ -58,6 +59,7 @@ export function PluginsPanel({
   const [error, setError] = useState<{ message: string; blocking?: boolean }>();
   const [notice, setNotice] = useState('');
   const [inspecting, setInspecting] = useState('');
+  const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [stopping, setStopping] = useState('');
   const [editing, setEditing] = useState<{
     id: string;
@@ -116,9 +118,11 @@ export function PluginsPanel({
           : undefined,
       );
       setStale(false);
+      return true;
     } catch {
       // A failed read cannot invalidate a confirmed mutation.
       setStale(true);
+      return false;
     }
   }
   useEffect(() => {
@@ -137,10 +141,11 @@ export function PluginsPanel({
       active = false;
     };
   }, []);
-  async function refreshList() {
+  async function refreshList(onSuccess?: () => void) {
     setBusy({ kind: 'refresh' });
-    await refresh();
+    const refreshed = await refresh();
     setBusy(undefined);
+    if (refreshed) onSuccess?.();
   }
   async function changed() {
     await refresh();
@@ -212,6 +217,17 @@ export function PluginsPanel({
     <section className="page plugin-manager grouped-settings">
       <SettingsPageActions>
         <div className="plugin-install-actions">
+          <button
+            type="button"
+            className="pill plugin-trial plugin-snapshot-open"
+            aria-haspopup="dialog"
+            aria-label={t('plugins.snapshot.open')}
+            data-ui-tooltip={t('plugins.snapshot.open')}
+            disabled={disabled || !catalog}
+            onClick={() => void refreshList(() => setSnapshotOpen(true))}
+          >
+            <Icon name="list" />
+          </button>
           <LocalPluginTrial
             disabled={disabled || !catalog}
             onChanged={async () => {
@@ -239,6 +255,13 @@ export function PluginsPanel({
           </button>
         </div>
       </SettingsPageActions>
+      {snapshotOpen && catalog && !stale && (
+        <PluginSnapshotDialog
+          catalog={catalog}
+          instances={instances}
+          onClose={() => setSnapshotOpen(false)}
+        />
+      )}
       {stale && (
         <div>
           <button

@@ -13,6 +13,9 @@
       "path": "../contracts"
     },
     {
+      "path": "../fs"
+    },
+    {
       "path": "../plugin-sdk"
     }
   ]

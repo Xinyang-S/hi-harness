@@ -6,6 +6,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { parsePluginTrialInput } from '@hi-harness/plugin-sdk';
+import { pluginInventory } from '@hi-harness/client-sdk';
 import { pnpmCommand } from '../../scripts/dev/workspaces.mjs';
 import { runtime, other, token } from '../support/npm-runtime.mjs';
 import { testDirectory } from '../support/test-directory.mjs';
@@ -133,6 +134,8 @@ test('review never imports code and confirmed trials stop, remove their files an
   const started = await chat.startPluginTrial(input);
   assert.equal(started.state, 'enabled');
   assert.equal((await items()).developmentTrial.removable, true);
+  const local = pluginInventory(await chat.pluginCatalog(), (await chat.plugins()).items);
+  assert.equal(local.snapshot.count, 0);
   const agent = await f.gateway().createAgent('Separate');
   assert.equal(await items(f.chat(token, agent.agentId)), undefined);
   assert.deepEqual(await chat.updatePlugins({ checkOnly: true }), []);

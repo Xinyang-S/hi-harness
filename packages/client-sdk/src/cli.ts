@@ -16,11 +16,14 @@ import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
+import { parsePluginSnapshot, pluginInventory, pluginSnapshotLimit } from './plugin-snapshot.js';
 
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
 const usage = `Usage
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
   hh plugin list                                           List plugins for the selected assistant
+  hh plugin snapshot                                       Export installed npm plugins as portable JSON
+  hh plugin diff <file> [--check]                          Compare a snapshot without changing plugins
   hh plugin info <id>                                      Inspect a plugin by manifest ID
   hh plugin enable <id>                                    Enable a plugin by manifest ID
   hh plugin disable <id>                                   Disable a plugin by manifest ID
@@ -406,6 +409,33 @@ function pluginSummary(view: PluginView) {
 }
 
 async function pluginCommand(command: string | undefined, args: string[]) {
+  if (command === 'snapshot' || command === 'diff') {
+    let reference;
+    if (command === 'snapshot') {
+      if (args.length) throw new Error('Usage: hh plugin snapshot');
+    } else {
+      const [path, option] = args;
+      if (
+        !path ||
+        path.startsWith('-') ||
+        args.length > 2 ||
+        (option !== undefined && option !== '--check')
+      )
+        throw new Error('Usage: hh plugin diff <file> [--check]');
+      const { readLocalConfigText } = await import('@hi-harness/fs');
+      const text = await readLocalConfigText(path, { maxBytes: pluginSnapshotLimit }).catch(() => {
+        throw new Error('Expected a readable UTF-8 plugin snapshot file up to 512 KiB');
+      });
+      reference = parsePluginSnapshot(text ?? '');
+    }
+    const { chat } = clients();
+    const [catalog, views] = await Promise.all([chat.pluginCatalog(), chat.plugins()]);
+    const inventory = pluginInventory(catalog, views.items);
+    if (!reference) return inventory.snapshot;
+    const result = inventory.compare(reference);
+    if (!result.matches && args[1] === '--check') process.exitCode = 2;
+    return result;
+  }
   if (command === 'validate') {
     if (args.length > 1 || args[0]?.startsWith('-') || args[0] === '')
       throw new Error('Usage: hh plugin validate [directory|file.tgz]');

@@ -11,13 +11,13 @@ import { testDirectory } from '../support/test-directory.mjs';
 
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../../packages/client-sdk/dist/cli.js', import.meta.url));
-function commands(cwd, service) {
+function commands(cwd, service, agentId = 'default') {
   return async (...args) => {
     const env = {
       ...process.env,
       HH_URL: service?.url ?? '',
       HH_API_TOKEN: service ? token : '',
-      HH_AGENT_ID: 'default',
+      HH_AGENT_ID: agentId,
     };
     const { stdout } = await exec(process.execPath, [cli, 'plugin', ...args], { cwd, env });
     return JSON.parse(stdout);
@@ -72,6 +72,8 @@ test('CLI manages the generated extension by exact ID without printing private c
   });
   const run = commands(root, service);
   const chat = service.chat();
+  const empty = await run('snapshot');
+  assert.equal(empty.count, 0);
   await chat.installPlugin(name);
   const page = async () =>
     (await chat.pluginUi('desktop')).items.find((item) => item.pluginId === id);
@@ -94,6 +96,20 @@ test('CLI manages the generated extension by exact ID without printing private c
   assert.deepEqual(listed, enabled);
   assert.equal(listed.source, 'npm');
   assert.equal(listed.packageName, name);
+  const snapshot = await run('snapshot');
+  assert.deepEqual(snapshot, {
+    format: 'hi-harness/npm-plugins/v1',
+    count: 1,
+    plugins: [{ id, packageName: name, version: listed.version, desiredEnabled: true }],
+  });
+  await writeFile(join(root, 'before.json'), JSON.stringify(snapshot));
+  assert.equal((await run('diff', 'before.json', '--check')).matches, true);
+  const target = await service.gateway().createAgent('Target assistant');
+  const destination = commands(root, service, target.agentId);
+  assert.deepEqual((await destination('diff', 'before.json')).differences, [
+    { status: 'missing', expected: snapshot.plugins[0] },
+  ]);
+  assert.deepEqual(await destination('snapshot'), empty);
   const details = await run('info', id);
   assert.equal(details.id, id);
   assert.deepEqual(details.grants, ['http:register']);
@@ -102,8 +118,22 @@ test('CLI manages the generated extension by exact ID without printing private c
   assert.ok(details.runtimeApi);
   assert.ok(details.diagnostics.some(({ event }) => event === 'activate'));
   const disabled = await run('disable', id);
+  const diff = await run('diff', 'before.json');
+  assert.deepEqual(diff.differences, [
+    {
+      status: 'changed',
+      expected: snapshot.plugins[0],
+      installed: { ...snapshot.plugins[0], desiredEnabled: false },
+    },
+  ]);
+  await assert.rejects(run('diff', 'before.json', '--check'), (error) => {
+    assert.equal(error.code, 2);
+    assert.deepEqual(JSON.parse(error.stdout), diff);
+    return true;
+  });
+  assert.equal((await run('info', id)).desiredEnabled, false);
   assert.doesNotMatch(
-    JSON.stringify([enabled, listed, details, disabled]),
+    JSON.stringify([enabled, listed, details, disabled, snapshot, diff]),
     /private-value|Hello again|"config":/,
   );
   await chat.revokePluginPermissions(id, ['http:register']);
@@ -114,4 +144,15 @@ test('CLI manages the generated extension by exact ID without printing private c
   assert.deepEqual(revoked.revoked, ['http:register']);
   await assert.rejects(run('enable', id), /403 forbidden/);
   assert.equal(await page(), undefined);
+});
+
+test('invalid plugin snapshots fail locally without contacting the gateway', async () => {
+  const root = await testDirectory('hh-snapshots-');
+  const run = commands(root);
+  await writeFile(join(root, 'partial.json'), '{"private-value":');
+  await writeFile(join(root, 'large.json'), ' '.repeat(512 * 1024 + 1));
+  await assert.rejects(run('snapshot', '--check'), /Usage: hh plugin snapshot/);
+  await assert.rejects(run('diff', 'partial.json', '--apply'), /Usage: hh plugin diff/);
+  await assert.rejects(run('diff', 'partial.json'), /Invalid or incomplete plugin snapshot/);
+  await assert.rejects(run('diff', 'large.json'), /512 KiB/);
 });

@@ -665,6 +665,9 @@ importers:
       '@hi-harness/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@hi-harness/fs':
+        specifier: workspace:*
+        version: link:../fs
       '@hi-harness/plugin-sdk':
         specifier: workspace:*
         version: link:../plugin-sdk
