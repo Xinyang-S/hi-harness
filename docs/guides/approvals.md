@@ -22,6 +22,12 @@ Read the tool, command or file target before approving. Pi’s ask mode can requ
 
 On macOS and Windows, open the pet panel to review a short command or an app control request. For a command, **Approve once** allows that command only. For app control, it allows viewing and controlling the named app until the current run ends. Choose **Review request** to open the conversation for details, other permission options, or a request that needs more input.
 
+## Allow an app for 15 minutes
+
+When Codex asks to view and control an app in Desktop chat, check the app name first. If the request supports saved permissions, **Allow for 15 minutes** covers the current run and later runs that request the same app through the same service during that window. Access is specific to the account, assistant and Runtime profile. Choose **Allow once** to limit access to this run, or **Deny** to decline.
+
+In **Connections → Local app permissions**, check the expiry time or revoke access early. The Runtime checks the deadline when a new run first requests the app. Restarting the Runtime or using the app again does not extend the deadline. Expiry and revocation leave already approved runs running. Interrupt the active run separately to stop it.
+
 ## Escalate unanswered approvals with urgent phone calls
 
 Urgent phone calls are off by default. When you are away from your computer, you can configure hi harness to call your verified phone number if an approval sits unanswered past a delay or when you ask to be called for a specific urgent alert.

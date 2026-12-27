@@ -67,7 +67,7 @@ ChatClient 提供 pluginCatalog/plugins/configurePlugin/setPluginEnabled/pluginU
 
 `goals(cursor?)` 支持完整分页；`followGoal({title, description, rules})` 经 POST /v1/goals 创建持续关注目标。所有权、ongoing 类型和主聊归属由宿主绑定；调用本身不启动模型或执行，未知结果不自动重试。
 
-respondApproval 支持 allow-always，仅用于支持长期授权的 Computer Use 应用访问请求。computerUseApps / revokeComputerUseApp 读取、撤销当前身份的已保存授权；不提供直接新增授权的接口，不自动重试。
+对于允许保存权限的 Computer Use 应用请求，`respondApproval` 支持 `allow-always`。当请求包含 `timedAccess: true` 时，还可使用 `respondApproval(conversationId, approvalId, 'allow-15-minutes', runId)` 授权后续 15 分钟内的新执行。运行编号必须与当前待审批请求相符。computerUseApps / revokeComputerUseApp 读取、撤销当前身份的已保存授权；不提供直接新增授权的接口，不自动重试。
 通过相同可信 Transport 访问，客户端不持有渠道 Token、不自动重发开始跟进操作。同次失败重试复用原值，重新开始生成新值。
 
 chat.send 的可选第四参数 displayText 用于界面投影；text 始终携带完整执行输入。

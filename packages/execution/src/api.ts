@@ -39,7 +39,7 @@ export interface ExecutionService {
     context: RequestContext,
     runId: string,
     approvalId: string,
-    decision: 'allow' | 'deny' | 'allow-always',
+    decision: import('@hi-harness/contracts').RuntimeApprovalDecision,
   ): Promise<void>;
   isIdle(): boolean;
   close(): Promise<void>;

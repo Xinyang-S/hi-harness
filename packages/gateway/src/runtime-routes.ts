@@ -1790,7 +1790,14 @@ export async function routeRuntime(
   }
   if (parts[3] === 'approvals') {
     const v = await input();
-    if (v.decision !== 'allow' && v.decision !== 'deny' && v.decision !== 'allow-always')
+    if (
+      v.decision !== 'allow' &&
+      v.decision !== 'deny' &&
+      v.decision !== 'allow-always' &&
+      v.decision !== 'allow-15-minutes'
+    )
+      throw new ChannelError('invalid_input');
+    if (v.decision === 'allow-15-minutes' && v.runId === undefined)
       throw new ChannelError('invalid_input');
     await conversations.respondApproval(
       context,

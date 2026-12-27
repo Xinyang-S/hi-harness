@@ -966,9 +966,14 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
     respondApproval: async (
       id: string,
       approvalId: string,
-      decision: 'allow' | 'deny' | 'allow-always',
+      decision: import('@hi-harness/contracts').RuntimeApprovalDecision,
+      runId?: string,
     ) => {
-      await request(path(id) + '/approvals', 'POST', { approvalId, decision });
+      await request(path(id) + '/approvals', 'POST', {
+        approvalId,
+        decision,
+        ...(runId !== undefined && { runId }),
+      });
     },
     event: (id: string) =>
       request<import('@hi-harness/contracts').EventRecord>('/v1/events/' + encodeURIComponent(id)),

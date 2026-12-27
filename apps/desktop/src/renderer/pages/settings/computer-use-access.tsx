@@ -1,5 +1,5 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
-import { t } from '../../i18n/locale.js';
+import { desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useState } from 'react';
 import type { ComputerUseAppGrant } from '@hi-harness/contracts';
@@ -11,14 +11,22 @@ export function ComputerUseAccessPanel() {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [revoking, setRevoking] = useState('');
+  const [revision, refresh] = useState(0);
   useEffect(() => {
+    if (revoking) return;
     let active = true;
+    let timer: number | undefined;
     void client
       .computerUseApps()
       .then((items) => {
         if (active) {
           setGrants(items);
           setLoaded(true);
+          let next = Infinity;
+          for (const item of items)
+            if (item.remainingMs !== undefined) next = Math.min(next, item.remainingMs);
+          if (Number.isFinite(next))
+            timer = window.setTimeout(() => refresh((n) => n + 1), Math.max(250, next));
         }
       })
       .catch(() => {
@@ -26,8 +34,9 @@ export function ComputerUseAccessPanel() {
       });
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [revision, revoking]);
   async function revoke(id: string) {
     if (revoking) return;
     setRevoking(id);
@@ -71,7 +80,23 @@ export function ComputerUseAccessPanel() {
               <SettingsFormCopy
                 className="settings-list-copy"
                 label={grant.appName}
-                description={t('settings.computerUseAccess.runtime', { profile: grant.profileId })}
+                description={
+                  <>
+                    {t('settings.computerUseAccess.runtime', { profile: grant.profileId })} ·{' '}
+                    {grant.expiresAt ? (
+                      <time dateTime={grant.expiresAt}>
+                        {t('settings.computerUseAccess.until', {
+                          time: new Date(grant.expiresAt).toLocaleString(desktopLanguage(), {
+                            dateStyle: 'short',
+                            timeStyle: 'medium',
+                          }),
+                        })}
+                      </time>
+                    ) : (
+                      t('settings.computerUseAccess.permanent')
+                    )}
+                  </>
+                }
               />
               <button
                 type="button"

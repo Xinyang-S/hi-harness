@@ -1759,13 +1759,15 @@ export const zhCN = {
   'settings.computerUseAccess.revocationUnconfirmed':
     '暂时无法确认撤销结果，请重新打开通用设置查看。',
   'settings.computerUseAccess.computerUseAppPermissions': '本机应用权限',
-  'settings.computerUseAccess.noneAllowed': '暂无长期授权',
+  'settings.computerUseAccess.noneAllowed': '暂无已保存授权',
   'settings.computerUseAccess.allowedCount': '已授权 {count} 项',
   'settings.computerUseAccess.theseAppsAreAlwaysAllowed':
-    'Agent 可直接操作以下应用。撤销后，新的操作需要再次授权。',
+    '到期或撤销后，新执行需要重新授权。已获准的执行可继续到结束。',
   'settings.computerUseAccess.noPersistentPermissionsSelectAlways':
-    '首次使用应用时，选择“始终允许此应用”即可在这里管理授权。',
+    '选择限时或长期授权后，可在这里查看和撤销。',
   'settings.computerUseAccess.runtime': '执行器 · {profile}',
+  'settings.computerUseAccess.until': '{time} 到期',
+  'settings.computerUseAccess.permanent': '长期有效',
   'settings.computerUseAccess.revoking': '正在撤销…',
   'settings.computerUseAccess.revokeAccess': '撤销授权',
   'settings.computerUseAccess.revokeApp': '撤销对 {app} 的授权',
@@ -3656,6 +3658,9 @@ export const zhCN = {
   'desktop.chat.waitingForDecision': '等待你的决定。',
   'desktop.chat.deny': '拒绝',
   'desktop.chat.allowOnce': '仅本次允许',
+  'desktop.chat.allowTimed': '允许 15 分钟',
+  'desktop.chat.timedPermissionHint':
+    '15 分钟内，后续执行也能使用此应用。到期或撤销后，新执行需要重新授权。已获准的执行可继续到结束。',
   'desktop.chat.allowContinue': '授权并继续',
   'desktop.chat.approveOnce': '批准一次',
   'desktop.chat.allowThisApp': '始终允许此应用',
@@ -5968,10 +5973,12 @@ export const en = {
   'settings.computerUseAccess.noneAllowed': 'No saved permissions',
   'settings.computerUseAccess.allowedCount': 'Saved permissions: {count}',
   'settings.computerUseAccess.theseAppsAreAlwaysAllowed':
-    'Your assistant can use these apps. Remove a permission to require approval on future runs.',
+    'New runs ask again after expiry or revocation. A run that already has access can finish.',
   'settings.computerUseAccess.noPersistentPermissionsSelectAlways':
-    'Choose “Always allow” in an app’s permission request to manage its access here.',
+    'Temporary and permanent app permissions appear here.',
   'settings.computerUseAccess.runtime': 'Runtime · {profile}',
+  'settings.computerUseAccess.until': 'Expires {time}',
+  'settings.computerUseAccess.permanent': 'Until revoked',
   'settings.computerUseAccess.revoking': 'Revoking…',
   'settings.computerUseAccess.revokeAccess': 'Revoke access',
   'settings.computerUseAccess.revokeApp': 'Revoke access to {app}',
@@ -8034,6 +8041,9 @@ export const en = {
   'desktop.chat.waitingForDecision': 'Waiting for your decision.',
   'desktop.chat.deny': 'Deny',
   'desktop.chat.allowOnce': 'Allow once',
+  'desktop.chat.allowTimed': 'Allow for 15 minutes',
+  'desktop.chat.timedPermissionHint':
+    'For 15 minutes, later runs can use this app too. After expiry or revocation, new runs ask again. A run that already has access can finish.',
   'desktop.chat.allowContinue': 'Allow and continue',
   'desktop.chat.approveOnce': 'Approve once',
   'desktop.chat.allowThisApp': 'Always allow',

@@ -304,7 +304,7 @@ export interface RuntimeSteerOptions {
   attemptId?: string;
 }
 
-export type RuntimeApprovalDecision = 'allow' | 'deny' | 'allow-always';
+export type RuntimeApprovalDecision = 'allow' | 'deny' | 'allow-always' | 'allow-15-minutes';
 export interface ComputerUseAppGrant {
   id: string;
   profileId: string;
@@ -312,6 +312,9 @@ export interface ComputerUseAppGrant {
   appId: string;
   appName: string;
   createdAt: string;
+  /** Temporary grants only. Computed by the Runtime at read time for clients with different clocks. */
+  expiresAt?: string;
+  remainingMs?: number;
 }
 
 export interface ComputerUseApprovalDetails {
@@ -320,6 +323,7 @@ export interface ComputerUseApprovalDetails {
   appId: string;
   appName: string;
   persistable: boolean;
+  timedAccess?: true;
 }
 export function computerUseApprovalDetails(
   value: JsonValue,
@@ -340,6 +344,7 @@ export function computerUseApprovalDetails(
     appId: details.appId,
     appName: details.appName,
     persistable: details.persistable,
+    ...(details.timedAccess === true && details.persistable && { timedAccess: true as const }),
   };
 }
 

@@ -76,7 +76,7 @@ export interface ConversationExecutionPort {
     context: RequestContext,
     runId: string,
     approvalId: string,
-    decision: 'allow' | 'deny' | 'allow-always',
+    decision: import('@hi-harness/contracts').RuntimeApprovalDecision,
   ): Promise<void>;
   close?(): Promise<void>;
 }

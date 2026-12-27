@@ -602,18 +602,29 @@ export async function createHarnessRuntime(
               reason: event.reason,
             };
             break;
-          case 'approval.requested':
-            runs.get(handle.runId)!.approvals.set(event.request.id, {
-              request: structuredClone(event.request),
+          case 'approval.requested': {
+            const request: RuntimeApproval = structuredClone(event.request);
+            const details = computerUseApprovalDetails(request.details);
+            if (
+              profile.kind === 'codex' &&
+              request.kind === 'tool' &&
+              request.source === 'native' &&
+              details?.persistable &&
+              options.computerUseAccess?.rememberTemporarily
+            )
+              request.details = { ...details, timedAccess: true };
+            runs.get(handle.runId)!.approvals.set(request.id, {
+              request: structuredClone(request),
               deciding: false,
             });
             mapped = {
               ...base,
               type: 'approval_required',
-              approvalRef: event.request.id,
-              request: structuredClone(event.request),
+              approvalRef: request.id,
+              request,
             };
             break;
+          }
           case 'approval.resolved':
             runs.get(handle.runId)!.approvals.delete(event.approvalId);
             mapped = {
@@ -683,35 +694,44 @@ export async function createHarnessRuntime(
       const approvals = runs.get(handle.runId)!.approvals;
       const pending = approvals.get(id);
       if (pending?.deciding) throw new Error('runtime_approval_in_progress');
-      if (decision !== 'allow-always') {
+      if (decision !== 'allow-always' && decision !== 'allow-15-minutes') {
         await sdk.respondApproval(run.id, id, decision);
         return;
       }
-      if (pending?.request.kind === 'command' || pending?.request.kind === 'file-change') {
+      if (
+        decision === 'allow-always' &&
+        (pending?.request.kind === 'command' || pending?.request.kind === 'file-change')
+      ) {
         await sdk.respondApproval(run.id, id, 'allow-session');
         return;
       }
       if (!pending) throw new Error('runtime_approval_not_pending');
       pending.deciding = true;
       try {
-        {
-          const details = computerUseApprovalDetails(pending.request.details);
-          if (
-            profile.kind !== 'codex' ||
-            pending.request.kind !== 'tool' ||
-            pending.request.source !== 'native' ||
-            !details?.persistable ||
-            !options.computerUseAccess
-          )
-            throw new Error('runtime_approval_persistence_not_available');
-          await options.computerUseAccess.remember(trusted, {
-            profileId: profile.profileId,
-            server: details.server,
-            appId: details.appId,
-            appName: details.appName,
-          });
+        const details = computerUseApprovalDetails(pending.request.details);
+        if (
+          profile.kind !== 'codex' ||
+          pending.request.kind !== 'tool' ||
+          pending.request.source !== 'native' ||
+          !details?.persistable ||
+          !options.computerUseAccess
+        ) {
+          if (decision === 'allow-15-minutes')
+            throw new ApplicationError('invalid_request', 'Timed app access is unavailable');
+          throw new Error('runtime_approval_persistence_not_available');
         }
-        await sdk.respondApproval(run.id, id, decision === 'allow-always' ? 'allow' : decision);
+        const grant = {
+          profileId: profile.profileId,
+          server: details.server,
+          appId: details.appId,
+          appName: details.appName,
+        };
+        if (decision === 'allow-15-minutes') {
+          if (!details.timedAccess || !options.computerUseAccess.rememberTemporarily)
+            throw new ApplicationError('invalid_request', 'Timed app access is unavailable');
+          await options.computerUseAccess.rememberTemporarily(trusted, grant);
+        } else await options.computerUseAccess.remember(trusted, grant);
+        await sdk.respondApproval(run.id, id, 'allow');
       } finally {
         pending.deciding = false;
       }

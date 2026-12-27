@@ -151,6 +151,7 @@ import { SchedulesPanel } from '../schedules/schedules.js';
 import { Tabs } from '@heroui/react/tabs';
 import { UserQuestionFlow } from './user-question-flow.js';
 import { steeringStatus } from './steering.js';
+import { AppAccessApproval } from './cards/app-access-approval.js';
 import { ResourceApprovalDetails } from './cards/resource-approval.js';
 import { useRuntimeCatalogs } from '../models/use-runtime-catalogs.js';
 import { useModelFavorites } from '../models/model-favorites.js';
@@ -2438,11 +2439,14 @@ export function ChatView({
     </span>
   );
   const [approvalBusy, setApprovalBusy] = useState(false);
-  async function decide(approvalId: string, decision: 'allow' | 'deny' | 'allow-always') {
+  async function decide(
+    approvalId: string,
+    decision: import('@hi-harness/contracts').RuntimeApprovalDecision,
+  ) {
     if (!chat || approvalBusy) return;
     setApprovalBusy(true);
     try {
-      await client.respondApproval(chat.conversationId, approvalId, decision);
+      await client.respondApproval(chat.conversationId, approvalId, decision, chat.runId);
       subscription.current?.refresh();
     } catch {
       setError(t('desktop.chat.approvalUnconfirmed'));
@@ -3861,7 +3865,17 @@ export function ChatView({
         {pendingApprovals.map((pending) => {
           const computerUseDetails =
             pending.kind === 'tool' ? computerUseApprovalDetails(pending.details) : undefined;
-          const computerUseApp = computerUseDetails?.appName;
+          if (computerUseDetails?.appName)
+            return (
+              <AppAccessApproval
+                key={pending.id}
+                id={pending.id}
+                details={computerUseDetails}
+                busy={approvalBusy}
+                canTimeLimit={pending.source === 'native' && !!chat?.runId}
+                decide={(decision) => void decide(pending.id, decision)}
+              />
+            );
           return (
             <div
               className={
@@ -3875,23 +3889,16 @@ export function ChatView({
             >
               <strong>
                 {pending.kind === 'resource' && <Icon name="shield-alert" />}
-                {computerUseApp
-                  ? t('desktop.chat.allowCodexApp', { app: String(computerUseApp) })
-                  : {
-                      command: t('desktop.chat.allowCommand'),
-                      'file-change': t('desktop.chat.allowEditing'),
-                      tool: t('desktop.chat.allowOperation'),
-                      resource: t('desktop.chat.authorizationRequired'),
-                    }[pending.kind]}
+                {
+                  {
+                    command: t('desktop.chat.allowCommand'),
+                    'file-change': t('desktop.chat.allowEditing'),
+                    tool: t('desktop.chat.allowOperation'),
+                    resource: t('desktop.chat.authorizationRequired'),
+                  }[pending.kind]
+                }
               </strong>
-              {computerUseApp ? (
-                <p>
-                  {t('desktop.chat.oncePermissionHint')}
-                  {computerUseDetails?.persistable && t('desktop.chat.alwaysPermissionHint')}
-                </p>
-              ) : (
-                <ApprovalDetails kind={pending.kind} details={pending.details} />
-              )}
+              <ApprovalDetails kind={pending.kind} details={pending.details} />
               {pending.kind !== 'resource' && (
                 <p>
                   {pending.continuation === 'native-followup'
@@ -3907,25 +3914,14 @@ export function ChatView({
                 {t('desktop.chat.deny')}
               </button>
               <button
-                className={computerUseApp ? 'pill' : 'pill primary'}
+                className="pill primary"
                 disabled={approvalBusy}
                 onClick={() => void decide(pending.id, 'allow')}
               >
-                {computerUseApp
-                  ? t('desktop.chat.allowOnce')
-                  : pending.kind === 'resource'
-                    ? t('desktop.chat.allowContinue')
-                    : t('desktop.chat.approveOnce')}
+                {pending.kind === 'resource'
+                  ? t('desktop.chat.allowContinue')
+                  : t('desktop.chat.approveOnce')}
               </button>
-              {computerUseDetails?.persistable && (
-                <button
-                  className="pill primary"
-                  disabled={approvalBusy}
-                  onClick={() => void decide(pending.id, 'allow-always')}
-                >
-                  {t('desktop.chat.allowThisApp')}
-                </button>
-              )}
               {(pending.kind === 'command' || pending.kind === 'file-change') && (
                 <button
                   className="pill primary"

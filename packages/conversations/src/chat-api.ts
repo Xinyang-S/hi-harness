@@ -165,7 +165,7 @@ export interface ChatService {
     context: RequestContext,
     conversationId: string,
     approvalId: string,
-    decision: 'allow' | 'deny' | 'allow-always',
+    decision: import('@hi-harness/contracts').RuntimeApprovalDecision,
     expectedRunId?: string,
   ): Promise<void>;
   close(): Promise<void>;
