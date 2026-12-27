@@ -35,6 +35,8 @@ import { Composer, type PendingAttachmentChip } from './Composer';
 import { MessageList, type MessageListHandle } from './MessageList';
 import { PermissionPickerSheet } from './PermissionPickerSheet';
 import { RunStepsBottomSheet } from './RunStepsTimeline';
+import { RecallSheet } from './RecallSheet';
+import { appendCorrection, memoryItems, sameRecall } from './run-recall';
 import { ReferenceChatSheet } from './SidechatSheets';
 import {
   derivePendingApprovals,
@@ -44,6 +46,7 @@ import {
   formatDetailedTime,
   harnessSubtitle,
   visibleChatMessages,
+  snapshotMatchesTarget,
 } from './chat-projection';
 
 export type { PendingAttachmentChip } from './Composer';
@@ -79,7 +82,8 @@ export function LiveChatScreen({
 }) {
   const { theme } = useTheme();
   const { t } = useLocale();
-  const { session, isOfflineBrowsing, isNetworkOnline, retryLastConnection } = useConnection();
+  const { session, appState, isOfflineBrowsing, isNetworkOnline, retryLastConnection } =
+    useConnection();
   const {
     client,
     target,
@@ -114,6 +118,9 @@ export function LiveChatScreen({
 
   const messageListRef = useRef<MessageListHandle>(null);
   const [actionMessage, setActionMessage] = useState<ChatMessage | null>(null);
+  const [recall, setRecall] = useState<{ message: ChatMessage; conversationId: string } | null>(
+    null,
+  );
   const [activeQuote, setActiveQuote] = useState<{
     input: MessageQuoteInput;
     previewText: string;
@@ -225,6 +232,29 @@ export function LiveChatScreen({
   }, [loadingRunDetail, stepsRunId, stepsConversationId, fetchRunDetail]);
 
   const conversationId = snapshot?.conversationId;
+  const main = target.kind === 'main' && snapshot && snapshotMatchesTarget(target, snapshot);
+  const recalled = useMemo(() => {
+    if (!recall || !main || recall.conversationId !== conversationId) return null;
+    const current = visibleMessages.find((message) => message.id === recall.message.id);
+    return sameRecall(recall.message, current) ? memoryItems(recall.message) : null;
+  }, [recall, main, conversationId, visibleMessages]);
+  useEffect(() => {
+    if (recall && !recalled) setRecall(null);
+  }, [recall, recalled]);
+  const addCorrection = (body: string) => {
+    if (
+      !main ||
+      !session ||
+      !appState.isEpochCurrent(session.epoch) ||
+      readOnly ||
+      isOfflineBrowsing ||
+      submittingComposer
+    )
+      return false;
+    setDraft(appendCorrection(appState.getDraft('main'), body));
+    showToast(t('recall.added'));
+    return true;
+  };
   const showArtifact = useCallback(
     (artifact: ConversationArtifact) => {
       if (conversationId) onOpenArtifact?.(conversationId, artifact);
@@ -244,6 +274,7 @@ export function LiveChatScreen({
     !covered &&
     !imageOpen &&
     !actionMessage &&
+    !recalled &&
     !addSheetOpen &&
     !refSheetOpen &&
     !optionsSheetOpen &&
@@ -498,6 +529,11 @@ export function LiveChatScreen({
                   .finally(() => setSubmittingInput(false));
               }}
               onLongPressMessage={readOnly ? undefined : setActionMessage}
+              onOpenRecall={
+                main && conversationId
+                  ? (message) => setRecall({ message, conversationId })
+                  : undefined
+              }
               onCopyMessage={(msg) => {
                 void Clipboard.setStringAsync(msg.text);
                 showToast(t('chat.copied'));
@@ -559,6 +595,14 @@ export function LiveChatScreen({
           onSend={() => void handleSend()}
           onSteer={() => void handleSteer()}
           onStop={() => void handleStop()}
+        />
+      )}
+
+      {recalled && (
+        <RecallSheet
+          items={recalled}
+          onClose={() => setRecall(null)}
+          onAppend={!session || readOnly || isOfflineBrowsing ? undefined : addCorrection}
         />
       )}
 

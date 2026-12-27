@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Inspect recalled memories on your phone
+
+In Main, tap the memory count under a reply to inspect the excerpts available to the assistant at the time. Search by text, source or date. These excerpts can differ from the current saved memory.
+
+To suggest a correction, open an excerpt and tap **Draft a correction**. Write what changed. Quoting the original excerpt is optional and off by default. Review the text and tap **Append to draft**. The text follows any existing message. You can still edit it before sending. This action does not update memory directly. Cached replies can be inspected in offline browsing mode.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.

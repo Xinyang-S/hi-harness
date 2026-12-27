@@ -81,6 +81,7 @@ export function MessageList({
   submittingInput = false,
   onSubmitUserInput,
   onLongPressMessage,
+  onOpenRecall,
   onCopyMessage,
   onOpenArtifact,
   onViewSteps,
@@ -114,6 +115,7 @@ export function MessageList({
   submittingInput?: boolean;
   onSubmitUserInput?: (runId: string, requestId: string, answers: RuntimeUserInputAnswers) => void;
   onLongPressMessage?: ((message: ChatMessage) => void) | undefined;
+  onOpenRecall?: ((message: ChatMessage) => void) | undefined;
   onCopyMessage?: ((message: ChatMessage) => void) | undefined;
   onOpenArtifact?: ((artifact: ConversationArtifact) => void) | undefined;
   onViewSteps?: ((runId?: string, conversationId?: string) => void) | undefined;
@@ -344,6 +346,7 @@ export function MessageList({
               onViewSteps={viewSteps}
               onCopy={onCopyMessage ? () => onCopyMessage(msg) : undefined}
               onLongPressMessage={onLongPressMessage}
+              onOpenRecall={onOpenRecall}
             />
           );
         })}

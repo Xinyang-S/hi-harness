@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import type {
   ChatMessage,
@@ -16,6 +16,7 @@ import { MessageAttachmentsRow } from './AttachmentView';
 import { ChatMarkdown } from './ChatMarkdown';
 import type { ChatImageScope } from './image-viewport';
 import { formatShortTime } from './chat-projection';
+import { memoryItems } from './run-recall';
 
 export interface OptimisticUserMessageItem {
   readonly clientMessageId: string;
@@ -154,6 +155,7 @@ export function AssistantMessage({
   onViewSteps,
   onCopy,
   onLongPressMessage,
+  onOpenRecall,
 }: {
   message: ChatMessage;
   imageScope?: ChatImageScope | undefined;
@@ -166,12 +168,17 @@ export function AssistantMessage({
   onViewSteps?: (() => void) | undefined;
   onCopy?: (() => void) | undefined;
   onLongPressMessage?: ((message: ChatMessage) => void) | undefined;
+  onOpenRecall?: ((message: ChatMessage) => void) | undefined;
 }) {
   const showActions = useCallback(
     () => onLongPressMessage?.(message),
     [message, onLongPressMessage],
   );
   const onLongPress = onLongPressMessage ? showActions : undefined;
+  const memoryCount = useMemo(
+    () => (message.recalledMemories?.length ? memoryItems(message).length : 0),
+    [message],
+  );
   const { theme } = useTheme();
   const { t } = useLocale();
 
@@ -252,6 +259,24 @@ export function AssistantMessage({
         </View>
       ) : null}
 
+      {memoryCount > 0 && onOpenRecall && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onOpenRecall(message)}
+          style={({ pressed }) => [
+            styles.recall,
+            { backgroundColor: theme.colors.surfaceSubtle, opacity: pressed ? 0.65 : 1 },
+          ]}
+        >
+          <MobileIcon name="history" size={15} color={theme.colors.inkSecondary} />
+          <Text
+            style={[theme.typography.subtext, { color: theme.colors.inkSecondary, flexShrink: 1 }]}
+          >
+            {t(memoryCount === 1 ? 'recall.one' : 'recall.many', { count: String(memoryCount) })}
+          </Text>
+          <MobileIcon name="chevron-right" size={14} color={theme.colors.inkMuted} />
+        </Pressable>
+      )}
       <View style={[styles.assistantFooter, { marginTop: theme.spacing.xxs }]}>
         <View style={[styles.assistantFooterLeft, { gap: theme.spacing.sm }]}>
           <StatusLabel tone="success" label={t('chat.completed')} />
@@ -522,6 +547,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  recall: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 42,
+    paddingHorizontal: 12,
+    borderRadius: 12,
   },
   assistantFooterLeft: {
     flexDirection: 'row',
