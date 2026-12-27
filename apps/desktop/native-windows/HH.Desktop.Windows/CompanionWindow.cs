@@ -521,6 +521,10 @@ internal sealed partial class CompanionWindow : Window
                 // Only a confirmed foreground conversation marks its items seen.
                 OpenMainWindow(PetPage.MainChat, item, identity);
             };
+            if (identity != null && PetFollowups.CanSchedule(item)) {
+                rows.Children.Add(ItemCard(new StackPanel { Children = { message, FollowupActions(identity, item) } }));
+                continue;
+            }
             if (!isApproval) { rows.Children.Add(message); continue; }
             var card = new StackPanel();
             var review = PanelText(main.PetText("pet.review") + " ↗", 12, FontWeights.Medium, Brushes.SteelBlue);
@@ -729,7 +733,9 @@ internal sealed partial class CompanionWindow : Window
         snapshot = next;
         if (covered && IsVisible && !Covered()) Restart();
         var items = next?.GetProperty("items");
+        var pending = followups.Count;
         UpdateBubble(next, notify);
+        changed |= pending != followups.Count;
         if (changed && surface is PetSurface.Inbox or PetSurface.Stack) RenderPanel();
         int unreadCount = items?.EnumerateArray().Count(i => !pets.IsSeen(i)) ?? 0;
         unread.Text = unreadCount > 99 ? "99+" : unreadCount.ToString();

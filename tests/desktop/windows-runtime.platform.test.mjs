@@ -116,6 +116,7 @@ test(
 
 for (const [feature, description] of [
   ['Chat', 'submits to Main Chat once and isolates unconfirmed retries'],
+  ['Followups', 'shows a requested reminder only for a matching unread reply on a fresh poll'],
   ['Bubble', 'respects notification channels and never replays or bypasses a claim'],
   ['Outputs', 'skips old outputs on reconnect and sends receipts only for claimed items'],
   ['Approval', 'limits one-time approval to fully displayed native requests'],
@@ -140,7 +141,7 @@ for (const [feature, description] of [
         'apps/desktop/native-windows/HH.Desktop.Windows/PetPresentation.cs',
         join(dir, 'PetPresentation.cs'),
       );
-    if (feature === 'Outputs' || feature === 'Bubble')
+    if (feature === 'Outputs' || feature === 'Bubble' || feature === 'Followups')
       await copyFile(
         'apps/desktop/native-windows/HH.Desktop.Windows/PetSnapshot.cs',
         join(dir, 'PetSnapshot.cs'),

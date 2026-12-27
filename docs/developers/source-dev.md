@@ -132,6 +132,10 @@ On a fresh public install, **Settings → Pets** should list only hi. Import ano
 
 On macOS and Windows, hover over the pet. Check that the pencil and bell appear, with an unread count on the bell only when there are unread items. Click the bell to see all messages and pending requests. When connected with no messages, pending requests, or work, check that the bell opens Main Chat directly without an empty popup. A seen approval that still needs action should remain in the list. Right-click the pet to check usage and notification settings.
 
+On Windows, open the bell and choose **15 min** or **1 hour** under an unread reply. Check the reminder time and try **Cancel**. With the pet visible, the inbox closed and the main window in the background, a due reminder opens a generic bubble linking back to the reply. This local reminder leaves the original task and delivery receipts alone. No reminder is available for approvals or failures.
+
+Read the reply elsewhere and confirm its reminder disappears. Reconnect during a delay and confirm the pet checks for the same unread reply before reminding you. If disconnected, muted or in the foreground, the pet waits up to 15 minutes past the due time. Closing the pet, quitting the app or signing out clears pending reminders.
+
 Click the pencil or the pet to open the input bar. While a task is running, check that the status and input bar fit on the same display without covering the pet or each other. Press Enter or click Send. Check that Main Chat receives one message, the field clears and you can send another message immediately. Switch windows and check that the input bar closes. An unconfirmed send keeps the draft. Choose **Open Main Chat** from the pet’s context menu or the **+** menu. Check that an unsent draft is still there when you reopen the input bar.
 
 Let two replies arrive while an unrelated request is pending. Click the folded preview. Only the two replies should expand, newest first. Check that the unread count stays the same until you read a message. Click a reply to open its conversation.

@@ -105,6 +105,7 @@ internal sealed partial class CompanionWindow
         timeout.Stop();
         bubblePress.Cancel();
         reminders.Clear();
+        followupKey = null;
         bubbleText.Inlines.Clear();
     }
 
@@ -159,8 +160,10 @@ internal sealed partial class CompanionWindow
         bubbleText.Visibility = bubbleBadge.Visibility = closeBubble.Visibility = Visibility.Visible;
         var (item, preview) = PetBubble.Lead(reminders.Values);
         var action = item.GetProperty("requiresAction").GetBoolean();
-        var copy = PetBubble.ReplyDetails(item, pets.PreviewReplies, preview,
-            InstalledRuntime.AttentionCopy(item, main.PetLanguage).Title);
+        var copy = followupKey == item.GetProperty("key").GetString()
+            ? (Title: main.PetText("pet.followupDue"), Summary: main.PetText("pet.openConversation"))
+            : PetBubble.ReplyDetails(item, pets.PreviewReplies, preview,
+                InstalledRuntime.AttentionCopy(item, main.PetLanguage).Title);
         bubbleStack.Visibility = reminders.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         var title = reminders.Count > 1 ? string.Format(main.PetText("pet.newMessages"), reminders.Count) :
             copy.Title.Length > 0 || copy.Summary.Length > 0 ? copy.Title : main.PetText(action ? "pet.action" : "pet.newReply");
@@ -182,13 +185,27 @@ internal sealed partial class CompanionWindow
     private void UpdateBubble(JsonElement? next, bool notify)
     {
         if (next == null) {
+            followups.TakeDue(pets.Identity, null, pets.IsSeen, DateTimeOffset.UtcNow, false);
             bubbleHistory = new();
             DismissBubble();
             return;
         }
         var fresh = bubbleHistory.Receive(next.Value, notify);
         int before = reminders.Count;
+        if (followupKey is { } key && reminders.TryGetValue(key, out var previous) &&
+            !next.Value.GetProperty("items").EnumerateArray().Any(item => PetFollowups.Matches(previous.Item, item))) {
+            reminders.Remove(key);
+            followupKey = null;
+        }
         var added = PetBubble.UpdateReminders(reminders, next.Value, fresh, pets.IsSeen);
+        if (followupKey != null && !reminders.ContainsKey(followupKey)) followupKey = null;
+        var due = followups.TakeDue(pets.Identity, next, pets.IsSeen, DateTimeOffset.UtcNow,
+            notify && CanRemind && surface == PetSurface.Closed && reminders.Count == 0);
+        if (due is { } reply) {
+            followupKey = reply.GetProperty("key").GetString()!;
+            reminders[followupKey] = (reply, null);
+            added = true;
+        }
         if (before != reminders.Count) bubblePress.Cancel();
         RefreshBubble(added);
     }
