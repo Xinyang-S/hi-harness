@@ -84,6 +84,8 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
     '/v1/chat/references/projects',
     '/v1/plugins/other/http/pair-invite',
     '/v1/plugins/hub-connector/http/pair-invite',
+    '/v1/chat/skills/%E7%A0%94%E7%A9%B6%20Skill/files',
+    '/v1/chat/skills/notes/files',
     '/v1/plugins/direct-lan-connector/http/revoke',
     '/v1/plugins/hub-connector/http/unrelated',
   ]) {
@@ -113,5 +115,18 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
     body: JSON.stringify({}),
   });
   assert.equal(unownedRes.status, 200);
+  for (const [method, path] of [
+    ['POST', '/v1/chat/skills/notes/files?path=other'],
+    ['POST', '/v1/chat/skills/notes/files/extra'],
+    ['POST', '/v1/chat/skills/bad%2Fname/files'],
+  ]) {
+    const blocked = await fetch(owned.base + '/hh-api' + path, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-hh-identity': owned.identity },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    });
+    assert.equal(blocked.status, 403, path);
+  }
+
   assert.equal(seen[0].hostCred, undefined);
 });

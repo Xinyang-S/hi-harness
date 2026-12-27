@@ -94,7 +94,7 @@ function isSkillRoute(method, target) {
   const segments = subpath.split('/');
   return (
     segments.length === 2 &&
-    (segments[1] === 'enabled' || segments[1] === 'delete') &&
+    (segments[1] === 'enabled' || segments[1] === 'delete' || segments[1] === 'files') &&
     validEncodedSkillName(segments[0])
   );
 }
