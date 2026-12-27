@@ -1,0 +1,80 @@
+.artifact-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+}
+.artifact-sheet-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.artifact-sheet .hh-ui-switch {
+  justify-self: start;
+}
+.artifact-sheet-window {
+  max-height: 55vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--hh-control-radius);
+}
+.artifact-sheet-window:focus-visible {
+  box-shadow: var(--hh-focus-ring);
+}
+.artifact-sheet table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  user-select: text;
+  line-height: 1.5;
+}
+.artifact-sheet :is(th, td) {
+  max-width: 20rem;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.artifact-sheet th {
+  position: sticky;
+  background: var(--surface-secondary);
+  font-weight: 600;
+}
+.artifact-sheet thead th {
+  top: 0;
+  z-index: 1;
+}
+.artifact-sheet th span {
+  display: block;
+  max-height: 6em;
+  overflow: auto;
+}
+.artifact-sheet th:first-child {
+  left: 0;
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.artifact-sheet thead th:first-child {
+  z-index: 2;
+}
+.artifact-sheet tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.artifact-sheet tbody tr:hover td {
+  background: var(--surface-secondary);
+}
+.artifact-sheet td em {
+  color: var(--muted);
+  font-size: 12px;
+}

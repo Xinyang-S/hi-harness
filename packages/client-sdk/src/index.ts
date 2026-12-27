@@ -42,6 +42,11 @@ export {
 } from './device.js';
 export { numberFootnoteIdentifiers } from './markdown.js';
 export {
+  parseDelimitedArtifact,
+  filterDelimitedRows,
+  type DelimitedTable,
+} from './delimited-artifact.js';
+export {
   chatInlineImagePath,
   isChatInlineImagePath,
   readChatInlineImage,

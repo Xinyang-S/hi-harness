@@ -20,6 +20,7 @@ import { AppBar, Button, IconButton, MobileIcon } from '../../ui';
 import { MarkdownView } from '../../ui/MarkdownView';
 import { ChatImage } from '../chat/ChatImage';
 import { safeExportFilename } from './export-filename';
+import { TextArtifactPreview } from './TextArtifactPreview';
 
 export function ArtifactPreviewScreen({
   conversationId,
@@ -134,7 +135,7 @@ export function ArtifactPreviewScreen({
           />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {artifact.summary ? (
             <Text style={[styles.summary, { color: theme.colors.inkSecondary }]}>
               {artifact.summary}
@@ -144,16 +145,7 @@ export function ArtifactPreviewScreen({
           {preview.kind === 'markdown' ? (
             <MarkdownView content={preview.content} />
           ) : preview.kind === 'text' ? (
-            <View
-              style={[
-                styles.codeBox,
-                { backgroundColor: theme.colors.surfaceSubtle, borderColor: theme.colors.border },
-              ]}
-            >
-              <Text style={[styles.codeText, { color: theme.colors.inkStrong }]} selectable>
-                {preview.content}
-              </Text>
-            </View>
+            <TextArtifactPreview key={artifact.id} artifact={artifact} content={preview.content} />
           ) : preview.kind === 'image' ? (
             <ChatImage
               image={{
@@ -228,16 +220,6 @@ const styles = StyleSheet.create({
   errorText: { fontSize: 14, textAlign: 'center' },
   scroll: { padding: 20, paddingBottom: 40, gap: 14 },
   summary: { fontSize: 14, lineHeight: 20 },
-  codeBox: {
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  codeText: {
-    fontFamily: 'Courier',
-    fontSize: 12.5,
-    lineHeight: 19,
-  },
   previewImage: {
     width: '100%',
     height: 360,

@@ -49,6 +49,14 @@ For example, send this as the assistant reply to check numbering and task states
 [docs]: https://example.org/guide
 ```
 
+## Inspect CSV and TSV files
+
+Open a CSV or TSV output on desktop or mobile. The desktop preview shows 20 data rows per page. The phone shows one record at a time with its column labels. Filter by text in any data cell and use the arrows or page buttons to browse matches. Record numbers count from 1 in the original file, even for fields that span several lines.
+
+For files with multiple records, the first row supplies column labels. Turn off **First row as headers** to include it in the search. Choose **Source** to read the original text. Filtering does not change the file or what you share.
+
+Both clients use the existing authorized UTF-8 text preview. Quoted delimiters, doubled quotes and multiline fields are supported. Formulas and links stay plain text. Invalid quoting or a table with more than 10,000 records, 128 columns, 100,000 cells or 8,192 UTF-16 code units in one field opens as source.
+
 ## Read a local image in an assistant reply
 
 On desktop, select a file link such as `[Report](weekly.md)` in a reply to preview the current file in the side panel. Relative paths start in the working directory of the original run. Absolute paths and local `file://` links must also stay within that directory. Windows drive paths accept both forward slashes and backslashes. No artifact registration is needed. For imported conversations, the host must verify the working directory before it can preview a file. In Main, Goals and sidechats, opening a file, revealing it, downloading it or adding it to a draft uses the original working directory, even after a fork. Links in run details use that run’s directory. History previews also support standalone links such as `<file:///project/report.md>`. They recheck whether the reply is visible. For locally saved sidechat files, access through a message, artifact or run requires the same principal and delegation as the original run. For an uploaded file in a user message, the desktop checks the attachment ID within the current workspace when you open it or show it in its folder. Leaving the conversation closes the preview. HTTP(S) links open in a sandboxed preview with scripts disabled. Choose **Open original link** for sites that require sign-in or block embedding.

@@ -6,6 +6,7 @@ import { attachmentRequest } from '../attachments.js';
 import { useEffect, useState } from 'react';
 import type { ArtifactPreview, ChatMessage, ConversationArtifact } from '@hi-harness/contracts';
 import { ArtifactMenu } from './artifact-menu.js';
+import { TextArtifactPreview } from './text-artifact-preview.js';
 import { IconButton, Drawer, Icon } from '../../../ui/components.js';
 import type { FileScope, ChatFileSource } from '../../../host/native-channels.js';
 import { FileReference, MessageMarkdown, type MessageLink } from '../messages/message-markdown.js';
@@ -80,16 +81,19 @@ export function ArtifactCards({
 export function ArtifactPreviewContent({
   preview,
   title,
+  source,
   fileScope,
   onOpenImage,
 }: {
   preview: ArtifactPreview;
   title: string;
+  source?: ChatPreview;
   fileScope?: FileScope | undefined;
   onOpenImage?: () => void;
 }) {
   if (preview.kind === 'markdown') return <MessageMarkdown text={preview.content} {...fileScope} />;
-  if (preview.kind === 'text') return <pre className="artifact-text">{preview.content}</pre>;
+  if (preview.kind === 'text')
+    return <TextArtifactPreview source={source ?? { title }} content={preview.content} />;
   if (preview.kind === 'html')
     return (
       <iframe
@@ -298,6 +302,7 @@ export function ArtifactPreviewPanel({
             <FeedbackToast tone="danger">{error}</FeedbackToast>
           ) : preview ? (
             <ArtifactPreviewContent
+              source={artifact}
               preview={preview}
               fileScope={fileScope}
               title={artifact.title}
