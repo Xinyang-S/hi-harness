@@ -102,6 +102,11 @@ struct DesktopLocation {
         return validEncodedSkillName(String(segments[0]))
     }
 
+    static func allowsChannelSendReview(verb: String, path: String) -> Bool {
+        (verb == "GET" || verb == "POST") &&
+            path.range(of: #"\A/v1/connections/[A-Za-z0-9_-]{1,200}/send-reviews\z"#, options: .regularExpression) != nil
+    }
+
     static func allowsHarnessInstallRoute(verb: String, path: String) -> Bool {
         guard path.utf8.count <= 600 else { return false }
         if verb == "GET" {

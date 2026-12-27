@@ -826,6 +826,10 @@ export function desktopAccounts(
           if (
             target !== '/v1/sidechat-title/settings' &&
             !chatImageRequest(request.method, target) &&
+            !(
+              ['GET', 'POST'].includes(request.method) &&
+              /^\/v1\/connections\/[A-Za-z0-9_-]{1,200}\/send-reviews$/.test(target)
+            ) &&
             !browserRoute &&
             !(request.method === 'POST' && target === '/v1/chat/references/projects') &&
             !(
