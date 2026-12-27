@@ -62,6 +62,15 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 - **Direct works on your phone but fails in a browser?** Ask the administrator to check that the browser trusts the certificate and add `https://web.hi-harness.com` to `gateway.allowedOrigins`.
 - **Lost a phone or stopped using a browser?** On your computer, open **Settings → Multi-device → Connected devices**. Click the trash icon on the device row, check its name and click **Revoke access** for each matching entry.
 
+## Navigate a long reply
+
+In a chat reply with 3–200 headings, open **Contents**. Headings inside quotes, lists and code samples stay in their original blocks. A section includes its subheadings through the next heading at the same or a higher level.
+
+- **Phone** · Collapse branches with the minus button or tap a title to read that section. Use **Previous** and **Next** to move in reading order. Close the sheet to return to the original reply.
+- **Web** · Choose a title to reveal the section and move focus there. Fold individual sections by their headings or use **Collapse all** and **Expand all** in the contents. Following a footnote back to its reference reopens the containing section.
+
+These reading controls belong to one reply. They do not change the message or send a new request to the assistant.
+
 ## Advanced settings
 
 For [public Direct access](../developers/source-dev.md#pair-a-device-with-direct-or-hub), expose only the Direct port. Never forward the management port. If an iPhone reports an untrusted certificate, [check the fingerprint](../developers/source-dev.md#trust-an-automatic-direct-certificate-on-iphone). Stop if it differs or you cannot verify it.

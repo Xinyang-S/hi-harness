@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { readChatInlineImage, splitChatInlineImages } from '@hi-harness/client-sdk';
 import { useLocale } from '../../i18n/locale';
@@ -6,6 +6,8 @@ import { useConnection, type ActiveSessionContext } from '../../session/connecti
 import { useTheme } from '../../theme/theme';
 import { ChatImage } from './ChatImage';
 import { MobileIcon } from '../../ui';
+import { ReplyReader } from '../../ui/ReplyReader';
+import { parseMarkdownDocument } from '../../ui/markdown';
 import { MarkdownView } from '../../ui/MarkdownView';
 import { cacheImage, cachedImage } from './image-preview-cache';
 import type { ChatImageScope } from './image-viewport';
@@ -64,13 +66,27 @@ export function ChatMarkdown({
     },
     [conversationId, messageId, viewport, t, theme],
   );
+  const document = useMemo(() => parseMarkdownDocument(content), [content]);
   return (
-    <MarkdownView
-      content={content}
-      renderImages={renderImages}
-      onLongPress={onLongPress}
-      onFile={onFile}
-    />
+    <>
+      <ReplyReader
+        blocks={document.blocks}
+        links={document.links}
+        render={(section) => (
+          <MarkdownView
+            content={{ ...document, blocks: document.blocks.slice(section.index, section.end) }}
+            renderImages={renderImages}
+            onFile={onFile}
+          />
+        )}
+      />
+      <MarkdownView
+        content={document}
+        renderImages={renderImages}
+        onLongPress={onLongPress}
+        onFile={onFile}
+      />
+    </>
   );
 }
 

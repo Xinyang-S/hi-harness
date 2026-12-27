@@ -24,6 +24,12 @@ export {
 } from './chat.js';
 export { createSyncConnection, webSocketTransport } from './sync.js';
 export type { SyncState, SyncSocket, SyncTransport, SyncReceiver } from './sync.js';
+export {
+  replySections,
+  visibleReplySections,
+  type ReplySection,
+  type ReplyHeading,
+} from './reply-sections.js';
 export type { ChatWatchOptions, ChatSubscription } from './chat-sync.js';
 export {
   createDeviceClient,

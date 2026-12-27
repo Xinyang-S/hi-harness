@@ -159,6 +159,7 @@ test('chat renders scoped images in order, loads visible ones and previews cache
       HaiAvatar=NullView,MobileIcon=NullView,StatusLabel=NullView,ListRow=globalThis.chatHost.ListRow,
       AppBottomSheet=({visible,children})=>visible?children:null,
       Button=NullView,TextField=NullView`,
+    './AppBottomSheet': 'export const AppBottomSheet=({visible,children})=>visible?children:null',
     './Icon': 'export const MobileIcon=()=>null',
   };
   const hooks = registerHooks({

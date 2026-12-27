@@ -16,12 +16,14 @@ function PresentedBottomSheet({
   onClose,
   onClosing,
   onBack,
+  scrollKey,
   children,
 }: {
   title: string;
   onClose: () => void;
   onClosing?: (() => void) | undefined;
   onBack?: (() => void) | undefined;
+  scrollKey?: string | number | undefined;
   children: ReactNode;
 }) {
   const { theme } = useTheme();
@@ -87,6 +89,7 @@ function PresentedBottomSheet({
       }}
     >
       <BottomSheetScrollView
+        key={scrollKey}
         contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
         keyboardShouldPersistTaps="handled"
       >
@@ -139,6 +142,7 @@ export function AppBottomSheet({
   onClose,
   onClosing,
   onBack,
+  scrollKey,
   children,
 }: {
   visible: boolean;
@@ -146,11 +150,18 @@ export function AppBottomSheet({
   onClose: () => void;
   onClosing?: (() => void) | undefined;
   onBack?: (() => void) | undefined;
+  scrollKey?: string | number | undefined;
   children: ReactNode;
 }) {
   if (!visible) return null;
   return (
-    <PresentedBottomSheet title={title} onClose={onClose} onClosing={onClosing} onBack={onBack}>
+    <PresentedBottomSheet
+      title={title}
+      onClose={onClose}
+      onClosing={onClosing}
+      onBack={onBack}
+      scrollKey={scrollKey}
+    >
       {children}
     </PresentedBottomSheet>
   );

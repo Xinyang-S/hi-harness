@@ -183,7 +183,7 @@ function TableBlock({
 }
 
 interface MarkdownProps {
-  content: string;
+  content: string | ReturnType<typeof parseMarkdownDocument>;
   compact?: boolean;
   renderImages?: (text: string, renderText: (part: string) => ReactNode) => ReactNode;
   onFile?: ((path: string) => boolean) | undefined;

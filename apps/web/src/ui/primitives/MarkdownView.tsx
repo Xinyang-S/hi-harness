@@ -11,6 +11,7 @@ import {
 } from '@hi-harness/client-sdk';
 import { View } from '../rn.js';
 import { useCopy, useTheme } from '../theme/index.js';
+import { expandSection, sectionPlugin, ReplyContents } from './ReplyContents.js';
 import { Label } from './base.js';
 
 export function CodeBlock({ text }: { text: string }) {
@@ -36,6 +37,7 @@ function componentsFor(prefix: string): Components {
     h2: ({ node: _node, id, ...props }) => (
       <h2 {...props} id={id === 'footnote-label' ? prefix + 'label' : id} />
     ),
+    nav: ReplyContents,
     img: function InlineImage({ src, alt }) {
       const images = useContext(Images);
       const t = useCopy();
@@ -60,6 +62,7 @@ function componentsFor(prefix: string): Components {
               event.preventDefault();
               const target = document.getElementById(href.slice(1));
               if (target) {
+                expandSection(target);
                 target.tabIndex = -1;
                 target.focus({ preventScroll: true });
                 target.scrollIntoView({ block: 'nearest' });
@@ -106,6 +109,7 @@ const MarkdownBody = memo(function MarkdownBody({ source }: { source: string }) 
   return (
     <div className="chat-markdown">
       <Markdown
+        rehypePlugins={[sectionPlugin(prefix)]}
         remarkPlugins={[remarkGfm, remarkCjkFriendly, remarkBreaks, numberFootnoteIdentifiers]}
         remarkRehypeOptions={{
           clobberPrefix: prefix,

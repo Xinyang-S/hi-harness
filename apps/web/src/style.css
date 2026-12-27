@@ -714,6 +714,57 @@ dd {
 .chat-markdown th {
   background: var(--surfaceSubtle);
 }
+
+.chat-markdown .reply-contents {
+  color: var(--inkMuted);
+  font-size: 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+  padding-bottom: 6px;
+}
+.reply-contents summary,
+.reply-section > summary {
+  cursor: pointer;
+  color: var(--inkStrong);
+  padding-block: 6px;
+  scroll-margin-block-start: 16px;
+}
+.reply-section > summary :is(h1, h2, h3, h4, h5, h6) {
+  display: inline;
+}
+.reply-section {
+  margin-block: 8px;
+}
+.reply-contents-list {
+  display: grid;
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reply-contents-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reply-contents button {
+  padding: 8px;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.reply-contents button:hover {
+  text-decoration: underline;
+}
+.reply-contents button:focus-visible,
+.reply-contents summary:focus-visible,
+.reply-section > summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
 .chat-markdown > :first-child {
   margin-top: 0;
 }

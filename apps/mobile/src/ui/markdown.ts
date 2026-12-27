@@ -1,5 +1,6 @@
 import { Lexer, Marked, type Links, type MarkedToken, type Token, type Tokens } from 'marked';
 import markedCjkFriendly from 'marked-cjk-friendly';
+import { replySections } from '@hi-harness/client-sdk';
 
 const markdown = new Marked({ gfm: true, breaks: true }, markedCjkFriendly());
 
@@ -104,7 +105,13 @@ function blocksFromTokens(tokens: Token[]): MarkdownBlock[] {
   return blocks;
 }
 
-export function parseMarkdownDocument(source: string) {
+// Reply readers can reuse an already parsed document, including references
+// defined outside the selected section.
+export function parseMarkdownDocument(source: string | ReturnType<typeof parseSource>) {
+  return typeof source === 'string' ? parseSource(source) : source;
+}
+
+function parseSource(source: string) {
   // Keep definitions local to the reply for deferred inline rendering, including
   // references that precede their definition or occur in nested blocks.
   const lexer = new Lexer(markdown.defaults);
@@ -197,6 +204,33 @@ export function tokenizeInline(text: string, links?: Links): InlineToken[] {
   const lexer = new Lexer(markdown.defaults);
   if (links) lexer.tokens.links = links;
   return inlineTokens(lexer.inlineTokens(text));
+}
+
+function titleText(tokens: ReturnType<typeof tokenizeInline>): string {
+  return tokens
+    .map((token) =>
+      'value' in token
+        ? token.value
+        : 'children' in token
+          ? titleText(token.children)
+          : 'label' in token
+            ? titleText(token.label)
+            : '',
+    )
+    .join('');
+}
+
+export function replyOutline(
+  blocks: readonly MarkdownBlock[],
+  links: ReturnType<typeof parseMarkdownDocument>['links'],
+) {
+  const headings = blocks.flatMap((block, index) =>
+    block.type === 'heading' ? [{ index, level: block.level, label: block.text }] : [],
+  );
+  return replySections(headings, blocks.length).map((section) => ({
+    ...section,
+    label: titleText(tokenizeInline(section.label, links)),
+  }));
 }
 
 export function tableColumns(headers: string[], rows: string[][], width: number) {
