@@ -1,0 +1,89 @@
+dialog.drawer.content-dialog.goal-checklist[open] {
+  width: min(640px, var(--hh-dialog-available-width));
+  height: fit-content;
+}
+.goal-checklist > .detail-panel {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  max-height: min(740px, var(--hh-dialog-available-height));
+}
+.goal-checklist-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: var(--hh-font-size-base);
+  padding: 2px 5px 10px;
+}
+.goal-checklist-body p {
+  color: var(--muted);
+  margin: 8px 0 12px;
+  line-height: 1.5;
+}
+.goal-checklist-body ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.goal-checklist-body li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 14px;
+  border-top: 1px solid var(--border);
+}
+.goal-checklist-body li > span,
+.goal-checklist-fields label {
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+.goal-checklist-body li > span[role='alert'] {
+  color: var(--danger);
+}
+.goal-checklist-title,
+.goal-checklist-title label,
+.goal-checklist-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.goal-checklist-title label {
+  flex: none;
+  white-space: nowrap;
+}
+.goal-checklist-title input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.goal-checklist-body textarea {
+  resize: vertical;
+  min-height: 56px;
+}
+.goal-checklist-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+}
+.goal-checklist-fields label {
+  min-width: 0;
+}
+.goal-checklist-fields select {
+  width: 100%;
+  display: block;
+  margin-top: 4px;
+  background: var(--default);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.goal-checklist-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}

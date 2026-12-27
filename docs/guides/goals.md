@@ -22,6 +22,25 @@ An in-progress assistant task shows its current step below the title. For exampl
 
 _Select a task to review its completion criteria. Choose Add task to track another action._
 
+### Import a checklist
+
+On desktop, open an editable goal, go to **Tasks** and choose **Import checklist**. Paste a Markdown list and select **Preview tasks**. Each unfinished item becomes a separate draft. Nested items are listed in order. Indentation does not create a dependency.
+
+```markdown
+- [x] Gather estimates
+- [ ] Review the proposal
+      Check the budget against last month's figures.
+- [ ] Draft a timeline
+```
+
+Here the first item is skipped. The second has a description on the next line. A blank description uses the title. The preview leaves matching titles unchecked, including completed tasks in this goal. Edit the title to include a distinct task. For the timeline, choose the proposal under **Wait for**. Tasks default to you. Change **Assign to** when you want the assistant to take one on.
+
+Review the goal name and selection before creating tasks. Creation can notify the goal. Requests run one at a time. Closing the dialog stops the remaining requests. If a result is unconfirmed, check the goal before trying again. Earlier tasks stay saved.
+
+Paste up to 12,000 characters with up to 20 unfinished items. The preview checks up to 1,000 existing tasks and stops if it cannot read the full list.
+
+### Work across goals
+
 To work across goals, open **Tasks** in the main navigation. Under **Needs my attention**, scroll through pending confirmations and to-do items in one list. Select a status to jump to its group. Hover over a request or focus it with the keyboard to see the available actions. On touchscreens the actions are visible. Select a row again to close its details.
 
 Open a task in **Goals** or **Tasks** to read its related updates, newest first. Select a title or image to open the full update. For your own to-do items, you can ask the assistant for help and review the draft in the goal conversation before sending it. Choose **Mark complete** when the work is finished. If the work is no longer needed, set the status to **Closed** and save. The task stays on record and can be reopened. To remove it, choose **Edit**, then **Delete** and confirm.

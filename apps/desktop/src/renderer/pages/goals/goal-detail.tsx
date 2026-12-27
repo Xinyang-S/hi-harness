@@ -254,6 +254,7 @@ export function GoalTaskPreviewList({
   selectedId,
   onComplete,
   onAdd,
+  importChecklist,
   agentName,
   tasks,
   counts,
@@ -268,6 +269,7 @@ export function GoalTaskPreviewList({
   inline?: boolean;
   selectedId?: string;
   onAdd?: () => void;
+  importChecklist?: import('react').ReactNode;
   onComplete?: (task: Task) => void;
   agentName: string;
   tasks: readonly Task[];
@@ -442,6 +444,7 @@ export function GoalTaskPreviewList({
           {t('desktop.task.add')}
         </button>
       )}
+      {importChecklist}
     </section>
   );
 }

@@ -92,6 +92,7 @@ import {
   GoalTaskPreviewList,
   GoalTasks,
 } from '../pages/goals/goal-detail.js';
+import { GoalChecklistImport } from '../pages/goals/goal-checklist-import.js';
 import { ItemsPage } from '../pages/goals/items-page.js';
 import { WideGoalLayout } from '../pages/goals/goal-heading.js';
 import { GoalActions, GoalDetailFrame, GoalPage } from '../pages/goals/goal-page.js';
@@ -890,6 +891,15 @@ export function GoalRuntimeDetail({
               setAddingTask(true);
             },
             onComplete: setCompleting,
+            importChecklist: (
+              <GoalChecklistImport
+                key={goalId}
+                goal={goal}
+                agentName={agentName}
+                client={client}
+                changed={() => handleTaskChanged()}
+              />
+            ),
           }
         : {})}
     />
