@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { conversationMessageKey } from '../../packages/storage/dist/index.js';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createRuntimeConversationService } from '../../packages/conversations/dist/index.js';
 import { startGateway } from '../../packages/gateway/dist/index.js';
@@ -78,6 +79,193 @@ async function fixture(
     },
   };
 }
+
+async function saveMessages(f, conversationId, messages) {
+  await f.storage.transaction(owner, async (tx) => {
+    for (const [i, fields] of messages.entries()) {
+      const seq = i + 1;
+      await tx.put('conversation-messages', {
+        id: conversationMessageKey(conversationId, seq),
+        expectedRevision: null,
+        value: {
+          messageId: 'msg-' + seq,
+          conversationId,
+          seq,
+          role: 'user',
+          text: '',
+          createdAt: '2026-12-26T01:00:00.000Z',
+          ...fields,
+        },
+      });
+    }
+  });
+}
+
+test('message search returns exact scoped source rows and never opens a native transcript', async (t) => {
+  const sources = [
+    { kind: 'codex', profileId: 'codex' },
+    { kind: 'pi', profileId: 'pi' },
+  ];
+  const f = await fixture(t, { sidechatProfiles: sources });
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      conversations: f.bundle.conversations,
+      services: { conversations: f.bundle.chat },
+      authenticate: async () => owner,
+      status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
+    },
+  );
+  t.after(() => gateway.close());
+  const transport = createGatewayClient({ baseUrl: gateway.url, token: 'isolated-sidechat-test' });
+  const client = createChatClient({
+    request: (path, method = 'GET', body) => transport.request(method, path, body),
+  });
+  const first = await client.createHistoryDraft('codex', 'search-a');
+  const pi = await f.bundle.conversations.create(owner, {
+    clientConversationId: 'search-b',
+    title: 'Search B',
+    historyProfileId: 'pi',
+  });
+  const main = await f.bundle.conversations.main(owner);
+  await client.manageSidechats({ action: 'folder-create', folderId: 'one', name: 'First project' });
+  await client.manageSidechats({
+    action: 'move',
+    folderId: 'one',
+    conversationId: first.conversationId,
+  });
+  await saveMessages(f, first.conversationId, [
+    { text: 'secret instructions', displayText: 'Check [E.42] at startup' },
+    { text: '<system-reminder>[E.42] private</system-reminder>ready' },
+    { role: 'system', text: '[E.42] internal' },
+    { text: '[E.42] hidden', displayText: '' },
+    { role: 'assistant', text: 'read '.repeat(60) + '[e.42] 失败' },
+  ]);
+  await saveMessages(f, pi.conversationId, [{ text: '[E.42] in another project' }]);
+  await saveMessages(f, main.conversationId, [{ text: '[E.42] main chat' }]);
+  const query = '[E.42]';
+  const all = await client.searchSidechatMessages({ query });
+  assert.equal(all.items.length, 3);
+  assert.deepEqual(new Set(all.items.map((row) => row.runtimeKind)), new Set(['codex', 'pi']));
+  assert.doesNotMatch(JSON.stringify(all), /private|secret|internal|hidden|main chat/);
+  assert.equal((await client.searchSidechatMessages({ query: 'secret' })).items.length, 0);
+  const filtered = await client.searchSidechatMessages({ query, folderId: 'one' });
+  assert.deepEqual(
+    filtered.items.map((row) => [row.seq, row.role, row.match]),
+    [
+      [5, 'assistant', '[e.42]'],
+      [1, 'user', '[E.42]'],
+    ],
+  );
+  assert.ok(filtered.items[0].prefix.startsWith('…'));
+  const hit = filtered.items[0];
+  const source = await client.get(hit.conversationId, 1, {
+    paged: true,
+    source: 'conversation',
+    beforeSeq: hit.seq + 1,
+  });
+  assert.equal(source.messageWindow.lastSeq, hit.seq);
+  assert.equal(source.messages[0].id, hit.messageId);
+  assert.ok(source.messages[0].text.endsWith('[e.42] 失败'));
+  assert.equal((await client.searchSidechatMessages({ query, profileId: 'pi' })).items.length, 1);
+  await client.manageSidechats({
+    action: 'archive',
+    conversationId: pi.conversationId,
+    archived: true,
+  });
+  assert.equal((await client.searchSidechatMessages({ query })).items.length, 2);
+  const other = { ...owner, scope: { ...owner.scope, agentId: 'other' } };
+  assert.equal(
+    (await f.bundle.chat.searchSidechatMessages(other, { action: 'search-messages', query })).items
+      .length,
+    0,
+  );
+  sources.shift();
+  assert.equal((await client.searchSidechatMessages({ query })).items.length, 0);
+  assert.deepEqual(f.nativeReads, []);
+});
+
+test('a search cursor crosses chat boundaries without revealing unverified or external sessions', async (t) => {
+  const f = await fixture(t);
+  const wanted = [];
+  for (let i = 0; i < 27; i++) {
+    const { conversationId } = await f.bundle.chat.createHistoryDraft(
+      owner,
+      'codex',
+      'across-' + i,
+    );
+    await saveMessages(f, conversationId, [{ text: 'visible ' + i }]);
+    if (i > 1) wanted.push(conversationId);
+    else
+      await f.storage.transaction(owner, async (tx) => {
+        const row = await tx.get('conversation-views', conversationId);
+        const value = { ...row.value };
+        if (i === 0) value.sidechatOrigin = 'external';
+        else delete value.sidechatOrigin;
+        await tx.put('conversation-views', {
+          id: conversationId,
+          expectedRevision: row.revision,
+          value,
+        });
+      });
+  }
+  const search = (cursor) =>
+    f.bundle.chat.searchSidechatMessages(owner, {
+      action: 'search-messages',
+      query: 'visible',
+      cursor,
+    });
+  const all = [];
+  let page = await search();
+  assert.equal(page.items.length, 20);
+  for (let i = 0; i < 4; i++) {
+    all.push(...page.items.map((hit) => hit.conversationId));
+    if (!page.nextCursor) break;
+    page = await search(page.nextCursor);
+  }
+  assert.equal(page.nextCursor, undefined);
+  assert.deepEqual(all.sort(), wanted.sort());
+  const sparse = await f.bundle.chat.searchSidechatMessages(owner, {
+    action: 'search-messages',
+    query: 'absent',
+  });
+  assert.ok(sparse.nextCursor);
+  assert.ok(sparse.examined <= 24);
+  assert.deepEqual(f.nativeReads, []);
+});
+
+test('search continues past a page with no hits and rechecks archive state on resume', async (t) => {
+  const f = await fixture(t);
+  const { conversationId } = await f.bundle.chat.createHistoryDraft(owner, 'codex', 'paged-search');
+  await saveMessages(
+    f,
+    conversationId,
+    Array.from({ length: 300 }, (_, i) => ({ text: i < 23 ? 'exact' : 'unrelated' })),
+  );
+  const search = (cursor) =>
+    f.bundle.chat.searchSidechatMessages(owner, {
+      action: 'search-messages',
+      query: 'exact',
+      cursor,
+    });
+  const first = await search();
+  assert.equal(first.items.length, 0);
+  assert.equal(first.examined, 256);
+  assert.ok(first.nextCursor);
+  await f.restart();
+  const second = await search(first.nextCursor);
+  assert.equal(second.items.length, 20);
+  assert.ok(second.nextCursor);
+  const third = await search(second.nextCursor);
+  assert.equal(third.nextCursor, undefined);
+  assert.deepEqual(
+    [...second.items, ...third.items].map((row) => row.seq),
+    Array.from({ length: 23 }, (_, i) => 23 - i),
+  );
+  await f.bundle.chat.manageSidechats(owner, { action: 'archive', conversationId, archived: true });
+  assert.equal((await search(second.nextCursor)).items.length, 0);
+  assert.deepEqual(f.nativeReads, []);
+});
 
 test('Gateway exposes only hi harness sidechat management, validates commands, and removes native import routes', async (t) => {
   const f = await fixture(t);
@@ -167,6 +355,13 @@ test('Gateway exposes only hi harness sidechat management, validates commands, a
   assert.equal((await client.sidechats({ limit: 50 })).sessions.length, 1);
   assert.equal((await client.sidechats({ limit: 50, archived: true })).sessions.length, 0);
   for (const body of [
+    { action: 'search-messages', query: '  ' },
+    { action: 'search-messages', query: 'text', accountId: 'other' },
+    {
+      action: 'search-messages',
+      query: 'text',
+      cursor: { id: 'x', createdAt: '', throughSeq: -1 },
+    },
     { action: 'folder-create', folderId: 'x', name: ' ' },
     { action: 'folder-create', folderId: 'x', name: 'X', roots: ['/tmp'] },
     { action: 'folder-create', folderId: 'x', name: 'X', parentId: 12 },

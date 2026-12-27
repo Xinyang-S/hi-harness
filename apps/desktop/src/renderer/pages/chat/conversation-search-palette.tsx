@@ -20,6 +20,7 @@ import {
   type ConversationSearchResult,
   type SearchScope,
 } from './conversation-search.js';
+import { SidechatMessageSearch } from './sidechat-message-search.js';
 import './conversation-search-palette.css';
 
 type Client = ReturnType<typeof createChatClient>;
@@ -64,7 +65,8 @@ export function ConversationSearchPalette({
   onNewSidechat(sources: import('@hi-harness/contracts').SidechatWorkspace['sources']): void;
 }) {
   const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<SearchScope>('all');
+  const [scope, setScope] = useState<SearchScope | 'messages'>('all');
+  const messages = scope === 'messages';
   const [sidechats, setSidechats] = useState<SidechatSummary[]>([]);
   const [sources, setSources] = useState<
     import('@hi-harness/contracts').SidechatWorkspace['sources']
@@ -91,20 +93,28 @@ export function ConversationSearchPalette({
     setRecentState({ query: '', items: [] });
     setMemoryState({ query: '', items: [] });
     setActiveIndex(0);
+    let active = true;
+    setSidechats([]);
+    setSources([]);
+    setFolderNames(new Map());
     const timer = globalThis.setTimeout(() => inputRef.current?.focus(), 20);
     void client
       .sidechats()
       .then((ws) => {
+        if (!active) return;
         setSidechats(ws.sessions);
         setSources(ws.sources);
         setFolderNames(new Map(ws.folders.map((f) => [f.id, f.name])));
       })
       .catch(() => {});
-    return () => globalThis.clearTimeout(timer);
+    return () => {
+      active = false;
+      globalThis.clearTimeout(timer);
+    };
   }, [open, client]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || messages) return;
     const trimmed = query.trim();
     if (!trimmed) {
       setRecentState({ query: '', items: [] });
@@ -144,8 +154,11 @@ export function ConversationSearchPalette({
         setSearching(false);
       });
     }, 150);
-    return () => globalThis.clearTimeout(timer);
-  }, [open, query]);
+    return () => {
+      globalThis.clearTimeout(timer);
+      searchSeq.current++;
+    };
+  }, [open, query, messages]);
 
   const searchCtx = useMemo(
     () => ({ agentName, mainPreview, goals, sidechats, folderNames }),
@@ -212,6 +225,7 @@ export function ConversationSearchPalette({
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter' && event.target !== inputRef.current) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       onClose();
@@ -234,9 +248,31 @@ export function ConversationSearchPalette({
 
   if (!open) return null;
 
-  const scopes: { id: SearchScope; label: string }[] = [
+  if (messages)
+    return createPortal(
+      <div className="conv-search-backdrop" role="presentation" {...backdrop}>
+        <SidechatMessageSearch
+          client={client}
+          initialQuery={query.slice(0, 200)}
+          folders={folderNames}
+          sources={sources}
+          onBack={() => {
+            setScope('all');
+            requestAnimationFrame(() => inputRef.current?.focus());
+          }}
+          onOpen={(id) => {
+            onClose();
+            void onOpenSidechat(id);
+          }}
+        />
+      </div>,
+      document.body,
+    );
+
+  const scopes: { id: SearchScope | 'messages'; label: string }[] = [
     { id: 'all', label: t('desktop.search.scopeAll') },
     { id: 'sidechat', label: t('desktop.search.scopeSidechat') },
+    { id: 'messages', label: t('desktop.textSearch.scope') },
     { id: 'goal', label: t('desktop.search.scopeGoal') },
     { id: 'main', label: t('desktop.search.scopeMain') },
   ];

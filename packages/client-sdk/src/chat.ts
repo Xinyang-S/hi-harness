@@ -526,6 +526,16 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         conversationId,
         messageIds: [...messageIds],
       }),
+    searchSidechatMessages: (
+      input: Omit<import('@hi-harness/contracts').SidechatMessageSearch, 'action'>,
+      signal?: AbortSignal,
+    ) =>
+      request<import('@hi-harness/contracts').SidechatMessagePage>(
+        '/v1/chat/sidechats',
+        'POST',
+        { ...input, action: 'search-messages' },
+        signal ? { signal } : undefined,
+      ),
     forkSidechat: (input: Omit<import('@hi-harness/contracts').ForkSidechatInput, 'action'>) =>
       request<ChatSnapshot>('/v1/chat/sidechats', 'POST', { ...input, action: 'fork' }),
     manageSidechats: (command: import('@hi-harness/contracts').SidechatCommand) =>

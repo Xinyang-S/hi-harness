@@ -40,6 +40,10 @@ export interface ChatService {
     context: RequestContext,
     page?: { limit: number; before?: string; onlyId?: string; archived?: boolean },
   ): Promise<import('@hi-harness/contracts').SidechatWorkspace>;
+  searchSidechatMessages(
+    context: RequestContext,
+    input: import('@hi-harness/contracts').SidechatMessageSearch,
+  ): Promise<import('@hi-harness/contracts').SidechatMessagePage>;
   forkSidechat(
     context: RequestContext,
     input: import('@hi-harness/contracts').ForkSidechatInput,

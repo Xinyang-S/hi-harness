@@ -5,6 +5,40 @@ import type { RuntimeKind } from './runtime.js';
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(120);
 
+const searchCursor = z.strictObject({
+  id,
+  createdAt: z.string().min(1).max(48),
+  /** Present when the next page continues within this side chat. */
+  throughSeq: z.int().nonnegative().optional(),
+});
+export const SidechatMessageSearchSchema = z.strictObject({
+  action: z.literal('search-messages'),
+  query: z.string().trim().min(1).max(200),
+  folderId: id.optional(),
+  profileId: id.optional(),
+  cursor: searchCursor.optional(),
+});
+export type SidechatMessageSearch = z.infer<typeof SidechatMessageSearchSchema>;
+export interface SidechatMessageHit {
+  conversationId: string;
+  title: string;
+  profileId: string;
+  runtimeKind: RuntimeKind;
+  folderId: string | null;
+  messageId: string;
+  seq: number;
+  role: 'user' | 'assistant';
+  createdAt: string;
+  prefix: string;
+  match: string;
+  suffix: string;
+}
+export interface SidechatMessagePage {
+  items: SidechatMessageHit[];
+  examined: number;
+  nextCursor?: z.infer<typeof searchCursor>;
+}
+
 export const ForkSidechatSchema = z.strictObject({
   action: z.literal('fork'),
   conversationId: id,

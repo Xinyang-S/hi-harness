@@ -1,4 +1,5 @@
 import { forkOnce, requireSidechatOwner, verifyForkHistory } from './sidechat-fork.js';
+import { searchSidechatMessages } from './sidechat-message-search.js';
 import { sidechatHandoff } from './sidechat-handoff.js';
 import { sidechatTitleGenerator } from './sidechat-title.js';
 import { extractAttachmentViews } from '@hi-harness/contracts/chat-attachment';
@@ -2990,6 +2991,12 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       const task = forkSidechat(context, input, key).finally(() => pendingForks.delete(scoped));
       pendingForks.set(scoped, task);
       return task;
+    },
+    async searchSidechatMessages(context, input) {
+      const sources = await chat.historySources(context);
+      return options.storage.transaction(context, (tx) =>
+        searchSidechatMessages(tx, sources, input),
+      );
     },
     async sidechats(context, page) {
       const sources = await chat.historySources(context);

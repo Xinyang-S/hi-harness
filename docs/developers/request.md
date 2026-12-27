@@ -61,6 +61,14 @@ Use the Client SDK's `splitChatInlineImages` with the conversation and message I
 
 For an inherited reply in a copied or forked side chat, use the new chat and message IDs. The Runtime resolves the image using the original reply’s workspace and native session. The branch does not duplicate the image file.
 
+## Search saved side chat messages
+
+Press **Ctrl+K** on Windows or **⌘K** on macOS and choose **Messages**. Select a project or Runtime profile to narrow the search. Type a phrase such as `[E.42]` and press **Enter**. The search treats punctuation literally and ignores case. Select a result to read the saved message with the match highlighted. **Esc** returns to the results. **Open side chat** opens the conversation at its usual position.
+
+Desktop sends `POST /v1/chat/sidechats` with `{"action":"search-messages","query":"[E.42]"}` and optional `folderId` and `profileId`. Runtime checks this assistant's unarchived hi harness side chats with a currently available profile, newest chats first. It searches saved user and assistant text without building an index or scanning external sessions. Main Chat, goal chats and records of unverified origin are outside this search.
+
+Each request checks up to 24 chats and 256 messages, returning up to 20 matches. Choose **Search older messages** to continue, even when a page has no matches. API callers pass `nextCursor` as `cursor` with the same query and filters. The preview reads the local conversation page ending at the matched sequence and checks the message ID before showing the original.
+
 ## Track a worker dispatched from Main Chat
 
 Main Chat can call `sidechat_dispatch` with a task such as `{"harness":"codex","title":"Check the build","prompt":"Run the release checks."}`. The Runtime saves the title and queues the prompt before returning `conversationId`, `title`, `harness` and `status`. If the requested harness is missing, the first configured sidechat profile handles the task. Compare `requestedHarness` with `harness` to detect that fallback.

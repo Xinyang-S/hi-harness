@@ -14,6 +14,7 @@ import {
   ApplicationError,
   CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENT_MAX_PER_MESSAGE,
+  SidechatMessageSearchSchema,
   SidechatCommandSchema,
   ForkSidechatSchema,
   SidechatTitleSettingsSchema,
@@ -1331,6 +1332,12 @@ export async function routeRuntime(
   }
   if (url.pathname === '/v1/sidechats' && request.method === 'POST') {
     const body = await input();
+    if (body.action === 'search-messages') {
+      const search = SidechatMessageSearchSchema.safeParse(body);
+      if (!search.success) throw new ChannelError('invalid_input');
+      send(await conversations.searchSidechatMessages(context, search.data));
+      return true;
+    }
     if (body.action === 'fork') {
       const fork = ForkSidechatSchema.safeParse(body);
       if (!fork.success) throw new ChannelError('invalid_input');
