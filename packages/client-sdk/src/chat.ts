@@ -160,6 +160,16 @@ export interface SkillSummary {
 export interface SkillPackage {
   files: { path: string; text: string }[];
 }
+export interface SkillImportReview {
+  name: string;
+  description: string;
+  revision: string;
+  replaces: boolean;
+  disabled: boolean;
+  currentSource?: string;
+  previous?: string;
+  changes: { added: string[]; changed: string[]; removed: string[]; unchanged: string[] };
+}
 type MemoryEntryQuery = {
   cursor?: string;
   text?: string;
@@ -1269,6 +1279,13 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         unchanged: string[];
         failed: { code: string; reason: string }[];
       }>('/v1/chat/skills/' + encodeURIComponent(source) + '-sync', 'POST', {}),
+    reviewSkillImport: (pkg: SkillPackage) =>
+      request<SkillImportReview>('/v1/chat/skills', 'POST', { previewFiles: pkg.files }),
+    installReviewedSkill: (pkg: SkillPackage, expectedRevision: string) =>
+      request<SkillSummary>('/v1/chat/skills', 'POST', {
+        reviewedFiles: pkg.files,
+        expectedRevision,
+      }),
     installSkill: (pkg: SkillPackage) => request<SkillSummary>('/v1/chat/skills', 'POST', pkg),
     deleteSkill: (name: string, source?: string) =>
       request<{ status: 'ok' }>(

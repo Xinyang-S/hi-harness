@@ -178,6 +178,14 @@ Open the user profile in the desktop archive with a test account that has a lear
 
 The editor saves against the original file text. The Runtime preserves the communication language. New memories can be appended without restoring the previous entries. The profile response still includes `profileEntries` for a matching generated section. Use the memory library to inspect sources, correct a record or delete it.
 
+## Review a personal skill import
+
+In **Settings → Skills**, select **Install skill** and choose a folder containing `SKILL.md`, or drop the folder onto the page. The Runtime inspects the selected text files before writing them. Open a file group to view incoming text. Hidden, binary and non-UTF-8 files are skipped. Use up to 200 files and keep the serialized request under 1 MiB.
+
+To verify replacement, import a skill, change its `SKILL.md` and omit a reference file from the second import. Check the two versions side by side and the list of files to remove. Canceling leaves the personal copy untouched. Confirming replaces the entire personal folder, even if you dropped only `SKILL.md`. If the copy changed after review, select the folder again to review the latest changes.
+
+A built-in skill takes precedence over a personal copy with the same name. Personal copies take precedence over synchronized skills. Replacing a personal copy preserves its on/off setting for Main Chat and goals.
+
 ## Desktop analytics
 
 Public production builds initialize Mixpanel on launch and send events to the EU endpoint. The desktop uses a random device ID stored locally. A second account on the same device shares that ID. The app never associates it with a signed-in account. It disables automatic page views, autocapture, session replay and IP-based geolocation.

@@ -1,0 +1,62 @@
+dialog.skill-import-dialog {
+  width: min(810px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+}
+.skill-import-dialog .settings-form-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.skill-import-summary,
+.skill-import-files {
+  display: grid;
+  gap: 6px;
+}
+.skill-import-summary p:first-child {
+  font-weight: 600;
+}
+.skill-import-files details {
+  font-size: 13px;
+}
+.skill-import-files summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.skill-import-files ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0 16px;
+  max-height: 120px;
+  overflow: auto;
+}
+.skill-import-files :is(code, button) {
+  display: block;
+  font: 12px/1.6 monospace;
+  padding: 2px 4px;
+  text-align: left;
+}
+.skill-import-files button {
+  cursor: pointer;
+  color: var(--accent);
+}
+.skill-import-files button:is(:hover, [aria-pressed='true']) {
+  text-decoration: underline;
+}
+.skill-import-contents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+.skill-import-contents h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.skill-import-contents pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 36dvh;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  font: 12px/1.6 monospace;
+}

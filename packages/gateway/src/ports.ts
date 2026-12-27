@@ -188,7 +188,15 @@ export interface GatewaySkills {
   list(context: RequestContext): Promise<JsonValue>;
   read(context: RequestContext, name: string, source?: string): Promise<string>;
   setEnabled(context: RequestContext, name: string, enabled: boolean): Promise<void>;
-  install(context: RequestContext, files: { path: string; text: string }[]): Promise<JsonValue>;
+  reviewImport?(
+    context: RequestContext,
+    files: { path: string; text: string }[],
+  ): Promise<JsonValue>;
+  install(
+    context: RequestContext,
+    files: { path: string; text: string }[],
+    expectedRevision?: string,
+  ): Promise<JsonValue>;
   delete(context: RequestContext, name: string, source?: string): Promise<void>;
   syncedSource?: { id: string; sync(context: RequestContext): Promise<JsonValue> };
 }

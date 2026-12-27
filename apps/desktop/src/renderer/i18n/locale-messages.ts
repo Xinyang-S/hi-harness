@@ -2060,7 +2060,26 @@ export const zhCN = {
   'settings.skills.mainChatAndGoalsAll': '主聊和目标共用 · 不限执行器',
   'settings.skills.skillSettingsApplyToMain':
     '技能开关对主聊和目标都生效。具体工具仍需当前执行器授权。',
-  'settings.skills.dropToInstallTheSkill': '松开即可安装技能',
+  'settings.skills.review.title': '检查技能「{name}」',
+  'settings.skills.review.replace': '替换个人技能',
+  'settings.skills.review.replacing': '替换将覆盖整个同名个人技能文件夹，未包含的旧文件会被移除。',
+  'settings.skills.review.adding': '将在当前助手的个人技能中添加此技能。',
+  'settings.skills.review.identical': '个人技能已包含相同文件，无需替换。',
+  'settings.skills.review.builtin': '同名内置技能优先。个人副本不会生效。',
+  'settings.skills.review.synced': '个人副本将优先于来自「{source}」的同名技能。',
+  'settings.skills.review.enabled': '将在主聊和目标中启用。执行工具仍需相应授权。',
+  'settings.skills.review.disabled': '此技能将在主聊和目标中保持关闭。',
+  'settings.skills.review.previous': '现有 SKILL.md',
+  'settings.skills.review.incoming': '即将导入的 {path}',
+  'settings.skills.review.added': '新增文件（{count}）',
+  'settings.skills.review.changed': '修改文件（{count}）',
+  'settings.skills.review.removed': '将移除的文件（{count}）',
+  'settings.skills.review.unchanged': '未变更文件（{count}）',
+  'settings.skills.review.skipped': '已跳过 {count} 个隐藏、二进制或非 UTF-8 文件。',
+  'settings.skills.review.failed':
+    '无法检查导入内容。请核对 SKILL.md 中的 name 和 description、文件数与大小，并检查运行服务版本。',
+  'settings.skills.review.stale': '检查后技能已变化，未执行替换。请重新选择文件夹。',
+  'settings.skills.dropToInstallTheSkill': '松开即可检查导入内容',
   'settings.skills.syncing': '同步中…',
   'settings.skills.loadingSkills': '正在读取技能…',
   'settings.skills.noMatchingSkills': '没有匹配的技能',
@@ -6292,7 +6311,32 @@ export const en = {
   'settings.skills.mainChatAndGoalsAll': 'Main Chat and goals · All runtimes',
   'settings.skills.skillSettingsApplyToMain':
     'Skill settings apply to Main Chat and goals. Individual tools can still require runtime approval.',
-  'settings.skills.dropToInstallTheSkill': 'Drop to install the skill',
+  'settings.skills.review.title': 'Review skill “{name}”',
+  'settings.skills.review.replace': 'Replace personal skill',
+  'settings.skills.review.replacing':
+    'This will replace the entire personal skill folder. Files missing from the import will be removed.',
+  'settings.skills.review.adding': 'This skill will be added to this assistant’s personal skills.',
+  'settings.skills.review.identical':
+    'The personal copy already has the same files. No changes are needed.',
+  'settings.skills.review.builtin':
+    'A built-in skill with this name takes priority. The personal copy will stay inactive.',
+  'settings.skills.review.synced':
+    'The personal copy will take priority over the skill from {source}.',
+  'settings.skills.review.enabled':
+    'Enabled for Main Chat and goals. Tools still require their own approvals.',
+  'settings.skills.review.disabled': 'This skill will stay disabled in Main Chat and goals.',
+  'settings.skills.review.previous': 'Current SKILL.md',
+  'settings.skills.review.incoming': 'Incoming {path}',
+  'settings.skills.review.added': 'Added files ({count})',
+  'settings.skills.review.changed': 'Changed files ({count})',
+  'settings.skills.review.removed': 'Files to remove ({count})',
+  'settings.skills.review.unchanged': 'Unchanged files ({count})',
+  'settings.skills.review.skipped': 'Skipped hidden, binary or non-UTF-8 files ({count}).',
+  'settings.skills.review.failed':
+    'Could not review this import. Check the name and description in SKILL.md, the file count and size, and your Runtime version.',
+  'settings.skills.review.stale':
+    'The skill changed after review. No files were replaced. Select the folder again.',
+  'settings.skills.dropToInstallTheSkill': 'Drop to review this skill',
   'settings.skills.syncing': 'Syncing…',
   'settings.skills.loadingSkills': 'Loading skills…',
   'settings.skills.noMatchingSkills': 'No matching skills',

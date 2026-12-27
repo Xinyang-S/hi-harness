@@ -7,6 +7,8 @@ import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { SkillPackage, SkillSummary } from '@hi-harness/client-sdk';
 import { client } from '../../host/chat-client.js';
+import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
+import { SkillImportDetails, hasSkillChanges, type SkillImport } from './skill-import-details.js';
 import { Drawer } from '../../ui/components.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
@@ -50,7 +52,9 @@ async function readEntry(entry: FileSystemEntry, path: string): Promise<SkillFil
   }
 }
 
-async function readPackage(sources: SkillFile[]): Promise<SkillPackage | string> {
+async function readPackage(
+  sources: SkillFile[],
+): Promise<{ pkg: SkillPackage; skipped: number } | string> {
   const files: SkillPackage['files'] = [];
   let size = 0;
   for (const { path, file } of sources) {
@@ -71,7 +75,11 @@ async function readPackage(sources: SkillFile[]): Promise<SkillPackage | string>
   }
   if (!files.some((file) => file.path === 'SKILL.md'))
     return t('settings.skills.theFolderIsMissingSkill');
-  return { files };
+  // Leave room for JSON escaping and the confirmation revision before starting a review.
+  const command = JSON.stringify({ reviewedFiles: files, expectedRevision: '0'.repeat(64) });
+  if (new TextEncoder().encode(command).byteLength > maxSkillBytes)
+    return t('settings.skills.skillFilesMustTotal1');
+  return { pkg: { files }, skipped: sources.length - files.length };
 }
 
 function SkillDetail({
@@ -159,6 +167,7 @@ export function SkillsPanel() {
   const [selected, setSelected] = useState<SkillSummary>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pending, setPending] = useState<SkillImport>();
   const [dragging, setDragging] = useState(false);
   const [tab, setTab] = useState<SkillSummary['source']>('workspace');
   const [query, setQuery] = useState('');
@@ -217,27 +226,52 @@ export function SkillsPanel() {
     setNotice('');
     await change(async () => setNotice(await synced.sync(client, setupHost())));
   }
-  async function install(readFiles: () => Promise<SkillFile[]>) {
-    if (busy) return;
+  async function prepareImport(readFiles: () => Promise<SkillFile[]>) {
+    if (busy || pending) return;
     setBusy(true);
     setError('');
-    let pkg: SkillPackage | string;
+    setNotice('');
+    let result: Awaited<ReturnType<typeof readPackage>>;
     try {
-      pkg = await readPackage(await readFiles());
+      result = await readPackage(await readFiles());
     } catch {
       setError(t('settings.skills.couldNotReadFilesChoose'));
       setBusy(false);
       return;
     }
-    if (typeof pkg === 'string') {
-      setError(pkg);
+    if (typeof result === 'string') {
+      setError(result);
       setBusy(false);
       return;
     }
-    await change(
-      () => client.installSkill(pkg),
-      t('settings.skills.installationFailedStartSkillMd'),
-    );
+    try {
+      const review = await client.reviewSkillImport(result.pkg);
+      setPending({ ...result, review });
+    } catch {
+      setError(t('settings.skills.review.failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmImport({ pkg, review }: SkillImport) {
+    if (busy || !hasSkillChanges(review)) return;
+    await change(async () => {
+      try {
+        await client.installReviewedSkill(pkg, review.revision);
+        setTab('workspace');
+        setQuery('');
+      } catch (error) {
+        setError(
+          t(
+            error instanceof Error && error.message === 'conflict'
+              ? 'settings.skills.review.stale'
+              : 'settings.skills.theActionIsUnconfirmedCheck',
+          ),
+        );
+      } finally {
+        setPending(undefined);
+      }
+    });
   }
   function drop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -252,9 +286,9 @@ export function SkillsPanel() {
     const entry = item.webkitGetAsEntry();
     const file = item.getAsFile();
     if (entry?.isDirectory) {
-      void install(() => readEntry(entry, ''));
+      void prepareImport(() => readEntry(entry, ''));
     } else if (file?.name === 'SKILL.md') {
-      void install(async () => [{ path: 'SKILL.md', file }]);
+      void prepareImport(async () => [{ path: 'SKILL.md', file }]);
     } else {
       setError(t('settings.skills.dropASkillFolderOr'));
     }
@@ -331,7 +365,7 @@ export function SkillsPanel() {
                 file,
               }));
               event.currentTarget.value = '';
-              if (sources.length) void install(async () => sources);
+              if (sources.length) void prepareImport(async () => sources);
             }}
           />
         </div>
@@ -439,6 +473,33 @@ export function SkillsPanel() {
           )}
         </Tabs.Panel>
       </Tabs>
+      {pending && (
+        <SettingsFormDialog
+          className="skill-import-dialog"
+          title={t('settings.skills.review.title', { name: pending.review.name })}
+          description={pending.review.description}
+          onClose={() => {
+            if (!busy) setPending(undefined);
+          }}
+          onSubmit={() => confirmImport(pending)}
+          busy={busy}
+          submitDisabled={!hasSkillChanges(pending.review)}
+          {...(pending.review.replaces && { submitVariant: 'danger' as const })}
+          submitLabel={
+            busy ? (
+              <LoadingLabel>{t('settings.skills.working')}</LoadingLabel>
+            ) : (
+              t(
+                pending.review.replaces
+                  ? 'settings.skills.review.replace'
+                  : 'settings.skills.installSkill',
+              )
+            )
+          }
+        >
+          <SkillImportDetails pending={pending} sourceLabel={sourceLabel} />
+        </SettingsFormDialog>
+      )}
       <OverlayPresence>
         {selected && (
           <SkillDetail

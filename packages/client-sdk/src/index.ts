@@ -20,6 +20,7 @@ export {
   type MemoryGenerationModelSelection,
   type MemoryDirectGenerationConfig,
   type SkillSummary,
+  type SkillImportReview,
   type SkillPackage,
 } from './chat.js';
 export { createSyncConnection, webSocketTransport } from './sync.js';

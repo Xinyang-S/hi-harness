@@ -853,7 +853,22 @@ export async function routeRuntime(
       return true;
     }
     if (parts.length === 2 && request.method === 'POST') {
-      const files = (await input()).files;
+      const body = await input();
+      // Older runtimes require 'files'. Neither review nor confirmation can trigger a legacy install.
+      const preview = 'previewFiles' in body;
+      const confirm = 'reviewedFiles' in body;
+      if (
+        (preview || confirm || 'expectedRevision' in body) &&
+        (!skills.reviewImport ||
+          preview === confirm ||
+          (preview
+            ? Object.keys(body).length !== 1
+            : Object.keys(body).length !== 2 ||
+              typeof body.expectedRevision !== 'string' ||
+              !/^[a-f0-9]{64}$/.test(body.expectedRevision)))
+      )
+        throw new ChannelError('invalid_input');
+      const files = preview ? body.previewFiles : confirm ? body.reviewedFiles : body.files;
       if (
         !Array.isArray(files) ||
         files.length === 0 ||
@@ -868,7 +883,19 @@ export async function routeRuntime(
         )
       )
         throw new ChannelError('invalid_input');
-      send(await skills.install(context, files as { path: string; text: string }[]));
+      const entries = files.map((file) => {
+        const { path, text } = file as { path: string; text: string };
+        return { path, text };
+      });
+      send(
+        preview
+          ? await skills.reviewImport!(context, entries)
+          : await skills.install(
+              context,
+              entries,
+              confirm ? (body.expectedRevision as string) : undefined,
+            ),
+      );
       return true;
     }
     if (parts.length === 3 && request.method === 'GET') {

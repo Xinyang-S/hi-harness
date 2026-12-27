@@ -122,6 +122,7 @@ import { createWorkspaceReader } from './workspace-read.js';
 import { createChatAttachmentService } from './chat-attachments.js';
 import {
   deleteSkill,
+  reviewSkillImport,
   installSkill,
   readSkillFile,
   readSkillDocument,
@@ -3128,10 +3129,14 @@ async function startWithProvider(
                             enabled,
                           ),
                         ),
-                      install: async (context, files) =>
+                      reviewImport: async (context, files) =>
+                        skillCall(async () =>
+                          reviewSkillImport((await agents.getDefinition(context)).workspace, files),
+                        ),
+                      install: async (context, files, expectedRevision) =>
                         skillCall(async () => {
                           const workspace = (await agents.getDefinition(context)).workspace;
-                          const skill = await installSkill(workspace, files);
+                          const skill = await installSkill(workspace, files, expectedRevision);
                           return (await skillSummaries(workspace)).find(
                             (item) => item.name === skill.name && item.source === 'workspace',
                           ) as never;
@@ -3624,6 +3629,7 @@ async function skillCall<T>(run: () => Promise<T>): Promise<T> {
     return await run();
   } catch (error) {
     if (!(error instanceof SkillError)) throw error;
+    if (error.code === 'skill_changed') throw new ApplicationError('conflict', error.code);
     throw new ApplicationError(
       error.code === 'skill_not_found' || error.code === 'file_not_found'
         ? 'not_found'

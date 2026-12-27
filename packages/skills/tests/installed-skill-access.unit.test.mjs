@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import {
   deleteSkill,
   enabledSkills,
+  reviewSkillImport,
   installSkill,
   listSkills,
   setSkillEnabled,
@@ -313,4 +314,48 @@ test('Archive 目录发布失败时只撤销同步改动的启停状态', async 
     'old',
     'old-default',
   ]);
+});
+
+test('personal import checks secondary files and preserves the old copy after a staging failure', async (t) => {
+  const workspace = await mkdtemp(join(tmpdir(), 'hh-reviewed-'));
+  t.after(() => rm(workspace, { recursive: true, force: true }));
+  await skill(workspace, 'notes', 'first', { 'docs/stale.md': 'original', guide: 'same' });
+  const folder = join(workspace, 'skills', 'notes');
+  const incoming = [
+    { path: 'SKILL.md', text: '---\nname: notes\ndescription: second\n---\nnew' },
+    { path: 'guide', text: 'same' },
+    { path: 'docs/new.md', text: 'added' },
+  ];
+  await mkdir(join(workspace, 'skills', 'other'));
+  await writeFile(join(workspace, 'skills', 'other', 'SKILL.md'), 'invalid');
+  await assert.rejects(
+    reviewSkillImport(workspace, [
+      { path: 'SKILL.md', text: incoming[0].text.replace('notes', 'other') },
+    ]),
+    { code: 'invalid_package' },
+  );
+  const first = await reviewSkillImport(workspace, incoming);
+  assert.deepEqual(first.changes, {
+    added: ['docs/new.md'],
+    changed: ['SKILL.md'],
+    unchanged: ['guide'],
+    removed: ['docs/stale.md'],
+  });
+  await writeFile(join(folder, 'docs/stale.md'), 'changed outside');
+  await assert.rejects(installSkill(workspace, incoming, first.revision), {
+    code: 'skill_changed',
+  });
+  await assert.rejects(
+    installSkill(workspace, [...incoming, { path: 'guide/sub.md', text: 'fails' }]),
+  );
+  assert.equal(await readFile(join(folder, 'docs/stale.md'), 'utf8'), 'changed outside');
+  assert.match(await readSkillFile(workspace, 'notes'), /first/);
+  assert.equal(
+    (await readdir(join(workspace, 'skills'))).some((path) => path.startsWith('.download-')),
+    false,
+  );
+  const reviewed = await reviewSkillImport(workspace, incoming);
+  await installSkill(workspace, incoming, reviewed.revision);
+  assert.equal(await readSkillFile(workspace, 'notes', 'docs/new.md'), 'added');
+  assert.deepEqual(await readdir(join(folder, 'docs')), ['new.md']);
 });

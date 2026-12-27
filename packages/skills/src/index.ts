@@ -6,6 +6,8 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
 import {
+  acquireStorageFileLock,
+  installPrivateDirectory,
   fileModifiedAt,
   isVisibleDirectoryName,
   listDirectories,
@@ -19,6 +21,8 @@ import {
   WorkspaceReadError,
   writePrivateTextFile,
 } from '@hi-harness/fs';
+
+import { inspectPersonalFiles } from './import-review.js';
 
 export interface Skill {
   name: string;
@@ -486,14 +490,9 @@ async function updateDisabled(workspace: string, update: (disabled: Set<string>)
   }
 }
 
-/**
- * Install a skill package into `<workspace>/skills/<name>/`, replacing a previous copy.
- * The name comes from the SKILL.md frontmatter; files are relative text files.
- */
-export async function installSkill(
-  workspace: string,
-  files: readonly { path: string; text: string }[],
-): Promise<Skill> {
+type PackageFiles = readonly { path: string; text: string }[];
+
+function skillPackage(files: PackageFiles) {
   for (const file of files) checkRelative(file.path);
   if (new Set(files.map((file) => file.path)).size !== files.length)
     throw new SkillError('invalid_package');
@@ -501,17 +500,62 @@ export async function installSkill(
   const meta = main && frontmatter(main.text);
   if (!meta?.['name'] || !name.test(meta['name']) || !meta['description'])
     throw new SkillError('invalid_package');
-  const directory = path.join(workspace, 'skills', meta['name']);
-  try {
-    await removeDirectory(directory);
-    for (const file of files)
-      await writePrivateTextFile(path.join(directory, ...file.path.split('/')), file.text);
-  } finally {
-    await invalidateSkillSummaries(workspace);
+  return { name: meta['name'], description: meta['description'] };
+}
+
+/** Inspect only the named personal directory and the source that would win after import. */
+export async function reviewSkillImport(workspace: string, files: PackageFiles) {
+  const metadata = skillPackage(files);
+  const { name } = metadata;
+  const personal = await inspectPersonalFiles(path.join(workspace, 'skills'), name, files);
+  // Only expose or replace an existing folder if it actually contains this managed skill.
+  if (!personal) throw new SkillError('invalid_package');
+  if (personal.exists) {
+    const previous = personal.previous && frontmatter(personal.previous);
+    if (!previous || previous['name'] !== name || !previous['description'])
+      throw new SkillError('invalid_package');
   }
-  return (await scan(path.join(workspace, 'skills'), 'workspace')).find(
-    (skill) => skill.name === meta['name'],
-  )!;
+  const [current] = await listManagedSkills(workspace, new Set([name]));
+  const disabled = (await disabledSkills(workspace)).includes(name);
+  const review = {
+    ...metadata,
+    replaces: personal.exists,
+    changes: personal.changes,
+    disabled,
+    ...(current && { currentSource: current.source }),
+    ...(personal.previous !== undefined && { previous: personal.previous }),
+  };
+  // Include the proposed contents, ancillary files and source precedence in the confirmation.
+  const revision = createHash('sha256')
+    .update(JSON.stringify([workspace, review, personal.revisions, current?.contentHash, files]))
+    .digest('hex');
+  return { ...review, revision };
+}
+
+/** Stage all text files before replacing an existing personal skill. */
+export async function installSkill(
+  workspace: string,
+  files: PackageFiles,
+  expectedRevision?: string,
+): Promise<Skill> {
+  const { name } = skillPackage(files);
+  const root = path.join(workspace, 'skills');
+  const directory = path.join(root, name);
+  const release = await acquireStorageFileLock(directory);
+  try {
+    await installPrivateDirectory(directory, async (payload) => {
+      for (const file of files)
+        await writePrivateTextFile(path.join(payload, ...file.path.split('/')), file.text);
+      if (expectedRevision !== undefined) {
+        const review = await reviewSkillImport(workspace, files);
+        if (review.revision !== expectedRevision) throw new SkillError('skill_changed');
+      }
+    });
+    await invalidateSkillSummaries(workspace);
+    return (await scan(root, 'workspace', new Set([name])))[0]!;
+  } finally {
+    await release();
+  }
 }
 
 /** Remove a workspace or synced skill and its on/off entry; built-in skills cannot be removed. */
@@ -720,7 +764,12 @@ function startPlacement(
 
 export class SkillError extends Error {
   constructor(
-    readonly code: 'skill_not_found' | 'invalid_path' | 'file_not_found' | 'invalid_package',
+    readonly code:
+      | 'skill_not_found'
+      | 'invalid_path'
+      | 'file_not_found'
+      | 'invalid_package'
+      | 'skill_changed',
   ) {
     super(code);
   }
