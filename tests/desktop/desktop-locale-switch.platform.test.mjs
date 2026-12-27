@@ -57,6 +57,7 @@ onunhandledrejection = e => { document.querySelector('#result').textContent = St
     ['runtime', 'opencode-acp-login'],
     ['runtime', 'opencode-acp-retry'],
     ['runtime', 'opencode-http'],
+    ['chat-outputs', 'navigation'],
     ['opencode-chat', 'selection'],
     ['runtime', 'acp'],
     ['runtime', 'acp-member'],

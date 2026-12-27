@@ -3,6 +3,7 @@ import {
   DshReferenceChat,
   verifyDshReferences,
 } from './dsh-reference-acceptance.jsx';
+import { OutputBrowserAcceptance, verifyOutputBrowser } from './output-browser-acceptance.jsx';
 import { configureAntigravity, verifyAntigravity } from './antigravity-acceptance.js';
 import { configureOpenCodeChat, verifyOpenCodeModelPicker } from './opencode-model-acceptance.js';
 import { ScheduleRuns } from '../src/renderer/pages/schedules/schedule-runs.js';
@@ -370,6 +371,8 @@ function App() {
           )}
           <DshReferenceChat chat={referenceChat} hidden={hidden} />
         </>
+      ) : screen === 'chat-outputs' ? (
+        <OutputBrowserAcceptance />
       ) : screen === 'tasks' ? (
         <ItemsPage
           agentName="Nova"
@@ -900,6 +903,7 @@ async function verify() {
     );
     return;
   }
+  if (screen === 'chat-outputs') return verifyOutputBrowser(waitFor, changeLanguage);
   if (screen === 'preview') {
     const panel = () => root.querySelector('.artifact-preview');
     const toggle = await waitFor(() => root.querySelector('[data-toggle-chat]'));

@@ -49,6 +49,14 @@ For example, send this as the assistant reply to check numbering and task states
 [docs]: https://example.org/guide
 ```
 
+## Find outputs in a desktop chat
+
+Open **Outputs** above the message box to browse the artifacts in its current snapshot. If the chat has none, the button stays hidden. Search titles and summaries, filter by type and change the time order. The list shows 20 results at a time. Two reports can have the same name. Check the date, summary and position in this list to tell them apart.
+
+**With message** limits the list to outputs with a card in the loaded timeline. **Show in chat** focuses that card’s message. If the original message is outside the current window, you can still request a preview. Loading earlier messages can make more links available.
+
+Filtering uses metadata already in the chat. **Preview** requests the selected output through `GET /v1/conversations/:conversationId/artifacts/:artifactId/preview`. The Runtime checks the conversation and current access. A missing file or unavailable preview does not trigger a direct path lookup on your device. Links in message text, uploaded inputs and inline images only appear here if separately registered as outputs.
+
 ## Read a local image in an assistant reply
 
 On desktop, select a file link such as `[Report](weekly.md)` in a reply to preview the current file in the side panel. Relative paths start in the working directory of the original run. Absolute paths and local `file://` links must also stay within that directory. Windows drive paths accept both forward slashes and backslashes. No artifact registration is needed. For imported conversations, the host must verify the working directory before it can preview a file. In Main, Goals and sidechats, opening a file, revealing it, downloading it or adding it to a draft uses the original working directory, even after a fork. Links in run details use that run’s directory. History previews also support standalone links such as `<file:///project/report.md>`. They recheck whether the reply is visible. For locally saved sidechat files, access through a message, artifact or run requires the same principal and delegation as the original run. For an uploaded file in a user message, the desktop checks the attachment ID within the current workspace when you open it or show it in its folder. Leaving the conversation closes the preview. HTTP(S) links open in a sandboxed preview with scripts disabled. Choose **Open original link** for sites that require sign-in or block embedding.

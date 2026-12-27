@@ -62,6 +62,7 @@ import {
 } from './cards/artifact-cards.js';
 import type { PreparedSessionReference } from '@hi-harness/contracts';
 import './cards/artifacts.css';
+import { OutputBrowser } from './cards/output-browser.js';
 import './chat-layout.css';
 import {
   ReferenceComposer,
@@ -984,6 +985,7 @@ export function ChatView({
     [stopping, setStopping] = useState(false),
     [panelTab, setPanelTab] = useState<'runs' | 'schedules' | 'archive'>('runs'),
     [previewSelection, setPreviewSelection] = useState<{
+      scopeKey: string;
       conversationId: string;
       artifact: ChatPreview;
     }>(),
@@ -1913,15 +1915,36 @@ export function ChatView({
       </button>
     ));
   }
-  const artifactRows = artifactsByMessage(
-    rows
-      .filter(({ message }) => !message.card && message.origin !== 'event')
-      .map(({ message }) => message),
-    chat?.artifacts ?? [],
+  const artifactMessages = useMemo(
+    () =>
+      rows
+        .filter(({ message }) => !message.card && message.origin !== 'event')
+        .map(({ message }) => message),
+    [rows],
+  );
+  const artifactRows = useMemo(
+    () => artifactsByMessage(artifactMessages, chat?.artifacts ?? []),
+    [artifactMessages, chat?.artifacts],
   );
   const conversationId = chat?.conversationId;
+  const previewBelongsToChat = useMemo(() => {
+    if (
+      !previewSelection ||
+      previewSelection.scopeKey !== scopeKey ||
+      previewSelection.conversationId !== conversationId
+    )
+      return false;
+    const { artifact } = previewSelection;
+    return (
+      !('id' in artifact) ||
+      chat?.artifacts?.some((item) => item.id === artifact.id && item.runId === artifact.runId)
+    );
+  }, [previewSelection, scopeKey, conversationId, chat?.artifacts]);
+  useLayoutEffect(() => {
+    if (previewSelection && !previewBelongsToChat) setPreviewSelection(undefined);
+  }, [previewSelection, previewBelongsToChat]);
   const selectedArtifact =
-    !messagesHidden && previewSelection && previewSelection.conversationId === conversationId
+    !messagesHidden && previewSelection && previewBelongsToChat
       ? previewSelection.artifact
       : undefined;
   const artifactOpener = useRef<HTMLElement | null>(null);
@@ -1976,10 +1999,10 @@ export function ChatView({
       if (!conversationId) return;
       artifactOpener.current = document.activeElement as HTMLElement | null;
       setRunsOpen(false);
-      setPreviewSelection({ conversationId, artifact });
+      setPreviewSelection({ scopeKey, conversationId, artifact });
       requestAnimationFrame(() => artifactClose.current?.focus());
     },
-    [conversationId],
+    [scopeKey, conversationId],
   );
   const closeArtifact = () => {
     setPreviewSelection(undefined);
@@ -3947,7 +3970,36 @@ export function ChatView({
           />
         ))}
         {composerAccessory}
-        <div className="chat-composer-actions" ref={setComposerActions} />
+        <div className="chat-composer-actions" ref={setComposerActions}>
+          {!messagesHidden && chat && !!chat.artifacts?.length && (
+            <OutputBrowser
+              key={JSON.stringify([scopeKey, chat.conversationId])}
+              conversationId={chat.conversationId}
+              artifacts={chat.artifacts}
+              messages={artifactMessages}
+              cards={artifactRows}
+              preview={(item, button) => {
+                openArtifact(item);
+                artifactOpener.current = button;
+              }}
+              jump={(messageId) => {
+                const version = viewVersion.current;
+                setPreviewSelection(undefined);
+                setRunsOpen(false);
+                requestAnimationFrame(() => {
+                  if (
+                    !mounted.current ||
+                    viewVersion.current !== version ||
+                    chatRef.current?.conversationId !== chat.conversationId
+                  )
+                    return;
+                  if (!messageList.current?.focusMessage(messageId))
+                    setError(t('desktop.outputBrowser.missing'));
+                });
+              }}
+            />
+          )}
+        </div>
         {runtimeFailure === missingAssistant && !editingRuntime && !error && !hidden && (
           <NoAssistantToast
             key={unavailableKey}
