@@ -1397,13 +1397,19 @@ export async function routeRuntime(
   }
   if (request.method === 'POST' && url.pathname === '/v1/history-sessions/create') {
     const value = await input();
-    if (Object.keys(value).some((key) => !['profileId', 'clientConversationId'].includes(key)))
+    if (
+      Object.keys(value).some(
+        (key) => !['profileId', 'clientConversationId', 'permission'].includes(key),
+      ) ||
+      (value.permission !== undefined && value.permission !== 'ask')
+    )
       throw new ChannelError('invalid_input');
     send(
       await conversations.createHistoryDraft(
         context,
         text(value.profileId),
         text(value.clientConversationId),
+        value.permission,
       ),
     );
     return true;

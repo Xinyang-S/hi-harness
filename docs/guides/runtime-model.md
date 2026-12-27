@@ -41,6 +41,12 @@ The picker stays open after a selection. Hover over a model and click a level to
 
 New goals follow the main chat. For example, choosing Pi in the Friday release goal saves that goal’s runtime, model and access settings together. Changing the main chat later leaves that goal’s check-ins and event follow-ups on Pi. Changing just the model, thinking level or access mode also saves an independent choice. A run already in progress keeps its original settings.
 
+## Ask several profiles in parallel
+
+In the desktop side chat list, select **Ask in parallel**. Pick two or three ready profiles that support Ask mode. Write one question and check the selected profiles before sending. Each gets a separate new chat with its default model and the full question. Existing project filters, messages and attachments are outside the request. The profiles may share local files and each run can incur usage.
+
+Choose **Compare side chat replies** to return to the current comparison. It shows an excerpt from the run started by each submission. Open the individual chat to review a request or read the full answer. If delivery is unconfirmed, retry only that entry to reuse its request IDs. Switching assistants, reloading or starting another comparison clears this temporary view. The chats remain in the side chat list.
+
 ## Switch harnesses in a side chat
 
 Start a side chat in the desktop app and ask Codex to analyze a problem. When the turn ends, click the model name by the message box and choose a Claude Code model. Claude Code takes the next message, and the earlier conversation stays in the chat.

@@ -602,10 +602,15 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<{ permission?: import('@hi-harness/contracts').RuntimePermission }>(
         '/v1/runtime-profiles/' + encodeURIComponent(profileId) + '/sidechat-permission',
       ),
-    createHistoryDraft: (profileId: string, clientConversationId: string) =>
+    createHistoryDraft: (
+      profileId: string,
+      clientConversationId: string,
+      options?: { permission: 'ask' },
+    ) =>
       request<ChatSnapshot>('/v1/chat/history-sessions/create', 'POST', {
         profileId,
         clientConversationId,
+        ...(options ? { permission: options.permission } : {}),
       }),
     historySessions: (
       profileId: string,

@@ -19,6 +19,7 @@ import { UiSearchField } from '../../ui/ui-search-field.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { sidechatEmptyCopy } from './sidechat-empty-copy.js';
 import { sidechatDisplayTitle, unreadQuestion, type SeenMessage } from './chat-timeline.js';
+import { ParallelChats } from './parallel-chat-dialog.js';
 import { SidechatCreateMenu } from './sidechat-create-menu.js';
 import {
   ProjectSwitcherPopover,
@@ -1262,6 +1263,14 @@ export function Sidechats({
             />
           </div>
         </div>
+        <ParallelChats
+          key={scopeKey}
+          client={client}
+          sources={workspace?.sources ?? []}
+          visible={visible}
+          guard={navigationGuard}
+          onOpen={onOpen}
+        />
         {(creating || moving || fork.busy) && (
           <p role="status">
             <LoadingLabel>{t('desktop.sidechats.saving')}</LoadingLabel>

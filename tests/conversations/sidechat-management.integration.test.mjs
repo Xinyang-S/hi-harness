@@ -816,3 +816,42 @@ test('rejects a model switch on a bound OpenClaw side chat', async (t) => {
     },
   );
 });
+
+test('parallel chat drafts request Ask mode without changing normal draft defaults', async (t) => {
+  const f = await fixture(t);
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      conversations: f.bundle.conversations,
+      services: { conversations: f.bundle.chat },
+      authenticate: async () => owner,
+      status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
+    },
+  );
+  t.after(() => gateway.close());
+  const transport = createGatewayClient({ baseUrl: gateway.url, token: 'isolated-draft-test' });
+  const client = createChatClient({
+    request: (path, method = 'GET', body) => transport.request(method, path, body),
+  });
+  const sources = (await client.sidechats()).sources;
+  assert.equal(sources.find((p) => p.profileId === 'codex').supportsAsk, true);
+  const before = await client.sidechatPermission('codex');
+  const draft = await client.createHistoryDraft('codex', 'asked', { permission: 'ask' });
+  assert.equal(draft.permission, 'ask');
+  assert.equal(
+    (await client.createHistoryDraft('codex', 'asked', { permission: 'ask' })).conversationId,
+    draft.conversationId,
+  );
+  assert.deepEqual(await client.sidechatPermission('codex'), before);
+  assert.equal((await client.createHistoryDraft('codex', 'normal')).permission, before.permission);
+  for (const permission of ['full', 'auto', null])
+    await assert.rejects(
+      transport.request('POST', '/v1/chat/history-sessions/create', {
+        profileId: 'codex',
+        clientConversationId: 'bad',
+        permission,
+      }),
+      { status: 400 },
+    );
+  assert.equal((await client.sidechats()).sessions.length, 2);
+});

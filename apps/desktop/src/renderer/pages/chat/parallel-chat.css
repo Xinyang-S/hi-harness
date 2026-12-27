@@ -1,0 +1,71 @@
+.parallel-launch {
+  display: block;
+  flex: none;
+  text-align: start;
+  margin-inline: 4px;
+  padding: 6px 10px;
+  font-size: var(--session-list-font-size);
+  color: var(--muted);
+}
+.parallel-launch:is(:hover, :focus-visible) {
+  color: var(--ink);
+}
+.parallel-dialog > .detail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-wrap: anywhere;
+  align-items: stretch;
+}
+.parallel-dialog > .detail-panel > * {
+  flex-shrink: 0;
+}
+.parallel-dialog > .detail-panel > button {
+  align-self: flex-end;
+}
+.parallel-options,
+.parallel-actions {
+  display: flex;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+}
+.parallel-options > * {
+  max-width: 100%;
+}
+.parallel-note,
+.parallel-grid [role='status'] {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.parallel-prompt {
+  white-space: pre-wrap;
+  max-height: 6em;
+  overflow: auto;
+}
+.parallel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 20px;
+}
+.parallel-grid article {
+  min-width: 0;
+  border-top: var(--hh-divider-width) solid var(--line);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.parallel-grid header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.parallel-answer {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.parallel-grid .parallel-actions {
+  margin-top: auto;
+}

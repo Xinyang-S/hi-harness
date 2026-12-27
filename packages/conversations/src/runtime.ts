@@ -2993,6 +2993,9 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     },
     async sidechats(context, page) {
       const sources = await chat.historySources(context);
+      const profiles = new Map(
+        options.runtimes.list(context).map((entry) => [entry.profileId, entry]),
+      );
       const [views, folders] = await Promise.all([
         conversations.sidechatConversations(context, page && { ...page, limit: page.limit + 1 }),
         page?.before || page?.archived ? [] : conversations.sidechatFolders(context),
@@ -3096,7 +3099,12 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           a.conversationId.localeCompare(b.conversationId),
       );
       return {
-        sources: [...sources],
+        sources: sources.map((source) => ({
+          ...source,
+          ...(permissionModes(profiles.get(source.profileId)).includes('ask')
+            ? { supportsAsk: true as const }
+            : {}),
+        })),
         folders,
         sessions,
         pendingOrigins,

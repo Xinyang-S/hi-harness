@@ -83,7 +83,8 @@ export interface SidechatWorkspace {
   pendingOrigins: number;
   folders: SidechatFolder[];
   sessions: SidechatSummary[];
-  sources: { profileId: string; kind: RuntimeKind }[];
+  /** The service can enforce a request for Ask mode when creating this draft. */
+  sources: { profileId: string; kind: RuntimeKind; supportsAsk?: true }[];
 }
 
 /** Desktop sidechat Markdown and file-link offsets use this visible text. */
