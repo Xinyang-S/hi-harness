@@ -71,6 +71,15 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
   ];
   const save = (id: string, patch: Partial<Snapshot>) =>
     chats.set(id, { ...chats.get(id)!, ...patch });
+  const reference = {
+    eventId: 'homepage-review',
+    batchId: 'review-1',
+    title: t('访谈日历', 'Interview calendar'),
+  };
+  const summary = t(
+    '明天的首页走查提前到了上午十点。',
+    'Tomorrow’s homepage review moved to 10 AM.',
+  );
   return {
     async conversations() {
       return conversations;
@@ -121,12 +130,41 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
       ];
     },
     async feed() {
-      return conversations.map((c) => ({
-        title: c.title,
-        summary: answer,
-        conversationId: c.conversationId,
-        createdAt: new Date().toISOString(),
-      }));
+      return [
+        {
+          title: reference.title,
+          summary,
+          createdAt: new Date().toISOString(),
+          reference,
+          seen: true,
+          conversationId: '',
+        },
+        ...conversations.map((c) => ({
+          title: c.title,
+          summary: answer,
+          conversationId: c.conversationId,
+          createdAt: new Date().toISOString(),
+        })),
+      ];
+    },
+    activity: {
+      async ask({ mainId, text, clientMessageId, reference }) {
+        const chat = chats.get(mainId)!;
+        if (!chat.messages.some((message) => message.id === clientMessageId))
+          save(mainId, {
+            messages: [
+              ...chat.messages,
+              {
+                id: clientMessageId,
+                text,
+                role: 'user',
+                createdAt: new Date().toISOString(),
+                eventReference: { eventId: reference.eventId, title: reference.title },
+              },
+            ],
+          });
+        return 'sent';
+      },
     },
   };
 }

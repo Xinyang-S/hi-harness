@@ -1,0 +1,111 @@
+.activity-review {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  width: min(520px, 94vw);
+  max-height: 88dvh;
+  background: var(--canvas);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.activity-review::backdrop {
+  background: rgb(10 14 20 / 46%);
+}
+.activity-heading,
+.activity-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.activity-heading {
+  position: sticky;
+  top: 0;
+  background: var(--canvas);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.activity-heading h2 {
+  font-size: 17px;
+  color: var(--inkStrong);
+  margin: 0;
+}
+.activity-content {
+  padding: 16px;
+}
+.activity-content small {
+  display: block;
+  color: var(--inkMuted);
+}
+.activity-content p {
+  margin: 8px 0;
+}
+.activity-content pre {
+  overflow: auto;
+  white-space: pre-wrap;
+  max-height: 24dvh;
+  background: var(--surfaceSubtle);
+  padding: 10px;
+  border-radius: 10px;
+}
+.activity-content pre {
+  font: 12px/1.6 var(--font-mono);
+  max-height: 40dvh;
+  user-select: text;
+}
+.activity-content details {
+  font-size: 13px;
+  color: var(--inkSecondary);
+}
+.activity-content summary {
+  cursor: pointer;
+  padding: 6px 0;
+  color: var(--inkStrong);
+}
+.activity-review button {
+  border-radius: 9px;
+  background: var(--surfaceSubtle);
+  padding: 8px 10px;
+}
+.activity-review button:hover {
+  background: var(--drawerActive);
+}
+.activity-review button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.activity-content label {
+  display: block;
+  font-weight: 600;
+  color: var(--inkStrong);
+  margin: 12px 0;
+}
+.activity-content textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  color: var(--ink);
+  background: var(--inputBackground);
+  font: inherit;
+  font-weight: 400;
+  font-size: 16px;
+}
+.activity-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.activity-content .activity-send,
+.activity-content .activity-send:hover {
+  background: var(--primaryButton);
+  color: var(--primaryButtonText);
+}
+.activity-content [role='alert'] {
+  color: var(--danger);
+}

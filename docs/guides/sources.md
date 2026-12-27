@@ -24,6 +24,14 @@ Keep **Friday release** active and make a relevant edit. After the next review, 
 
 To use Gemini, select **Use a dedicated model** under **Event handling** in Settings or during setup. Choose **Gemini Decisions** and enter a [Gemini API key](https://aistudio.google.com/apikey). This key is separate from the one used for chat. Keep the default model and endpoint unless you use a trusted proxy. **Test connection** sends a sample and uses a small amount of API quota. After you save, the service can send event context to that endpoint for routing and memory decisions.
 
+## Ask about an activity on the web
+
+In the paired web app, open **Activity** and choose **Ask Main** on an event. Highlight the lines you need and choose **Quote selection**. You can also type or paste an exact excerpt, or use **Quote all** for events up to 4,000 characters. Check **Source IDs** if two events look alike.
+
+Ask a question such as “What should I finish before the new start time?” Review the message and choose **Send to Main chat**. Main chat receives the text shown in the preview and a citation to the event. The original model request stays on the host. **Change excerpt** keeps your question while you adjust the quote.
+
+If delivery is unconfirmed, check Main chat first or use **Retry message** to reuse the original message ID.
+
 ## Stop following
 
 Remove a single document to narrow collection. Disconnect the connector to stop collection for this assistant. To remove the account authorization as well, use the separate revoke action. Other assistants sharing that authorization may need to reconnect.

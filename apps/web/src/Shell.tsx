@@ -1,3 +1,4 @@
+import { ActivityDialog, type ActivitySelection } from './ActivityReference';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApprovalCard,
@@ -296,7 +297,16 @@ function Workspace(
               {page === 'work' ? (
                 <Work api={api} version={version} list={list.data ?? []} open={open} />
               ) : page === 'feed' ? (
-                <Feed api={api} version={version} open={open} />
+                <Feed
+                  api={api}
+                  version={version}
+                  open={open}
+                  mainId={
+                    state === 'unauthorized' || list.error
+                      ? undefined
+                      : list.data?.find((c) => c.purpose === 'main')?.conversationId
+                  }
+                />
               ) : (
                 <Settings {...props} />
               )}
@@ -437,9 +447,19 @@ function Work({
     </>
   );
 }
-function Feed({ api, version, open }: DataProps & { open: (id: string) => void }) {
+function Feed({
+  api,
+  version,
+  open,
+  mainId,
+}: DataProps & { open: (id: string) => void; mainId: string | undefined }) {
   const t = useCopy(),
     result = useRead(api.feed, version);
+  const [selected, select] = useState<ActivitySelection>();
+  const accessible = !!mainId;
+  useEffect(() => {
+    if (!accessible || selected?.mainId !== mainId) select(undefined);
+  }, [accessible, mainId, selected]);
   return (
     <>
       <Feedback {...result} loading={!result.data} />
@@ -452,12 +472,28 @@ function Feed({ api, version, open }: DataProps & { open: (id: string) => void }
           time={new Date(n.createdAt).toLocaleDateString()}
           icon={n.seen ? 'calendar' : 'bell'}
           unread={!n.seen}
-          action={n.conversationId ? t('查看', 'Open') : undefined}
+          action={
+            n.conversationId
+              ? t('查看', 'Open')
+              : accessible && n.reference
+                ? t('追问', 'Ask Main')
+                : undefined
+          }
           onPress={() => {
             if (n.conversationId) open(n.conversationId);
+            else if (accessible && mainId && n.reference)
+              select({
+                reference: n.reference,
+                summary: n.summary,
+                createdAt: n.createdAt,
+                mainId,
+              });
           }}
         />
       ))}
+      {selected && selected.mainId === mainId && (
+        <ActivityDialog api={api} selected={selected} open={open} close={() => select(undefined)} />
+      )}
     </>
   );
 }

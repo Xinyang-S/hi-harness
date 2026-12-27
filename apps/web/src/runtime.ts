@@ -1,3 +1,4 @@
+import { activityClient, activityNotice, type ActivityReference } from './activity-reference.js';
 import type { Connection } from './browser.js';
 import type {
   AgentView,
@@ -33,6 +34,7 @@ export interface WorkItem {
 }
 type Notice = Pick<AttentionItem, 'title' | 'summary' | 'createdAt' | 'conversationId'> & {
   seen?: boolean;
+  reference?: ActivityReference;
 };
 export type Permission = RuntimePermission;
 export type Media = { name: string; path: string; image: boolean };
@@ -188,13 +190,7 @@ export function runtime(connection: Connection, agentId: string) {
         chat.goalUpdates(),
         ingestion.events({ limit: 50 }),
       ]);
-      const events = activity.items.map(({ received: { event, receive_timestamp } }) => ({
-        title: event.client.app,
-        summary: typeof event.body === 'string' ? event.body : JSON.stringify(event.body),
-        createdAt: receive_timestamp,
-        conversationId: '',
-        seen: true,
-      }));
+      const events = activity.items.map(activityNotice);
       return [
         ...notices.items,
         ...events,
@@ -207,6 +203,7 @@ export function runtime(connection: Connection, agentId: string) {
         })),
       ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     },
+    activity: activityClient(chat),
   };
 }
 export type Runtime = Omit<ReturnType<typeof runtime>, 'attachments'> & {
