@@ -25,6 +25,8 @@ hh plugin validate example-hello-harness-0.1.0.tgz
 
 浏览器通过 `get(id, limit, { paged: true })` 与 `watch(..., { paged: true })` 按窗口读取会话。旧页沿用服务端返回的消息序号或原生游标。混合旁聊也可通过 `source: "conversation" | "native"` 单独读取会话记录或原生助手回复。只展示聊天的客户端可设置 `includeEvents: false`，此时初次读取及订阅刷新的 `events` 均返回空数组。
 
+`hh pet list`、`hh pet inspect`、`hh pet import` 和 `hh pet export` 管理账号共享的宠物包。先检查 ZIP，再使用审阅结果中的 `review` 确认导入。示例见[命令行宠物包指南](../../docs/zh/developers/source-dev.md#在命令行审阅和分享宠物包)。
+
 `createChatClient(...).pets()` 读取版本化的可用 Pet 目录；应用本机选择属于桌面原生桥，不是账号 API。
 
 `respondUserInput(conversationId,runId,requestId,answers)` 回答或跳过原生提问，返回 ChatSnapshot；不发送普通聊天、不自动重试。交付状态以 userInputReply.receipt 为准。

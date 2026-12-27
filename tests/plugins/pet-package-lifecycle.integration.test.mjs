@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -161,5 +163,109 @@ test('real authenticated HTTP supports large ZIPs and rejects extension credenti
   assert.equal(
     (await call(`/${previewItem.id}/delete`, { contentDigest: previewItem.contentDigest })).status,
     200,
+  );
+});
+
+test('the pet CLI reviews a ZIP for one target, confirms replacements and never overwrites exports', async (t) => {
+  const { root, pets, archive, manifest, fixture } = await setup(t);
+  const calls = [];
+  let race = false,
+    loseReply = false;
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      status: { execution: 'external' },
+      conversations: {},
+      pets: {
+        ...pets,
+        async importArchive(request, bytes, expected) {
+          calls.push({ agent: request.scope.agentId, expected });
+          if (race)
+            await pets.importArchive(request, archive({ ...manifest, version: '4.0.0' }), expected);
+          const result = await pets.importArchive(request, bytes, expected);
+          if (loseReply) throw new Error('unexpected-private-details');
+          return result;
+        },
+      },
+      authenticate: async (token, agent) => {
+        if (!['one', 'two'].includes(token))
+          throw new ApplicationError('unauthenticated', 'Account required');
+        const request = context(token);
+        request.scope.agentId = agent ?? 'main';
+        return request;
+      },
+    },
+  );
+  t.after(() => gateway.close());
+  const cli = resolve('packages/client-sdk/dist/cli.js');
+  const run = async (args, account = 'one', agent = 'main') => {
+    const result = await promisify(execFile)(process.execPath, [cli, 'pet', ...args], {
+      env: { ...process.env, HH_URL: gateway.url, HH_API_TOKEN: account, HH_AGENT_ID: agent },
+      timeout: 15000,
+    });
+    return JSON.parse(result.stdout);
+  };
+  const input = join(root, 'test pet.zip'),
+    output = join(root, 'copy.zip');
+  const version = (n) => archive({ ...manifest, version: n + '.0.0' });
+  // ZIP modification times differ across builds. Use the exact reviewed bytes.
+  const firstZip = version(1),
+    secondZip = version(2);
+  const install = (receipt) => ['import', input, '--review', receipt];
+  await writeFile(input, firstZip);
+  const first = await run(['inspect', input]);
+  assert.equal(first.action, 'add');
+  assert.equal(first.target.sharedAcrossAccount, true);
+  assert.deepEqual(first.assets.added, [manifest.pet.atlas]);
+  assert.equal((await run(['list'])).items.length, 1);
+  assert.equal(first.current, null);
+  await assert.rejects(run(install(first.review), 'two'), /changed/);
+  await assert.rejects(run(install(first.review), 'one', 'other'), /changed/);
+  await writeFile(input, secondZip);
+  await assert.rejects(run(install(first.review)), /changed/);
+  assert.equal(calls.length, 0);
+  await writeFile(input, firstZip);
+  assert.equal((await run(install(first.review))).status, 'imported');
+  assert.equal((await run(['list'], 'one', 'other')).items.length, 2);
+  assert.equal((await run(['list'], 'two')).items.length, 1);
+  const same = await run(['inspect', input]);
+  assert.equal(same.action, 'unchanged');
+  assert.equal((await run(install(same.review))).status, 'unchanged');
+  assert.deepEqual(calls, [{ agent: 'main', expected: null }]);
+  await writeFile(input, secondZip);
+  const replacement = await run(['inspect', input]);
+  assert.equal(replacement.action, 'replace');
+  assert.equal(replacement.current.version, '1.0.0');
+  assert.equal(replacement.pet.version, '2.0.0');
+  assert.deepEqual(replacement.assets, { added: [], removed: [], changed: [] });
+  assert.equal((await run(install(replacement.review))).status, 'replaced');
+  assert.equal(calls[1].expected, first.pet.contentDigest);
+  const exported = await run(['export', manifest.id, output]);
+  assert.deepEqual(exported.archive, replacement.archive);
+  assert.deepEqual(await readFile(output), Buffer.from(secondZip));
+  await writeFile(output, 'keep this file');
+  await assert.rejects(run(['export', manifest.id, output]), /never replaced/);
+  assert.equal(await readFile(output, 'utf8'), 'keep this file');
+  await assert.rejects(run(['export', fixture.item.id, output]), /non-default/);
+  await writeFile(input, version(3));
+  const stale = await run(['inspect', input]);
+  race = true;
+  await assert.rejects(run(install(stale.review)), /Pet changed/);
+  race = false;
+  await assert.rejects(run(install(stale.review)), /changed/);
+  assert.equal(calls.length, 3);
+  const refreshed = await run(['inspect', input]);
+  assert.equal(refreshed.current.version, '4.0.0');
+  loseReply = true;
+  await assert.rejects(run(install(refreshed.review)), (error) => {
+    assert.equal(error.code, 1);
+    assert.equal(JSON.parse(error.stdout).status, 'unconfirmed');
+    assert.ok(!error.stderr.includes('unexpected-private-details'));
+    return true;
+  });
+  assert.equal(calls.length, 4);
+  assert.equal(
+    (await run(['list'])).items.find((item) => item.id === manifest.id).version,
+    '3.0.0',
   );
 });

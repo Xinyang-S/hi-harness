@@ -44,7 +44,13 @@ const usage = `Usage
 
 Set HH_URL and HH_API_TOKEN to connect. Set HH_AGENT_ID to select an Agent.
 For multi-device commands, set HH_ACCOUNT_TOKEN for the formal account session and HH_API_TOKEN for the host credential.
-Commands print JSON. Set --wait-seconds 0 to return after message acceptance.`;
+Commands print JSON. Set --wait-seconds 0 to return after message acceptance.
+
+Shared account pets
+  hh pet list                                               List pets shared by this account
+  hh pet inspect FILE.zip                                   Send a ZIP to the service for review without installing
+  hh pet import FILE.zip --review RECEIPT                    Import the reviewed ZIP into the account
+  hh pet export ID OUTPUT.zip                               Save an available pet to a new file`;
 
 function required(value: string | undefined, name: string): string {
   if (!value?.trim()) throw new Error(name + ' is required');
@@ -507,6 +513,17 @@ async function main([group, command, ...args]: string[]) {
     return;
   }
   let result;
+  if (group === 'pet') {
+    const { petCommand } = await import('./cli-pets.js');
+    const petResult = await petCommand(command, args, {
+      baseUrl: required(process.env.HH_URL, 'HH_URL'),
+      token: required(process.env.HH_API_TOKEN, 'HH_API_TOKEN'),
+      ...(process.env.HH_AGENT_ID ? { agentId: process.env.HH_AGENT_ID } : {}),
+    });
+    console.log(JSON.stringify(petResult));
+    if (petResult.status === 'unconfirmed') process.exitCode = 1;
+    return;
+  }
   if (group === 'memory' && command === 'generate') result = await generate(args);
   else if (group === 'chat' && command === 'send') result = await send(args);
   else throw new Error('Unknown command. Run hh --help for usage.');

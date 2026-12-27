@@ -126,6 +126,21 @@ Open a goal with unread messages. Check that the goal row and the **Conversation
 
 In a side chat, delay the send request and switch to another chat. The pending message should appear only in the original chat when you return. After confirmation, check that the message appears once and the sending indicator clears. Repeat with a failed request and check that the original chat shows the error.
 
+### Review and share Pet packages from the command line
+
+Set `HH_URL` and `HH_API_TOKEN` for your account. Optionally set `HH_AGENT_ID` to choose the assistant making the request. All assistants in the account share its Pet library. Importing a package leaves the desktop selection alone.
+
+```sh
+hh pet list
+hh pet inspect companion.zip
+hh pet import companion.zip --review RECEIPT
+hh pet export companion shared-copy.zip
+```
+
+`inspect` sends the selected regular ZIP file (up to 20 MiB) to the configured service without installing it. Check `target`, `action`, the current and incoming versions, and the added, changed and removed image paths. To proceed, replace `RECEIPT` with the exact `review` value. Inspect again if the service, account, selected assistant, ZIP bytes or installed package changed. A matching package returns `unchanged`. If an import returns `unconfirmed`, check `hh pet list` for the expected content digest before trying again.
+
+For `export`, replace `companion` with an available Pet ID other than the default. Choose a new ZIP path in an existing directory. The command never replaces a file. It returns the archive size and SHA-256 digest.
+
 ### Desktop pet
 
 On a fresh public install, **Settings → Pets** should list only hi. Import another pet and select it. In the session list, hover over the Main Chat portrait and click it. The portrait stays still while the floating pet and the chat header can animate.
