@@ -65,7 +65,27 @@ v1.3.0 支持通过以下接口分别管理 Antigravity 和 Gemini CLI 的 Gemin
 
 主聊可调用 `sidechat_dispatch`，例如传入 `{"harness":"codex","title":"检查构建","prompt":"运行发布检查。"}`。Runtime 保存标题并将指令入队后，返回 `conversationId`、`title`、`harness` 和 `status`。如果未配置指定的执行器，Runtime 会选用第一个支持旁聊的配置。对比 `requestedHarness` 和 `harness` 即可确认实际使用的执行器。
 
-旁聊首轮和自动续跑沿用派发任务时主聊本轮的权限。可以从返回的 `permission` 查看实际权限。执行器不支持指定模式时，Runtime 会改用 `ask`，并返回 `permissionFallback: "ask"`。如果也不支持 `ask`，任务不会入队。
+### 指定旁聊执行配置
+
+同一种执行器有多套配置时，让主聊调用 `sidechat_list` 并传入 `{"view":"profiles"}`。返回结果只列出当前有权用于旁聊的 `profileId` 和对应的 `harness`，不会读取会话。默认列出 15 项，可用 `limit` 指定最多 30 项。如果结果带有 `nextAfterProfileId`，将它作为 `afterProfileId` 传入相同的视图即可翻页。部分配置可能还需完成设置才能运行。
+
+例如，列表中有一项配置 ID 为 `review`，执行器为 `codex`，可以让主聊按下例派发任务。
+
+```json
+{
+  "profileId": "review",
+  "harness": "codex",
+  "permission": "ask",
+  "title": "发布审查",
+  "prompt": "对照公开 API 检查发布说明。"
+}
+```
+
+指定 `profileId` 后，必须同时提供匹配的执行器类型。Runtime 在任务入队和启动执行器时核对这两项。若配置不可用或匹配不唯一，派发会停止。若入队后配置发生变化，旁聊中可能留下一轮失败记录。改派前请先与用户确认。回执中的 `profileId` 是实际选中的配置，模型和提供商仍由该配置决定。
+
+默认情况下，旁聊首轮和自动续跑沿用派发任务时主聊本轮的权限。若要主动收紧权限，可传入 `"permission":"ask"`，并从返回的 `permission` 查看实际权限。只允许显式指定 `ask`。若执行器不支持继承的权限，Runtime 会改用 `ask` 并返回 `permissionFallback: "ask"`。若无法满足指定权限或无法回退，任务不会入队。
+
+### 核对进度和汇报状态
 
 在 `GET /v1/chat/sidechats` 中按 `conversationId` 查找该任务。由 hi harness 创建的旁聊带有 `sidechatOrigin: "hh"`、执行器类型 `runtimeKind` 和显示名称 `sourceLabel`。从入队到执行中，状态为 `running`。等待审批、失败或结果未知时为 `attention`。成功后 24 小时内为 `review`，之后为 `done`。取消的任务和空闲草稿也显示为 `done`。打开回到列表顶部的旁聊会清除侧栏提示，Runtime 状态保持不变。
 

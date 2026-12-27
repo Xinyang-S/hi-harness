@@ -50,6 +50,7 @@ import type {
   ConditionalExternalMessageOptions,
   ConversationService,
   DeliverMessageInput,
+  DispatchProfile,
   DeliveryReceipt,
   ExternalMessageInput,
 } from './api.js';
@@ -151,6 +152,7 @@ function dispatchWork(work: Work | undefined) {
     phase: work.phase,
     forceFullHistory: work.forceFullHistory,
     dispatchPermission: work.dispatchPermission,
+    dispatchProfile: work.dispatchProfile,
     enqueuedAt: work.enqueuedAt,
     view: {
       turnId: work.view.turnId,
@@ -310,6 +312,7 @@ function deliveryFingerprint(
   context: RequestContext,
   input: DeliverMessageInput,
   transcriptOnly: boolean = input.transcriptOnly === true,
+  dispatchPermission?: Work['dispatchPermission'],
 ) {
   return digest([
     input.text,
@@ -330,6 +333,14 @@ function deliveryFingerprint(
     ...(input.references === undefined ? [] : [input.references]),
     ...(input.eventReference === undefined ? [] : [input.eventReference]),
     ...(input.sidechatDispatch ? ['sidechat-dispatch'] : []),
+    ...(input.dispatchProfile
+      ? [
+          'dispatch-profile',
+          input.dispatchProfile.profileId,
+          input.dispatchProfile.kind,
+          dispatchPermission,
+        ]
+      : []),
     ...(input.sidechatResult
       ? ['sidechat-result', input.sidechatResult.conversationId, input.sidechatResult.turnId]
       : []),
@@ -364,16 +375,33 @@ export function createConversationService(deps: ConversationDependencies): Conve
   return createManagedConversationService(deps);
 }
 
+export const dispatchProfileUnavailable = 'Exact worker profile is no longer available';
+
 export function createManagedConversationService(
   deps: ConversationDependencies,
   runtime?: {
     sidechatRuntimeIds(context: RequestContext, view: ConversationView): string[] | undefined;
+    canDispatchProfile(context: RequestContext, expected: DispatchProfile): boolean;
     permissionModes(
       context: RequestContext,
       profileId: string,
     ): readonly import('@hi-harness/contracts').RuntimePermission[];
   },
 ): ConversationService {
+  function checkDispatchProfile(
+    context: RequestContext,
+    view: ConversationView,
+    expected: DispatchProfile,
+  ) {
+    if (
+      view.purpose !== 'history' ||
+      view.sidechatOrigin !== 'hh' ||
+      view.sidechatArchived ||
+      view.runtimeProfileId !== expected.profileId ||
+      !runtime?.canDispatchProfile(context, expected)
+    )
+      throw new ApplicationError('unavailable', dispatchProfileUnavailable);
+  }
   async function checkSidechatOwner(
     state: ConversationRows,
     context: RequestContext,
@@ -614,6 +642,7 @@ export function createManagedConversationService(
       conversationId: string;
       clientMessageId: string;
       trigger?: RunTrigger;
+      dispatchProfile?: DispatchProfile;
     },
     message: MessageView,
     background?: BackgroundRunPolicy,
@@ -633,6 +662,7 @@ export function createManagedConversationService(
       origin: structuredClone(context),
       enqueuedAt: Date.now(),
       ...(dispatchPermission !== undefined ? { dispatchPermission } : {}),
+      ...(input.dispatchProfile && { dispatchProfile: { ...input.dispatchProfile } }),
       clientMessageId: input.clientMessageId,
       ...(input.trigger ? { trigger: structuredClone(input.trigger) } : {}),
       ...(background ? { background: structuredClone(background) } : {}),
@@ -1119,6 +1149,7 @@ export function createManagedConversationService(
           {
             conversationId: conversation.conversationId,
             clientMessageId: sourceRef,
+            ...(work.dispatchProfile && { dispatchProfile: work.dispatchProfile }),
             trigger: {
               kind: 'platform',
               sourceId: 'hh.wake-continue',
@@ -1522,6 +1553,8 @@ export function createManagedConversationService(
                   state,
                   await requireConversation(state, conversationId),
                 );
+                if (work.dispatchProfile)
+                  checkDispatchProfile(work.origin, conversation, work.dispatchProfile);
                 if (work.dispatchPermission !== undefined) {
                   const permission = work.dispatchPermission;
                   if (
@@ -1762,6 +1795,8 @@ export function createManagedConversationService(
             return;
           }
         }
+        if (work.dispatchProfile && (pack.runtime?.permission ?? null) !== work.dispatchPermission)
+          throw new ApplicationError('unavailable', 'Dispatched permission is no longer supported');
         request = {
           requestKey: work.view.turnId,
           owner: { kind: 'conversation', conversationId },
@@ -1770,6 +1805,7 @@ export function createManagedConversationService(
           triggerText: input.trigger.text,
           context: pack,
           runtimeProfileId: input.conversation.runtimeProfileId ?? deps.runtimeProfileId,
+          ...(work.dispatchProfile && { dispatchProfile: work.dispatchProfile }),
           ...(work.trigger ? { trigger: work.trigger } : {}),
           ...(work.background ? { background: work.background } : {}),
           sessionPolicy: 'reuse_main',
@@ -1858,6 +1894,7 @@ export function createManagedConversationService(
           state: preparationReason === backgroundExpired ? 'cancelled' : 'failed',
           reason:
             preparationReason === unconfirmedExecution ||
+            preparationReason === dispatchProfileUnavailable ||
             preparationReason === 'runtime_session_busy' ||
             preparationReason === backgroundExpired
               ? preparationReason
@@ -2767,6 +2804,11 @@ export function createManagedConversationService(
           'Transcript-only messages cannot wake or steer',
         );
       if (input.sourceRef !== undefined) textInput(input.sourceRef, 1000);
+      if (input.dispatchProfile && (!input.sidechatDispatch || dispatchPermission === undefined))
+        throw new ApplicationError(
+          'invalid_request',
+          'Exact worker profiles require a dedicated dispatch',
+        );
       if (
         input.sidechatResult &&
         input.clientMessageId !== sidechatResultRef(input.sidechatResult.turnId)
@@ -2774,7 +2816,12 @@ export function createManagedConversationService(
         throw new ApplicationError('invalid_request', 'Invalid sidechat result message ID');
       await deps.authorizeDispatch(context);
       const requestKey = digest([input.conversationId, input.clientMessageId]);
-      const fingerprint = deliveryFingerprint(context, input);
+      const fingerprint = deliveryFingerprint(
+        context,
+        input,
+        input.transcriptOnly,
+        dispatchPermission,
+      );
       const pause = backgroundTrigger(input.trigger)
         ? await checkBackgroundPause(context)
         : undefined;
@@ -2837,6 +2884,8 @@ export function createManagedConversationService(
             throw new ApplicationError('forbidden', 'Delivery owner mismatch');
           if (
             oldWork.background ||
+            oldWork.dispatchProfile ||
+            input.dispatchProfile ||
             input.wake !== 'now' ||
             message.text !== input.text ||
             message.displayText !== input.displayText ||
@@ -2885,6 +2934,12 @@ export function createManagedConversationService(
           await requireSidechatOwner(state.tx, context, { conversationId: input.conversationId });
         if (owner && !sameAuthority(owner, context))
           throw new ApplicationError('forbidden', 'Conversation input owner mismatch');
+        if (input.dispatchProfile)
+          checkDispatchProfile(
+            context,
+            await withRuntimeSelection(state, target),
+            input.dispatchProfile,
+          );
         if (input.eventAdmission) {
           if (input.trigger?.kind !== 'event')
             throw new ApplicationError('invalid_request', 'Event admission requires event trigger');

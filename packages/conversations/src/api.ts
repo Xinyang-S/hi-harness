@@ -47,6 +47,11 @@ export interface ConditionalExternalMessageOptions {
     message: MessageView,
   ): Promise<void>;
 }
+/** A precise sidechat choice made by Main Chat, scoped to a single worker task. */
+export interface DispatchProfile {
+  profileId: string;
+  kind: import('@hi-harness/contracts').RuntimeKind;
+}
 export interface DeliverMessageInput {
   /** Trusted host operations that neither wake nor steer the model. */
   transcriptOnly?: true;
@@ -58,6 +63,8 @@ export interface DeliverMessageInput {
   bindAttachments?: (tx: import('@hi-harness/storage').StorageTransaction) => Promise<void>;
   /** Host-only. Track this new worker turn together with its queue admission. */
   sidechatDispatch?: true;
+  /** Host-only. Forbid fallback if the dedicated worker profile changes. */
+  dispatchProfile?: DispatchProfile;
   /**
    * Host-only. The finished sidechat turn whose result this message carries. Its receipt is saved
    * with the message, and clientMessageId must be `sidechatResultRef(turnId)`.

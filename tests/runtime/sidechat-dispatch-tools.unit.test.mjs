@@ -105,6 +105,160 @@ test('a failed rename or rejected enqueue cannot return a successful dispatch re
   }
 });
 
+const reviewer = { profileId: 'review', kind: 'codex' };
+const exact = {
+  ...invocation,
+  input: { ...input, profileId: reviewer.profileId, permission: 'ask' },
+};
+const profiles = { ...invocation, name: 'sidechat_list', input: { view: 'profiles', limit: 2 } };
+
+test('Main can page unique worker pairs without fetching histories or exposing profile configuration', async () => {
+  const { service } = fixture({
+    historySources: async (context) => {
+      assert.deepEqual(context, owner);
+      return [
+        { ...reviewer, command: 'private', hostId: 'private' },
+        pi,
+        codex,
+        { profileId: 'external', kind: 'team-worker' },
+        { profileId: 'ambiguous', kind: 'codex' },
+        { profileId: 'ambiguous', kind: 'pi' },
+        { profileId: 'in valid', kind: 'codex' },
+      ];
+    },
+    sidechats: () => assert.fail('profile listing must not read sidechats'),
+  });
+  const first = await service.invoke(owner, profiles);
+  assert.deepEqual(first.output, {
+    count: 2,
+    profiles: [
+      { profileId: 'custom', harness: 'pi' },
+      { profileId: 'external', harness: 'team-worker' },
+    ],
+    nextAfterProfileId: 'external',
+  });
+  const next = await service.invoke(owner, {
+    ...profiles,
+    input: { ...profiles.input, afterProfileId: first.output.nextAfterProfileId },
+  });
+  assert.deepEqual(next.output, {
+    count: 2,
+    profiles: [
+      { profileId: 'native', harness: 'codex' },
+      { profileId: 'review', harness: 'codex' },
+    ],
+  });
+  const empty = fixture({ historySources: async () => [] });
+  assert.deepEqual((await empty.service.invoke(owner, profiles)).output, {
+    count: 0,
+    profiles: [],
+  });
+  await assert.rejects(
+    service.invoke(owner, { ...profiles, input: { afterProfileId: 'review' } }),
+    { code: 'invalid_request' },
+  );
+});
+
+test('worker discovery and selection require verified Main origin before consulting sources', async () => {
+  const { service } = fixture({ historySources: () => assert.fail('unauthorized discovery') });
+  for (const call of [profiles, exact]) {
+    for (const origin of [
+      undefined,
+      { ...invocation.origin, runId: 'different' },
+      { ...invocation.origin, conversationId: 'sidechat' },
+      { ...invocation.origin, permission: undefined },
+    ]) {
+      await assert.rejects(service.invoke(owner, { ...call, origin }), /verified Main Chat run/);
+    }
+  }
+});
+
+test('an exact target may use a second profile of the same kind or a registered harness', async () => {
+  for (const kind of ['codex', 'team-worker']) {
+    const target = { ...reviewer, kind };
+    const { service, calls } = fixture({
+      historySources: async () => [codex, pi, target],
+      async createDraft(ctx, profileId, id, permission) {
+        assert.deepEqual(ctx, owner);
+        assert.equal(profileId, 'review');
+        assert.equal(permission, 'ask');
+        assert.ok(id);
+        return { ...target, conversationId: 'worker', permission, purpose: 'history' };
+      },
+      async append(ctx, value, permission) {
+        assert.deepEqual(ctx, owner);
+        assert.equal(value.text, input.prompt);
+        assert.deepEqual(value.dispatchProfile, target);
+        assert.equal(permission, 'ask');
+        calls.push(['append', value.conversationId]);
+      },
+    });
+    const { output } = await service.invoke(owner, {
+      ...exact,
+      input: { ...exact.input, harness: kind },
+    });
+    assert.deepEqual(calls, [
+      ['rename', 'worker', input.title],
+      ['append', 'worker'],
+    ]);
+    assert.equal(output.actualHarness, kind);
+    assert.equal(output.profileId, 'review');
+    assert.equal(output.permission, 'ask');
+    assert.equal(output.requestedPermission, 'ask');
+    assert.equal(output.permissionFallback, undefined);
+  }
+});
+
+test('invalid, missing, ambiguous or mismatched explicit workers never fall back', async () => {
+  const { service, calls } = fixture({
+    historySources: async () => [codex, pi, reviewer, reviewer],
+  });
+  for (const options of [
+    { profileId: '' },
+    { profileId: ' unsafe' },
+    { harness: undefined },
+    { permission: 'full' },
+    { permission: 'auto' },
+    { permission: 'unknown' },
+    { harness: 'team-worker', profileId: undefined },
+  ]) {
+    await assert.rejects(
+      service.invoke(owner, { ...exact, input: { ...exact.input, ...options } }),
+      { code: 'invalid_request' },
+    );
+  }
+  for (const profileId of ['review', 'REVIEW', 'custom', 'unconfigured']) {
+    await assert.rejects(
+      service.invoke(owner, { ...exact, input: { ...exact.input, profileId } }),
+      { code: 'unavailable' },
+    );
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('draft profile, harness, purpose and Ask permission must all match before saving the title', async () => {
+  for (const change of [
+    { kind: 'pi' },
+    { profileId: 'native' },
+    { purpose: 'main' },
+    { permission: 'full' },
+    { permission: undefined },
+  ]) {
+    const { service, calls } = fixture({
+      historySources: async () => [codex, reviewer],
+      createDraft: async () => ({
+        ...reviewer,
+        conversationId: 'worker',
+        purpose: 'history',
+        permission: 'ask',
+        ...change,
+      }),
+    });
+    await assert.rejects(service.invoke(owner, exact), { code: 'unavailable' });
+    assert.deepEqual(calls, []);
+  }
+});
+
 test('sidechat_list bounds the request and excludes archived and external threads', async () => {
   const { service } = fixture({
     async sidechats(context, page) {

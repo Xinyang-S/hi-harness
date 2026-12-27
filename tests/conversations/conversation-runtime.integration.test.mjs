@@ -3264,6 +3264,177 @@ for (const [saved, defaultPermission, expected] of [
   });
 }
 
+async function exactDispatchFixture(t, { wakeFailure = false, compile } = {}) {
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const reviewer = { ...profile, profileId: 'review', defaultPermission: 'full' };
+  const runtimes = fakeRuntimes({ wakeFailure });
+  runtimes.list = () => [profile, reviewer];
+  const acquired = [];
+  const adapter = await runtimes.acquire();
+  runtimes.acquire = async (context, selected) => {
+    acquired.push(selected.profileId);
+    return adapter;
+  };
+  const start = () =>
+    createRuntimeConversationService({
+      storage,
+      runtimes,
+      runtimeProfileId: 'codex',
+      pollIntervalMs: 10,
+      ...(compile && { context: { compile } }),
+    });
+  let bundle = start();
+  t.after(async () => {
+    await bundle.close();
+    await storage.close();
+  });
+  const main = await bundle.conversations.main(owner);
+  const dispatch = async (beforeAppend) => {
+    const tools = dispatchTools(bundle.chat, bundle.conversations, beforeAppend);
+    const { output } = await tools.invoke(owner, {
+      name: 'sidechat_dispatch',
+      callId: randomUUID(),
+      runId: 'main',
+      origin: { conversationId: main.conversationId, runId: 'main', permission: 'full' },
+      input: {
+        title: 'Review',
+        prompt: 'Review the change',
+        harness: 'codex',
+        profileId: 'review',
+        permission: 'ask',
+      },
+    });
+    return output;
+  };
+  return {
+    ...bundle,
+    runtimes,
+    acquired,
+    dispatch,
+    adapter,
+    async restart() {
+      await bundle.close();
+      bundle = start();
+      await bundle.conversations.resume(owner);
+    },
+    waitFor: (id, state) =>
+      eventually(async () =>
+        (await bundle.conversations.snapshot(owner, id)).turns.find((turn) => turn.state === state),
+      ),
+  };
+}
+
+test('exact worker selection and Ask survive an automatic continuation despite a broader sidechat setting', async (t) => {
+  const f = await exactDispatchFixture(t, { wakeFailure: true });
+  const result = await f.dispatch((id) =>
+    f.chat.selectRuntime(owner, id, { profileId: 'review', permission: 'full' }),
+  );
+  assert.equal(result.profileId, 'review');
+  assert.equal(result.permission, 'ask');
+  assert.equal(result.permissionFallback, undefined);
+  await f.waitFor(result.conversationId, 'succeeded');
+  assert.ok(f.acquired.length);
+  assert.ok(f.acquired.every((id) => id === 'review'));
+  assert.deepEqual(
+    f.runtimes.calls.map((call) => call.context.runtime.permission),
+    ['ask', 'ask'],
+  );
+  assert.equal((await f.conversations.main(owner)).runtimePermission, undefined);
+});
+
+test('changing the worker before admission leaves the prompt and handoff unsaved', async (t) => {
+  const f = await exactDispatchFixture(t);
+  let draft;
+  await assert.rejects(
+    f.dispatch(async (id) => {
+      draft = id;
+      await f.chat.selectRuntime(owner, id, { profileId: 'codex', permission: 'ask' });
+    }),
+    /Exact worker profile/,
+  );
+  const snapshot = await f.conversations.snapshot(owner, draft);
+  assert.equal(snapshot.turns.length, 0);
+  assert.equal(snapshot.messages.length, 0);
+  assert.equal(await f.conversations.sidechatHandoff(owner, draft), undefined);
+  assert.deepEqual(f.runtimes.calls, []);
+});
+
+test('an exact dispatch cannot resume on a profile whose harness changed during restart', async (t) => {
+  const f = await exactDispatchFixture(t);
+  assert.ok(await f.conversations.tryPauseDispatch(() => true));
+  const result = await f.dispatch();
+  await f.waitFor(result.conversationId, 'queued');
+  f.runtimes.list = () => [profile, { ...profile, profileId: 'review', kind: 'pi' }];
+  await f.restart();
+  const turn = await f.waitFor(result.conversationId, 'failed');
+  assert.match(turn.reason, /Exact worker profile/);
+  assert.deepEqual(f.acquired, []);
+  assert.deepEqual(f.runtimes.calls, []);
+});
+
+test('losing sidechat eligibility during context compilation prevents opening a worker', async (t) => {
+  const f = await exactDispatchFixture(t, {
+    async compile(context, input) {
+      const result = await compileConversationContext(context, input);
+      f.runtimes.historySources = () => [profile];
+      return result;
+    },
+  });
+  const { conversationId } = await f.dispatch();
+  const turn = await f.waitFor(conversationId, 'failed');
+  assert.match(turn.reason, /Exact worker profile/);
+  assert.deepEqual(f.acquired, []);
+  assert.deepEqual(f.runtimes.calls, []);
+});
+
+test('a mismatched worker session is closed before sending the delegated prompt', async (t) => {
+  const f = await exactDispatchFixture(t);
+  const createSession = f.adapter.createSession;
+  let closed;
+  f.adapter.createSession = async (input) => ({ ...(await createSession(input)), kind: 'pi' });
+  f.adapter.closeSession = async (session) => {
+    closed = session.kind;
+  };
+  const { conversationId } = await f.dispatch();
+  const turn = await f.waitFor(conversationId, 'failed');
+  assert.match(turn.reason, /Exact worker profile/);
+  assert.equal(closed, 'pi');
+  assert.deepEqual(f.runtimes.calls, []);
+});
+
+test('replaying a saved dispatch requires the same exact target and permission', async (t) => {
+  const f = await exactDispatchFixture(t);
+  const { conversationId } = await f.chat.createHistoryDraft(owner, 'review', randomUUID(), 'ask');
+  const input = {
+    conversationId,
+    clientMessageId: 'exact-review',
+    text: 'Review this',
+    wake: 'now',
+    steer: false,
+    sidechatDispatch: true,
+    dispatchProfile: { profileId: 'review', kind: 'codex' },
+  };
+  await assert.rejects(
+    f.conversations.deliver(owner, { ...input, sidechatDispatch: undefined }, 'ask'),
+    { code: 'invalid_request' },
+  );
+  await f.conversations.deliver(owner, input, 'ask');
+  await f.waitFor(conversationId, 'succeeded');
+  f.runtimes.historySources = () => [profile];
+  const replay = await f.conversations.deliver(owner, input, 'ask');
+  assert.equal(replay.duplicate, true);
+  await assert.rejects(
+    f.conversations.deliver(
+      owner,
+      { ...input, dispatchProfile: { profileId: 'codex', kind: 'codex' } },
+      'ask',
+    ),
+    { code: 'conflict' },
+  );
+  await assert.rejects(f.conversations.deliver(owner, input, 'full'), { code: 'conflict' });
+  assert.equal(f.runtimes.calls.length, 1);
+});
+
 test('dispatch respects frozen ask and never falls back to a more permissive worker mode', async (t) => {
   const storage = await openSqliteStorage({ dataRoot: await directory(t) });
   const runtimes = fakeRuntimes({ wakeFailure: true });

@@ -50,6 +50,7 @@ import {
   ContinuationUnavailable,
   ConversationPreparationError,
   createManagedConversationService,
+  dispatchProfileUnavailable,
   unconfirmedExecution,
   preparationTimeout,
   retryingPreparation,
@@ -626,6 +627,21 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     const entry = liveContinuationSession(context, id, profileId, bindingId, true);
     return entry?.continuationKey ? entry : undefined;
   }
+  function canDispatchProfile(
+    context: RequestContext,
+    { profileId, kind }: import('./api.js').DispatchProfile,
+  ) {
+    const sources = sidechatSources(context).filter((item) => item.profileId === profileId);
+    const configured = options.runtimes
+      .list(context)
+      .filter((item) => item.profileId === profileId);
+    return (
+      sources.length === 1 &&
+      sources[0]!.kind === kind &&
+      configured.length === 1 &&
+      configured[0]!.kind === kind
+    );
+  }
   async function open(
     context: RequestContext,
     id: string,
@@ -633,13 +649,30 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     pack: ConversationRunRequest['context'],
     freshRunId?: string,
     triggerId?: string,
+    expected?: import('./api.js').DispatchProfile,
   ): Promise<ConversationSession> {
     const key = freshRunId ? backgroundKey(context, freshRunId) : identity(context, id);
     const opening = openings.get(key);
     if (opening) {
       await opening;
-      return open(context, id, profileId, pack, freshRunId, triggerId);
+      return open(context, id, profileId, pack, freshRunId, triggerId, expected);
     }
+    // Frozen requests may resume after the authorized profile set has changed.
+    function verifyProfile() {
+      if (!expected) return;
+      if (expected.profileId !== profileId || !canDispatchProfile(context, expected))
+        throw new ApplicationError('unavailable', dispatchProfileUnavailable);
+      const current = profile(context, profileId);
+      if (
+        pack.runtime?.permission
+          ? !permissionModes(current).includes(pack.runtime.permission)
+          : current.kind !== 'codex' &&
+            current.defaultPermission &&
+            current.defaultPermission !== 'ask'
+      )
+        throw new ApplicationError('unavailable', 'Dispatched permission is no longer supported');
+    }
+    verifyProfile();
     const selectedProfile = profile(context, profileId);
     const initial = live.get(key);
     if (
@@ -795,6 +828,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           (prefix && rest.startsWith('\n\n') ? rest : '\n\n' + rest);
       }
       const route = await historyRoute(context, conversation, profileId, binding?.nativeSessionId);
+      verifyProfile();
       const adapter = await options.runtimes.acquire(context, selectedProfile, {
         conversationId: id,
         ...(route === 'native'
@@ -816,6 +850,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         live.delete(key);
         closedCurrent = true;
       }
+      verifyProfile();
       const session = await adapter.createSession({
         sessionBindingId: freshRunId ?? id,
         ...(conversation.sidechatOrigin ? { sidechatOrigin: conversation.sidechatOrigin } : {}),
@@ -856,6 +891,9 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       };
       let transcript: TranscriptBinding | undefined;
       try {
+        if (expected && session.kind !== expected.kind)
+          throw new ApplicationError('unavailable', dispatchProfileUnavailable);
+        verifyProfile();
         if (!freshRunId || selectedProfile.useConversationTranscript)
           await options.storage.transaction(context, async (tx) => {
             if (selectedProfile.useConversationTranscript)
@@ -1307,6 +1345,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           dispatchContext,
           fresh ? id : undefined,
           request.triggerMessageId,
+          request.dispatchProfile,
         ).catch((error: unknown) => {
           throw new ConversationPreparationError(error);
         }));
@@ -1755,6 +1794,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     },
     {
       sidechatRuntimeIds,
+      canDispatchProfile,
       permissionModes: (context, profileId) =>
         permissionModes(
           options.runtimes.list(context).find((item) => item.profileId === profileId),

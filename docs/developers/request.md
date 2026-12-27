@@ -65,7 +65,27 @@ For an inherited reply in a copied or forked side chat, use the new chat and mes
 
 Main Chat can call `sidechat_dispatch` with a task such as `{"harness":"codex","title":"Check the build","prompt":"Run the release checks."}`. The Runtime saves the title and queues the prompt before returning `conversationId`, `title`, `harness` and `status`. If the requested harness is missing, the first configured sidechat profile handles the task. Compare `requestedHarness` with `harness` to detect that fallback.
 
-The first turn and its automatic continuations use the permission of the Main Chat run that dispatched the worker. Check the returned `permission`. If the worker cannot apply the requested mode, it falls back to `ask` and returns `permissionFallback: "ask"`. If that fallback is unavailable, dispatch stops before the task enters the queue.
+### Choose a specific worker
+
+When two workers use the same harness, have Main Chat call `sidechat_list` with `{"view":"profiles"}`. The response lists the authorized `profileId` and `harness` pairs for side chats, without reading conversations. It returns 15 entries by default, up to 30 with `limit`. If the result includes `nextAfterProfileId`, pass it as `afterProfileId` with the same view to read the next page. A configured profile may still need setup before it can run.
+
+For example, if the list includes `review` and `codex` together, ask Main Chat to dispatch this task.
+
+```json
+{
+  "profileId": "review",
+  "harness": "codex",
+  "permission": "ask",
+  "title": "Review the release",
+  "prompt": "Check the release notes against the public API."
+}
+```
+
+With `profileId`, both fields must match. The Runtime checks the pair when admitting the task and opening the worker. If the selection is unavailable or ambiguous, dispatch stops. A change after queueing can leave a failed turn in the side chat. Check the selected worker with the user before choosing another. The receipt gives the actual `profileId`. This choice leaves the model and provider under the profile's configuration.
+
+By default the first turn and its automatic continuations inherit Main Chat's permission for the dispatching run. To require Ask mode, pass `"permission":"ask"` and check the returned `permission`. This is the only explicit mode. If a worker cannot apply an inherited mode, it falls back to `ask` and returns `permissionFallback: "ask"`. If it cannot apply the required mode or fallback, dispatch stops before queueing.
+
+### Check progress and reporting
 
 Find the same `conversationId` in `GET /v1/chat/sidechats`. The managed row has `sidechatOrigin: "hh"`, a `runtimeKind` and a display `sourceLabel`. Its status is `running` from queue acceptance through execution, `attention` for a pending approval, failure or unknown outcome, and `review` for 24 hours after success. Older successes, cancelled turns and idle drafts show `done`. Opening a returned thread clears its sidebar badge without changing the Runtime status.
 

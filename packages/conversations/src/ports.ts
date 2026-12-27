@@ -33,6 +33,7 @@ export interface ConversationRunRequest {
   triggerText?: string;
   context: ContextPack;
   runtimeProfileId: string;
+  dispatchProfile?: import('./api.js').DispatchProfile;
   sessionPolicy: 'reuse_main';
   historyMode?: 'continuation' | 'restore';
   background?: BackgroundRunPolicy;

@@ -54,6 +54,7 @@ export interface Work {
   enqueuedAt?: number;
   /** Permission confirmed by Main for this worker turn only. */
   dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null;
+  dispatchProfile?: import('./api.js').DispatchProfile;
   phase: 'queued' | 'dispatching' | 'submitted' | 'blocked' | 'settled';
   /** Frozen request lives in `conversation-work-requests` until the turn settles. */
   requestRef?: WorkRequestRef;

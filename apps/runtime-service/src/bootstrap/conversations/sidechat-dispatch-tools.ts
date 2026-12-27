@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   ApplicationError,
+  isRuntimeKind,
   runtimeKinds,
   type RequestContext,
   type RuntimePermission,
@@ -14,6 +15,7 @@ import {
   sidechatResultRef,
   type ChatService,
   type ConversationService,
+  type DispatchProfile,
 } from '@hi-harness/conversations';
 
 export interface SidechatDispatchDeps {
@@ -37,7 +39,12 @@ export interface SidechatDispatchDeps {
   pollIntervalMs?: number;
   append(
     context: RequestContext,
-    input: { conversationId: string; clientMessageId: string; text: string },
+    input: {
+      conversationId: string;
+      clientMessageId: string;
+      text: string;
+      dispatchProfile?: DispatchProfile;
+    },
     permission: RuntimePermission | null,
   ): Promise<unknown>;
   sidechats(
@@ -111,20 +118,40 @@ export function sidechatHandoffReminder(handoff: SidechatHandoff) {
   return `\n\n<system-reminder>\nHandoff status recorded by hi harness: ${status} This record does not show whether the user saw or read anything. Mention it only when relevant.\n</system-reminder>`;
 }
 
+const profileIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
+const harnessSchema = z.string().min(1).max(100).refine(isRuntimeKind);
 const dispatchInput = z.strictObject({
-  harness: z.enum(runtimeKinds).optional().describe('Preferred worker harness. Defaults to Codex.'),
+  harness: harnessSchema
+    .optional()
+    .describe('Built-in preference (default codex) or exact kind paired with profileId.'),
+  profileId: profileIdSchema
+    .optional()
+    .describe(
+      'Requires the matching harness from sidechat_list. Never substitutes a different worker.',
+    ),
+  permission: z
+    .literal('ask')
+    .optional()
+    .describe('Request Ask mode even if Main Chat has broader access. Omit to inherit.'),
   title: z.string().trim().min(1).max(120).describe('Short title for the Sidechat sidebar.'),
   prompt: z.string().trim().min(1).max(32_000).describe('Concrete instructions for the worker.'),
 });
 const listInput = z.strictObject({
-  limit: z.number().int().optional().describe('Maximum threads to return (default 15, max 30).'),
+  view: z
+    .literal('profiles')
+    .optional()
+    .describe('Return available worker IDs and harnesses only. Omit for recent threads.'),
+  afterProfileId: profileIdSchema
+    .optional()
+    .describe('For profiles only, copy nextAfterProfileId from the previous page.'),
+  limit: z.number().int().optional().describe('Maximum entries to return (default 15, max 30).'),
 });
 
 const definitions: ToolDefinition[] = [
   {
     name: 'sidechat_dispatch',
     description:
-      'Start a task in a dedicated Sidechat. If the requested harness is unavailable, the first configured sidechat harness is used. The receipt identifies the actual harness and conversation. Use sidechat_list to check progress.',
+      'Start a task in a dedicated Sidechat. For a specific worker, call sidechat_list with view="profiles" and supply both profileId and harness. If unavailable, report that to the user. Without profileId a missing harness falls back to the first configured worker. Use sidechat_list to check progress.',
     inputSchema: z.toJSONSchema(dispatchInput, {
       target: 'draft-7',
     }) as ToolDefinition['inputSchema'],
@@ -132,12 +159,41 @@ const definitions: ToolDefinition[] = [
   {
     name: 'sidechat_list',
     description:
-      'List recent sidechat workers and handoffs. When reporting a received result to the user, include its resultRef in request_output.evidenceRefs. Do not cite a result just to mention the worker.',
+      'List recent sidechat workers and handoffs, or choose view="profiles" to find exact dispatch targets. When reporting a received result to the user, include its resultRef in request_output.evidenceRefs. Do not cite a result just to mention the worker.',
     inputSchema: z.toJSONSchema(listInput, { target: 'draft-7' }) as ToolDefinition['inputSchema'],
   },
 ];
 
+// Only advertise unambiguous pairs that the dispatch schema can accept.
+function dispatchProfiles(sources: readonly DispatchProfile[]) {
+  const byId = new Map<string, DispatchProfile | null>();
+  for (const source of sources) {
+    const { profileId, kind } = source;
+    if (
+      byId.has(profileId) ||
+      !profileIdSchema.safeParse(profileId).success ||
+      !harnessSchema.safeParse(kind).success
+    )
+      byId.set(profileId, null);
+    else byId.set(profileId, { profileId, kind });
+  }
+  return byId;
+}
+
 export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): ToolService {
+  async function mainPermission(
+    context: RequestContext,
+    invocation: Parameters<ToolService['invoke']>[1],
+  ) {
+    const { origin } = invocation;
+    if (
+      origin?.permission === undefined ||
+      origin.runId !== invocation.runId ||
+      origin.conversationId !== (await deps.mainConversation(context)).conversationId
+    )
+      throw new ApplicationError('unavailable', 'Dispatch requires a verified Main Chat run');
+    return origin.permission;
+  }
   return {
     async list() {
       return definitions;
@@ -146,9 +202,30 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
       const { name, callId, input } = invocation;
       if (name === 'sidechat_list') {
         const parsed = listInput.safeParse(input ?? {});
-        if (!parsed.success)
-          throw new ApplicationError('invalid_request', 'Expected an integer limit');
+        if (!parsed.success || (parsed.data.afterProfileId && !parsed.data.view))
+          throw new ApplicationError(
+            'invalid_request',
+            'Expected an integer limit and an optional profiles view with its cursor',
+          );
         const limit = Math.min(Math.max(parsed.data.limit ?? 15, 1), 30);
+        if (parsed.data.view === 'profiles') {
+          await mainPermission(context, invocation);
+          const byId = dispatchProfiles(await deps.historySources(context));
+          const after = parsed.data.afterProfileId ?? '';
+          const ids = [...byId.keys()].filter((id) => id > after && byId.get(id)).sort();
+          const profiles = ids
+            .slice(0, limit)
+            .map((profileId) => ({ profileId, harness: byId.get(profileId)!.kind }));
+          return {
+            callId,
+            isError: false,
+            output: {
+              count: profiles.length,
+              profiles,
+              ...(ids.length > limit && { nextAfterProfileId: ids[limit - 1]! }),
+            },
+          };
+        }
         const ws = await deps.sidechats(context, { limit });
         const threads = ws.sessions
           .filter((s) => !s.archived && !s.external)
@@ -177,16 +254,29 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
       if (name !== 'sidechat_dispatch')
         throw new ApplicationError('not_found', `Unknown tool: ${name}`);
       const parsed = dispatchInput.safeParse(input);
-      if (!parsed.success) {
+      if (
+        !parsed.success ||
+        (parsed.data.profileId
+          ? !parsed.data.harness
+          : !runtimeKinds.some((kind) => kind === (parsed.data.harness ?? 'codex')))
+      ) {
         throw new ApplicationError(
           'invalid_request',
-          'Expected a title (1–120 characters), a prompt (1–32000 characters) and an optional harness.',
+          'Expected a title (1–120 characters), a prompt (1–32000 characters), an optional built-in harness or exact profileId and harness, and optional permission "ask".',
         );
       }
-      const { harness: requestedHarness = 'codex', title, prompt } = parsed.data;
-      // Only these profiles are authorized for createHistoryDraft and visible in sidechats().
+      const { harness: requestedHarness = 'codex', title, prompt, profileId } = parsed.data;
+      const inherited = await mainPermission(context, invocation);
+      const requestedPermission = parsed.data.permission ?? inherited;
       const sources = await deps.historySources(context);
-      const profile = sources.find((s) => s.kind === requestedHarness) ?? sources[0];
+      const profile = profileId
+        ? dispatchProfiles(sources).get(profileId)
+        : (sources.find((s) => s.kind === requestedHarness) ?? sources[0]);
+      if (profileId && profile?.kind !== requestedHarness)
+        throw new ApplicationError(
+          'unavailable',
+          'Exact worker profile is unavailable. Check sidechat_list with view="profiles".',
+        );
       if (!profile) {
         throw new ApplicationError(
           'unavailable',
@@ -194,26 +284,32 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
         );
       }
 
-      const { origin } = invocation;
-      if (
-        origin?.permission === undefined ||
-        origin.runId !== invocation.runId ||
-        origin.conversationId !== (await deps.mainConversation(context)).conversationId
-      )
-        throw new ApplicationError('unavailable', 'Dispatch requires a verified Main Chat run');
-      const { conversationId, permission } = await deps.createDraft(
+      const draft = await deps.createDraft(
         context,
         profile.profileId,
         randomUUID(),
-        origin.permission,
+        requestedPermission,
       );
-      if (permission !== (origin.permission ?? undefined) && permission !== 'ask')
+      const { conversationId, permission } = draft;
+      if (
+        profileId &&
+        (draft.purpose !== 'history' ||
+          draft.profileId !== profileId ||
+          draft.kind !== requestedHarness)
+      )
+        throw new ApplicationError('unavailable', 'Exact worker profile was not confirmed');
+      if (permission !== (requestedPermission ?? undefined) && permission !== 'ask')
         throw new ApplicationError('unavailable', 'Worker permission was not confirmed');
       await deps.rename(context, conversationId, title);
       // Wait for durable queue acceptance. Execution continues independently of Main Chat.
       await deps.append(
         context,
-        { conversationId, clientMessageId: randomUUID(), text: prompt },
+        {
+          conversationId,
+          clientMessageId: randomUUID(),
+          text: prompt,
+          ...(profileId && { dispatchProfile: { profileId, kind: requestedHarness } }),
+        },
         permission ?? null,
       );
       // Watch dispatched worker completion until terminal delivery to Main Chat is acknowledged.
@@ -284,10 +380,15 @@ export function createSidechatDispatchToolService(deps: SidechatDispatchDeps): T
           requestedHarness,
           actualHarness: profile.kind,
           permission: permission ?? null,
-          ...(permission && permission !== origin.permission ? { permissionFallback: 'ask' } : {}),
+          profileId: profile.profileId,
+          ...(parsed.data.permission && { requestedPermission: parsed.data.permission }),
+          ...(permission && permission !== requestedPermission
+            ? { permissionFallback: 'ask' }
+            : {}),
           status: 'running',
-          message:
-            profile.kind === requestedHarness
+          message: profileId
+            ? `Dispatched to ${profileId} (${profile.kind}). Track progress in the Sidechat sidebar.`
+            : profile.kind === requestedHarness
               ? `Dispatched to ${profile.kind}. Track progress in the Sidechat sidebar.`
               : `Requested ${requestedHarness} was unavailable. Dispatched to ${profile.kind} instead.`,
         },
