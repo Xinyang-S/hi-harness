@@ -53,6 +53,7 @@ test('preview and edit send disjoint payloads for the same goal schedule version
   const preview = await client.previewGoalSchedule('check-in', 7, timing);
   assert.deepEqual(preview.upcoming, ['2030-01-01T03:30:00Z']);
   assert.equal((await client.editGoalSchedule('check-in', 7, timing)).version, 8);
+  assert.equal((await client.skipNextGoalSchedule('check-in', 7, preview.upcoming[0])).version, 8);
   assert.deepEqual(sent, [
     {
       path: '/v1/schedules/check-in/edit',
@@ -63,6 +64,11 @@ test('preview and edit send disjoint payloads for the same goal schedule version
       path: '/v1/schedules/check-in/edit',
       method: 'POST',
       body: { expectedVersion: 7, patch: timing },
+    },
+    {
+      path: '/v1/schedules/check-in/edit',
+      method: 'POST',
+      body: { expectedVersion: 7, skipNextAt: '2030-01-01T03:30:00Z' },
     },
   ]);
 });

@@ -391,6 +391,70 @@ test('multi-time edits keep one identity, skip cross-products and coalesce misse
   );
 });
 
+test('skipping one interval preserves phase across restart without dispatching or reporting a run', async (t) => {
+  const f = await fixture(t);
+  const plan = await f.scheduler.create(context, { ...fields, operationId: 'skip-one' });
+  const skip = () => f.scheduler.skipNext(context, plan.scheduleId, plan.version, plan.nextFireAt);
+  f.advance(1700);
+  const saved = await skip();
+  assert.equal(saved.nextFireAt, '2026-11-01T00:00:20.000Z');
+  assert.equal(saved.version, plan.version + 1);
+  assert.equal(saved.lastFiredAt, null);
+  assert.equal(saved.state, 'active');
+  assert.equal(previewSchedule(saved, saved, f.now()).upcoming[0], saved.nextFireAt);
+  await assert.rejects(skip(), { code: 'conflict' });
+  await f.scheduler.close();
+  const resumed = f.make();
+  f.advance(8300);
+  await resumed.processDue(context);
+  assert.deepEqual(f.deliveries, []);
+  f.advance(10000);
+  await resumed.processDue(context);
+  assert.deepEqual(
+    f.deliveries.map((d) => d.plannedAt),
+    [saved.nextFireAt],
+  );
+  const next = await resumed.get(context, plan.scheduleId);
+  assert.equal(next.nextFireAt, '2026-11-01T00:00:30.000Z');
+  await assert.rejects(resumed.skipNext(context, plan.scheduleId, next.version, saved.nextFireAt), {
+    code: 'conflict',
+  });
+});
+
+test('skip advances across a cron union and stops stale, overdue, paused and one-time requests', async (t) => {
+  const f = await fixture(t);
+  const plan = await f.scheduler.create(context, {
+    ...fields,
+    operationId: 'skip-cron',
+    rule: { kind: 'cron', expression: '15 8 * * *', additionalExpressions: ['45 10 * * *'] },
+  });
+  const skip = (value, when = value.nextFireAt, ctx = context) =>
+    f.scheduler.skipNext(ctx, value.scheduleId, value.version, when);
+  await assert.rejects(skip(plan, plan.nextFireAt, { ...context, principalId: 'other' }), {
+    code: 'not_found',
+  });
+  await assert.rejects(skip(plan, '2026-11-01T10:45:00.000Z'), { code: 'conflict' });
+  const results = await Promise.allSettled([skip(plan), skip(plan)]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  const saved = await f.scheduler.get(context, plan.scheduleId);
+  assert.equal(saved.nextFireAt, '2026-11-01T10:45:00.000Z');
+  assert.equal(previewSchedule(saved, saved, f.now()).upcoming[0], saved.nextFireAt);
+  const paused = await f.scheduler.update(context, plan.scheduleId, saved.version, {
+    state: 'paused',
+  });
+  await assert.rejects(skip(paused), { code: 'conflict' });
+  const once = await f.scheduler.create(context, {
+    ...fields,
+    operationId: 'once',
+    rule: { kind: 'once', at: plan.nextFireAt },
+  });
+  await assert.rejects(skip(once), { code: 'conflict' });
+  const due = await f.scheduler.create(context, { ...fields, operationId: 'due' });
+  f.advance(10000);
+  await assert.rejects(skip(due), { code: 'conflict' });
+  assert.deepEqual(await f.scheduler.get(context, due.scheduleId), due);
+});
+
 test('an interval preview keeps the active phase and starts fresh when resumed or edited', async (t) => {
   const f = await fixture(t);
   const current = await f.scheduler.create(context, { ...fields, operationId: 'interval-preview' });

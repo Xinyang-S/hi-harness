@@ -20,6 +20,10 @@ const timingSchema = ScheduleFieldsSchema.pick({ rule: true, timezone: true });
 const changeSchema = z.union([
   z.strictObject({
     expectedVersion: z.int().positive(),
+    skipNextAt: z.iso.datetime(),
+  }),
+  z.strictObject({
+    expectedVersion: z.int().positive(),
     preview: timingSchema,
   }),
   z.strictObject({
@@ -48,6 +52,20 @@ export function goalScheduleEditor(
     )
       throw new ApplicationError('conflict', 'Goal or schedule has changed');
     if ('preview' in parsed.data) return previewSchedule(current, parsed.data.preview);
+    if ('skipNextAt' in parsed.data) {
+      if (current.nextFireAt !== parsed.data.skipNextAt)
+        throw new ApplicationError('conflict', 'The selected occurrence has changed');
+      const saved = await scheduler.skipNext(context, id, expectedVersion, parsed.data.skipNextAt);
+      const receipt = await notifyGoalEdit(
+        conversations,
+        context,
+        goal,
+        'schedules_edit',
+        { scheduleId: id, nextFireAt: current.nextFireAt },
+        { scheduleId: id, nextFireAt: saved.nextFireAt },
+      );
+      return { ...saved, ...receipt };
+    }
     const { patch } = parsed.data;
     const changes = changedScheduleFields(current, patch);
     if (changes.timezone && !changes.instruction && current.source.goalId) {

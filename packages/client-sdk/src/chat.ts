@@ -1080,6 +1080,12 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         expectedVersion,
         preview,
       }),
+    skipNextGoalSchedule: (id: string, expectedVersion: number, skipNextAt: string) =>
+      request<GoalEditResult<Schedule>>(
+        '/v1/schedules/' + encodeURIComponent(id) + '/edit',
+        'POST',
+        { expectedVersion, skipNextAt },
+      ),
     editGoalSchedule: (
       id: string,
       expectedVersion: number,

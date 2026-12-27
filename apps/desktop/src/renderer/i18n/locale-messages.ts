@@ -2604,6 +2604,17 @@ export const zhCN = {
   'settings.schedules.checkinHeading': '【Goal 事件与待办巡检】',
   'settings.scheduleEdit.repeat': '重复',
   'settings.scheduleEdit.invalid': '请检查执行时间和周期，一次性任务需设为未来的时间。',
+  'settings.scheduleSkip.review': '跳过下一次',
+  'settings.scheduleSkip.confirmTime': '跳过 {time} 这次执行？',
+  'settings.scheduleSkip.following': '随后将在 {time} 执行（{zone}），重复规则不变。',
+  'settings.scheduleSkip.confirm': '仅跳过这一次',
+  'settings.scheduleSkip.loading': '正在核对接下来的执行时间…',
+  'settings.scheduleSkip.saving': '正在跳过本次执行…',
+  'settings.scheduleSkip.conflict': '本次执行已到期或计划已更改。请重新打开计划核对时间。',
+  'settings.scheduleSkip.failed': '无法获取下一次执行时间，请重试。',
+  'settings.scheduleSkip.unconfirmed':
+    '无法确认是否已跳过。请重新打开计划核对时间，再决定是否操作。',
+  'settings.scheduleSkip.saved': '已跳过一次，后续计划保持启用。',
   'settings.scheduleEdit.edit': '编辑定时任务',
   'settings.scheduleEdit.saved': '定时任务已保存',
   'settings.scheduleEdit.deliveryPending': '定时任务已保存，通知送达尚未确认。请到对应会话核对。',
@@ -6903,6 +6914,19 @@ export const en = {
   'settings.scheduleEdit.repeat': 'Repeat',
   'settings.scheduleEdit.invalid':
     'Check the time and frequency. A one-time schedule must be in the future.',
+  'settings.scheduleSkip.review': 'Skip next run',
+  'settings.scheduleSkip.confirmTime': 'Skip the run on {time}?',
+  'settings.scheduleSkip.following':
+    'The next run will be {time} ({zone}). The repeat rule stays the same.',
+  'settings.scheduleSkip.confirm': 'Skip this run only',
+  'settings.scheduleSkip.loading': 'Checking the next two runs…',
+  'settings.scheduleSkip.saving': 'Skipping this run…',
+  'settings.scheduleSkip.conflict':
+    'This run is due or the schedule has changed. Reopen the schedule to check the time.',
+  'settings.scheduleSkip.failed': 'Could not check the upcoming runs. Try again.',
+  'settings.scheduleSkip.unconfirmed':
+    'Could not confirm the change. Reopen the schedule to check its next run before trying again.',
+  'settings.scheduleSkip.saved': 'One run skipped. The schedule remains active.',
   'settings.scheduleEdit.edit': 'Edit schedule',
   'settings.scheduleEdit.saved': 'Schedule saved',
   'settings.scheduleEdit.deliveryPending':

@@ -49,6 +49,13 @@ export interface SchedulerService {
     expectedVersion: number,
     patch: SchedulePatch,
   ): Promise<Schedule>;
+  /** Advance exactly one future recurrence, checking both the edit version and the occurrence. */
+  skipNext(
+    context: RequestContext,
+    scheduleId: string,
+    expectedVersion: number,
+    expectedFireAt: string,
+  ): Promise<Schedule>;
   cancel(context: RequestContext, scheduleId: string, expectedVersion: number): Promise<Schedule>;
   delete(context: RequestContext, scheduleId: string, expectedVersion: number): Promise<void>;
   processDue(context: RequestContext): Promise<void>;

@@ -380,6 +380,25 @@ export function createSchedulerService(deps: {
         return save(tx, row, value);
       });
     },
+    skipNext(context, id, version, expectedFireAt) {
+      return mutation(context, async (tx) => {
+        const row = await owned(tx, context, id);
+        expect(row, version);
+        const plan = row.value;
+        // Delivery can move nextFireAt without changing the edit version.
+        if (
+          plan.state !== 'active' ||
+          plan.pending ||
+          plan.nextFireAt !== expectedFireAt ||
+          plan.rule.kind === 'once' ||
+          !(Date.parse(expectedFireAt) > now())
+        )
+          throw new ApplicationError('conflict', 'The selected occurrence cannot be skipped');
+        const following = nextFire(plan, Date.parse(expectedFireAt), id);
+        if (!following) throw new ApplicationError('conflict', 'No following occurrence');
+        return save(tx, row, { ...plan, nextFireAt: following });
+      });
+    },
     cancel(context, id, version) {
       return mutation(context, async (tx) => {
         const row = await owned(tx, context, id);

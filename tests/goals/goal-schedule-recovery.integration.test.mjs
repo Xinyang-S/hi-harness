@@ -222,6 +222,51 @@ test('a reminder moved to a paused goal waits for it to resume', async (t) => {
   assert.equal((await f.scheduler.get(context, plan.scheduleId)).state, 'active');
 });
 
+test('a Goal skip notifies both conversations about the exact change without starting work', async (t) => {
+  const f = await fixture(t);
+  const goal = (await f.create()).output;
+  const [plan] = (await f.schedules(goal.goalId)).items;
+  const notes = [];
+  const edit = goalScheduleEditor(
+    f.storage,
+    {
+      ...f.conversations,
+      async deliver(ctx, input) {
+        notes.push(input);
+        return f.conversations.deliver(ctx, input);
+      },
+    },
+    f.scheduler,
+    f.workspace,
+  );
+  const skip = { expectedVersion: plan.version, skipNextAt: plan.nextFireAt };
+  await assert.rejects(edit(context, plan.scheduleId, { ...skip, patch: { state: 'active' } }), {
+    code: 'invalid_request',
+  });
+  await assert.rejects(
+    edit(context, plan.scheduleId, { ...skip, skipNextAt: '2029-01-01T00:00:00.000Z' }),
+    { code: 'conflict' },
+  );
+  assert.equal(notes.length, 0);
+  const saved = await edit(context, plan.scheduleId, skip);
+  await assert.rejects(edit(context, plan.scheduleId, skip), { code: 'conflict' });
+  assert.equal(notes.length, 2);
+  assert.deepEqual(
+    new Set(notes.map((n) => n.conversationId)),
+    new Set([goal.homeConversationId, plan.source.conversationId]),
+  );
+  for (const note of notes) {
+    assert.equal(note.wake, 'next');
+    assert.ok(note.text.includes(plan.nextFireAt));
+    assert.ok(note.text.includes(saved.nextFireAt));
+  }
+  assert.deepEqual(saved.rule, plan.rule);
+  assert.equal(saved.lastFiredAt, plan.lastFiredAt);
+  assert.equal(f.deliveries.length, 0);
+  await f.restart();
+  assert.equal((await f.scheduler.get(context, plan.scheduleId)).nextFireAt, saved.nextFireAt);
+});
+
 test('manual schedule edits use the original conversation and never dispatch work', async (t) => {
   const f = await fixture(t);
   const goal = (await f.create()).output;

@@ -31,3 +31,9 @@ If you move a recurring check-in you created from a goal to Main, a delivery alr
 If a one-time reminder misses its start window, its history entry and details show **Missed (did not run)**. **Triggered** means the queue accepted the reminder. It does not confirm that the assistant completed the task.
 
 Keep the local service available. After the scheduled time, open the goal conversation and its activity to see what happened. A scheduled run and a task deadline are separate: setting a deadline records when work is due. A scheduled instruction tells the assistant what to do. If no update appeared, check the goal’s state, the schedule and the selected runtime.
+
+## Skip one run
+
+Open an active repeating schedule for a Goal and choose **Skip next run**. Check the exact time and UTC offset of the run to skip and the one that will follow. Select **Skip this run only** to confirm. The schedule remains active and keeps its original rhythm. You can cancel the preview without making a change.
+
+Only a future run can be skipped. One-time schedules and work already waiting for delivery are excluded. If the schedule changes or the time passes before confirmation, reopen it to check the new time. If a response is lost, check the next run before trying again.

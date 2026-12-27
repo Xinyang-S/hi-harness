@@ -174,6 +174,7 @@ export async function notifyGoalEdit(
       'rule',
       'timezone',
       'state',
+      'nextFireAt',
     ]);
   } else {
     const old = oldTask;

@@ -13,6 +13,7 @@ import { Tabs } from '@heroui/react/tabs';
 import type { Schedule } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { Drawer, Icon } from '../../ui/components.js';
+import { SkipNext } from './skip-next.js';
 import { ScheduleRuns } from './schedule-runs.js';
 import { defaultScheduleLabel, scheduleDisplayState } from './schedule-status.js';
 
@@ -180,7 +181,7 @@ function ScheduleDetails({
     drafts?.delete(schedule.scheduleId);
     setEditing(undefined);
   }
-  const [notice, setNotice] = useState<{ warning: boolean }>();
+  const [notice, setNotice] = useState<{ warning: boolean; skipped?: boolean }>();
   const pause =
     schedule.backgroundPause ??
     (schedule.pauseReason ? { reason: schedule.pauseReason } : undefined);
@@ -239,7 +240,9 @@ function ScheduleDetails({
           {t(
             notice.warning
               ? 'settings.scheduleEdit.deliveryPending'
-              : 'settings.scheduleEdit.saved',
+              : notice.skipped
+                ? 'settings.scheduleSkip.saved'
+                : 'settings.scheduleEdit.saved',
           )}
         </FeedbackToast>
       )}
@@ -295,6 +298,16 @@ function ScheduleDetails({
               </span>
             )}
           </div>
+          {active && canEdit && (
+            <SkipNext
+              key={JSON.stringify([schedule.version, schedule.nextFireAt])}
+              schedule={schedule}
+              onSaved={(next, warning) => {
+                setNotice({ warning, skipped: true });
+                onUpdate(next);
+              }}
+            />
+          )}
           {!inline && instruction.join('\n').trim() && (
             <section className="schedule-detail-section schedule-instructions">
               <h4>{t('settings.refinement.instructions')}</h4>

@@ -1,4 +1,5 @@
 import { CronExpressionParser } from 'cron-parser';
+import { changedScheduleFields } from './edit.js';
 import { ApplicationError, type Schedule } from '@hi-harness/contracts';
 
 type Timing = Pick<Schedule, 'rule' | 'timezone'>;
@@ -73,6 +74,17 @@ export function previewSchedule(current: Schedule, draft: Timing, now = Date.now
       : now;
   const upcoming: string[] = [];
   let cursor = now;
+  // Recomputing from the wall clock would put a skipped occurrence back into the preview.
+  if (
+    current.state === 'active' &&
+    current.nextFireAt &&
+    Date.parse(current.nextFireAt) > now &&
+    current.timezone === timezone &&
+    !changedScheduleFields(current, { rule }).rule
+  ) {
+    upcoming.push(current.nextFireAt);
+    cursor = Date.parse(current.nextFireAt);
+  }
   while (upcoming.length < 3) {
     const next = nextFire(draft, cursor, current.scheduleId, anchor);
     if (!next) break;
