@@ -1,0 +1,42 @@
+.saved-original {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.saved-messages ul {
+  margin: 12px 0 0;
+  list-style: none;
+  padding: 0;
+}
+.saved-messages li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.saved-message-jump {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  color: var(--ink);
+  border-radius: var(--hh-control-radius);
+  padding: 12px 8px;
+  font: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.saved-message-jump span:first-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.saved-message-jump:not(:disabled):hover {
+  background: var(--request-surface);
+  cursor: pointer;
+}
+.saved-message-jump:disabled {
+  color: var(--muted);
+}

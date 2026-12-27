@@ -1498,6 +1498,40 @@ export async function routeRuntime(
   }
   if (parts[0] !== 'v1' || parts[1] !== 'conversations' || !parts[2]) return false;
   const id = parts[2];
+  if (
+    parts.length === 4 &&
+    parts[3] === 'saved-messages' &&
+    (request.method === 'GET' || request.method === 'POST')
+  ) {
+    if (directAccess) return false;
+    if (url.search && url.search !== '?previews=1') throw new ChannelError('invalid_input');
+    const previews = url.search === '?previews=1';
+    response.setHeader('Cache-Control', 'private, no-store');
+    if (request.method === 'GET') {
+      send(await conversations.savedMessages(context, id, previews));
+      return true;
+    }
+    const v = await input();
+    if (
+      Object.keys(v).length !== 3 ||
+      typeof v.seq !== 'number' ||
+      !Number.isSafeInteger(v.seq) ||
+      v.seq < 1 ||
+      typeof v.saved !== 'boolean' ||
+      typeof v.messageId !== 'string' ||
+      !v.messageId.trim() ||
+      v.messageId.length > 4096
+    )
+      throw new ChannelError('invalid_input');
+    send(
+      await conversations.savedMessages(context, id, previews, {
+        messageId: v.messageId,
+        seq: v.seq,
+        saved: v.saved,
+      }),
+    );
+    return true;
+  }
   if (parts.length === 4 && parts[3] === 'preview-file' && request.method === 'POST') {
     if (directAccess || !services.previewMessageFile) return false;
     const v = await input();

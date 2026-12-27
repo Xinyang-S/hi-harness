@@ -318,6 +318,20 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         '/v1/model-usage/prompts/' + encodeURIComponent(id),
       ),
     listDebugTraces: () => request<unknown>('/v1/debug/traces'),
+    savedMessages: (conversationId: string, previews = false) =>
+      request<import('@hi-harness/contracts').SavedMessages>(
+        path(conversationId) + '/saved-messages' + (previews ? '?previews=1' : ''),
+      ),
+    setMessageSaved: (
+      conversationId: string,
+      input: import('@hi-harness/contracts').SaveMessageInput,
+      previews = false,
+    ) =>
+      request<import('@hi-harness/contracts').SavedMessages>(
+        path(conversationId) + '/saved-messages' + (previews ? '?previews=1' : ''),
+        'POST',
+        input,
+      ),
     previewMessageFile: (conversationId: string, messageId: string, offset: number) =>
       request<import('@hi-harness/contracts').ArtifactPreview>(
         path(conversationId) + '/preview-file',

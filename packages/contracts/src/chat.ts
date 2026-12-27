@@ -43,6 +43,22 @@ export interface RecalledMemorySummary {
   occurredAt?: string;
   excerpt: string;
 }
+export interface SaveMessageInput {
+  messageId: string;
+  seq: number;
+  saved: boolean;
+}
+export interface SavedMessageRef {
+  messageId: string;
+  seq: number;
+  role: 'user' | 'assistant';
+  createdAt: string;
+}
+export interface SavedMessages {
+  limit: number;
+  items: (SavedMessageRef & { preview?: string; unavailable?: boolean })[];
+}
+
 /** 聊天页可展示的消息；由 Run 记录按 trigger 与 origin 规则派生。 */
 export interface ChatMessage {
   extension?: { pluginId: string; data: import('./common.js').JsonValue };
@@ -52,6 +68,8 @@ export interface ChatMessage {
   /** The sidechat saved this input but timed out before submitting it for execution. */
   preparationTimedOut?: true;
   role: 'user' | 'assistant';
+  /** Stable local source for saving a message in Main or a Goal. */
+  bookmarkSeq?: number;
   canFork?: true;
   /** Only the final inherited reply links to the immediate parent side chat. */
   forkedFromConversationId?: string;

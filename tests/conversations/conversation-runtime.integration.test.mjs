@@ -276,6 +276,195 @@ test('live chat shows only the active run while stored tool traces remain comple
   }
 });
 
+test('saved messages resolve current display text through the SDK, stay private and survive restart', async (t) => {
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const options = {
+    storage,
+    runtimes: fakeRuntimes(),
+    runtimeProfileId: 'codex',
+    pollIntervalMs: 10,
+  };
+  let bundle = createRuntimeConversationService(options);
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    { conversations: bundle.chat, authenticate: async () => owner },
+  );
+  const desktop = createChatClient({
+    async request(path, method, body) {
+      const response = await fetch(gateway.url + path, {
+        method,
+        headers: { authorization: 'Bearer test', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      if (path.includes('/saved-messages'))
+        assert.equal(response.headers.get('cache-control'), 'private, no-store');
+      return response.json();
+    },
+  });
+  t.after(async () => {
+    desktop.close();
+    await gateway.close();
+    await bundle.close();
+    await storage.close();
+  });
+  const { conversationId: id } = await bundle.chat.main(owner, 'codex');
+  await bundle.chat.append(owner, {
+    conversationId: id,
+    clientMessageId: 'first',
+    text: 'compiled input',
+    displayText: 'visible label',
+  });
+  const completed = await eventually(async () => {
+    const chat = await bundle.chat.get(owner, id);
+    return chat.status === 'succeeded' && chat;
+  });
+  const { messageId: output } = await bundle.conversations.appendExternalMessage(owner, {
+    conversationId: id,
+    messageKey: 'report',
+    sourceRef: 'speak:' + id + ':' + completed.runId,
+    text: '🦦'.repeat(181),
+  });
+  const { messageId: hidden } = await bundle.conversations.appendExternalMessage(owner, {
+    conversationId: id,
+    messageKey: 'internal',
+    sourceRef: 'internal',
+    text: 'host action',
+  });
+  const { messages } = await desktop.get(id);
+  const question = messages.find((m) => m.role === 'user');
+  const reply = messages.find((m) => m.id === output);
+  assert.ok(question.bookmarkSeq > 0);
+  assert.ok(reply.bookmarkSeq > question.bookmarkSeq);
+  assert.equal(messages.find((m) => m.id === hidden).bookmarkSeq, undefined);
+  const save = (m) => ({ messageId: m.id, seq: m.bookmarkSeq, saved: true });
+  const source = await desktop.get(id, 1, { beforeSeq: question.bookmarkSeq + 1 });
+  assert.deepEqual(
+    source.messages.map((item) => item.id),
+    [question.id],
+  );
+  const first = save(question);
+  const second = save(reply);
+  await assert.rejects(desktop.setMessageSaved(id, { ...first, text: 'untrusted' }), /HTTP 400/);
+  await assert.rejects(desktop.setMessageSaved(id, { ...first, seq: 0 }), /HTTP 400/);
+  await assert.rejects(desktop.setMessageSaved(id, { ...first, seq: second.seq }), /HTTP 404/);
+  await assert.rejects(
+    desktop.setMessageSaved(id, { ...first, messageId: hidden, seq: second.seq + 1 }),
+    /HTTP 404/,
+  );
+  await Promise.all([desktop.setMessageSaved(id, first), desktop.setMessageSaved(id, first)]);
+  const metadata = await desktop.setMessageSaved(id, second);
+  assert.equal(metadata.items.length, 2);
+  assert.ok(metadata.items.every((item) => !('preview' in item)));
+  const list = await desktop.savedMessages(id, true);
+  assert.deepEqual(
+    list.items.map((item) => item.preview),
+    ['🦦'.repeat(180) + '…', 'visible label'],
+  );
+  assert.deepEqual(
+    list.items.map((item) => item.role),
+    ['assistant', 'user'],
+  );
+  assert.deepEqual(
+    (await bundle.chat.savedMessages({ ...owner, principalId: 'other' }, id, true)).items,
+    [],
+  );
+  await assert.rejects(
+    bundle.chat.savedMessages({ ...owner, scope: { ...owner.scope, agentId: 'other' } }, id, true),
+    { code: 'not_found' },
+  );
+  const goal = await bundle.chat.goal(owner, {
+    goalId: randomUUID(),
+    title: 'Review',
+    profileId: 'codex',
+  });
+  await assert.rejects(desktop.setMessageSaved(goal.conversationId, first), /HTTP 404/);
+  const side = await bundle.chat.createHistoryDraft(owner, 'codex', randomUUID());
+  await assert.rejects(desktop.savedMessages(side.conversationId), /HTTP 404/);
+  const savedKey = JSON.stringify([owner.principalId, id]);
+  await storage.transaction(owner, async (tx) => {
+    const stored = await tx.get('conversation-saved-messages', savedKey);
+    assert.deepEqual(stored.value, metadata.items);
+    const key = JSON.stringify([id, first.seq]);
+    const original = await tx.get('conversation-messages', key);
+    await tx.put('conversation-messages', {
+      id: key,
+      expectedRevision: original.revision,
+      value: { ...original.value, displayText: 'revised' },
+    });
+    await tx.delete('conversation-messages', JSON.stringify([id, second.seq]));
+  });
+  await bundle.close();
+  bundle = createRuntimeConversationService(options);
+  const refreshed = await bundle.chat.savedMessages(owner, id, true);
+  assert.equal(refreshed.items[0].unavailable, true);
+  assert.equal(refreshed.items[0].preview, undefined);
+  assert.equal(refreshed.items[1].preview, 'revised');
+  for (const item of [first, second, second])
+    await bundle.chat.savedMessages(owner, id, false, { ...item, saved: false });
+  assert.equal(
+    await storage.transaction(owner, (tx) => tx.get('conversation-saved-messages', savedKey)),
+    null,
+  );
+});
+
+test('saved messages enforce a per-conversation bound and reject ambiguous sources', async (t) => {
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const bundle = createRuntimeConversationService({
+    storage,
+    runtimes: fakeRuntimes(),
+    runtimeProfileId: 'codex',
+  });
+  t.after(async () => {
+    await bundle.close();
+    await storage.close();
+  });
+  const { conversationId: id } = await bundle.chat.goal(owner, {
+    goalId: randomUUID(),
+    title: 'Milestone',
+    profileId: 'codex',
+  });
+  const { limit } = await bundle.chat.savedMessages(owner, id, false);
+  assert.equal(limit, 50);
+  const row = (seq) => ({
+    conversationId: id,
+    messageId: 'm' + seq,
+    seq,
+    role: 'assistant',
+    text: 'Status ' + seq,
+    createdAt: new Date().toISOString(),
+  });
+  await storage.transaction(owner, async (tx) => {
+    for (let seq = 1; seq <= limit + 2; seq++) {
+      const value = row(seq);
+      if (seq > limit) value.messageId = 'duplicate';
+      await tx.put('conversation-messages', {
+        id: JSON.stringify([id, seq]),
+        value,
+        expectedRevision: null,
+      });
+    }
+  });
+  const change = (seq, saved = true, messageId = 'm' + seq) =>
+    bundle.chat.savedMessages(owner, id, false, { messageId, seq, saved });
+  await assert.rejects(change(limit + 1, true, 'duplicate'), { code: 'not_found' });
+  await storage.transaction(owner, async (tx) => {
+    await tx.put('conversation-messages', {
+      id: JSON.stringify([id, limit + 3]),
+      value: row(limit + 3),
+      expectedRevision: null,
+    });
+  });
+  for (let seq = 1; seq <= limit; seq++) await change(seq);
+  assert.equal((await change(1)).items.length, limit);
+  await assert.rejects(change(limit + 3), { code: 'conflict' });
+  assert.equal((await change(1, false)).items.length, limit - 1);
+  await change(limit + 3);
+  const list = await bundle.chat.savedMessages(owner, id, true);
+  assert.equal(list.items[0].preview, 'Status 53');
+  assert.equal(list.items.at(-1).preview, 'Status 2');
+});
+
 test('inline images are bound to the visible assistant message and its original run', async (t) => {
   const dataRoot = await directory(t);
   const workspace = join(dataRoot, 'workspace');

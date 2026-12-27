@@ -72,6 +72,7 @@ import { UserMessage } from './messages/message-reference-chips.js';
 import { UserMessageText } from './messages/user-message-text.js';
 import { useSessionReferences } from './references/session-references.js';
 import { QuoteBlock, QuotableMessage } from './messages/message-quote.js';
+import { useSavedMessages } from './messages/saved-messages.js';
 import { RecalledMemories } from './recalled-memories.js';
 import type { MessageQuoteInput, MessageQuote } from '@hi-harness/contracts';
 import { desktopIdentity } from '../../host/account-client.js';
@@ -2033,6 +2034,24 @@ export function ChatView({
         : '';
     return title + t('desktop.chat.viewTraceSuffix');
   };
+  const saved = useSavedMessages(
+    client,
+    purpose === 'history' || messagesHidden ? undefined : conversationId,
+    scopeKey,
+    agentName,
+    (item) => {
+      const sources = displayMessages.filter((message) => message.id === item.messageId);
+      if (
+        sources.length !== 1 ||
+        sources[0]?.bookmarkSeq !== item.seq ||
+        sources[0].createdAt !== item.createdAt ||
+        sources[0].role !== item.role
+      )
+        return false;
+      void jumpToQuotedMessage(item.messageId);
+      return true;
+    },
+  );
   const quoteJumpVersion = useRef(0);
   async function jumpToQuotedMessage(
     messageId: string,
@@ -3432,6 +3451,7 @@ export function ChatView({
           />,
           modelSettingsContainer,
         )}
+      {saved.panel}
       {fork.feedback}
       <div className="chat-header-controls" ref={chatHeader}>
         {historyKind && (
@@ -3628,26 +3648,29 @@ export function ChatView({
                     agentName={agentName}
                     enabled={quoteEnabled}
                     extraAction={
-                      message.canFork &&
-                      selectedProfile?.availability !== 'unavailable' &&
-                      selectedProfile?.capabilities?.actions?.forkConversation?.available !==
-                        false &&
-                      onOpenSidechat &&
-                      chat && (
-                        <button
-                          type="button"
-                          className="quote-icon-button"
-                          disabled={fork.busy}
-                          aria-label={t('desktop.chat.fork')}
-                          aria-description={t('desktop.chat.forkDescription')}
-                          onClick={() => void fork.create(chat.conversationId, message.id)}
-                        >
-                          <ForkIcon />
-                          <UiTooltip className="hh-inline-tooltip" aria-hidden="true">
-                            {t('desktop.chat.fork')}
-                          </UiTooltip>
-                        </button>
-                      )
+                      <>
+                        {saved.action(message)}
+                        {message.canFork &&
+                          selectedProfile?.availability !== 'unavailable' &&
+                          selectedProfile?.capabilities?.actions?.forkConversation?.available !==
+                            false &&
+                          onOpenSidechat &&
+                          chat && (
+                            <button
+                              type="button"
+                              className="quote-icon-button"
+                              disabled={fork.busy}
+                              aria-label={t('desktop.chat.fork')}
+                              aria-description={t('desktop.chat.forkDescription')}
+                              onClick={() => void fork.create(chat.conversationId, message.id)}
+                            >
+                              <ForkIcon />
+                              <UiTooltip className="hh-inline-tooltip" aria-hidden="true">
+                                {t('desktop.chat.fork')}
+                              </UiTooltip>
+                            </button>
+                          )}
+                      </>
                     }
                     footer={
                       message.role === 'assistant' ? (
@@ -4079,6 +4102,7 @@ export function ChatView({
               >
                 <Icon name="plus" />
               </button>
+              {saved.trigger}
               {chat &&
                 (['codex', 'pi', 'claude-code', 'antigravity', 'gemini', 'qwen-code'].includes(
                   chat.kind,

@@ -1,4 +1,5 @@
 import { forkOnce, requireSidechatOwner, verifyForkHistory } from './sidechat-fork.js';
+import { canSaveMessage, savedMessages } from './saved-messages.js';
 import { sidechatHandoff } from './sidechat-handoff.js';
 import { sidechatTitleGenerator } from './sidechat-title.js';
 import { extractAttachmentViews } from '@hi-harness/contracts/chat-attachment';
@@ -1960,6 +1961,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           : [];
         return {
           id: m.messageId,
+          ...(conversation.purpose !== 'history' && canSaveMessage(m) && { bookmarkSeq: m.seq }),
           ...(m.role === 'user' &&
             timedOutInputs.has(m.messageId) && {
               preparationTimedOut: true as const,
@@ -2964,6 +2966,11 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     return (await snapshot(context, id))!;
   }
   const chat: ChatService = traceServiceObject<ChatService>('conversation.chat', {
+    savedMessages(context, id, previews, input) {
+      return options.storage.transaction(context, (tx) =>
+        savedMessages(tx, context.principalId, id, previews, input),
+      );
+    },
     async fileRoot(context, id, source) {
       if ('runId' in source)
         return options.storage.transaction(context, async (tx) => {

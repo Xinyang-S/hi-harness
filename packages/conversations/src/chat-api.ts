@@ -36,6 +36,12 @@ export interface DispatchInput {
  * 服务重启后底层会话不可恢复，再次打开时新建 Session，历史记录保留。
  */
 export interface ChatService {
+  savedMessages(
+    context: RequestContext,
+    conversationId: string,
+    previews: boolean,
+    input?: import('@hi-harness/contracts').SaveMessageInput,
+  ): Promise<import('@hi-harness/contracts').SavedMessages>;
   sidechats(
     context: RequestContext,
     page?: { limit: number; before?: string; onlyId?: string; archived?: boolean },

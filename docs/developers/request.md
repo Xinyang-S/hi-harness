@@ -32,6 +32,12 @@ The Gateway resolves uploaded attachment IDs on the Runtime host. The conversati
 
 For runtimes that accept image blocks or image links, a turn can include up to eight distinct images of up to 20 MiB each. Inline images have a combined limit of 40 MiB before Base64 encoding. If preparation rejects a new image, correct the attachment and send again. When delivery is uncertain, retrying the same message ID checks the original execution without replaying it.
 
+## Save a message and return to its source
+
+Use the bookmark under a message in Main Chat or a Goal to save a decision or a reply. Open **Saved messages** beside the composer to search previews, return to the original or remove a bookmark. Each person can save up to 50 messages per conversation. A bookmark jumps to the loaded message or opens the original text alone if it is outside the current window. A missing message stays removable. Side chats, forms, tool questions and transient replies have no bookmark.
+
+The host desktop calls `setMessageSaved(conversationId, { messageId, seq, saved })` with the message’s `id` and `bookmarkSeq`. The Runtime stores references in the current account, agent and principal. `savedMessages(conversationId)` lists references newest save first. Pass `true` as the second argument to resolve up to 180 characters of each message’s current display text. Both SDK calls use `/v1/chat/conversations/:conversationId/saved-messages`. Saving adds no model input, memory or notification. The restricted device API excludes this route.
+
 ## Format an assistant reply
 
 Desktop, Web and mobile render Markdown in assistant replies. They preserve line breaks in prose and support six heading levels, bold, italics, strikethrough, quotes, horizontal rules, nested lists, read-only task lists, aligned tables, HTTP(S) links and inline or fenced code. On mobile, link labels support inline formatting, and an escaped pipe in a table code span displays as a single pipe. User messages keep their original formatting characters. Raw HTML does not run.
