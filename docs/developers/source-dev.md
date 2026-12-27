@@ -172,6 +172,14 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Trace a connection in Memory
+
+Open the memory graph and choose **Trace a connection**. Pick two people, projects or other entries. To start with a specific entry, open its details first. For example, choose Alice and Ben when both participate in a launch. The graph shows one shortest connection through the launch. Each step preserves the recorded direction, so a link from Ben to the launch still points that way when you start from Alice.
+
+Select any arrow to focus its evidence. Read the statement, conditions and quoted evidence for each step. **View source** opens the current memory document. A shared project alone does not establish that two people worked together directly.
+
+The trace uses the current graph results, up to 150 facts. Only affirmative, confirmed links between entries count by default. **Include proposals** adds unconfirmed proposals for review. Mentions, standalone values, negative or uncertain claims, superseded facts and cancelled plans never connect entries. If you find no path, try another search or filter. End the trace to restore the graph.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

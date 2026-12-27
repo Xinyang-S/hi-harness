@@ -24,6 +24,9 @@ import {
   type GraphPoint,
   type GraphView,
 } from './memory-graph-layout.js';
+import { ConnectionPath } from './connection-path.js';
+import { ConnectionPicker } from './connection-picker.js';
+import { memoryConnection, type Endpoints } from './memory-connection.js';
 import { createGraphDragMotion } from './memory-graph-motion.js';
 import { memoryTypeFilterOptions, type MemoryTypeFilter } from './memory-type-options.js';
 import { MessageMarkdown } from '../chat/messages/message-markdown.js';
@@ -778,6 +781,12 @@ export function MemoryPanel({
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [detail, setDetail] = useState<string | null>(null);
+  const evidence = useRef<HTMLElement>(null);
+  const [trace, setTrace] = useState<Endpoints | null>(null);
+  const connection = useMemo(
+    () => (data && trace ? memoryConnection(data.graph, trace) : null),
+    [data, trace],
+  );
   const [document, setDocument] = useState<MemoryDocument | null>(null);
   const [opening, setOpening] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -798,6 +807,7 @@ export function MemoryPanel({
     const current = ++generation.current;
     ++detailGeneration.current;
     setDocument(null);
+    setTrace(null);
     setDetail(null);
     setOpening(false);
     setError('');
@@ -980,6 +990,58 @@ export function MemoryPanel({
   const facts = (
     data?.graph.facts.filter((fact) => selected?.factIds.includes(fact.factId)) ?? []
   ).sort((a, b) => factDay(b).localeCompare(factDay(a)));
+  function renderFact(
+    fact: MemoryGraphResult['facts'][number],
+    heading?: import('react').ReactNode,
+  ) {
+    return (
+      <article key={fact.factId}>
+        {heading}
+        <div className="memory-fact-tags">
+          <span>{labelFor(statuses, fact.status)}</span>
+          {fact.polarity !== 'affirmed' && (
+            <span>
+              {fact.polarity === 'negated'
+                ? t('desktop.graph.negated')
+                : t('desktop.graph.uncertain')}
+            </span>
+          )}
+        </div>
+        <p>{fact.statement}</p>
+        {fact.condition && (
+          <p>
+            {t('desktop.graph.condition')} {fact.condition}
+          </p>
+        )}
+        {fact.time ? (
+          <p>
+            {t('desktop.graph.time')} {fact.time.literal}
+            {fact.time.range ? ' · ' + fact.time.range.from : ''}
+          </p>
+        ) : (
+          fact.mentionedAt && (
+            <p>
+              {t('desktop.graph.mentionedAt')} {fact.mentionedAt.slice(0, 10)}
+            </p>
+          )
+        )}
+        {fact.causes?.map(
+          (id) =>
+            statements.has(id) && (
+              <p key={id}>
+                {t('desktop.graph.reason')} {statements.get(id)}
+              </p>
+            ),
+        )}
+        {fact.quotes.map((quote, i) => (
+          <blockquote key={i}>{quote.text}</blockquote>
+        ))}
+        <button className="memory-source" onClick={() => void openDocument(fact.memoryId)}>
+          {t('desktop.graph.viewSource')} {fact.title ?? fact.source.id}
+        </button>
+      </article>
+    );
+  }
   const statements = new Map(data?.graph.facts.map((fact) => [fact.factId, fact.statement]));
   const graphVisible = graphOnly || mode === 'graph';
   const graphStatus = status?.graph;
@@ -1184,10 +1246,32 @@ export function MemoryPanel({
                     )}
                   </div>
                 ) : (
-                  <div className={'memory-graph-workspace' + (selected ? ' with-detail' : '')}>
+                  <div
+                    className={'memory-graph-workspace' + (trace || selected ? ' with-detail' : '')}
+                  >
                     <div className="memory-graph-frame">
                       <div className="memory-graph-header">
                         <strong>{t('desktop.graph.relationshipGraph')}</strong>
+                        {data.graph.nodes.filter((node) => node.type !== 'FACT').length > 1 && (
+                          <button
+                            type="button"
+                            className="pill"
+                            aria-pressed={Boolean(trace)}
+                            onClick={() =>
+                              setTrace(
+                                trace
+                                  ? null
+                                  : {
+                                      from: selected && selected.type !== 'FACT' ? selected.id : '',
+                                      to: '',
+                                      includeProposals: false,
+                                    },
+                              )
+                            }
+                          >
+                            {t(trace ? 'desktop.graph.closeTrace' : 'desktop.graph.trace')}
+                          </button>
+                        )}
                         <div className="memory-legend">
                           {Object.entries(types).map(([key, label]) => (
                             <span key={key} className={key.toLowerCase()}>
@@ -1197,14 +1281,91 @@ export function MemoryPanel({
                           ))}
                         </div>
                       </div>
-                      <p className="memory-graph-help">{t('desktop.graph.instructions')}</p>
-                      <GraphCanvas
-                        graph={data.graph}
-                        query={data.graphQuery}
-                        onInspect={setDetail}
-                      />
+                      {trace ? (
+                        <ConnectionPicker
+                          nodes={data.graph.nodes}
+                          value={trace}
+                          onChange={setTrace}
+                          count={connection?.edges.length ?? 0}
+                          typeName={(node) => labelFor(types, node.type) ?? node.type}
+                        />
+                      ) : (
+                        <p className="memory-graph-help">{t('desktop.graph.instructions')}</p>
+                      )}
+                      {connection ? (
+                        <ConnectionPath
+                          graph={connection}
+                          typeName={(node) => labelFor(types, node.type) ?? node.type}
+                          relation={(edge) =>
+                            labelFor(predicates, edge.predicate) ?? edge.predicate
+                          }
+                          inspect={(id) => {
+                            setTrace(null);
+                            setDetail(id);
+                          }}
+                          showEvidence={(i) => {
+                            const heading = evidence.current?.querySelectorAll('h4')[i];
+                            heading?.focus({ preventScroll: true });
+                            heading?.scrollIntoView({ block: 'nearest' });
+                          }}
+                        />
+                      ) : (
+                        <GraphCanvas
+                          graph={data.graph}
+                          query={data.graphQuery}
+                          onInspect={(id) => {
+                            if (
+                              trace &&
+                              data.graph.nodes.some(
+                                (node) => node.id === id && node.type !== 'FACT',
+                              )
+                            ) {
+                              if (!trace.from) setTrace({ ...trace, from: id });
+                              else if (trace.from !== id) setTrace({ ...trace, to: id });
+                              return;
+                            }
+                            setTrace(null);
+                            setDetail(id);
+                          }}
+                        />
+                      )}
                     </div>
-                    {selected && (
+                    {trace && (
+                      <aside
+                        className="memory-graph-detail memory-connection-evidence"
+                        ref={evidence}
+                        aria-label={t('desktop.graph.sourceChain')}
+                      >
+                        <header>
+                          <strong>{t('desktop.graph.sourceChain')}</strong>
+                        </header>
+                        <p>
+                          {t(
+                            trace.includeProposals
+                              ? 'desktop.graph.traceWithProposals'
+                              : 'desktop.graph.traceScope',
+                          )}
+                        </p>
+                        {!connection && <p>{t('desktop.graph.tracePickHint')}</p>}
+                        {connection?.edges.map((edge, i) => {
+                          const left = connection.nodes[i]!;
+                          const right = connection.nodes[i + 1]!;
+                          const [subject, object] =
+                            left.id === edge.from
+                              ? ([left, right] as const)
+                              : ([right, left] as const);
+                          const relation = labelFor(predicates, edge.predicate) ?? edge.predicate;
+                          return renderFact(
+                            connection.facts[i]!,
+                            <h4 tabIndex={-1}>
+                              {t('desktop.graph.traceStep', { step: i + 1 })} · {subject.name} →{' '}
+                              {relation} → {object.name}
+                            </h4>,
+                          );
+                        })}
+                      </aside>
+                    )}
+                    {!trace && selected && (
                       <aside
                         className="memory-graph-detail"
                         aria-label={t('desktop.graph.nodeDetails')}
@@ -1222,60 +1383,7 @@ export function MemoryPanel({
                           {labelFor(types, selected.type)} ·{' '}
                           {t('desktop.graph.factCount', { count: facts.length })}
                         </p>
-                        {facts.map((fact) => (
-                          <article key={fact.factId}>
-                            <div className="memory-fact-tags">
-                              <span>{labelFor(statuses, fact.status)}</span>
-                              {fact.polarity !== 'affirmed' && (
-                                <span>
-                                  {fact.polarity === 'negated'
-                                    ? t('desktop.graph.negated')
-                                    : t('desktop.graph.uncertain')}
-                                </span>
-                              )}
-                            </div>
-                            <p>{fact.statement}</p>
-                            {fact.condition && (
-                              <p>
-                                {t('desktop.graph.condition')}
-                                {fact.condition}
-                              </p>
-                            )}
-                            {fact.time ? (
-                              <p>
-                                {t('desktop.graph.time')}
-                                {fact.time.literal}
-                                {fact.time.range ? ' · ' + fact.time.range.from : ''}
-                              </p>
-                            ) : (
-                              fact.mentionedAt && (
-                                <p>
-                                  {t('desktop.graph.mentionedAt')}
-                                  {fact.mentionedAt.slice(0, 10)}
-                                </p>
-                              )
-                            )}
-                            {fact.causes?.map(
-                              (id) =>
-                                statements.has(id) && (
-                                  <p key={id}>
-                                    {t('desktop.graph.reason')}
-                                    {statements.get(id)}
-                                  </p>
-                                ),
-                            )}
-                            {fact.quotes.map((quote, i) => (
-                              <blockquote key={i}>{quote.text}</blockquote>
-                            ))}
-                            <button
-                              className="memory-source"
-                              onClick={() => void openDocument(fact.memoryId)}
-                            >
-                              {t('desktop.graph.viewSource')}
-                              {fact.title ?? fact.source.id}
-                            </button>
-                          </article>
-                        ))}
+                        {facts.map((fact) => renderFact(fact))}
                       </aside>
                     )}
                   </div>

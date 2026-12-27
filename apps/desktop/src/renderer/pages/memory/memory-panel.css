@@ -198,6 +198,98 @@
   background: var(--subtle);
   color: var(--danger);
 }
+.memory-connection-picker {
+  padding: 14px 16px;
+  display: grid;
+  gap: 12px;
+  font-size: 12px;
+}
+.memory-connection-picker > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 12px;
+}
+.memory-connection-picker :is(.ui-select-field, .ui-select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.memory-connection-evidence > p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.memory-connection-evidence {
+  overflow-wrap: anywhere;
+}
+.memory-connection-path {
+  flex: 1 0 auto;
+  max-height: 460px;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 22px;
+  color: var(--graph-label);
+  font-size: 13px;
+}
+.memory-connection-path li {
+  width: min(100%, 420px);
+  margin-inline: auto;
+}
+.memory-connection-node,
+.memory-connection-link {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  line-height: 1.45;
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+  border-radius: var(--hh-control-radius);
+  font-size: inherit;
+}
+.memory-connection-node {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 11px 14px;
+}
+.memory-connection-node span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--node);
+}
+.memory-connection-node strong {
+  min-width: 0;
+  color: var(--ink);
+}
+.memory-connection-node small {
+  margin-left: auto;
+  color: var(--muted);
+  text-align: end;
+}
+.memory-connection-link {
+  font-size: 12px;
+  padding: 0 12px;
+  color: var(--graph-label);
+}
+.memory-connection-path .memory-connection-link > svg {
+  flex: none;
+  width: 16px;
+  height: 48px;
+}
+.memory-connection-path button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.memory-connection-evidence article:focus-within {
+  background: var(--subtle);
+}
+.memory-connection-evidence h4 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
 .memory-graph-workspace {
   display: grid;
   min-width: 0;
@@ -257,18 +349,21 @@
   color: var(--muted);
 }
 .memory-graph-canvas {
+  height: 480px;
+}
+.memory-graph-canvas,
+.memory-connection-path {
   --graph-paper: #f5f6f8;
   --graph-grid: #dce0e6;
   --graph-label: #4e5664;
   --graph-edge: #aab2bf;
   --graph-node-stroke-base: var(--surface);
   position: relative;
-  height: 480px;
   background-color: var(--graph-paper);
   background-image: radial-gradient(var(--graph-grid) 0.85px, transparent 0.85px);
   background-size: 20px 20px;
 }
-:root:is(.dark, [data-theme='dark']) .memory-graph-canvas {
+:root:is(.dark, [data-theme='dark']) :is(.memory-graph-canvas, .memory-connection-path) {
   --graph-paper: var(--surface-secondary);
   --graph-grid: var(--line);
   --graph-label: var(--ink);
@@ -482,13 +577,16 @@
   --node: #8467a3;
   transition: opacity 180ms ease-out;
 }
-.memory-node.actor {
+.memory-node.actor,
+.memory-connection-node.actor {
   --node: #5774a9;
 }
-.memory-node.concept {
+.memory-node.concept,
+.memory-connection-node.concept {
   --node: #a47a34;
 }
-.memory-node.resource {
+.memory-node.resource,
+.memory-connection-node.resource {
   --node: #4c8a7c;
 }
 .memory-node .memory-node-halo {
