@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Review token usage on your phone
+
+Open **Run history** in a chat. Choose **From me** or **All** to see how many loaded runs reported usage, then toggle **Most tokens first** to find the largest ones. Load earlier runs to extend this view. The total covers reported usage in the selected chat and filter, so it may differ from account-wide usage. Updates forwarded from another goal are excluded.
+
+Tap a run or a forwarded goal update to check its input, output, cache and reasoning counts. Cache and reasoning are already included. A dash marks a missing breakdown. Counts from an ongoing run can change.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.

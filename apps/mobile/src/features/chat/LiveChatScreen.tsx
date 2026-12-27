@@ -35,13 +35,14 @@ import { Composer, type PendingAttachmentChip } from './Composer';
 import { MessageList, type MessageListHandle } from './MessageList';
 import { PermissionPickerSheet } from './PermissionPickerSheet';
 import { RunStepsBottomSheet } from './RunStepsTimeline';
+import { RunHistoryRows, RunUsageDetails } from './RunUsage';
+import { selectedUsage } from './run-usage';
 import { ReferenceChatSheet } from './SidechatSheets';
 import {
   derivePendingApprovals,
   deriveRunHistory,
   deriveRunSteps,
   deriveStreamingText,
-  formatDetailedTime,
   harnessSubtitle,
   visibleChatMessages,
 } from './chat-projection';
@@ -132,6 +133,7 @@ export function LiveChatScreen({
   const [artifactsSheetOpen, setArtifactsSheetOpen] = useState(false);
 
   const [historyScope, setHistoryScope] = useState<'human' | 'all' | null>(null);
+  const [ranked, setRanked] = useState(false);
   const [stepsRunId, setStepsRunId] = useState<string | undefined>(undefined);
   const stepsSheetOpen = Boolean(historyScope || stepsRunId);
   const [stepsConversationId, setStepsConversationId] = useState<string | undefined>(undefined);
@@ -272,6 +274,10 @@ export function LiveChatScreen({
   const derivedSteps = useMemo(
     () => (stepsRunId ? deriveRunSteps(snapshot, runDetail, stepsRunId, t) : []),
     [runDetail, snapshot, stepsRunId, t],
+  );
+  const usage = useMemo(
+    () => selectedUsage(snapshot, runDetail, stepsRunId, stepsConversationId),
+    [snapshot, runDetail, stepsRunId, stepsConversationId],
   );
 
   const handleSend = async () => {
@@ -841,7 +847,14 @@ export function LiveChatScreen({
       {/* Shared Run Steps Bottom Sheet */}
       <RunStepsBottomSheet
         visible={stepsSheetOpen}
-        heading={history.find((row) => row.runId === stepsRunId)?.title ?? headerTitle}
+        heading={
+          history.find(
+            (row) =>
+              row.runId === stepsRunId &&
+              row.conversationId === (stepsConversationId ?? conversationId),
+          )?.title ?? headerTitle
+        }
+        summary={stepsRunId && !loadingRunDetail ? <RunUsageDetails usage={usage} /> : null}
         steps={derivedSteps}
         loading={loadingRunDetail}
         onRetry={() => setLoadingRunDetail(true)}
@@ -849,6 +862,7 @@ export function LiveChatScreen({
         onClose={() => {
           closeRunSteps();
           setHistoryScope(null);
+          setRanked(false);
         }}
       >
         {historyScope && !stepsRunId ? (
@@ -859,20 +873,17 @@ export function LiveChatScreen({
                 { id: 'all', label: t('chat.history.all') },
               ]}
               value={historyScope}
-              onChange={setHistoryScope}
+              onChange={(scope) => {
+                setHistoryScope(scope);
+                setRanked(false);
+              }}
             />
-            {history.map((row) => (
-              <ListRow
-                key={row.runId}
-                title={row.title}
-                subtitle={
-                  new Date(row.at).toLocaleDateString() + ' · ' + formatDetailedTime(row.at)
-                }
-                trailingText={row.status}
-                showChevron
-                onPress={() => openRunSteps(row.runId, row.conversationId)}
-              />
-            ))}
+            <RunHistoryRows
+              rows={history}
+              ranked={ranked}
+              onRank={setRanked}
+              onOpen={openRunSteps}
+            />
             {!history.length && !chatError ? (
               <ListRow title={loading ? t('common.loading') : t('chat.history.empty')} />
             ) : null}

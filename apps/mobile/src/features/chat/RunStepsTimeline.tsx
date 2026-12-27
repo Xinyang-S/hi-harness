@@ -136,6 +136,7 @@ export function RunStepsTimeline({
 export function RunStepsBottomSheet({
   visible,
   heading,
+  summary,
   steps,
   loading = false,
   children,
@@ -145,6 +146,7 @@ export function RunStepsBottomSheet({
 }: {
   visible: boolean;
   heading: string;
+  summary?: ReactNode;
   steps: readonly DerivedRunStep[];
   loading?: boolean;
   children?: ReactNode;
@@ -172,6 +174,7 @@ export function RunStepsBottomSheet({
           >
             {heading}
           </Text>
+          {summary}
           {!loading && !steps.length && onRetry ? (
             <ListRow
               title={t('common.loadError')}

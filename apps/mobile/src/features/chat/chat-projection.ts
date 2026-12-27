@@ -149,6 +149,7 @@ export function deriveRunHistory(chat: ChatSnapshot, scope: 'human' | 'all', t: 
       at: string;
       title: string;
       status: string;
+      summary?: ConversationRunSummary;
     }
   >();
   for (const message of visibleChatMessages(chat)) {
@@ -165,7 +166,7 @@ export function deriveRunHistory(chat: ChatSnapshot, scope: 'human' | 'all', t: 
       source.runId &&
       source.conversationId !== chat.conversationId
     ) {
-      rows.set(source.runId, {
+      rows.set(JSON.stringify([source.conversationId, source.runId]), {
         conversationId: source.conversationId,
         runId: source.runId,
         at: message.createdAt,
@@ -182,9 +183,10 @@ export function deriveRunHistory(chat: ChatSnapshot, scope: 'human' | 'all', t: 
           questions.get(run.runId) ??
           t('chat.history.message'))
         : run.trigger.summary.trim().split('\n', 1)[0] || t('chat.history.automatic');
-    rows.set(run.runId, {
+    rows.set(JSON.stringify([chat.conversationId, run.runId]), {
       conversationId: chat.conversationId,
       runId: run.runId,
+      summary: run,
       at: run.startedAt,
       title,
       status: t(runStatusLabels[run.status]),
