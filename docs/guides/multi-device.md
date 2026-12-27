@@ -50,6 +50,9 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 1. On your computer, follow the [Direct](#direct) or [Relay Hub](#relay-hub) steps to generate a fresh pairing code for this browser.
 2. Click **Copy pairing link**, paste it into **Pairing link** on the Web page, and click **Pair & Connect**. You can also choose **Scan QR code**, allow camera access, and scan the code.
+3. To review earlier messages, open a chat and choose **Find in chat** (magnifying glass) beside the permission selector. Search message text and attachment names on this device. Filter by sender and use **Enter** or **Shift+Enter** to move between matching messages. The first match in each message is highlighted.
+
+   The reader starts with the messages loaded when you opened it, newest first. Choose **Load earlier** to include another page in your search. Close and reopen to include new replies. Closing clears your search and leaves your draft in place.
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 

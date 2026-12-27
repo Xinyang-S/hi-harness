@@ -4,6 +4,12 @@ import { useTheme } from '../theme/index.js';
 const shield = <path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" />;
 const shapes = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m16 16 5 5" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   send: <path d="M12 19V6m-5.5 5.5L12 6l5.5 5.5" />,
   stop: <rect x="6.5" y="6.5" width="11" height="11" rx="2" />,

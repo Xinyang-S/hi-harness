@@ -26,6 +26,7 @@ import { DeviceField, StatusPill } from './Connection';
 import { deviceProfile, syncProfile } from './device-info';
 import { AttachmentView, InlineImage } from './AttachmentView';
 import { demo } from './demo';
+import { ChatHistory } from './ChatHistory';
 
 export function Brand({ welcomeSize }: { welcomeSize?: number }) {
   return (
@@ -612,33 +613,36 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
               }
             }}
           />
-          {api.attachments && (
-            <>
-              <input
-                hidden
-                type="file"
-                ref={picker}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file)
-                    void act(async () => {
-                      const uploaded = await api.attachments!.upload(file);
-                      pending.current = null;
-                      setFiles((prev) => [...prev, uploaded]);
-                    });
-                }}
-              />
-              <button
-                className="add"
-                disabled={busy || running}
-                aria-label={t('添加附件', 'Add attachment')}
-                onClick={() => picker.current?.click()}
-              >
-                <Icon name="plus" />
-              </button>
-            </>
-          )}
+          <div className="chat-tools">
+            {api.attachments && (
+              <>
+                <input
+                  hidden
+                  type="file"
+                  ref={picker}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file)
+                      void act(async () => {
+                        const uploaded = await api.attachments!.upload(file);
+                        pending.current = null;
+                        setFiles((prev) => [...prev, uploaded]);
+                      });
+                  }}
+                />
+                <button
+                  className="add"
+                  disabled={busy || running}
+                  aria-label={t('添加附件', 'Add attachment')}
+                  onClick={() => picker.current?.click()}
+                >
+                  <Icon name="plus" />
+                </button>
+              </>
+            )}
+            <ChatHistory api={api} chat={chat} />
+          </div>
           <div className={chat.permission === 'full' ? 'permission danger' : 'permission'}>
             <Icon
               name={

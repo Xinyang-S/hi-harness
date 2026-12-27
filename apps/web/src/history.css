@@ -1,0 +1,73 @@
+.chat-tools,
+.history-search {
+  display: flex;
+  align-items: center;
+}
+.chat-history {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 16px;
+  width: min(720px, 96vw);
+  height: min(800px, 92dvh);
+  max-width: 96vw;
+}
+.chat-history[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-history::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.history-search {
+  gap: 8px;
+}
+.history-search input {
+  flex: 1;
+  background: var(--inputBackground);
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+.chat-history small {
+  color: var(--inkSecondary);
+}
+.chat-history button {
+  flex-shrink: 0;
+  padding: 8px;
+}
+.history-list {
+  flex: 1 0 80px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--border);
+}
+.history-list article,
+.history-list > p {
+  padding: 12px;
+  border-inline-start: 3px solid transparent;
+}
+.history-list article[aria-current='true'] {
+  background: var(--drawerActive);
+  border-color: var(--accent);
+}
+.history-list article p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.history-list mark {
+  color: var(--primaryButtonText);
+  background: var(--primaryButton);
+}
+@media (max-width: 480px) {
+  .chat-history {
+    padding: 10px;
+  }
+  .chat-history .row {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+}

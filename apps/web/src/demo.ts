@@ -75,8 +75,17 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
     async conversations() {
       return conversations;
     },
-    async snapshot(id) {
-      return chats.get(id)!;
+    async snapshot(id, cursor) {
+      const chat = chats.get(id)!;
+      const end = cursor
+        ? chat.messages.findIndex((m) => m.id === cursor.beforeMessageId)
+        : chat.messages.length;
+      if (end < 0) throw new Error('unknown_history_anchor');
+      return {
+        ...chat,
+        messages: chat.messages.slice(Math.max(0, end - 40), end),
+        hasEarlier: end > 40,
+      };
     },
     async send(id, text, clientMessageId) {
       const chat = chats.get(id)!;

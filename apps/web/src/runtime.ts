@@ -5,6 +5,7 @@ import type {
   RuntimePermission,
   ChatAttachmentView,
   ChatSnapshot,
+  ChatHistoryWindow,
   RuntimeApproval,
   RuntimeApprovalDecision,
   AttentionItem,
@@ -110,6 +111,9 @@ export type Snapshot = Pick<
   | 'canSend'
   | 'runId'
   | 'messages'
+  | 'hasEarlier'
+  | 'messageWindow'
+  | 'nativeWindow'
   | 'events'
 >;
 export function runDetails(chat: Snapshot) {
@@ -143,6 +147,7 @@ export const decisions = { once: 'allow', always: 'allow-always', deny: 'deny' }
 export function runtime(connection: Connection, agentId: string) {
   const scoped = connection.forAgent(agentId);
   const chat = createChatClient(scoped);
+  const history = createChatClient(scoped, { includeEvents: false });
   const ingestion = createIngestionClient(scoped);
   return {
     attachments: attachmentClient(scoped),
@@ -151,7 +156,8 @@ export function runtime(connection: Connection, agentId: string) {
         .filter((c) => !c.sidechatArchived)
         .sort((a, b) => Number(b.purpose === 'main') - Number(a.purpose === 'main'));
     },
-    snapshot: (id: string): Promise<Snapshot> => chat.get(id, 40, { paged: true }),
+    snapshot: (id: string, cursor?: ChatHistoryWindow): Promise<Snapshot> =>
+      cursor ? history.get(id, 40, cursor) : chat.get(id, 40, { paged: true }),
     send: async (id: string, text: string, clientMessageId: string, attachmentIds?: string[]) => {
       await chat.send(
         id,
