@@ -109,6 +109,7 @@ export type Snapshot = Pick<
   | 'status'
   | 'canSend'
   | 'runId'
+  | 'artifacts'
   | 'messages'
   | 'events'
 >;
@@ -164,6 +165,7 @@ export function runtime(connection: Connection, agentId: string) {
         attachmentIds,
       );
     },
+    previewArtifact: chat.previewArtifact,
     interrupt: chat.interrupt,
     approve: (id: string, approvalId: string, decision: ApprovalDecision) =>
       chat.respondApproval(id, approvalId, decisions[decision]),

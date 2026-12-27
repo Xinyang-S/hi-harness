@@ -53,6 +53,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 
+### Preview chat artifacts on the web
+
+When a conversation has saved outputs, open **Artifacts** above the message box. Search titles, types, summaries or tags. Choose an entry to request its preview from the paired host. The list and preview appear side by side on a wide screen. On a narrow screen, choose **Back to list** to return to your results.
+
+Read Markdown in formatted or source view. Long documents use paged source view. HTML opens as source. You can view supported images and play WAV audio. **Save preview** downloads the bytes received from the host, with HTML saved as plain text. External links open in a new tab only when you follow them.
+
 ## Connection help
 
 - **Can’t scan?** Click **Copy pairing link** on your computer and tap **Paste link** on your phone. Each code works once. Clicking the refresh icon replaces the current code.

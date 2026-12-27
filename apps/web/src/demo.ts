@@ -38,6 +38,25 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
     ]),
   );
   const main = chats.get('main')!;
+  const createdAt = new Date().toISOString();
+  chats.get('notes')!.artifacts = [
+    {
+      id: 'summary',
+      type: 'doc',
+      title: t('访谈摘要.md', 'Interview summary.md'),
+      summary: t('两项后续行动', 'Two follow-up actions'),
+      createdAt,
+      path: 'summary.md',
+    },
+    {
+      id: 'draft',
+      type: 'doc',
+      title: t('标题草稿.html', 'Heading draft.html'),
+      summary: t('首页标题', 'Homepage heading'),
+      createdAt,
+      path: 'draft.html',
+    },
+  ];
   main.status = 'awaiting_approval';
   main.events = [
     {
@@ -109,6 +128,22 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
     },
     async interrupt(id) {
       save(id, { status: 'cancelled' });
+    },
+    async previewArtifact(id, artifactId) {
+      if (id === 'notes' && artifactId === 'summary')
+        return {
+          kind: 'markdown',
+          content: t(
+            '# 访谈摘要\n\n用户希望更快找到下载入口。\n\n## 后续行动\n\n- 调整移动端首屏标题。\n- 复测下载按钮。',
+            '# Interview summary\n\nParticipants wanted to find downloads faster.\n\n## Next steps\n\n- Revise the mobile headline.\n- Test the download button again.',
+          ),
+        };
+      if (id === 'notes' && artifactId === 'draft')
+        return {
+          kind: 'html',
+          content: t('<h1>随时回到你的工作</h1>', '<h1>Pick up where you left off</h1>'),
+        };
+      return { kind: 'unavailable', reason: 'No demo preview' };
     },
     async permission(id, _, permission) {
       save(id, { permission });

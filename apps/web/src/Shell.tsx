@@ -23,6 +23,7 @@ import {
   type Runtime,
 } from './runtime';
 import { DeviceField, StatusPill } from './Connection';
+import { ArtifactBrowser } from './ArtifactBrowser';
 import { deviceProfile, syncProfile } from './device-info';
 import { AttachmentView, InlineImage } from './AttachmentView';
 import { demo } from './demo';
@@ -584,6 +585,14 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
           )}
         </div>
       </div>
+      {!result.error && chat.conversationId === id && !!chat.artifacts?.length && (
+        <ArtifactBrowser
+          key={id}
+          items={chat.artifacts}
+          conversationId={id}
+          read={api.previewArtifact}
+        />
+      )}
       <div className="content compose">
         {error && <p role="alert">{error}</p>}
         {files.map((file) => (
