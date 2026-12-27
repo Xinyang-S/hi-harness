@@ -21,7 +21,6 @@ import { nextPackageState, packagePermissions, recordEvent } from './package-man
 import { checkInstallation, type Instance, type InstanceLifecycle } from './plugin-instance.js';
 import { PluginRuntimeCompatibilityError } from './runtime-compatibility.js';
 import { createPackageUpdates } from './package-updates.js';
-import { validatePluginFiles } from './validate.js';
 
 export const registry = 'plugin_registry_v1';
 export const retainedKey = (source: ExtensionSource) =>
@@ -328,6 +327,7 @@ export function createPackageManager(
             target,
           );
           const root = resolve(target, 'node_modules', request.name);
+          const { validatePluginFiles } = await import('./validate.js');
           const result = await validatePluginFiles((path) => readPackageAsset(root, path), {
             directory: false,
             preview: true,
