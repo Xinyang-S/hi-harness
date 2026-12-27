@@ -15,6 +15,8 @@ export interface DesktopAccountStatus {
   replyStyleUnconfirmed?: true;
 }
 let revision: string | null = null;
+let storageScope: string | null = null;
+export const desktopStorageScope = () => storageScope;
 export const desktopIdentity = () => revision;
 export async function hasChatGptLogin(identity = desktopIdentity()) {
   const bridge =
@@ -28,7 +30,17 @@ export async function hasChatGptLogin(identity = desktopIdentity()) {
   return status?.loginStatus === 'chatgpt' || status?.loginStatus === 'localChatgpt';
 }
 export function rememberIdentity(status: DesktopAccountStatus) {
-  const changed = revision !== status.revision;
+  const session = status.session;
+  const service = status.serviceId || session?.runtimeId;
+  const ids = [
+    service,
+    session?.account?.tenantId,
+    session?.account?.accountId,
+    session?.agent?.agentId,
+  ];
+  const scope = status.revision && ids.every(Boolean) ? JSON.stringify(ids) : null;
+  const changed = revision !== status.revision || scope !== storageScope;
+  storageScope = scope;
   revision = status.revision;
   if (changed) {
     if (windowsHost()) void windowsRequest('petIdentity', revision ?? undefined).catch(() => {});

@@ -6,6 +6,8 @@ import { UiSelect } from '../../ui/ui-select.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { speechRequest, useSpeechCapabilities } from './speech-client.js';
 import { audioBase64, startSpeechCapture, type SpeechCapture } from './speech-capture.js';
+import { useDictationGlossary } from './dictation-glossary.js';
+import { appendDictation } from './dictation-terms.js';
 import './speech.css';
 type CaptureOperation = {
   abort: AbortController;
@@ -39,6 +41,12 @@ export function SpeechInput({
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'finishing'>('idle');
   const [levels, setLevels] = useState<number[]>(Array(96).fill(0));
   const [error, setError] = useState('');
+  const glossary = useDictationGlossary(
+    getDraft,
+    onText,
+    disabled || hidden || state !== 'idle',
+    setError,
+  );
   const measuredLevel = useRef(0);
   useEffect(() => {
     if (state !== 'recording') return;
@@ -75,7 +83,10 @@ export function SpeechInput({
     };
   }, []);
   useEffect(() => {
-    const cancel = () => release(false);
+    const cancel = () => {
+      release(false);
+      glossary.close();
+    };
     window.addEventListener('hh-speech-settings-changed', cancel);
     window.addEventListener('pagehide', cancel);
     window.addEventListener('hh-identity-changed', cancel);
@@ -86,10 +97,13 @@ export function SpeechInput({
     };
   }, []);
   useEffect(() => {
-    if (hidden || !capabilities.dictation) release(false);
+    if (hidden || !capabilities.dictation) {
+      release(false);
+      glossary.close();
+    }
   }, [hidden, capabilities.dictation]);
   function apply(text: string, original: string) {
-    const next = original + (original && text ? '\n' : '') + text;
+    const next = appendDictation(original, text);
     callbacks.current.onText(next);
     return next;
   }
@@ -205,6 +219,7 @@ export function SpeechInput({
       });
       if (!result.text.trim()) setError(t('desktop.speech.noSpeech'));
       else if (send) callbacks.current.onSend(text);
+      else glossary.open(op.original, result.text);
     } catch {
       if (!op.cancelled) {
         release(false);
@@ -231,21 +246,26 @@ export function SpeechInput({
     <div className="speech-input">
       {state === 'idle' ? (
         <>
-          {capabilities.realtime && (
-            <UiSelect
-              label={t('desktop.speech.inputMode')}
-              className="speech-mode"
-              appearance="compact"
-              hideTriggerValue
-              value={mode}
-              disabled={disabled}
-              onChange={(value) => setMode(value as typeof mode)}
-              options={[
-                { value: 'realtime', label: t('desktop.speech.realtimeShort') },
-                { value: 'dictation', label: t('desktop.speech.dictation') },
-              ]}
-            />
-          )}
+          <UiSelect
+            selectFromMenuOnly
+            label={t('desktop.speech.inputMode')}
+            className="speech-mode"
+            appearance="compact"
+            hideTriggerValue
+            value={capabilities.realtime ? mode : 'dictation'}
+            disabled={disabled}
+            onChange={(value) => {
+              if (value === 'glossary') glossary.open();
+              else if (value === 'dictation' || value === 'realtime') setMode(value);
+            }}
+            options={[
+              ...(capabilities.realtime
+                ? [{ value: 'realtime', label: t('desktop.speech.realtimeShort') }]
+                : []),
+              { value: 'dictation', label: t('desktop.speech.dictation') },
+              { value: 'glossary', label: t('desktop.glossary.title') },
+            ]}
+          />
           <button
             type="button"
             className="icon-button"
@@ -310,6 +330,7 @@ export function SpeechInput({
           </button>
         </div>
       )}
+      {glossary.dialog}
       {error && (
         <FeedbackToast tone="danger" blocking onDismiss={() => setError('')}>
           {error}

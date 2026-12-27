@@ -1,0 +1,81 @@
+dialog.drawer.dictation-glossary[open] {
+  --hh-dialog-width: 540px;
+  height: fit-content;
+}
+.dictation-glossary > .detail-panel {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  max-height: var(--hh-dialog-available-height);
+  gap: var(--hh-space-3);
+  font-size: var(--hh-font-size-sm);
+  overflow-wrap: anywhere;
+}
+.dictation-glossary .detail-panel > p,
+.dictation-list small,
+.dictation-actions > span {
+  color: var(--muted);
+}
+.dictation-entry {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: var(--hh-space-2);
+}
+.dictation-entry label {
+  display: grid;
+  gap: var(--hh-space-1);
+  min-width: 0;
+}
+.dictation-entry input {
+  min-width: 0;
+  width: 100%;
+}
+.dictation-list,
+.dictation-preview {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 4rem;
+  max-height: 38dvh;
+}
+.dictation-list li,
+.dictation-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hh-space-2);
+}
+.dictation-list li {
+  padding-block: var(--hh-space-2);
+  border-block-start: var(--hh-divider-width) solid var(--separator);
+}
+.dictation-list li:has(small) {
+  display: grid;
+  gap: var(--hh-space-1);
+}
+.dictation-list small {
+  white-space: pre-wrap;
+  font-size: inherit;
+}
+.dictation-list small strong {
+  color: var(--ink);
+}
+.dictation-preview {
+  white-space: pre-wrap;
+  max-height: 22dvh;
+}
+.dictation-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.dictation-actions > span {
+  margin-inline-end: auto;
+}
+@media (max-width: 480px) {
+  .dictation-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dictation-entry button {
+    justify-self: end;
+  }
+}
