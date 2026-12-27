@@ -1941,6 +1941,12 @@ export const zhCN = {
   'budget.unavailable': '暂时无法读取后台预算，自动任务稍后重试。',
   'budget.userPaused': '自动工作已暂停，恢复后继续；你仍可发送消息。',
   'budget.resume': '前往恢复',
+  'budget.pauseFor': '临时暂停',
+  'budget.pauseFor.30': '30 分钟',
+  'budget.pauseFor.60': '1 小时',
+  'budget.pauseFor.240': '4 小时',
+  'budget.pauseEnds':
+    '暂停将在 {reset}（{timezone}）结束，届时仍受预算限制。关闭上方开关可提前恢复。',
   'budget.pauseAll': '暂停自动工作',
   'budget.pauseAllHelp':
     '定时任务、事件处理和后台记忆整理会等到恢复后再继续；新消息照常接收，你发的消息不受影响。正在运行的任务不会被中断。',
@@ -6170,9 +6176,15 @@ export const en = {
   'budget.userPaused':
     'Automatic work is paused and continues when you resume. You can still send messages.',
   'budget.resume': 'Resume',
+  'budget.pauseFor': 'Pause for',
+  'budget.pauseFor.30': '30 minutes',
+  'budget.pauseFor.60': '1 hour',
+  'budget.pauseFor.240': '4 hours',
+  'budget.pauseEnds':
+    'Pause ends at {reset} ({timezone}). Budget limits still apply. Turn off the switch to resume earlier.',
   'budget.pauseAll': 'Pause automatic work',
   'budget.pauseAllHelp':
-    'Schedules, event handling and background memory work wait until you resume. New messages are still received, and your own messages work as usual. Work already running is not interrupted.',
+    'Schedules, event handling and background memory work wait while paused. New messages are still received, and your own messages work as usual. Work already running is not interrupted.',
   'budget.scope':
     'Applies to background work and is shared by all assistants on this account and device.',
   'budget.tokenAmount': '{amount} tokens',

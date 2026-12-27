@@ -23,6 +23,8 @@ export interface BackgroundBudgetUpdate {
   resetTime?: string;
   /** Holds every new automatic start for the account until the user resumes. */
   paused?: boolean;
+  /** Account-wide hold measured by the service clock. Mutually exclusive with paused. */
+  pauseForMinutes?: 30 | 60 | 240;
 }
 export interface BackgroundBudgetSnapshot {
   limit: BackgroundBudgetLimit;
@@ -46,6 +48,8 @@ export interface BackgroundBudgetSnapshot {
   pausedThisCycle?: boolean;
   /** The user paused automatic work; budget fields still describe the cycle. */
   pausedByUser: boolean;
+  /** ISO instant for a temporary user pause. Absent for an indefinite pause. */
+  pauseUntil?: string;
   mergeLevel: BackgroundBudgetMergeLevel;
   mergeWindowMs: number;
   reminderStage: BackgroundBudgetReminderStage;

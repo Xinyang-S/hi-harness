@@ -178,6 +178,12 @@ Open the user profile in the desktop archive with a test account that has a lear
 
 The editor saves against the original file text. The Runtime preserves the communication language. New memories can be appended without restoring the previous entries. The profile response still includes `profileEntries` for a matching generated section. Use the memory library to inspect sources, correct a record or delete it.
 
+## Verify a temporary pause
+
+In the desktop usage view, pause automatic work for 30 minutes, 1 hour or 4 hours. Check the end time and timezone and reopen the view. Turn off the pause switch to resume early. The switch alone starts an indefinite pause. Existing work continues, and you can still send messages.
+
+The service measures elapsed time across restarts and daily budget resets. The next admission after the deadline checks the regular budget. The deadline does not schedule an immediate run. Run `node --test packages/model-usage/tests/background-budget.integration.test.mjs` after building to exercise the deadline with a controlled clock.
+
 ## Desktop analytics
 
 Public production builds initialize Mixpanel on launch and send events to the EU endpoint. The desktop uses a random device ID stored locally. A second account on the same device shares that ID. The app never associates it with a signed-in account. It disables automatic page views, autocapture, session replay and IP-based geolocation.

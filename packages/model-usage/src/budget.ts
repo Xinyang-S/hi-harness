@@ -45,7 +45,9 @@ const updateSchema = z
     remindersEnabled: z.boolean().optional(),
     resetTime: resetTime.optional(),
     paused: z.boolean().optional(),
+    pauseForMinutes: z.union([z.literal(30), z.literal(60), z.literal(240)]).optional(),
   })
+  .refine((value) => value.paused === undefined || value.pauseForMinutes === undefined)
   .refine((value) => Object.values(value).some((entry) => entry !== undefined));
 const level = z.enum(['normal', 'restrained', 'conservative']);
 const stateSchema = z
@@ -60,6 +62,7 @@ const stateSchema = z
     mergeLevel: level,
     paused: z.boolean().optional(),
     pausedByUser: z.boolean().optional(),
+    pauseUntil: z.number().finite().optional(),
     notificationClaimed: z.boolean().optional(),
     recovery: z.strictObject({ target: level, since: z.number().finite() }).nullable(),
   })
@@ -96,6 +99,11 @@ function initial(now: number, zone: string): State {
   };
 }
 function advance(state: State, now: number): State {
+  // A relative hold follows elapsed time, independently of budget resets and timezone edits.
+  if (state.pauseUntil !== undefined && now >= state.pauseUntil) {
+    state = { ...state, pausedByUser: false };
+    delete state.pauseUntil;
+  }
   if (now < state.end) return state;
   const zone = state.pendingTimezone ?? state.timezone;
   const current = budgetCycleAt(now, zone, state.resetTime);
@@ -169,8 +177,17 @@ export function createBackgroundBudgetService(options: {
             ? { remindersEnabled: update.remindersEnabled }
             : {}),
           ...(update.resetTime !== undefined ? { resetTime: update.resetTime } : {}),
-          ...(update.paused !== undefined ? { pausedByUser: update.paused } : {}),
         };
+        if (update.paused !== undefined) {
+          value.pausedByUser = update.paused;
+          delete value.pauseUntil;
+        } else if (update.pauseForMinutes !== undefined) {
+          // A stale client must never turn a newer indefinite pause into a shorter one.
+          if (value.pausedByUser)
+            throw new ApplicationError('conflict', 'Automatic work is already paused');
+          value.pausedByUser = true;
+          value.pauseUntil = at + update.pauseForMinutes * 60_000;
+        }
         // Rescheduling never clears spend or changes the notification cycle identity.
         if (update.resetTime !== undefined && update.resetTime !== row?.value.resetTime)
           value.end = budgetCycleAt(at, value.timezone, value.resetTime).end;
@@ -218,7 +235,13 @@ export function createBackgroundBudgetService(options: {
       );
       const result = await options.storage.accountTransaction(context, async (tx) => {
         const latest = await tx.get<State>(collection, id);
-        if (latest?.revision !== row.revision || now() >= row.value.end) return null;
+        const current = now();
+        if (
+          latest?.revision !== row.revision ||
+          current >= row.value.end ||
+          (row.value.pauseUntil !== undefined && current >= row.value.pauseUntil)
+        )
+          return null;
         const progress = budgetTimeProgress(row.value.start, row.value.end, at, row.value.timezone);
         const value = policy(row.value, usage.background.totalTokens ?? 0, progress, at);
         if (JSON.stringify(value) !== JSON.stringify(row.value))
@@ -247,6 +270,9 @@ export function createBackgroundBudgetService(options: {
           allowed: !exhausted,
           pausedThisCycle: value.paused === true,
           pausedByUser: value.pausedByUser === true,
+          ...(value.pauseUntil !== undefined
+            ? { pauseUntil: new Date(value.pauseUntil).toISOString() }
+            : {}),
           mergeLevel: value.mergeLevel,
           mergeWindowMs: windows[value.mergeLevel],
           reminderStage: exhausted

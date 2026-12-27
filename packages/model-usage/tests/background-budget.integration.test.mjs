@@ -203,6 +203,69 @@ test('a user pause holds every admission until resumed, across Agents, restarts 
   assert.deepEqual(await f.budget.checkAdmission(context), { allowed: true });
 });
 
+test('temporary pauses survive restart and reset but expire at the exact service deadline', async (t) => {
+  const f = await fixture(t, '2026-11-25T23:50:00Z');
+  const otherAgent = { ...context, scope: { ...context.scope, agentId: 'b' } };
+  const otherAccount = { ...context, scope: { ...context.scope, accountId: 'b' } };
+  const hold = await f.budget.update(context, { pauseForMinutes: 30, limit: null });
+  assert.equal(hold.pausedByUser, true);
+  assert.equal(hold.pauseUntil, '2026-11-26T00:20:00.000Z');
+  assert.equal(await f.budget.canStart(otherAccount), true);
+  await f.budget.update(context, { timezone: 'UTC', remindersEnabled: false });
+  await f.restart();
+  f.setTime(Date.parse(hold.pauseUntil) - 1);
+  assert.deepEqual(await f.budget.checkAdmission(otherAgent), {
+    allowed: false,
+    reason: 'background_paused_by_user',
+  });
+  const rolled = await f.budget.snapshot(context);
+  assert.notEqual(rolled.cycleStart, hold.cycleStart);
+  assert.equal(rolled.timezone, 'UTC');
+  assert.equal(rolled.pauseUntil, hold.pauseUntil);
+  f.setTime(hold.pauseUntil);
+  assert.equal(await f.budget.canStart(otherAgent), true);
+  await f.restart();
+  const released = await f.budget.snapshot(context);
+  assert.equal(released.pausedByUser, false);
+  assert.equal(released.pauseUntil, undefined);
+});
+
+test('resuming early or switching to an indefinite pause cancels the deadline', async (t) => {
+  const f = await fixture(t);
+  await f.budget.update(context, { pauseForMinutes: 240 });
+  const resumed = await f.budget.update(context, { paused: false });
+  assert.equal(resumed.pauseUntil, undefined);
+  assert.equal(await f.budget.canStart(context), true);
+  const hold = await f.budget.update(context, { pauseForMinutes: 60 });
+  await assert.rejects(f.budget.update(context, { pauseForMinutes: 30 }), { code: 'conflict' });
+  const manual = await f.budget.update(context, { paused: true });
+  assert.equal(manual.pauseUntil, undefined);
+  await assert.rejects(f.budget.update(context, { pauseForMinutes: 240 }), { code: 'conflict' });
+  f.setTime(hold.pauseUntil);
+  assert.equal(await f.budget.canStart(context), false);
+});
+
+test('temporary pauses validate input and leave spent tokens and budget denials intact', async (t) => {
+  const f = await fixture(t);
+  for (const change of [
+    { pauseForMinutes: 0 },
+    { pauseForMinutes: '30' },
+    { pauseForMinutes: 30, paused: false },
+    { pauseUntil: Date.now() },
+  ])
+    await assert.rejects(f.budget.update(context, change), { code: 'invalid_request' });
+  await f.record(100_000_000);
+  const hold = await f.budget.update(context, { pauseForMinutes: 60 });
+  const edited = await f.budget.update(context, { resetTime: '07:30' });
+  assert.equal(edited.pauseUntil, hold.pauseUntil);
+  assert.equal((await f.budget.checkAdmission(context)).reason, 'background_paused_by_user');
+  f.setTime(hold.pauseUntil);
+  assert.equal((await f.budget.checkAdmission(context)).reason, 'background_budget_exhausted');
+  const state = await f.budget.snapshot(context);
+  assert.equal(state.usedTokens, 100_000_000);
+  assert.equal(state.pausedThisCycle, true);
+});
+
 test('switching to unlimited resumes admission and uses normal execution policy during a usage query failure', async (t) => {
   const f = await fixture(t);
   await f.record(100_000_000);

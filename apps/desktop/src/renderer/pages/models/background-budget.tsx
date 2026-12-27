@@ -88,6 +88,11 @@ function writeBudget(save: typeof client.saveBackgroundBudget, change: Backgroun
   return request;
 }
 
+type ImmediateUpdate = Pick<
+  BackgroundBudgetUpdate,
+  'remindersEnabled' | 'paused' | 'pauseForMinutes'
+>;
+
 export function BackgroundBudgetCard({
   load = client.backgroundBudget,
   save = client.saveBackgroundBudget,
@@ -97,8 +102,7 @@ export function BackgroundBudgetCard({
 }) {
   const [snapshot, setSnapshot] = useState<BackgroundBudgetSnapshot>();
   const [draftLimit, setDraftLimit] = useState<string>();
-  const [pendingSwitch, setPendingSwitch] =
-    useState<Pick<BackgroundBudgetUpdate, 'remindersEnabled' | 'paused'>>();
+  const [pendingSwitch, setPendingSwitch] = useState<ImmediateUpdate>();
   const [draftResetTime, setDraftResetTime] = useState<string>();
   const [error, setError] = useState<'' | 'load' | 'save' | 'switch'>('');
   const [saved, setSaved] = useState(false);
@@ -143,6 +147,8 @@ export function BackgroundBudgetCard({
   const changed = limitChanged || resetTimeChanged;
   const language = desktopLanguage();
   const budgetReset = snapshot && formatBudgetReset(snapshot.cycleEnd, snapshot.timezone, true);
+  const pauseEnd =
+    snapshot?.pauseUntil && formatBudgetReset(snapshot.pauseUntil, snapshot.timezone);
   const format = (value: number | null) => (value === null ? '—' : value.toLocaleString(language));
   const compactTokens = new Intl.NumberFormat(language, { notation: 'compact' });
   const formatLimit = (value: number) =>
@@ -198,7 +204,8 @@ export function BackgroundBudgetCard({
       setSaving(false);
     }
   }
-  async function changeSwitch(change: Pick<BackgroundBudgetUpdate, 'remindersEnabled' | 'paused'>) {
+  async function changeSwitch(change: ImmediateUpdate) {
+    if (savingRef.current) return;
     const request = ++generation.current;
     savingRef.current = true;
     setPendingSwitch(change);
@@ -312,6 +319,30 @@ export function BackgroundBudgetCard({
               />
             }
           />
+          {pauseEnd ? (
+            <p role="status" className="usage-note">
+              {t('budget.pauseEnds', pauseEnd)}
+            </p>
+          ) : (
+            !snapshot.pausedByUser && (
+              <div className="budget-pause-options" role="group" aria-labelledby="budget-pause-for">
+                <span className="usage-note" id="budget-pause-for">
+                  {t('budget.pauseFor')}
+                </span>
+                {([30, 60, 240] as const).map((minutes) => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    className="pill"
+                    disabled={saving || pendingSwitch !== undefined}
+                    onClick={() => void changeSwitch({ pauseForMinutes: minutes })}
+                  >
+                    {t(`budget.pauseFor.${minutes}`)}
+                  </button>
+                ))}
+              </div>
+            )
+          )}
           <h3 className="budget-settings-heading">{t('budget.settings')}</h3>
           <form
             className="budget-form"
