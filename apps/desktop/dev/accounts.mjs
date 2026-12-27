@@ -88,6 +88,7 @@ function isSkillRoute(method, target) {
     return validEncodedSkillName(subpath);
   }
   if (method !== 'POST' || query !== undefined) return false;
+  if (subpath.endsWith('/create')) return /^[a-z0-9][a-z0-9-]{0,63}\/create$/.test(subpath);
   if (subpath.endsWith('-sync')) {
     return /^[a-z0-9][a-z0-9-]{0,63}$/.test(subpath.slice(0, -'-sync'.length));
   }

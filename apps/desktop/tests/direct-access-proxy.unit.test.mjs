@@ -54,6 +54,30 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
 
   // 1. Installed owned host attaches X-HH-Host-Credential only for management routes.
   const owned = await mountProxy({ ownsManagementTarget: true }, true);
+  {
+    const result = await fetch(owned.base + '/hh-api/v1/chat/skills/weekly-notes/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-hh-identity': owned.identity },
+      body: '{}',
+    });
+    assert.equal(result.status, 200);
+    assert.equal(seen.at(-1).url, '/v1/chat/skills/weekly-notes/create');
+    assert.equal(seen.at(-1).hostCred, undefined);
+  }
+  for (const [method, path] of [
+    ['GET', '/v1/chat/skills/weekly-notes/create'],
+    ['POST', '/v1/chat/skills/Bad/create'],
+    ['POST', '/v1/chat/skills/bad%2Fname/create'],
+    ['POST', '/v1/chat/skills/weekly-notes/create?source=builtin'],
+  ]) {
+    const blocked = await fetch(owned.base + '/hh-api' + path, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-hh-identity': owned.identity },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    });
+    assert.equal(blocked.status, 403, path);
+  }
+
   seen.length = 0;
 
   for (const [method, path] of [
