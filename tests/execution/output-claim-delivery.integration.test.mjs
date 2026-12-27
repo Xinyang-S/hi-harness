@@ -1989,6 +1989,140 @@ test('an unrelated message is conversation activity, never a view or reply of a 
     );
 });
 
+test('quoting one delivered output credits only that message, independently of earlier activity and across restarts', async (t) => {
+  const f = await fixture(t);
+  const e = engagementFixture(f);
+  const a = await settled(f.service, (await f.request('private A', 'a')).requestId);
+  e.later(1000);
+  const b = await settled(f.service, (await f.request('private B', 'b')).requestId);
+  const quotedMessageId = a.deliveries.find((d) => d.channelId === 'conversation').messageId;
+  const quote = (createdAt, extra = {}) => ({
+    createdAt,
+    quotedMessageId,
+    quotedRunId: origin.runId,
+    ...extra,
+  });
+  e.later(1000);
+  const first = f.state.time.toISOString();
+  f.service.observeUserMessage(context, 'main', quote(first, { quotedMessageId: 'unrelated' }));
+  e.later(1000);
+  const explicit = f.state.time.toISOString();
+  e.later(1000);
+  f.service.observeUserMessage(context, 'main', quote(f.state.time.toISOString()));
+  f.service.observeUserMessage(context, 'main', quote(explicit));
+  await settled(f.service, a.requestId);
+  assert.deepEqual(e.events, []);
+  assert.deepEqual(await f.service.get(context, a.requestId), a);
+  assert.deepEqual(await f.service.get(context, b.requestId), b);
+  await f.service.close();
+  f.state.scheduled.clear();
+  const next = f.create();
+  await next.resume(context);
+  await e.closeWindows();
+  const byId = new Map(e.events.map((event) => [event.request_id, event]));
+  assert.equal(e.events.length, 2);
+  assert.equal(byId.get(a.requestId).output_quoted_at, explicit);
+  assert.ok(!('output_quoted_at' in byId.get(b.requestId)));
+  for (const event of e.events) {
+    assert.equal(event.conversation_message_at, first);
+    assert.equal(event.reason_code, 'conversation_message');
+    assert.ok(!('digest_quoted_at' in event));
+    assert.ok(!JSON.stringify(event).includes(quotedMessageId));
+    assert.doesNotMatch(JSON.stringify(event), /private A|private B|unrelated/);
+  }
+});
+test('a quote needs a written delivery in scope and a committed message within the open day', async (t) => {
+  const f = await fixture(t);
+  const e = engagementFixture(f);
+  const item = await settled(f.service, (await f.request()).requestId);
+  const quote = {
+    quotedMessageId: item.deliveries[0].messageId,
+    quotedRunId: origin.runId,
+    createdAt: item.writtenAt,
+  };
+  f.service.observeUserMessage({ ...context, principalId: 'different' }, 'main', quote);
+  f.service.observeUserMessage(
+    { ...context, scope: { ...context.scope, agentId: 'other' } },
+    'main',
+    quote,
+  );
+  f.service.observeUserMessage(context, 'elsewhere', quote);
+  f.service.observeUserMessage(context, 'main', {
+    ...quote,
+    createdAt: new Date(Date.parse(item.writtenAt) - 1).toISOString(),
+  });
+  e.later(day);
+  f.service.observeUserMessage(context, 'main', {
+    ...quote,
+    createdAt: f.state.time.toISOString(),
+  });
+  await settled(f.service, item.requestId);
+  await e.closeWindows();
+  assert.deepEqual(e.outcomes(), [
+    [item.requestId, 'no_conversation_activity', undefined, undefined],
+  ]);
+  assert.ok(!('output_quoted_at' in e.events[0]));
+  assert.deepEqual(f.state.errors, []);
+});
+test('a shared digest quote identifies the digest only, never any particular member', async (t) => {
+  const f = await digestFixture(t);
+  const e = engagementFixture(f);
+  f.state.decision = 'digest';
+  const a = await f.queue('first');
+  await f.queue('second');
+  f.state.time = new Date(a.nextReviewAt);
+  await digestTimer(f, a.requestId)();
+  assert.equal(f.messages.length, 1);
+  e.later(1000);
+  const createdAt = f.state.time.toISOString();
+  f.service.observeUserMessage(context, 'main', {
+    createdAt,
+    quotedMessageId: f.messages[0].receipt.messageId,
+  });
+  await settled(f.service, a.requestId);
+  await e.closeWindows();
+  assert.equal(e.events.length, 2);
+  for (const event of e.events) {
+    assert.equal(event.digest_quoted_at, createdAt);
+    assert.equal(event.conversation_message_at, createdAt);
+    assert.ok(!('output_quoted_at' in event));
+  }
+});
+test('the trusted source run finds an explicitly quoted delivery outside the recent attention page', async (t) => {
+  const f = await fixture(t);
+  const e = engagementFixture(f);
+  const original = await settled(f.service, (await f.request()).requestId);
+  await f.storage.transaction(context, async (tx) => {
+    const { value } = await tx.get('output-requests', original.requestId);
+    for (let i = 0; i < 100; i++) {
+      const id = 'later-' + i;
+      const newer = {
+        ...value,
+        requestId: id,
+        createdAt: new Date(+f.state.time + i + 1).toISOString(),
+        origin: { ...value.origin, runId: id },
+        deliveries: [],
+        engagement: { ...value.engagement, closed: true },
+      };
+      await tx.put('output-requests', { id, expectedRevision: null, value: newer });
+    }
+  });
+  const recent = await f.storage.transaction(context, (tx) =>
+    tx.outputIds(context.principalId, { kind: 'attention' }),
+  );
+  assert.ok(!recent.includes(original.requestId));
+  e.later(2000);
+  const createdAt = f.state.time.toISOString();
+  f.service.observeUserMessage(context, 'main', {
+    createdAt,
+    quotedRunId: origin.runId,
+    quotedMessageId: original.deliveries[0].messageId,
+  });
+  await settled(f.service, original.requestId);
+  await e.closeWindows();
+  assert.equal(e.events[0].output_quoted_at, createdAt);
+  assert.deepEqual(f.state.errors, []);
+});
 test('a restart closes overdue engagement windows and resumes the open ones', async (t) => {
   const f = await fixture(t);
   const e = engagementFixture(f);

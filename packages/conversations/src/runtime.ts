@@ -2801,9 +2801,27 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
   async function quotedInput(
     context: RequestContext,
     input: import('./chat-api.js').AppendMessageInput,
-  ): Promise<import('@hi-harness/contracts').SendMessageInput> {
+  ): Promise<import('./api.js').SendMessageInput> {
     const { quote: requested, ...message } = input;
-    if (requested === undefined) return message;
+    function observer(source?: ChatMessage) {
+      const notify = options.observeUserMessage;
+      if (!notify) return {};
+      // The client supplies no Run ID. Resolve it from the same authorized snapshot as the quote.
+      const quotedRunId =
+        source?.source?.kind === 'speak' && source.source.conversationId === input.conversationId
+          ? source.source.runId
+          : source?.runId;
+      const target =
+        source?.role === 'assistant'
+          ? { quotedMessageId: source.id, ...(quotedRunId && { quotedRunId }) }
+          : {};
+      return {
+        onChatCommit(createdAt: string) {
+          notify(context, input.conversationId, { createdAt, ...target });
+        },
+      };
+    }
+    if (requested === undefined) return { ...message, ...observer() };
     const parsed = MessageQuoteInputSchema.safeParse(requested);
     if (
       !parsed.success ||
@@ -2842,7 +2860,13 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       version: '1.1.0',
       variables: { quote: JSON.stringify(quote), message: input.text },
     });
-    return { ...message, text: rendered.text, displayText: input.displayText ?? input.text, quote };
+    return {
+      ...message,
+      text: rendered.text,
+      displayText: input.displayText ?? input.text,
+      quote,
+      ...observer(source),
+    };
   }
   const sidechatSources = (context: RequestContext) =>
     options.runtimes.sidechatSources?.(context) ?? options.runtimes.historySources(context);

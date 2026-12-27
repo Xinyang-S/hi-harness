@@ -38,10 +38,16 @@ async function fixture(t) {
 
     authorizeDispatch: async () => undefined,
   });
+  const observations = [];
   const gateway = await startGateway(
     { host: '127.0.0.1', port: 0, allowedOrigins: ['http://127.0.0.1:4318'], syncIntervalMs: 20 },
     {
       conversations,
+      outputs: {
+        observeUserMessage(context, id, info) {
+          observations.push({ principal: context.principalId, id, info });
+        },
+      },
       debug: true,
       status: { protocolVersion: 1, persistence: 'sqlite', execution: 'debug_echo' },
       authenticate: async (token) => {
@@ -87,7 +93,18 @@ async function fixture(t) {
     ).body;
   const send = async (id, text = 'hello', clientMessageId = randomUUID()) =>
     request('POST', '/v1/conversations/' + id + '/messages', { text, clientMessageId });
-  return { storage, execution, conversations, gateway, request, create, send, directory, close };
+  return {
+    storage,
+    execution,
+    conversations,
+    gateway,
+    request,
+    create,
+    send,
+    directory,
+    close,
+    observations,
+  };
 }
 async function socket(url, cursor, token = 'alice', mode) {
   const ws = new WebSocket(url.replace('http', 'ws') + '/v1/sync');
@@ -107,6 +124,25 @@ async function socket(url, cursor, token = 'alice', mode) {
   );
   return { ws, events, wait: (predicate) => eventually(() => events.find(predicate)) };
 }
+
+test('the raw messages route counts a committed message once and ignores claimed quote metadata', async (t) => {
+  const f = await fixture(t);
+  const { conversationId } = await f.create();
+  const send = () =>
+    f.request('POST', '/v1/conversations/' + conversationId + '/messages', {
+      text: 'test',
+      clientMessageId: 'same',
+      quote: { messageId: 'untrusted' },
+      quotedRunId: 'invented',
+      onChatCommit: 'invalid',
+    });
+  const first = await send();
+  assert.equal(first.status, 202);
+  assert.equal((await send()).body.duplicate, true);
+  assert.deepEqual(f.observations, [
+    { principal: 'alice', id: conversationId, info: { createdAt: first.body.message.createdAt } },
+  ]);
+});
 
 test('HTTP and WS scope isolation, validation and Origin checks', async (t) => {
   const f = await fixture(t);

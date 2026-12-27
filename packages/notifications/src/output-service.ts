@@ -97,11 +97,14 @@ interface Record extends OutputResult {
   notifiedVersion: number;
   desktopOffer?: number;
   reservedAt?: string;
-  /**
-   * Conversation activity in the day after a background output was written. Presence and messages
-   * cannot tell which message was visible or answered, so these never count as message exposure.
-   */
-  engagement?: { until: string; viewedAt?: string; messagedAt?: string; closed?: true };
+  /** A quote targets a delivered message. Conversation activity alone never implies exposure. */
+  engagement?: {
+    until: string;
+    viewedAt?: string;
+    messagedAt?: string;
+    quotedAt?: string;
+    closed?: true;
+  };
 }
 type Engaged = Record & { engagement: NonNullable<Record['engagement']> };
 const engagementWindow = 24 * 60 * 60_000;
@@ -734,6 +737,8 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       | 'prompt_version'
       | 'conversation_viewed_at'
       | 'conversation_message_at'
+      | 'output_quoted_at'
+      | 'digest_quoted_at'
     >,
   ) {
     const event: OutputGateEvent = {
@@ -983,14 +988,21 @@ export function createOutputService(deps: OutputDependencies): OutputService {
     context: RequestContext,
     ids: string[] | 'attention',
     decide: (open: Engaged[]) => void,
+    quotedRunId?: string,
   ) {
     const ended = await tx(context, async (t) => {
-      const rows = (
-        await t.getMany<Record>(
-          collection,
-          ids === 'attention' ? await engagementIds(t, context, decide === expire) : ids,
-        )
-      ).filter((row) => row.value.engagement && !row.value.engagement.closed);
+      let targets = ids === 'attention' ? await engagementIds(t, context, decide === expire) : ids;
+      if (quotedRunId) {
+        // An explicitly quoted message may be older than the recent attention page.
+        const linked = await t.outputIds(context.principalId, {
+          kind: 'textByRun',
+          runIds: [quotedRunId],
+        });
+        targets = [...new Set([...targets, ...linked])];
+      }
+      const rows = (await t.getMany<Record>(collection, targets)).filter(
+        (row) => row.value.engagement && !row.value.engagement.closed,
+      );
       const before = rows.map((row) => JSON.stringify(row.value.engagement));
       decide(rows.map((row) => row.value as Engaged));
       const done: Engaged[] = [];
@@ -1015,6 +1027,10 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         ...(r.writtenAt && { written_at: r.writtenAt }),
         ...(e.viewedAt && { conversation_viewed_at: e.viewedAt }),
         ...(e.messagedAt && { conversation_message_at: e.messagedAt }),
+        ...(e.quotedAt &&
+          (r.decision === 'digest'
+            ? { digest_quoted_at: e.quotedAt }
+            : { output_quoted_at: e.quotedAt })),
       });
   }
   function expire(open: Engaged[]) {
@@ -2090,18 +2106,45 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         }),
       );
     },
-    observeUserMessage(context, conversationId) {
+    observeUserMessage(context, conversationId, message) {
       if (closed) return;
+      // Use the commit time even if the observer waits behind another storage transaction.
+      const at = message?.createdAt ?? now().toISOString();
+      const target = message?.quotedMessageId;
       track(
-        engage(context, 'attention', (open) => {
-          const at = now().toISOString();
-          for (const r of open)
-            if (
-              (r.digestTarget ?? r.origin.conversationId) === conversationId &&
-              r.engagement.until > at
-            )
-              r.engagement.messagedAt ??= at;
-        }),
+        engage(
+          context,
+          'attention',
+          (open) => {
+            for (const r of open) {
+              if (
+                r.principalId !== context.principalId ||
+                r.direct ||
+                r.mergedInto ||
+                r.status !== 'written' ||
+                (r.digestTarget ?? r.origin.conversationId) !== conversationId ||
+                !r.writtenAt ||
+                r.writtenAt > at ||
+                r.engagement.until <= at
+              )
+                continue;
+              const e = r.engagement;
+              if (!e.messagedAt || at < e.messagedAt) e.messagedAt = at;
+              if (
+                target &&
+                (!e.quotedAt || at < e.quotedAt) &&
+                r.deliveries.some(
+                  (d) =>
+                    d.channelId === 'conversation' &&
+                    d.state === 'written' &&
+                    d.messageId === target,
+                )
+              )
+                e.quotedAt = at;
+            }
+          },
+          target ? message?.quotedRunId : undefined,
+        ),
       );
     },
     register(channel) {

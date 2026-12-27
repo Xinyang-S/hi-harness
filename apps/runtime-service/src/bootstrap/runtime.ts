@@ -942,6 +942,7 @@ export async function assembleRuntime(
       ? { canStartBackground: integration.canStartBackground }
       : {}),
     ...(integration?.messageExtension ? { messageExtension: integration.messageExtension } : {}),
+    observeUserMessage: (...args) => outputs.observeUserMessage(...args),
     async deliverReplyFallback(context, text, origin) {
       await outputs.request(
         context,

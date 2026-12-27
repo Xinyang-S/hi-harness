@@ -44,9 +44,10 @@ import type {
   BackgroundRunPolicy,
   BackgroundRunTarget,
   MessageReceipt,
-  SendMessageInput,
 } from '@hi-harness/contracts';
 import type {
+  ChatAdmission,
+  SendMessageInput,
   ConditionalExternalMessageOptions,
   ConversationService,
   DeliverMessageInput,
@@ -414,6 +415,14 @@ export function createManagedConversationService(
   let dispatchPaused = false;
   const cursor = (state: ConversationRows) =>
     state.control.value.streamId + ':' + state.control.value.cursor;
+  function notifyChatCommit(onCommit: ChatAdmission['onChatCommit'], message: MessageView) {
+    if (message.role !== 'user' || !onCommit) return;
+    try {
+      onCommit(message.createdAt);
+    } catch {
+      // A failed observer cannot turn durable admission into a failed send.
+    }
+  }
   function observeQuery(context: RequestContext, message: MessageView, trigger?: RunTrigger) {
     if (!deps.onQuery || message.cardResponse || message.userInputReply) return;
     // 通知在消息事务提交后执行，不等待上报，也不因观察器失败重放业务。
@@ -1908,7 +1917,8 @@ export function createManagedConversationService(
     background?: BackgroundRunPolicy,
     expectedTarget?: BackgroundRunTarget,
   ): Promise<MessageReceipt> {
-    let input = structuredClone(supplied);
+    const { onChatCommit, ...command } = supplied;
+    let input = structuredClone(command);
     if (input.eventReference !== undefined) {
       const parsed = MessageEventReferenceSchema.safeParse(input.eventReference);
       if (!parsed.success) throw new ApplicationError('invalid_request', 'Invalid event reference');
@@ -2009,7 +2019,10 @@ export function createManagedConversationService(
       );
       return { message, turn: view, duplicate: false };
     });
-    if (!receipt.duplicate) observeQuery(context, receipt.message, input.trigger);
+    if (!receipt.duplicate) {
+      notifyChatCommit(onChatCommit, receipt.message);
+      observeQuery(context, receipt.message, input.trigger);
+    }
     wake(context);
     return reconcileDuplicate(context, receipt);
   }
@@ -2979,6 +2992,7 @@ export function createManagedConversationService(
         };
       });
       if (admitted.legacy) return admitted.legacy;
+      if ('queryMessage' in admitted) notifyChatCommit(input.onChatCommit, admitted.queryMessage);
       if ('pausedTurnId' in admitted && admitted.pausedTurnId && pause)
         logBackgroundBlock(admitted.pausedTurnId, pause);
       if ('queryMessage' in admitted && (input.wake === 'now' || admitted.runId))
@@ -3636,6 +3650,7 @@ export function createManagedConversationService(
         return { message, dispatch: true as const, requestKey };
       });
       if (!admitted.dispatch) return admitted.message;
+      notifyChatCommit(input.onChatCommit, admitted.message);
       return orderedInput(context, input.conversationId, async () => {
         const attemptId = randomUUID();
         let receipt: RuntimeControlReceipt;

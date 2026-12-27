@@ -10,7 +10,7 @@ import type {
   MessageView,
   Page,
   RequestContext,
-  SendMessageInput,
+  SendMessageInput as MessageCommand,
   TurnView,
   RuntimeModelSelection,
   RunTrigger,
@@ -47,7 +47,12 @@ export interface ConditionalExternalMessageOptions {
     message: MessageView,
   ): Promise<void>;
 }
-export interface DeliverMessageInput {
+export interface ChatAdmission {
+  /** Host-only. Report a human chat submission once, after commit and before dispatch. */
+  onChatCommit?: (createdAt: string) => void;
+}
+export type SendMessageInput = MessageCommand & ChatAdmission;
+export interface DeliverMessageInput extends ChatAdmission {
   /** Trusted host operations that neither wake nor steer the model. */
   transcriptOnly?: true;
   /** Host-only. Identify the external receipt of a command stored before transcriptOnly. */
@@ -245,7 +250,7 @@ export interface ConversationService {
   /** Trusted internal admission: persist in the business queue, never steer an active Run. */
   enqueueBackground(
     context: RequestContext,
-    input: SendMessageInput & {
+    input: MessageCommand & {
       policy: BackgroundRunPolicy;
       trigger: RunTrigger;
       /** Require this managed target atomically with admission; mismatch rejects without queuing. */

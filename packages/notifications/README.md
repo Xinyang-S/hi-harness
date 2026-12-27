@@ -26,6 +26,8 @@ Gateway 的 `/v1/notifications` 使用可信账号作用域返回投影，不接
 
 后台输出写入会话后的一天内，记录该会话的活动，作为主动输出效果的会话级代理指标。前台活跃的设备停在该会话或对应任务上，记下查看会话的时间；用户在该会话发消息，记下发消息的时间。这两项只说明会话有活动，不说明用户看到或回复了某一条输出：桌面只上报当前会话，不上报哪条消息可见，用户的消息也可能与输出无关。窗口结束时上报 `engagement` 阶段的门控事件，原因码为 `conversation_message`、`conversation_viewed` 或 `no_conversation_activity`，并附 `conversation_viewed_at` 和 `conversation_message_at`。事件不含正文，不改变请求版本，也不产生回执。可信直接回复不观察。重启时从最近写入的文本输出中关闭已到期的窗口，并恢复其余窗口。
 
+聊天消息首次入库后，普通发送和运行中追加都按落库时间记录活动。用户明确引用某条已写入的提醒时，另记首次引用时间 `output_quoted_at`。若目标是合并摘要，各成员只共享 `digest_quoted_at`，不能算作逐条回复。判断依据是服务端核实的消息 ID 和会话投递记录，不比较引用文字，不把内容或被引消息 ID 写入事件。
+
 点名催回复经渠道核实后可在会话写入前抑制，或者在桌面领取时仅撤下待发通知。来源复核失败保留原审核决定，规则与契约见[统一输出](../../packages/notifications/output-source-recheck.md)。
 
 行动窗口内的会话写入、桌面延后恢复、逐动作筛选和审核证据规则见[逐动作复核与行动窗口](../../packages/notifications/output-source-recheck.md#逐动作复核与行动窗口)。

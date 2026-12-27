@@ -647,15 +647,15 @@ export class ConversationController {
     const references = MessageReferencesSchema.optional().safeParse(input.references);
     if (!references.success)
       throw new ApplicationError('invalid_request', 'Invalid message references');
-    const receipt = await this.deps.conversations.send(request.context, {
+    return this.deps.conversations.send(request.context, {
       conversationId: id,
+      onChatCommit: (createdAt) =>
+        this.deps.outputs?.observeUserMessage(request.context, id, { createdAt }),
       clientMessageId: string(input, 'clientMessageId'),
       text: string(input, 'text'),
       ...(input.displayText === undefined ? {} : { displayText: string(input, 'displayText') }),
       ...(input.references === undefined ? {} : { references: references.data! }),
     });
-    if (!receipt.duplicate) this.deps.outputs?.observeUserMessage(request.context, id);
-    return receipt;
   }
   @Post('conversations/:id/turns/:turnId/cancel')
   @HttpCode(202)

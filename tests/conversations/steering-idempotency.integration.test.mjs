@@ -93,8 +93,12 @@ async function fixture(t) {
     tools,
     systemPrompt: 'Steering fixture',
   });
+  calls.committed = [];
   const { chat } = createRuntimeConversationService({
     storage,
+    observeUserMessage(_context, id, message) {
+      calls.committed.push({ id, message });
+    },
     runtimes: host,
     context: { compile: compileConversationContext },
   });
@@ -150,6 +154,12 @@ test('concurrent duplicate steer reads pending custody; a lost reply stays unkno
   const duplicate = await f.client.steer(id, running.runId, 'Read only', 'pending');
   assert.equal(duplicate.messages.find((m) => m.steering).steering.receipt.status, 'unknown');
   assert.equal(f.calls.steers.length, 1);
+  assert.deepEqual(
+    f.calls.committed,
+    duplicate.messages
+      .filter((m) => m.role === 'user')
+      .map((m) => ({ id, message: { createdAt: m.createdAt } })),
+  );
   f.calls.steerGate.resolve();
   assert.equal(
     (await sending).messages.find((m) => m.steering).steering.receipt.status,
@@ -162,6 +172,7 @@ test('concurrent duplicate steer reads pending custody; a lost reply stays unkno
     'unknown',
   );
   await f.client.steer(id, running.runId, 'Another requirement', 'lost');
+  assert.equal(f.calls.committed.length, 3);
   assert.equal(f.calls.steers.length, 2);
   f.gate.resolve();
   const done = await terminal(f.client, id);

@@ -214,6 +214,58 @@ test('a buffered runtime stream yields to the event loop before draining', async
   assert.ok(processed < 129, 'the entire text backlog ran before the event loop checkpoint');
 });
 
+test('chat reports a resolved quote only after admission, once for a receipt or snapshot retry', async (t) => {
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const observations = [];
+  const bundle = createRuntimeConversationService({
+    storage,
+    runtimes: fakeRuntimes(),
+    runtimeProfileId: 'codex',
+    pollIntervalMs: 10,
+    observeUserMessage(context, id, message) {
+      observations.push({ principal: context.principalId, id, message });
+      throw Error('observer offline');
+    },
+  });
+  t.after(async () => {
+    await bundle.close();
+    await storage.close();
+  });
+  const { conversationId } = await bundle.chat.main(owner, 'codex');
+  const { messageId } = await bundle.conversations.appendExternalMessage(owner, {
+    conversationId,
+    messageKey: 'notice',
+    text: 'private status',
+    sourceRef: 'speak:' + conversationId + ':notice-run',
+  });
+  const input = {
+    conversationId,
+    clientMessageId: 'reply',
+    text: 'Which file?',
+    quote: { mode: 'selection', messageId, text: 'private' },
+  };
+  await assert.rejects(
+    bundle.chat.append(owner, { ...input, quote: { mode: 'message', messageId: 'unknown' } }),
+  );
+  assert.deepEqual(observations, []);
+  const accepted = await bundle.chat.append(owner, input, 'receipt');
+  const snapshot = await bundle.chat.append(owner, input);
+  const saved = snapshot.messages.find((m) => m.id === accepted.messageId);
+  assert.deepEqual(observations, [
+    {
+      principal: 'alice',
+      id: conversationId,
+      message: {
+        createdAt: saved.createdAt,
+        quotedMessageId: messageId,
+        quotedRunId: 'notice-run',
+      },
+    },
+  ]);
+  assert.equal(saved.quote.text, 'private');
+  await assert.rejects(bundle.chat.append(owner, { ...input, text: 'changed request' }));
+  assert.equal(observations.length, 1);
+});
 test('live chat shows only the active run while stored tool traces remain complete', async (t) => {
   const storage = await openSqliteStorage({ dataRoot: await directory(t) });
   const runtimes = fakeRuntimes();
@@ -964,7 +1016,8 @@ for (const outcome of ['preparation rejection', 'lost acknowledgement', 'no nati
     await mkdir(join(path, '..'), { recursive: true });
     if (lost) await writeFile(path, 'pixels');
     const question =
-      'Compare this chart\n' + attachmentMarkdown({ name: 'shot.png', path, kind: 'image' });
+      'Compare this chart\n' +
+      attachmentMarkdown({ name: 'shot.png', path: path.replaceAll('\\', '/'), kind: 'image' });
     await send(question, 'first');
     await wait('failed');
     assert.equal(prompts.length, lost ? 1 : 0);
@@ -1028,7 +1081,7 @@ test('held attachments join their first turn only and reference text cannot nomi
     attachmentMarkdown({
       name,
       kind: 'image',
-      path: join(workspace, '.hh-attachments', 'id', name),
+      path: join(workspace, '.hh-attachments', 'id', name).replaceAll('\\', '/'),
     });
   await conversations.deliver(owner, {
     conversationId,

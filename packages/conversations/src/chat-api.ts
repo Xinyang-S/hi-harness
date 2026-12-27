@@ -182,6 +182,8 @@ export interface ConversationQuery {
 }
 
 export interface RuntimeConversationOptions {
+  /** Content-free activity from the interactive append and steer paths. */
+  observeUserMessage?: import('@hi-harness/contracts').OutputService['observeUserMessage'];
   prepareSessionInstructions?(
     context: RequestContext,
     input: Parameters<import('./ports.js').ConversationContextPort['compile']>[1],

@@ -140,7 +140,7 @@ export const outputReviewCategories = [
 ] as const;
 export type OutputReviewCategory = (typeof outputReviewCategories)[number];
 export interface OutputGateEvent {
-  /** `engagement` closes the day after a background output was written; it reports conversation-level activity only. */
+  /** `engagement` closes after one day. Explicit quotes are separate from conversation activity. */
   phase: 'request' | 'review' | 'claim_review' | 'outcome' | 'engagement';
   event_time: number;
   requested_at: number;
@@ -176,6 +176,10 @@ export interface OutputGateEvent {
   /** Conversation-level proxies: neither shows that this particular message was seen or answered. */
   conversation_viewed_at?: string;
   conversation_message_at?: string;
+  /** First user message explicitly quoting this single output's conversation delivery. */
+  output_quoted_at?: string;
+  /** A shared digest was quoted. This does not identify the individual item. */
+  digest_quoted_at?: string;
 }
 export type OutputGateObserver = (
   context: RequestContext,
@@ -268,8 +272,12 @@ export interface OutputService {
   reviewModels(context: RequestContext): Promise<OutputReviewModelCatalog>;
   channels(context: RequestContext): Promise<OutputChannelDeclaration[]>;
   observePresence(context: RequestContext, presence: OutputPresence): void;
-  /** A human sent a message in this conversation. This is conversation activity, not a reply to any output. */
-  observeUserMessage(context: RequestContext, conversationId: string): void;
+  /** Only a committed chat message may supply a quote resolved by Conversations. */
+  observeUserMessage(
+    context: RequestContext,
+    conversationId: string,
+    message?: { createdAt: string; quotedMessageId?: string; quotedRunId?: string },
+  ): void;
   register(channel: OutputChannel): () => void;
   settings(context: RequestContext, update?: Partial<OutputSettings>): Promise<OutputSettings>;
   attention(context: RequestContext, snapshot: AttentionSnapshot): Promise<AttentionSnapshot>;

@@ -81,6 +81,14 @@ For a received result, `sidechat_list` returns the exact citation as `resultRef`
 
 The sidechat list excludes native Codex sessions outside hi harness. Opening the list does not scan the Codex history directory.
 
+## Interpret a quoted reminder
+
+At the end of a background output's 24-hour window, the Runtime emits an `output.gate` event with `phase: "engagement"`. `conversation_viewed_at` and `conversation_message_at` reflect activity in the conversation. A message in a busy chat can qualify for several open windows.
+
+The optional `output_quoted_at` is the time of the first saved user message that explicitly quoted that output's delivered message. Whole-message and selection quotes both target a specific message. The server resolves the source in the same conversation. The selected words are never used to match an output. An unrelated message does not supply this field. If the user quotes a combined digest, its members share `digest_quoted_at` instead. Do not count these as separate replies.
+
+A quote alone does not establish that the user read the whole message, agreed with it or found it useful. Missing timestamps mean no matching observation was recorded. The event contains no quoted text, reply text or quoted message ID. Direct answers have no observation window.
+
 ## Preview an idea
 
 For a prompt, the desktop can request a preview with the same locale and validated selection used for starting the idea. For example, a built-in idea that takes no parameters accepts this call.
