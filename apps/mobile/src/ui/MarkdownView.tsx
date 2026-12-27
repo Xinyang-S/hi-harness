@@ -1,6 +1,7 @@
 import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { TableComparison } from './TableComparison';
 import { useTheme } from '../theme/theme';
 import { useLocale } from '../i18n/locale';
 import { MobileIcon } from './Icon';
@@ -366,7 +367,13 @@ const Block = memo(
         </View>
       );
     }
-    if (block.type === 'table') return <TableBlock block={block} renderInline={renderInline} />;
+    if (block.type === 'table')
+      return (
+        <>
+          <TableBlock block={block} renderInline={renderInline} />
+          <TableComparison headers={block.headers} rows={block.rows} />
+        </>
+      );
     if (block.type === 'hr')
       return <View style={[styles.hr, { backgroundColor: theme.colors.border }]} />;
     return <View>{renderInline(block.text, theme.colors.ink, 15, 23)}</View>;

@@ -9,6 +9,7 @@ import {
   numberFootnoteIdentifiers,
   splitChatInlineImages,
 } from '@hi-harness/client-sdk';
+import { withTableComparisons } from './TableComparison.js';
 import { View } from '../rn.js';
 import { useCopy, useTheme } from '../theme/index.js';
 import { Label } from './base.js';
@@ -102,7 +103,7 @@ export function MarkdownView({
 const MarkdownBody = memo(function MarkdownBody({ source }: { source: string }) {
   const t = useCopy();
   const prefix = useId() + '-';
-  const components = useMemo(() => componentsFor(prefix), [prefix]);
+  const components = useMemo(() => withTableComparisons(componentsFor(prefix)), [prefix]);
   return (
     <div className="chat-markdown">
       <Markdown

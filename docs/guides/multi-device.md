@@ -36,6 +36,12 @@ If your home computer only has a local address, the Hub can forward encrypted me
 
 _Enter the Host Token only on your computer. Keep the token, pairing codes, and pairing links private._
 
+## Compare numbers in a reply
+
+On mobile or Web, choose **Compare values** under a Markdown table. Select a numeric column and use **Highest first** to sort the chart. Choose a row to compare every value against it. For example, choosing 70% as the baseline shows 75% as a gain of 5 percentage points. **Clear baseline** returns to absolute values. The chart uses one scale across all pages. The original table stays in place.
+
+Use a unique plain-text label in the first column, with 2–60 rows and at most 12 columns. Give each value column a unique heading. Use plain decimals with up to nine integer digits and five decimal places. A consistent percent suffix or currency prefix ($, €, £ or ¥) also works. Leave out separators such as commas. Incomplete columns and mixed units are skipped. No message is sent.
+
 ## iPhone notifications
 
 After [installing the beta](install.md#ios), pair your iPhone over an encrypted Direct or Relay Hub connection. Allow notifications in iOS. On your iPhone, open **Settings → Notifications** to choose which alerts to receive. On a Mac, check **Settings → Multi-device → Mobile notifications** and the bell next to your iPhone.
