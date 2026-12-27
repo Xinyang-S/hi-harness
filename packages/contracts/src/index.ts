@@ -46,6 +46,7 @@ export {
   CHAT_ATTACHMENT_MAX_PER_MESSAGE,
   CHAT_ATTACHMENT_ID_PATTERN,
 } from './chat-attachment.js';
+export * from './prompt-templates.js';
 export * from './sidechats.js';
 export type * from './diagnostics.js';
 export type * from './tool.js';

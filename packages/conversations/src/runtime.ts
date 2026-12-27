@@ -3,6 +3,7 @@ import { sidechatHandoff } from './sidechat-handoff.js';
 import { sidechatTitleGenerator } from './sidechat-title.js';
 import { extractAttachmentViews } from '@hi-harness/contracts/chat-attachment';
 import { observePreparation } from '@hi-harness/observability';
+import { promptTemplates } from './prompt-templates.js';
 import { traceServiceObject } from './spans.js';
 import { parseCardResult } from '@hi-harness/contracts';
 import { createPromptService } from '@hi-harness/prompts';
@@ -3105,6 +3106,11 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     },
     async manageSidechats(context, command) {
       await conversations.manageSidechats(context, command);
+    },
+    promptTemplates(context, change) {
+      return options.storage.transaction(context, (tx) =>
+        promptTemplates(tx, context.principalId, change),
+      );
     },
     async historySources(context) {
       return sidechatSources(context);

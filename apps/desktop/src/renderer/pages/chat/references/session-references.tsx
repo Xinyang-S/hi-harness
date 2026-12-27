@@ -1,6 +1,7 @@
 import { FeedbackToast } from '../../../ui/result-toast.js';
 import { OverlayPresence } from '../../../ui/overlay-presence.js';
 import { t } from '../../../i18n/locale.js';
+import { PromptTemplates } from './prompt-templates.js';
 import { LoadingLabel } from '../../../ui/loading.js';
 import { orderedReferences, referencePasteUrl, referenceToken } from './reference-draft.js';
 import type { ReferenceComposerHandle } from './reference-composer.js';
@@ -38,7 +39,7 @@ import {
 } from './session-reference-pages.js';
 import './session-references.css';
 
-type Mention = { start: number; end: number; query: string };
+type Mention = { start: number; end: number; query: string; insertedAt?: number };
 type ReferenceRequest = Parameters<typeof client.prepareReference>[0];
 const referenceLimit = 4;
 
@@ -81,6 +82,13 @@ export function useSessionReferences(
         (failure ? failure !== 'harness_cli_missing' : hasQuery),
     ),
   );
+  const [prompt, setPrompt] = useState<{
+    draft: string;
+    separator: string;
+    start: number;
+    end: number;
+    identity: ReturnType<typeof desktopIdentity>;
+  }>();
   const [selected, setSelected] = useState<string>();
   const loading = pendingSources.length > 0;
   const [preparing, setPreparing] = useState(false);
@@ -111,6 +119,11 @@ export function useSessionReferences(
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const listId = prefix + 'session-references';
+  const templateOption = {
+    id: listId + '-templates',
+    key: 'templates',
+    kind: 'templates' as const,
+  };
   const fileOption = { id: listId + '-file', key: 'file', kind: 'file' as const };
   const groupOptions = groups.map((group, index) => {
     const groupId = listId + '-group-' + index;
@@ -135,10 +148,13 @@ export function useSessionReferences(
     ...(canChooseFiles ? [fileOption] : []),
     ...(disabled || preparing
       ? []
-      : groupOptions.flatMap(({ sessions, groupAction }) => [
-          ...sessions,
-          ...(groupAction ? [groupAction] : []),
-        ])),
+      : [
+          ...(menu?.query === '' ? [templateOption] : []),
+          ...groupOptions.flatMap(({ sessions, groupAction }) => [
+            ...sessions,
+            ...(groupAction ? [groupAction] : []),
+          ]),
+        ]),
   ];
   const activeOption =
     options.find((option) => option.key === selected) ??
@@ -205,6 +221,7 @@ export function useSessionReferences(
   useLayoutEffect(() => {
     live.current = true;
     sessionVersion.current++;
+    setPrompt(undefined);
     pendingCaret.current = undefined;
     setPreparing(false);
     setMenu(undefined);
@@ -253,11 +270,18 @@ export function useSessionReferences(
       generation.current++;
     };
   }, [menu?.query, sources, menuOpen]);
-  function changed(text: string, caret: number) {
+  function changed(text: string, caret: number, insertedAt?: number) {
     setReferences((existing) => existing.filter((ref) => text.includes(referenceToken(ref.id))));
     const match = /(?:^|\s)@([^@\n]*)$/.exec(text.slice(0, caret));
     setMenu(
-      match ? { start: caret - match[1]!.length - 1, end: caret, query: match[1]! } : undefined,
+      match
+        ? {
+            start: caret - match[1]!.length - 1,
+            end: caret,
+            query: match[1]!,
+            ...(insertedAt !== undefined && { insertedAt }),
+          }
+        : undefined,
     );
   }
   async function prepareReferences(
@@ -319,6 +343,23 @@ export function useSessionReferences(
     if (option.kind === 'settings') {
       setMenu(undefined);
       openHarnessSettings();
+      return;
+    }
+    if (option.kind === 'templates') {
+      if (!menu || disabled || preparing || menu.query !== '') return;
+      onPrepare();
+      const added = menu.insertedAt !== undefined;
+      const start = menu.insertedAt ?? menu.start;
+      const original = added ? draft.slice(0, start) + draft.slice(menu.end) : draft;
+      if (added) setDraft(original);
+      setPrompt({
+        draft: original,
+        separator: added ? draft.slice(start, menu.start) : '',
+        start,
+        end: added ? start : menu.end,
+        identity: desktopIdentity(),
+      });
+      setMenu(undefined);
       return;
     }
     if (option.kind === 'more') {
@@ -437,6 +478,38 @@ export function useSessionReferences(
         )}
       </OverlayPresence>
       <OverlayPresence>
+        {prompt && (
+          <PromptTemplates
+            unavailable={
+              disabled ||
+              preparing ||
+              prompt.identity !== desktopIdentity() ||
+              draft !== prompt.draft
+            }
+            remaining={
+              32000 - prompt.separator.length - (draft.length - (prompt.end - prompt.start))
+            }
+            onClose={() => setPrompt(undefined)}
+            onInsert={(value) => {
+              if (
+                disabled ||
+                preparing ||
+                desktopIdentity() !== prompt.identity ||
+                currentDraft.current !== prompt.draft
+              )
+                return false;
+              const addition = prompt.separator + value;
+              const next = draft.slice(0, prompt.start) + addition + draft.slice(prompt.end);
+              if (next.length > 32000) return false;
+              onPrepare();
+              replaceDraft(next, prompt.start + addition.length);
+              setPrompt(undefined);
+              return true;
+            }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence>
         {preview && (
           <ReferencePreview
             key={preview.id}
@@ -512,6 +585,23 @@ export function useSessionReferences(
                   <Icon name="paperclip" />
                   <span>{t('desktop.sessionReferences.upload')}</span>
                 </button>
+              </div>
+              <div className="chat-reference-options">
+                {' '}
+                {menu.query === '' && (
+                  <button
+                    type="button"
+                    role="option"
+                    id={templateOption.id}
+                    aria-selected={activeId === templateOption.id}
+                    disabled={disabled || preparing}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => activate(templateOption)}
+                  >
+                    <Icon name="edit" />
+                    <span>{t('desktop.templates.open')}</span>
+                  </button>
+                )}
               </div>
               {showSources && (
                 <div className="chat-reference-list" aria-busy={loading}>
@@ -662,6 +752,7 @@ export function useSessionReferences(
       'aria-autocomplete': 'list' as const,
     },
     clear: () => {
+      setPrompt(undefined);
       pendingCaret.current = undefined;
       preparation.current++;
       setPreparing(false);
@@ -685,7 +776,7 @@ export function useSessionReferences(
       const token = (caret > 0 && !/\s/.test(draft[caret - 1]!) ? ' ' : '') + '@';
       const next = draft.slice(0, caret) + token + draft.slice(caret);
       replaceDraft(next, caret + token.length);
-      changed(next, caret + token.length);
+      changed(next, caret + token.length, caret);
     },
   };
 }

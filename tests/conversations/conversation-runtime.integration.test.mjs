@@ -464,6 +464,123 @@ test('inline images are bound to the visible assistant message and its original 
   await assert.rejects(read(0), { code: 'not_found' });
 });
 
+test('personal prompt templates use revisions, survive reopening and stay scoped to the current owner', async (t) => {
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const options = {
+    storage,
+    runtimes: fakeRuntimes(),
+    runtimeProfileId: 'codex',
+    pollIntervalMs: 10,
+  };
+  let bundle = createRuntimeConversationService(options);
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    { conversations: bundle.chat, authenticate: async () => owner },
+  );
+  const request = async (path, method = 'GET', body) => {
+    const response = await fetch(gateway.url + path, {
+      method,
+      headers: { authorization: 'Bearer test', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    return response.json();
+  };
+  const desktop = createChatClient({ request });
+  t.after(async () => {
+    desktop.close();
+    await gateway.close();
+    await bundle.close();
+    await storage.close();
+  });
+  const empty = { items: [], revision: 0 };
+  assert.deepEqual(await desktop.promptTemplates(), empty);
+  const template = {
+    name: 'Status',
+    text: 'Update {{project}} for {{recipient}}.\nKeep {{project}} concise.',
+  };
+  const create = { action: 'create', expectedRevision: 0, template };
+  const first = await desktop.promptTemplates(create);
+  assert.equal(first.revision, 1);
+  const id = first.items[0].id;
+  assert.deepEqual(first.items, [{ ...template, id }]);
+  await assert.rejects(desktop.promptTemplates(create), /409/);
+  for (const other of [
+    { ...owner, principalId: 'other' },
+    { ...owner, scope: { ...owner.scope, agentId: 'other' } },
+    { ...owner, scope: { ...owner.scope, accountId: 'other' } },
+  ]) {
+    assert.deepEqual(await bundle.chat.promptTemplates(other), empty);
+    await assert.rejects(
+      bundle.chat.promptTemplates(other, { expectedRevision: 0, action: 'remove', id }),
+      { code: 'not_found' },
+    );
+  }
+  for (const patch of [
+    { text: ' ' },
+    { text: '\ufffc' },
+    { name: '\n' },
+    { text: 'a'.repeat(4001) },
+    { text: Array.from({ length: 9 }, (_, i) => '{{field' + i + '}}').join(' ') },
+    { values: { project: 'private' } },
+  ]) {
+    await assert.rejects(
+      desktop.promptTemplates({
+        ...create,
+        template: { ...template, ...patch },
+        expectedRevision: 1,
+      }),
+      /400/,
+    );
+  }
+  await assert.rejects(request('/v1/chat/prompt-templates?principalId=other'), /400/);
+  const edited = await desktop.promptTemplates({
+    action: 'edit',
+    id,
+    expectedRevision: 1,
+    template: { ...template, name: '  Brief  ' },
+  });
+  assert.deepEqual(edited, { revision: 2, items: [{ ...template, name: 'Brief', id }] });
+  await assert.rejects(
+    desktop.promptTemplates({ action: 'remove', id, expectedRevision: 1 }),
+    /409/,
+  );
+  await bundle.close();
+  bundle = createRuntimeConversationService(options);
+  assert.deepEqual(await bundle.chat.promptTemplates(owner), edited);
+  assert.deepEqual(
+    await bundle.chat.promptTemplates(owner, { action: 'remove', id, expectedRevision: 2 }),
+    { revision: 3, items: [] },
+  );
+  await assert.rejects(bundle.chat.promptTemplates(owner, create), { code: 'conflict' });
+});
+
+test('personal prompt template writes are bounded and concurrent editors cannot silently replace each other', async (t) => {
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const bundle = createRuntimeConversationService({
+    storage,
+    runtimes: fakeRuntimes(),
+    runtimeProfileId: 'codex',
+  });
+  t.after(async () => {
+    await bundle.close();
+    await storage.close();
+  });
+  const add = (expectedRevision, name) =>
+    bundle.chat.promptTemplates(owner, {
+      action: 'create',
+      expectedRevision,
+      template: { name, text: 'literal' },
+    });
+  const pair = await Promise.allSettled([add(0, 'first'), add(0, 'second')]);
+  assert.equal(pair.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(pair.find((result) => result.status === 'rejected').reason.code, 'conflict');
+  for (let revision = 1; revision < 24; revision++) await add(revision, String(revision));
+  await assert.rejects(add(24, 'extra'), { code: 'too_large' });
+  assert.equal((await bundle.chat.promptTemplates(owner)).items.length, 24);
+});
+
 test('onboarding selection lists every Agent without acquiring runtime capabilities', async (t) => {
   const storage = await openSqliteStorage({ dataRoot: await directory(t) });
   const runtimes = fakeRuntimes();

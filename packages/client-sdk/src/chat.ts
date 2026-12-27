@@ -598,6 +598,12 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<{ profileId: string }>('/v1/harness-installations/' + kind + '/connect', 'POST', {}),
     startDesktopDefault: (retry: boolean) =>
       request<ChatProfile>('/v1/runtime-profiles/codex/default-connection', 'POST', { retry }),
+    promptTemplates: (change?: import('@hi-harness/contracts').PromptTemplateChange) =>
+      request<import('@hi-harness/contracts').PromptTemplateList>(
+        '/v1/chat/prompt-templates',
+        change ? 'POST' : 'GET',
+        change,
+      ),
     sidechatPermission: (profileId: string) =>
       request<{ permission?: import('@hi-harness/contracts').RuntimePermission }>(
         '/v1/runtime-profiles/' + encodeURIComponent(profileId) + '/sidechat-permission',

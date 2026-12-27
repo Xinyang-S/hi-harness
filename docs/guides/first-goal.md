@@ -30,6 +30,16 @@ Open **Progress** and filter by **Friday release**. Check that the update mentio
 
 You can also read **Progress** inside the goal. If you see only a chat reply, check that you used the Friday release conversation and explicitly asked the assistant to publish an update.
 
+## Reuse a question
+
+In a desktop chat, open **+ → Templates → New template**. Give the prompt a short name. For the release goal, you could save this text.
+
+> Review {{project}} for {{reader}}. List open checks for {{project}} and suggest one next step.
+
+Select **Save template**. Fill in the two fields and review the preview. The same project appears twice. Choose **Insert into draft** and check the surrounding text before sending. You can open this list again to find, edit or remove a template.
+
+The connected Runtime stores up to 24 templates per user and assistant. Only save reusable text. Filled values stay out of the template. A name inside double braces can contain up to 32 letters, digits, underscores or hyphens and must start with a letter. You can use up to eight distinct fields. If another window changes the list, copy any unsaved edits before reloading.
+
 ## Continue later
 
 When you have verified the checksum, reopen the same goal conversation, add the result, and ask the assistant to update the task. For a check at a particular time, see [Schedule a check-in](schedules.md).

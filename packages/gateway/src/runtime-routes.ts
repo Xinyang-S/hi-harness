@@ -3,6 +3,7 @@ import {
   TaskConfirmationReplySchema,
   MessageReferencesSchema,
   SessionReferenceListSchema,
+  PromptTemplateChangeSchema,
   SessionReferenceProjectsSchema,
   SessionReferencePrepareSchema,
 } from '@hi-harness/contracts';
@@ -1341,6 +1342,22 @@ export async function routeRuntime(
     if (!parsed.success) throw new ChannelError('invalid_input');
     await conversations.manageSidechats(context, parsed.data);
     send({});
+    return true;
+  }
+  if (
+    url.pathname === '/v1/prompt-templates' &&
+    (request.method === 'GET' || request.method === 'POST')
+  ) {
+    if (directAccess) return false;
+    if (url.search) throw new ChannelError('invalid_input');
+    response.setHeader('Cache-Control', 'private, no-store');
+    if (request.method === 'GET') {
+      send(await conversations.promptTemplates(context));
+    } else {
+      const parsed = PromptTemplateChangeSchema.safeParse(await input());
+      if (!parsed.success) throw new ChannelError('invalid_input');
+      send(await conversations.promptTemplates(context, parsed.data));
+    }
     return true;
   }
   if (url.pathname === '/v1/history-sources' && request.method === 'GET') {
