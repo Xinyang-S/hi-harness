@@ -125,6 +125,7 @@ import {
   installSkill,
   readSkillFile,
   readSkillDocument,
+  searchEnabledSkills,
   setSkillEnabled,
   SkillError,
   skillSummaries,
@@ -1208,6 +1209,13 @@ async function startWithProvider(
       }),
   });
   const skillTools = createSkillToolService({
+    search: async (context, query, offset, origin) =>
+      searchEnabledSkills(
+        (await agents.getDefinition(context)).workspace,
+        query,
+        offset,
+        origin?.additionalSkillWorkspace,
+      ),
     read: async (context, name, file, origin) =>
       readSkillDocument(
         (await agents.getDefinition(context)).workspace,

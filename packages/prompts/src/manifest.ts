@@ -712,9 +712,9 @@ export const promptManifest = [
   },
   {
     id: 'conversation.skills',
-    version: '1.5.0',
+    version: '1.6.0',
     status: 'draft',
-    templatePath: 'templates/conversation/skills.v1.5.md',
+    templatePath: 'templates/conversation/skills.v1.6.md',
     variables: ['skills'],
   },
   {
