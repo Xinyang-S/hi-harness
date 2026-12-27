@@ -71,6 +71,22 @@ test('a saved custom model reappears only in its owner’s settings after restar
   await assert.rejects(chat(accounts[1]).saveSidechatTitleSettings({ model }), { status: 400 });
   for (const invalid of [{}, { model: { ...model, model: 'other' } }, { model, accountId: 'bob' }])
     await assert.rejects(chat(accounts[0]).saveSidechatTitleSettings(invalid), { status: 400 });
+  const references = await chat(accounts[0]).modelConfigurationReferences(id);
+  assert.deepEqual(references, {
+    configurationId: id,
+    revision: listing[0].revision,
+    sidechatTitle: true,
+    outputReview: false,
+    memoryGraph: false,
+    memoryGeneration: false,
+    conversations: [],
+    total: 0,
+  });
+  await assert.rejects(chat(accounts[1]).modelConfigurationReferences(id), { status: 404 });
+  await assert.rejects(chat(accounts[0], agent.agentId).modelConfigurationReferences(id), {
+    status: 404,
+  });
+  await assert.rejects(chat(accounts[0]).modelConfigurationReferences('invalid'), { status: 400 });
   const remove = () =>
     client(accounts[0]).request('POST', route + '/' + id + '/delete', {
       expectedRevision: listing[0].revision,
@@ -79,7 +95,13 @@ test('a saved custom model reappears only in its owner’s settings after restar
   assert.deepEqual(await chat(accounts[0]).saveSidechatTitleSettings({ model: null }), {
     model: null,
   });
+  assert.equal((await chat(accounts[0]).modelConfigurationReferences(id)).sidechatTitle, false);
+  // An earlier clear preview is not permission to delete a now-referenced model.
+  await chat(accounts[0]).saveSidechatTitleSettings({ model });
+  await assert.rejects(remove(), { status: 409 });
+  await chat(accounts[0]).saveSidechatTitleSettings({ model: null });
   await remove();
+  await assert.rejects(chat(accounts[0]).modelConfigurationReferences(id), { status: 404 });
   assert.deepEqual(await chat(accounts[0]).sidechatTitleSettings(), { model: null });
 });
 

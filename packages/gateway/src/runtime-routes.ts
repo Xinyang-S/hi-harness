@@ -576,6 +576,18 @@ export async function routeRuntime(
       );
       return true;
     }
+    if (
+      parts.length === 4 &&
+      parts[3] === 'references' &&
+      request.method === 'GET' &&
+      services.models.references
+    ) {
+      const id = text(parts[2]);
+      if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+        throw new ChannelError('invalid_input');
+      send(await services.models.references(context, id));
+      return true;
+    }
     if (parts.length === 4 && parts[3] === 'delete' && request.method === 'POST') {
       const value = await input();
       if (

@@ -36,6 +36,7 @@ import {
   type MessageView,
   type RequestContext,
   type TurnView,
+  type ModelConversationReference,
   type RuntimeModelSelection,
   type RuntimeControlReceipt,
   type RunTrigger,
@@ -3136,6 +3137,54 @@ export function createManagedConversationService(
         if (!work || work.origin.principalId !== context.principalId) return [];
         const trigger = await state.message(conversationId, work.view.messageId);
         return trigger ? humanInputsForTurn(state, work, trigger, runId) : [];
+      }),
+    modelReferences: (context, configurationId) =>
+      read(context, async (state) => {
+        // Match the selection used by snapshot, including inherited Goal models.
+        // Read neither the conversation message history nor the card responses.
+        const main = (await state.views({ main: true, limit: 1 }))[0];
+        const views = await state.views();
+        const unfinished = new Map<string, number>();
+        const runIds = await state.runIds();
+        // A run can retain its previous model after the user changes the selection.
+        // Check the same ledger as deletion, keeping only one batch of bodies at a time.
+        for (let start = 0; start < runIds.length; start += 32) {
+          for (const {
+            value: { run, session },
+          } of await getRunDetails(state.tx, runIds.slice(start, start + 32))) {
+            if (
+              session.model?.configurationId !== configurationId ||
+              ['succeeded', 'failed', 'cancelled'].includes(run.status)
+            )
+              continue;
+            unfinished.set(run.conversationId, (unfinished.get(run.conversationId) ?? 0) + 1);
+          }
+        }
+        const items: ModelConversationReference[] = [];
+        for (const view of views) {
+          const { conversationId } = view;
+          const selected =
+            (await readSelectedRuntime(state.tx, view, main)).runtimeModel?.configurationId ===
+            configurationId;
+          const unfinishedRuns = unfinished.get(conversationId) ?? 0;
+          if (!selected && !unfinishedRuns) continue;
+          items.push({
+            conversationId,
+            title: view.title.slice(0, 160),
+            purpose: view.purpose ?? 'main',
+            ...(view.sidechatArchived ? { archived: true } : {}),
+            selected,
+            unfinishedRuns,
+          });
+          unfinished.delete(conversationId);
+        }
+        for (const [conversationId, unfinishedRuns] of unfinished)
+          items.push({ conversationId, selected: false, unfinishedRuns });
+        items.sort(
+          (a, b) =>
+            b.unfinishedRuns - a.unfinishedRuns || a.conversationId.localeCompare(b.conversationId),
+        );
+        return { total: items.length, conversations: items.slice(0, 20) };
       }),
     snapshot: (context, conversationId, options) =>
       read(context, async (state) => {

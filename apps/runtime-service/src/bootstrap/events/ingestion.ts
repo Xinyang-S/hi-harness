@@ -4,6 +4,7 @@ import { createSourceToolService, type ToolService } from '@hi-harness/tools';
 import { createDiagnosticService } from '@hi-harness/diagnostics';
 import { ApplicationError, dataScopeKey, type RequestContext } from '@hi-harness/contracts';
 import { assembleRuntime } from '../runtime.js';
+import { modelReferenceChecks } from '../conversations/model-reference-checks.js';
 import { modelSettingsRoutes } from '../conversations/inference-model-catalog.js';
 import {
   createGoalDefaultSchedules,
@@ -55,22 +56,7 @@ export async function startIngestionService(options: IngestionServiceOptions) {
     storage,
     secrets: createRuntimeSecretStore(resolve(options.dataDirectory, 'auth/runtime-models.json')),
     providers: options.accountModelProviders ?? [],
-    async assertUnused(context, id) {
-      if (!runtime) return;
-      const state = await runtime.queue.snapshot(context);
-      if (
-        state.conversations.some((c) => c.runtimeModel?.configurationId === id) ||
-        state.runtimeRuns?.some(
-          (detail) =>
-            detail.session.model?.configurationId === id &&
-            !['succeeded', 'failed', 'cancelled'].includes(detail.run.status),
-        )
-      )
-        throw new ApplicationError(
-          'conflict',
-          '请先切换当前 PA 的模型并等待相关任务结束，再删除配置',
-        );
-    },
+    ...modelReferenceChecks(() => runtime && { queue: runtime.queue }),
   });
   try {
     if (options.runtimeConfigPath)

@@ -7,6 +7,7 @@ import { client } from '../src/renderer/host/chat-client';
 import { SettingsDetailContext } from '../src/renderer/ui/components';
 import { initializeLanguage, t } from '../src/renderer/i18n/locale';
 import { SettingsFormDialog } from '../src/renderer/pages/settings/settings-form-dialog';
+import { ModelReferencesDialog } from '../src/renderer/pages/models/model-references-dialog';
 import { SettingsDialog } from '../src/renderer/pages/settings/settings';
 
 const chat = {
@@ -361,12 +362,105 @@ async function verifyToastLifetime() {
   }
 }
 
+async function verifyModelReferences() {
+  const root = createRoot(document.querySelector('#root'));
+  const read = client.modelConfigurationReferences;
+  const item = { id: 'custom', revision: 4, name: 'Release assistant' };
+  const usage = {
+    configurationId: item.id,
+    revision: 4,
+    outputReview: false,
+    sidechatTitle: true,
+    conversations: [
+      {
+        conversationId: 'chat',
+        title: 'Release check',
+        purpose: 'history',
+        selected: false,
+        archived: true,
+        unfinishedRuns: 1,
+      },
+    ],
+    total: 1,
+    memoryGraph: true,
+    memoryGeneration: false,
+  };
+  let removed = 0;
+  const pending = Promise.withResolvers();
+  client.modelConfigurationReferences = () => pending.promise;
+  const submit = () => document.querySelector('.model-delete-dialog button[type=submit]');
+  const reload = () =>
+    [...document.querySelectorAll('.model-delete-dialog button')].find(
+      (b) => b.textContent === t('settings.modelRefs.refresh'),
+    );
+  try {
+    await act(async () =>
+      root.render(
+        <ModelReferencesDialog
+          item={item}
+          mode="delete"
+          busy={false}
+          onClose={noop}
+          remove={async () => {
+            removed++;
+          }}
+        />,
+      ),
+    );
+    if (!submit().disabled) throw Error('Deletion was actionable before the preview loaded');
+    await act(async () => pending.resolve(usage));
+    if (
+      !submit().disabled ||
+      !document.body.textContent.includes('Release check') ||
+      !document.body.textContent.includes(t('settings.modelRefs.titleModel')) ||
+      !document.body.textContent.includes(t('settings.modelRefs.archived')) ||
+      !document.body.textContent.includes(t('settings.modelRefs.advisory'))
+    ) {
+      throw Error('Missing reference or memory guidance');
+    }
+    client.modelConfigurationReferences = async () => ({
+      ...usage,
+      revision: 5,
+      sidechatTitle: false,
+      total: 0,
+      conversations: [],
+    });
+    await act(async () => reload().click());
+    if (
+      !submit().disabled ||
+      !document.body.textContent.includes(t('settings.modelRefs.stale')) ||
+      removed
+    )
+      throw Error('Stale model preview was actionable');
+    await act(async () =>
+      root.render(
+        <ModelReferencesDialog
+          key="inspect"
+          item={item}
+          mode="inspect"
+          busy={false}
+          onClose={noop}
+          remove={async () => {
+            removed++;
+          }}
+        />,
+      ),
+    );
+    if (document.querySelector('dialog button[type=submit]') || removed)
+      throw Error('Read-only preview offered a delete action');
+  } finally {
+    client.modelConfigurationReferences = read;
+    await act(async () => root.unmount());
+  }
+}
+
 window.IS_REACT_ACT_ENVIRONMENT = true;
 await verifyModelDialogBackdropAndFocus();
 await verifyToastLifetime();
 for (const language of ['zh-CN', 'en']) {
   for (const replyAt of ['chat', 'settings', 'after-close']) await verify(language, replyAt);
   await verifyMissingRuntime(language);
+  await verifyModelReferences();
   await verifyChatFeedback(language);
 }
 document.documentElement.dataset.verification = 'passed';

@@ -47,6 +47,14 @@ Start a side chat in the desktop app and ask Codex to analyze a problem. When th
 
 Some conversations opened from another app do not support switching. To share one with a different harness, type `@` in a new chat and select the conversation.
 
+## Check where a custom model is used
+
+In **Settings → Models → Custom models → Manage**, open the model’s **More** menu and choose **Where used**. This checks the current assistant. It lists up to 20 affected chats at a time, with unfinished runs first. A run can still use the previous model after you switch a chat. Goals following Main Chat can be switched together by changing Main Chat’s model.
+
+Change the output review or side chat title model if listed. Wait for unresolved runs to finish. If a memory model is listed, switch it in **Memory** before deleting to keep generation and graph extraction working. Memory references are advisory.
+
+**Delete** shows the same check before confirmation. Choose **Check again** after changing a setting. The runtime rechecks the saved revision and blocking references when you confirm. A preview never changes the selected model.
+
 ## Verify the selection
 
 Claude Code and Antigravity list the models reported by their CLIs on the Runtime host. Claude Code uses its local permissions unless you select a session permission mode. Antigravity shows the available reasoning levels and keeps each model’s original execution ID.

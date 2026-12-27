@@ -99,7 +99,36 @@ export interface SaveRuntimeModelConfiguration {
 }
 export type GptImportCredential = { apiKey: string } | { configurationId: string };
 export type ModelCatalogCredential = GptImportCredential | { apiKey: string; baseUrl: string };
+export interface ModelConversationReference {
+  conversationId: string;
+  title?: string;
+  purpose?: 'main' | 'goal' | 'history';
+  archived?: boolean;
+  selected: boolean;
+  unfinishedRuns: number;
+}
+
+export interface ModelConversationReferences {
+  total: number;
+  /** At most 20 chats, prioritizing those with unfinished runs. */
+  conversations: readonly ModelConversationReference[];
+}
+
+export interface RuntimeModelReferences extends ModelConversationReferences {
+  configurationId: string;
+  revision: number;
+  outputReview: boolean;
+  sidechatTitle: boolean;
+  /** Advisory references. The existing deletion checks do not enforce these settings. */
+  memoryGeneration: boolean;
+  memoryGraph: boolean;
+}
+
 export interface RuntimeModelSettings {
+  references?(
+    context: import('./common.js').RequestContext,
+    id: string,
+  ): Promise<RuntimeModelReferences>;
   discoverGptModels(
     context: import('./common.js').RequestContext,
     credential: ModelCatalogCredential,

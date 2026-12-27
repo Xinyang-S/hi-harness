@@ -6332,7 +6332,7 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
   color: var(--ink);
   background: var(--list-row-hover);
 }
-.model-actions-popover[role='menu'] button[role='menuitem'] {
+.model-actions-popover[role='menu'] button[role='menuitem'][data-danger] {
   color: #af3733;
 }
 .model-delete-dialog .settings-form-actions > button[type='submit'] {

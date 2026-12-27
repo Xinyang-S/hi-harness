@@ -35,6 +35,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/harness-installations/progress',
     '/v1/runtime-profiles',
     '/v1/runtime-profiles/quotas',
+    '/v1/model-configurations/:configurationId/references',
     '/v1/model-configurations',
     '/v1/model-providers',
     '/v1/model-providers/:providerId/models',

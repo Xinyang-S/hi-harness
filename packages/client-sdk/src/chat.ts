@@ -479,6 +479,10 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         input,
       ),
+    modelConfigurationReferences: (id: string) =>
+      request<import('@hi-harness/contracts').RuntimeModelReferences>(
+        '/v1/model-configurations/' + encodeURIComponent(id) + '/references',
+      ),
     deleteModelConfiguration: (id: string, expectedRevision: number) =>
       request('/v1/model-configurations/' + encodeURIComponent(id) + '/delete', 'POST', {
         expectedRevision,

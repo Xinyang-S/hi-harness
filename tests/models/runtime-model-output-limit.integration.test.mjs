@@ -258,3 +258,42 @@ test('the proxied custom model request keeps model usage observation', async (t)
   assert.equal(calls.length, 1);
   assert.equal(calls[0].observationId, 'run:run-4');
 });
+
+test('model references check ownership first and discard a preview overtaken by a settings edit', async (t) => {
+  const waiting = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  let lookups = 0;
+  const { settings, requests, baseUrl } = await fixture(t, {
+    async references() {
+      lookups++;
+      started.resolve();
+      await waiting.promise;
+      return {
+        total: 0,
+        conversations: [],
+        outputReview: false,
+        memoryGeneration: false,
+        memoryGraph: false,
+      };
+    },
+  });
+  const input = draft(baseUrl);
+  const saved = await settings.api.save(context, input);
+  await assert.rejects(settings.api.references({ ...context, principalId: 'other' }, saved.id), {
+    code: 'not_found',
+  });
+  assert.equal(lookups, 0);
+  const preview = settings.api.references(context, saved.id);
+  await started.promise;
+  const updated = await settings.api.save(context, {
+    ...input,
+    expectedRevision: saved.revision,
+    name: 'New name',
+  });
+  waiting.resolve();
+  await assert.rejects(preview, { code: 'conflict' });
+  const latest = await settings.api.references(context, saved.id);
+  assert.equal(latest.revision, updated.revision);
+  assert.equal(lookups, 2);
+  assert.deepEqual(requests, []);
+});

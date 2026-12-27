@@ -18,6 +18,7 @@ import { createGeminiSetupManager } from '../install/gemini-setup.js';
 import { builtInIdeas } from '../plugins/ideas.js';
 import { createRuntimeFollowups } from './conversations/followups.js';
 import { createRuntimeVoiceCalls } from './conversations/voice-calls.js';
+import { modelReferenceChecks } from './conversations/model-reference-checks.js';
 import { modelSettingsRoutes } from './conversations/inference-model-catalog.js';
 import { runtimeEnvironmentTool } from './conversations/runtime-environment.js';
 import { currentModelUsageSource, withModelUsageSource } from '@hi-harness/model-usage';
@@ -929,33 +930,16 @@ async function startWithProvider(
   let recentCleanup: ReturnType<typeof startLoop> | undefined;
   let vectorCleanup: ReturnType<typeof startLoop> | undefined;
   let attachmentCleanup: ReturnType<typeof startLoop> | undefined;
+  let readMemoryModels: ReturnType<typeof createMemoryGenerationSettings>['get'] | undefined;
   const modelSettings = createRuntimeModelSettings({
     storage,
     modelUsage,
     secrets: createRuntimeSecretStore(join(config.storage.dataRoot, 'auth', 'runtime-models.json')),
     providers: dependencies.accountModelProviders ?? [],
-    async assertUnused(context, id) {
-      if (!nativeRuntime) return;
-      const { reviewModel } = await nativeRuntime.outputs.settings(context);
-      if (reviewModel && 'configurationId' in reviewModel && reviewModel.configurationId === id)
-        throw new ApplicationError(
-          'conflict',
-          'Change the output review model before deleting this configuration',
-        );
-      const state = await nativeRuntime.queue.snapshot(context);
-      if (
-        state.conversations.some((c) => c.runtimeModel?.configurationId === id) ||
-        state.runtimeRuns?.some(
-          (detail) =>
-            detail.session.model?.configurationId === id &&
-            !['succeeded', 'failed', 'cancelled'].includes(detail.run.status),
-        )
-      )
-        throw new ApplicationError(
-          'conflict',
-          '请先切换当前 PA 的模型并等待相关任务结束，再删除配置',
-        );
-    },
+    ...modelReferenceChecks(
+      () => nativeRuntime,
+      (context) => readMemoryModels?.(context),
+    ),
   });
   let ingestion: Awaited<ReturnType<typeof assembleIngestion>> | undefined;
   const discoveredDeployments: import('@hi-harness/plugin-sdk').ChannelDeployment[] = [];
@@ -1903,6 +1887,7 @@ async function startWithProvider(
         }
       },
     });
+    readMemoryModels = generationSettings.get;
     if (decisionReranker) {
       const assessChatRecall = createChatMemoryAssessor({
         selection: generationSettings.recallProvider,

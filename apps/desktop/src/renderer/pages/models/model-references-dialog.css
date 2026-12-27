@@ -1,0 +1,30 @@
+.model-references {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  font-size: var(--hh-font-size-base);
+  line-height: 1.5;
+}
+.model-references p {
+  margin: 0;
+}
+.model-references ul {
+  padding: 0;
+  margin: 4px 0 0;
+  list-style: none;
+}
+.model-references li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: var(--hh-divider-width) solid var(--border);
+}
+.model-references section {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.model-delete-dialog .settings-form-actions {
+  flex-wrap: wrap;
+}

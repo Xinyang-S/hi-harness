@@ -14,6 +14,7 @@ import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
 import type { RuntimeModelConfiguration, RuntimeModelProtocol } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { GptModelImport } from './gpt-model-import.js';
+import { ModelReferencesDialog } from './model-references-dialog.js';
 import { UiSelect } from '../../ui/ui-select.js';
 
 const failure = (error: unknown) => {
@@ -128,7 +129,10 @@ export function ModelSettingsPanel({
   const [items, setItems] = useState<RuntimeModelConfiguration[]>([]);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<RuntimeModelConfiguration | null>();
-  const [pendingDelete, setPendingDelete] = useState<RuntimeModelConfiguration>();
+  const [review, setReview] = useState<{
+    item: RuntimeModelConfiguration;
+    mode: 'inspect' | 'delete';
+  }>();
   const [managing, setManaging] = useState(false);
   const menuFor = useRowPopover();
   const addButton = useRef<HTMLButtonElement>(null);
@@ -160,7 +164,7 @@ export function ModelSettingsPanel({
       setError(failure(e));
     } finally {
       setBusy(false);
-      setPendingDelete(undefined);
+      setReview(undefined);
     }
   }
   const title = t(
@@ -292,18 +296,32 @@ export function ModelSettingsPanel({
                   }
                 >
                   {(close) => (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        close();
-                        setError('');
-                        setPendingDelete(item);
-                      }}
-                    >
-                      <Icon name="trash" />
-                      {t('settings.modelSettings.delete')}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          close();
+                          setReview({ item, mode: 'inspect' });
+                        }}
+                      >
+                        <Icon name="list" />
+                        {t('settings.modelRefs.action')}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-danger
+                        onClick={() => {
+                          close();
+                          setError('');
+                          setReview({ item, mode: 'delete' });
+                        }}
+                      >
+                        <Icon name="trash" />
+                        {t('settings.modelSettings.delete')}
+                      </button>
+                    </>
                   )}
                 </HoverPopover>
               </article>
@@ -311,17 +329,17 @@ export function ModelSettingsPanel({
           })}
         </div>
       )}
-      {pendingDelete && (
-        <SettingsFormDialog
-          className="model-delete-dialog"
-          title={t('settings.modelSettings.confirmDeletion')}
-          onClose={() => setPendingDelete(undefined)}
-          submitLabel={t('settings.modelSettings.delete')}
+      {review && (
+        <ModelReferencesDialog
+          item={review.item}
+          mode={review.mode}
           busy={busy}
-          onSubmit={() => remove(pendingDelete)}
-        >
-          <p>{t('settings.modelSettings.deleteNamedModel', { name: pendingDelete.name })}</p>
-        </SettingsFormDialog>
+          onClose={(stale) => {
+            setReview(undefined);
+            if (stale) void refresh();
+          }}
+          remove={remove}
+        />
       )}
     </>
   );

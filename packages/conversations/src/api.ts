@@ -4,6 +4,7 @@ import type {
   ConversationChanges,
   ConversationRunDetail,
   ConversationRun,
+  ModelConversationReferences,
   ConversationSnapshot,
   ConversationView,
   MessageReceipt,
@@ -289,6 +290,10 @@ export interface ConversationService {
     conversationId: string,
     runId: string,
   ): Promise<MessageView[]>;
+  modelReferences(
+    context: RequestContext,
+    configurationId: string,
+  ): Promise<ModelConversationReferences>;
   /** A message window or a selected local message includes its related turns and recorded runs. */
   snapshot(
     context: RequestContext,

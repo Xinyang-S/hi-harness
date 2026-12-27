@@ -19,6 +19,7 @@ import {
   type RuntimeModel,
   type RuntimeModelConfiguration,
   type RuntimeModelSelection,
+  type RuntimeModelReferences,
   type RuntimeModelSettings,
 } from '@hi-harness/contracts';
 import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
@@ -144,6 +145,10 @@ export function createRuntimeModelSettings(options: {
   secrets: SecretStore;
   providers: readonly AccountModelProvider[];
   modelUsage?: Pick<ModelUsageService, 'capturePrompt' | 'recordCall' | 'isPromptRetentionEnabled'>;
+  references?(
+    context: RequestContext,
+    id: string,
+  ): Promise<Omit<RuntimeModelReferences, 'configurationId' | 'revision' | 'sidechatTitle'>>;
   assertUnused(context: RequestContext, id: string): Promise<void>;
 }) {
   const providers = new Map(options.providers.map((p) => [p.id, p]));
@@ -227,7 +232,32 @@ export function createRuntimeModelSettings(options: {
     if (!key) throw new ApplicationError('not_found', 'Saved OpenAI key unavailable');
     return key;
   }
+  async function usesTitleModel(tx: StorageTransaction, context: RequestContext, id: string) {
+    const title = (await tx.get<SidechatTitleSettings>(titleCollection, context.principalId))?.value
+      .model;
+    return !!title && 'configurationId' in title && title.configurationId === id;
+  }
   const api: RuntimeModelSettings = {
+    async references(context, id) {
+      const row = await get(context, id);
+      if (!options.references)
+        throw new ApplicationError('unavailable', 'Model references are unavailable');
+      const references = await options.references(context, id);
+      return options.storage.transaction(context, async (tx) => {
+        const current = await tx.get<Saved>(collection, id);
+        if (current?.value.principalId !== context.principalId || current.revision !== row.revision)
+          throw new ApplicationError(
+            'conflict',
+            'Model configuration changed while checking references',
+          );
+        return {
+          ...references,
+          configurationId: id,
+          revision: current.revision,
+          sidechatTitle: await usesTitleModel(tx, context, id),
+        };
+      });
+    },
     async discoverGptModels(context, input) {
       const parsed = z
         .union([
@@ -375,9 +405,7 @@ export function createRuntimeModelSettings(options: {
       await get(context, id);
       await options.assertUnused(context, id);
       const removed = await options.storage.transaction(context, async (tx) => {
-        const title = (await tx.get<SidechatTitleSettings>(titleCollection, context.principalId))
-          ?.value.model;
-        if (title && 'configurationId' in title && title.configurationId === id)
+        if (await usesTitleModel(tx, context, id))
           throw new ApplicationError(
             'conflict',
             'Change the side chat title model before deleting this configuration',
