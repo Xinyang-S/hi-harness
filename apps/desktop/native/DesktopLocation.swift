@@ -111,6 +111,11 @@ struct DesktopLocation {
         return path.range(of: #"^/v1/harness-installations/(?:pi|codex|openclaw|opencode|antigravity|gemini|qwen-code|claude-code|dsh)/(?:install|connect|status)(?:/cancel)?$"#, options: .regularExpression) != nil
     }
 
+    static func allowsSavedMessages(verb: String, path: String) -> Bool {
+        (verb == "GET" || verb == "POST") &&
+            path.range(of: #"\A/v1/chat/conversations/[A-Za-z0-9_-]{1,200}/saved-messages(?:\?previews=1)?\z"#, options: .regularExpression) != nil
+    }
+
     // Match the SDK's unread page and its single optional history cursor in wire order.
     static func allowsPagedChat(verb: String, path: String) -> Bool {
         // A UTF-16 code unit can need three percent-encoded UTF-8 bytes.

@@ -1560,6 +1560,7 @@ private final class DesktopTitlebarDragView: NSView {
             }
             guard DesktopLocation.allowsHarnessInstallRoute(verb: verb, path: path) ||
                   DesktopLocation.allowsSkillRoute(verb: verb, path: path) ||
+                  DesktopLocation.allowsSavedMessages(verb: verb, path: path) ||
                   DesktopLocation.allowsPagedChat(verb: verb, path: path) ||
                   DesktopLocation.allowsGoalUpdatesV2Route(verb: verb, path: path) ||
                   (path.count < 600 && (

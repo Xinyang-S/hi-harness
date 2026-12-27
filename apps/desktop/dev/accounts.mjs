@@ -833,6 +833,12 @@ export function desktopAccounts(
               /^\/v1\/chat\/conversations\/[a-zA-Z0-9_-]+\/preview-file$/.test(target)
             ) &&
             !receiptRoute &&
+            !(
+              ['GET', 'POST'].includes(request.method) &&
+              /^\/v1\/chat\/conversations\/[A-Za-z0-9_-]{1,200}\/saved-messages(?:\?previews=1)?$/.test(
+                target,
+              )
+            ) &&
             !approvalLookup &&
             !isPagedChatRoute(request.method, target) &&
             !goalActionRoute &&
