@@ -46,6 +46,7 @@ const noArtifacts: readonly ConversationArtifact[] = [];
 
 export interface MessageListHandle {
   scrollToBottom(animated?: boolean): void;
+  revealMessage(id: string | null): void;
 }
 
 /**
@@ -142,7 +143,11 @@ export function MessageList({
     return results;
   }, [messages, matchThreads]);
   const links = useMemo(() => runLinks(messages), [messages]);
-  const frames = useRef(new Map<string, { y: number; height: number }>());
+  const frames = useRef(
+    new Map<string, { y: number; height: number; role: ChatMessage['role'] }>(),
+  );
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const pendingReveal = useRef<string | null>(null);
   const acknowledged = useRef(new Set<string>());
   const viewport = useRef({ top: 0, height: 0 });
   const imageViewport = useMemo(createImageViewport, []);
@@ -201,7 +206,31 @@ export function MessageList({
     }
   }, [messages]);
 
+  const revealMessage = (id: string | null) => {
+    setHighlighted(id);
+    pendingReveal.current = null;
+    if (!id) return;
+    const frame = frames.current.get(id);
+    if (!frame) {
+      pendingReveal.current = id;
+      return;
+    }
+    nearBottomRef.current = false;
+    scrollRef.current?.scrollTo({ y: Math.max(0, frame.y - theme.spacing.sm), animated: false });
+  };
+
+  const measureMessage = (message: ChatMessage, { y, height }: { y: number; height: number }) => {
+    const moved = frames.current.get(message.id)?.y !== y;
+    frames.current.set(message.id, { role: message.role, y, height });
+    // A previous match can collapse above this row after the first scroll.
+    if (pendingReveal.current === message.id || (highlighted === message.id && moved)) {
+      revealMessage(message.id);
+    }
+    if (message.role === 'assistant') scheduleRead();
+  };
+
   useImperativeHandle(listRef, () => ({
+    revealMessage,
     scrollToBottom(animated = true) {
       nearBottomRef.current = true;
       setShowScrollToBottom(false);
@@ -246,7 +275,7 @@ export function MessageList({
         }}
         onContentSizeChange={() => {
           imageViewport.layout();
-          if (nearBottomRef.current && !loadingEarlier) {
+          if (nearBottomRef.current && !loadingEarlier && !highlighted) {
             scrollRef.current?.scrollToEnd({ animated: false });
           }
         }}
@@ -294,6 +323,8 @@ export function MessageList({
               <UserMessageBubble
                 key={msg.id}
                 message={msg}
+                highlighted={highlighted === msg.id}
+                onLayout={({ nativeEvent }) => measureMessage(msg, nativeEvent.layout)}
                 onViewSteps={viewSteps}
                 onLongPress={onLongPressMessage ? () => onLongPressMessage(msg) : undefined}
               />
@@ -304,6 +335,7 @@ export function MessageList({
             <AssistantMessage
               key={msg.id}
               message={msg}
+              highlighted={highlighted === msg.id}
               imageScope={imageScope}
               related={related.get(msg.id)?.map((s) => (
                 <Pressable
@@ -334,10 +366,7 @@ export function MessageList({
                 </Pressable>
               ))}
               onFile={openFile}
-              onLayout={({ nativeEvent }) => {
-                frames.current.set(msg.id, nativeEvent.layout);
-                scheduleRead();
-              }}
+              onLayout={({ nativeEvent }) => measureMessage(msg, nativeEvent.layout)}
               assistantName={assistantName}
               artifacts={msgArtifacts}
               onOpenArtifact={onOpenArtifact}

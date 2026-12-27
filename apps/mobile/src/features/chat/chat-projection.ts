@@ -206,13 +206,14 @@ export function runLinks(messages: readonly ChatMessage[]) {
 }
 
 export function visibleReplyIds(
-  frames: ReadonlyMap<string, { y: number; height: number }>,
+  frames: ReadonlyMap<string, { y: number; height: number; role?: ChatMessage['role'] }>,
   top: number,
   height: number,
 ) {
   const ids: string[] = [];
   if (height <= 0) return ids;
   for (const [id, row] of frames) {
+    if (row.role === 'user') continue;
     const overlap = Math.min(top + height, row.y + row.height) - Math.max(top, row.y);
     if (row.height > 0 && overlap >= Math.min(height, row.height) / 2) ids.push(id);
   }

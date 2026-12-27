@@ -8,6 +8,7 @@ export type MobileIconName =
   | 'chevron-left'
   | 'close'
   | 'history'
+  | 'search'
   | 'chat'
   | 'work'
   | 'bell'
@@ -80,6 +81,13 @@ export function MobileIcon({
   };
 
   switch (name) {
+    case 'search':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24">
+          <Circle cx="10.5" cy="10.5" r="6.5" {...stroke} />
+          <Line x1="15.3" y1="15.3" x2="21" y2="21" {...stroke} />
+        </Svg>
+      );
     case 'menu':
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24">

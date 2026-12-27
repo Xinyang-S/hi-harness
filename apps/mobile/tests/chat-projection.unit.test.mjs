@@ -111,6 +111,7 @@ test('one detail link per run uses the last delivered reply or the unanswered qu
 test('only replies at least half in view count, including a reply taller than the screen', () => {
   const frames = new Map([
     ['above', { y: 0, height: 105 }],
+    ['question', { y: 105, height: 32, role: 'user' }],
     ['short', { y: 105, height: 32 }],
     ['long', { y: 137, height: 600 }],
     ['below', { y: 737, height: 90 }],

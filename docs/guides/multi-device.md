@@ -53,6 +53,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 
+## Find a message on your phone
+
+In a chat, tap the magnifying glass and enter a phrase. The arrows move between matching messages, starting with the newest. Tap the excerpt to return to the selected message after scrolling. Close the search to continue writing your draft.
+
+Your phone checks the text of loaded messages in this chat, including Markdown source. Each message counts once. The search phrase stays on your phone. When connected, tap **Load earlier** to include another page. You can also search messages already available offline.
+
 ## Connection help
 
 - **Can’t scan?** Click **Copy pairing link** on your computer and tap **Paste link** on your phone. Each code works once. Clicking the refresh icon replaces the current code.

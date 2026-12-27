@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   side: {
-    width: 44,
+    minWidth: 44,
     alignItems: 'flex-start',
     justifyContent: 'center',
   },

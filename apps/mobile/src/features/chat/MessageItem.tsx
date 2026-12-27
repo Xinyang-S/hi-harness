@@ -31,10 +31,14 @@ export function UserMessageBubble({
   message,
   onViewSteps,
   onLongPress,
+  onLayout,
+  highlighted = false,
 }: {
   message: ChatMessage;
   onViewSteps?: (() => void) | undefined;
   onLongPress?: (() => void) | undefined;
+  onLayout?: (event: LayoutChangeEvent) => void;
+  highlighted?: boolean;
 }) {
   const { theme } = useTheme();
   const { t } = useLocale();
@@ -42,13 +46,13 @@ export function UserMessageBubble({
   const isLong = message.text.length > 220;
 
   return (
-    <View style={styles.userRow}>
+    <View onLayout={onLayout} style={styles.userRow}>
       <Pressable
         onLongPress={onLongPress}
         style={({ pressed }) => [
           styles.userBubble,
           {
-            backgroundColor: theme.colors.userBubble,
+            backgroundColor: highlighted ? theme.colors.drawerActive : theme.colors.userBubble,
             borderRadius: theme.radius.lg,
             paddingHorizontal: theme.spacing.md,
             paddingVertical: theme.spacing.sm,
@@ -57,6 +61,12 @@ export function UserMessageBubble({
           pressed && onLongPress && { opacity: 0.85 },
         ]}
       >
+        {highlighted ? (
+          <View
+            pointerEvents="none"
+            style={[styles.matchBar, { right: -6, backgroundColor: theme.colors.calloutBar }]}
+          />
+        ) : null}
         {message.quote ? (
           <View style={[styles.quoteInside, { borderLeftColor: theme.colors.calloutBar }]}>
             <Text
@@ -104,14 +114,14 @@ export function UserMessageBubble({
 
         {message.text ? (
           <Text
-            numberOfLines={isLong && !expanded ? 4 : undefined}
+            numberOfLines={isLong && !expanded && !highlighted ? 4 : undefined}
             style={[theme.typography.body, { color: theme.colors.inkStrong }]}
           >
             {message.text}
           </Text>
         ) : null}
 
-        {isLong ? (
+        {isLong && !highlighted ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => setExpanded((prev) => !prev)}
@@ -144,6 +154,7 @@ export function UserMessageBubble({
  */
 export function AssistantMessage({
   message,
+  highlighted = false,
   imageScope,
   related,
   onFile,
@@ -156,6 +167,7 @@ export function AssistantMessage({
   onLongPressMessage,
 }: {
   message: ChatMessage;
+  highlighted?: boolean;
   imageScope?: ChatImageScope | undefined;
   related?: ReactNode;
   onFile?: ((path: string) => boolean) | undefined;
@@ -176,11 +188,27 @@ export function AssistantMessage({
   const { t } = useLocale();
 
   return (
-    <View onLayout={onLayout} style={[styles.assistantBlock, { gap: theme.spacing.xs }]}>
+    <View
+      onLayout={onLayout}
+      style={[
+        styles.assistantBlock,
+        { gap: theme.spacing.xs },
+        highlighted && {
+          backgroundColor: theme.colors.drawerActive,
+          borderRadius: theme.radius.md,
+        },
+      ]}
+    >
       <Pressable
         onLongPress={onLongPress}
         style={[styles.assistantMeta, { gap: theme.spacing.xs }]}
       >
+        {highlighted ? (
+          <View
+            pointerEvents="none"
+            style={[styles.matchBar, { left: -6, backgroundColor: theme.colors.calloutBar }]}
+          />
+        ) : null}
         <HaiAvatar size={22} />
         <Text
           style={[theme.typography.subtext, { fontWeight: '600', color: theme.colors.inkStrong }]}
@@ -467,6 +495,7 @@ export function StreamingAssistantBlock({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  matchBar: { position: 'absolute', top: 2, width: 3, borderRadius: 2, height: 18 },
   userRow: {
     alignItems: 'flex-end',
     marginVertical: 6,

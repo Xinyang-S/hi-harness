@@ -31,6 +31,7 @@ import {
 import { SwitchLoginButton } from '../connection/SwitchLoginButton';
 import { RemoteStatusDot } from '../connection/RemoteStatusDot';
 import { ImageVisibilityContext } from './ChatImage';
+import { ChatFindBar } from './ChatFindBar';
 import { Composer, type PendingAttachmentChip } from './Composer';
 import { MessageList, type MessageListHandle } from './MessageList';
 import { PermissionPickerSheet } from './PermissionPickerSheet';
@@ -43,6 +44,7 @@ import {
   deriveStreamingText,
   formatDetailedTime,
   harnessSubtitle,
+  selectHistoryPageCursor,
   visibleChatMessages,
 } from './chat-projection';
 
@@ -79,7 +81,8 @@ export function LiveChatScreen({
 }) {
   const { theme } = useTheme();
   const { t } = useLocale();
-  const { session, isOfflineBrowsing, isNetworkOnline, retryLastConnection } = useConnection();
+  const { session, activeProfile, isOfflineBrowsing, isNetworkOnline, retryLastConnection } =
+    useConnection();
   const {
     client,
     target,
@@ -225,6 +228,28 @@ export function LiveChatScreen({
   }, [loadingRunDetail, stepsRunId, stepsConversationId, fetchRunDetail]);
 
   const conversationId = snapshot?.conversationId;
+  const [findingIn, setFindingIn] = useState<string | null>(null);
+  const scope = conversationId
+    ? JSON.stringify([
+        activeProfile?.profileId,
+        activeProfile?.activeAgentId,
+        session?.epoch,
+        session?.agentId,
+        snapshot.profileId,
+        conversationId,
+      ])
+    : null;
+  const finding = Boolean(scope && findingIn === scope);
+  const loadEarlier =
+    client && isNetworkOnline && !isOfflineBrowsing && snapshot && selectHistoryPageCursor(snapshot)
+      ? () => void loadEarlierMessages()
+      : undefined;
+  useEffect(() => {
+    if (findingIn && !finding) setFindingIn(null);
+  }, [finding, findingIn]);
+  const revealMessage = useCallback((id: string | null) => {
+    messageListRef.current?.revealMessage(id);
+  }, []);
   const showArtifact = useCallback(
     (artifact: ConversationArtifact) => {
       if (conversationId) onOpenArtifact?.(conversationId, artifact);
@@ -380,27 +405,46 @@ export function LiveChatScreen({
 
   const header = (
     <>
-      <AppBar
-        title={currentThread?.title || headerTitle}
-        subtitle={threadSubtitle}
-        titleLeading={
-          <RemoteStatusDot
-            state={isNetworkOnline && !isOfflineBrowsing ? syncState : 'disconnected'}
-          />
-        }
-        titleDropdown={!readOnly}
-        {...(!readOnly ? { onTitlePress: () => setOptionsSheetOpen(true) } : {})}
-        left={
-          <IconButton icon="menu" accessibilityLabel={t('common.menu')} onPress={onOpenDrawer} />
-        }
-        right={
-          <IconButton
-            icon="history"
-            accessibilityLabel={t('chat.sheet.runHistory')}
-            onPress={() => setHistoryScope('human')}
-          />
-        }
-      />
+      {finding ? (
+        <ChatFindBar
+          messages={visibleMessages}
+          onReveal={revealMessage}
+          onClose={() => setFindingIn(null)}
+          loadingEarlier={loadingEarlier}
+          onLoadEarlier={loadEarlier}
+        />
+      ) : (
+        <AppBar
+          title={currentThread?.title || headerTitle}
+          subtitle={threadSubtitle}
+          titleLeading={
+            <RemoteStatusDot
+              state={isNetworkOnline && !isOfflineBrowsing ? syncState : 'disconnected'}
+            />
+          }
+          titleDropdown={!readOnly}
+          {...(!readOnly ? { onTitlePress: () => setOptionsSheetOpen(true) } : {})}
+          left={
+            <IconButton icon="menu" accessibilityLabel={t('common.menu')} onPress={onOpenDrawer} />
+          }
+          right={
+            <View style={{ flexDirection: 'row', gap: theme.spacing.sm }}>
+              {scope && (visibleMessages.length || loadEarlier) ? (
+                <IconButton
+                  icon="search"
+                  accessibilityLabel={t('chat.find')}
+                  onPress={() => setFindingIn(scope)}
+                />
+              ) : null}
+              <IconButton
+                icon="history"
+                accessibilityLabel={t('chat.sheet.runHistory')}
+                onPress={() => setHistoryScope('human')}
+              />
+            </View>
+          }
+        />
+      )}
 
       {isOfflineBrowsing || (!isNetworkOnline && syncState !== 'connected') ? (
         <View style={[styles.banner, { backgroundColor: theme.colors.drawerActive }]}>
@@ -449,6 +493,7 @@ export function LiveChatScreen({
               activeRunId={isRunning ? snapshot?.runId : undefined}
               onRead={
                 chatVisible &&
+                !finding &&
                 !readOnly &&
                 client &&
                 conversationId &&
@@ -468,9 +513,9 @@ export function LiveChatScreen({
               loading={loading}
               error={chatError}
               onRetryLoad={() => void refreshCurrentChat()}
-              hasEarlier={Boolean(snapshot?.hasEarlier)}
+              hasEarlier={Boolean(loadEarlier)}
               loadingEarlier={loadingEarlier}
-              onLoadEarlier={() => void loadEarlierMessages()}
+              onLoadEarlier={loadEarlier}
               isRunning={isRunning && !readOnly}
               runStatus={snapshot?.status === 'awaiting_approval' ? 'awaiting_approval' : 'running'}
               streamingText={streamingText}
@@ -535,7 +580,7 @@ export function LiveChatScreen({
       ) : (
         <Composer
           dictationScope={conversationId}
-          dictationPaused={!chatVisible}
+          dictationPaused={!chatVisible || finding}
           assistantName={assistantDisplayName}
           value={draft}
           onChangeText={setDraft}
