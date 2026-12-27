@@ -12,6 +12,12 @@ Follow one Feishu document and trace a change from the document to a goal. Use a
 
 _A document in Following is in the collection scope. The initial read establishes its baseline._
 
+## Review a background chat message
+
+When a background run asks to send a Feishu chat message, open **Settings → Connections → My connections → Feishu** and expand **Review outgoing messages**. Check the sending account, recipient ID, trigger and complete text. Select **Review message** and **Send once** to approve this message, or **Dismiss** to discard it. A proposal expires after 24 hours. A changed destination or message requires a new proposal.
+
+The connector checks your current account and tool permission again before sending. Refresh to see a decision made on another desktop. If delivery is unconfirmed, check the conversation in Feishu. The assistant will not retry that proposal automatically. This review applies to background or unidentified Feishu chat sends. It does not cover email, other connectors or a run initiated directly by your message.
+
 ## Make a change you can recognize
 
 After the first sync, add a distinct line to the document, for example “Installer checksum verified for Friday.” Wait for a later collection and inspect the incoming event in activity. Check both its source and the changed content. Following the document before making the edit makes the two states distinguishable.

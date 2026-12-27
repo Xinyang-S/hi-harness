@@ -18,6 +18,7 @@ import { desktop, managedCliPath, prepareFeishuCli } from './desktop.js';
 import { listMail } from './mail.js';
 import { createPermissions } from './permissions.js';
 import { invokeTool, tools } from './tools.js';
+import { createSendReviews } from './send-reviews.js';
 import { attachNotices } from './notices.js';
 import { createMessagePriority } from './priority.js';
 import { createDocWatch } from './watch.js';
@@ -180,6 +181,15 @@ export const channelPlugin: ChannelPluginFactory = {
               );
             }
             return {
+              sendReviews: createSendReviews(
+                host,
+                () => identity,
+                (operation) =>
+                  access.asUser(host.request, identity, host.signal, (granted, run) => {
+                    permissions.requirePermission('chatSend', granted);
+                    return operation(run);
+                  }),
+              ),
               async invokeTool(name, input) {
                 try {
                   return await access.asUser(host.request, identity, host.signal, (granted, run) =>

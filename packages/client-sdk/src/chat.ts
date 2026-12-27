@@ -26,6 +26,8 @@ import type {
   TaskPatch,
   TaskTimeInput,
   ChannelConnectionView,
+  ChannelSendReview,
+  SendDecision,
   ChannelConnection,
   ChannelSettings,
   ChannelIdentity,
@@ -879,6 +881,12 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         '/v1/connections/' + encodeURIComponent(id) + '/ingest-url',
         'POST',
         {},
+      ),
+    sendReviews: (id: string, decision?: SendDecision) =>
+      request<ChannelSendReview[]>(
+        '/v1/connections/' + encodeURIComponent(id) + '/send-reviews',
+        decision ? 'POST' : 'GET',
+        decision,
       ),
     channelSettings: (id: string) =>
       request<ChannelSettings>('/v1/connections/' + encodeURIComponent(id) + '/settings'),

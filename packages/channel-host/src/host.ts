@@ -1027,7 +1027,15 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
         })),
       };
     },
-    async execute(context, id, name, args) {
+    async reviewSends(context, id, decision) {
+      return serial(context, id, async () => {
+        const entry = requireActive(context, id);
+        const reviews = entry.adapter.sendReviews;
+        if (!reviews) throw new ChannelError('unsupported');
+        return interactive(context, entry, () => reviews.review(decision));
+      });
+    },
+    async execute(context, id, name, args, source) {
       const entry = requireActive(context, id);
       if (
         !entry.adapter.invokeTool ||
@@ -1035,6 +1043,14 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
           !registrations.get(id)!.plugin.tools?.some((t) => t.name === name))
       )
         throw new ChannelError('unsupported');
+      const reviews = entry.adapter.sendReviews;
+      if (reviews?.tool === name && source?.kind !== 'human')
+        return serial(context, id, async () => {
+          if (requireActive(context, id) !== entry) throw new ChannelError('not_connected');
+          return interactive(context, entry, () =>
+            reviews.propose(args, source ?? { kind: 'unknown' }),
+          );
+        });
       return interactive(context, entry, () => entry.adapter.invokeTool!(name, args));
     },
     async settings(context, id) {
@@ -1115,6 +1131,7 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
                   : {}),
                 ...(adapter?.discover && adapter.configure ? { canSubscribe: true } : {}),
                 ...(adapter?.settings ? { subscriptionsSupported: true } : {}),
+                ...(adapter?.sendReviews ? { sendReviewsSupported: true } : {}),
                 ...(entry?.ingressKey ? { canCopyIngressUrl: true } : {}),
                 ...(preparation ? { preparation } : {}),
                 presentation,
@@ -1281,7 +1298,7 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
       const read = entry.adapter.readOutputReplies?.bind(entry.adapter);
       return read ? interactive(context, entry, () => read(event, messageId, signal)) : null;
     },
-    async invokeTool(context, name, input) {
+    async invokeTool(context, name, input, source) {
       if (!input || typeof input !== 'object' || Array.isArray(input))
         throw new ChannelError('invalid_input');
       const { connectionId, ...parameters } = input as Record<string, JsonValue>;
@@ -1289,7 +1306,7 @@ export function createChannelHost(deps: ChannelHostDependencies): ChannelHost {
       const plugin = registrations.get(connectionId)?.plugin;
       if (!plugin || !permitted(context, connectionId)) throw new ChannelError('unauthorized');
       if (!plugin.tools?.some((tool) => tool.name === name)) throw new ChannelError('unsupported');
-      return host.execute(context, connectionId, name, parameters);
+      return host.execute(context, connectionId, name, parameters, source);
     },
     async request(context, id, method, path, input) {
       if (!registrations.has(id) || !permitted(context, id)) throw new ChannelError('unauthorized');

@@ -63,6 +63,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/channel-applications',
     '/v1/channel-applications/:pluginId/logos/:key',
     '/v1/connections/:connectionId/settings',
+    '/v1/connections/:connectionId/send-reviews',
     '/v1/authorization/:flowId',
     '/v1/events',
     '/v1/events/:eventId',
@@ -146,6 +147,7 @@ const routes: Record<string, readonly string[]> = {
     ...[
       'capabilities',
       'settings',
+      'send-reviews',
       'start',
       'connect',
       'disconnect',

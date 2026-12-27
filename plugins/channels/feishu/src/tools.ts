@@ -30,10 +30,11 @@ const email = z.email({
     /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/,
 });
 const addresses = z.array(email).min(1).max(100);
+export const chatSendSchema = z.strictObject({ target: value.regex(/^(oc|ou)_[\w-]+$/), ...send });
 const schemas = {
   feishu_chat_list: z.strictObject(page),
   feishu_chat_messages: z.strictObject({ chatId: value.regex(/^oc_[\w-]+$/), ...page }),
-  feishu_chat_send: z.strictObject({ target: value.regex(/^(oc|ou)_[\w-]+$/), ...send }),
+  feishu_chat_send: chatSendSchema,
   feishu_doc_search: z.strictObject({
     ...page,
     query: value.max(30),
@@ -60,7 +61,7 @@ const descriptions: Record<keyof typeof schemas, string> = {
     'List Feishu group and direct chats. Use chat_id to read messages or send to that chat.',
   feishu_chat_messages: 'Read recent messages in a Feishu chat by chatId (oc_…).',
   feishu_chat_send:
-    'Send plain text as the connected Feishu user. Target a known chat (oc_…) or user (ou_…). Resolve names first.' +
+    'Send plain text as the connected Feishu user. Target a known chat (oc_…) or user (ou_…). Resolve names first. Background sends require one-time approval in Feishu connection settings. A pending review is not delivery. Never retry it or use a different channel.' +
     instructions,
   feishu_doc_search:
     'Search accessible Feishu documents by keyword. Pass a result URL to feishu_doc_read.',
@@ -127,6 +128,26 @@ async function sendOnce(
   }
 }
 
+export function sendChat(
+  host: ChannelPluginContext,
+  identity: FeishuIdentity,
+  run: Run,
+  { target, text, idempotencyKey }: z.infer<typeof chatSendSchema>,
+) {
+  // --text treats @file and "-" as input sources. JSON keeps arbitrary user text literal.
+  return sendOnce(host, identity, run, idempotencyKey, [
+    'im',
+    '+messages-send',
+    target.startsWith('oc_') ? '--chat-id' : '--user-id',
+    target,
+    '--msg-type',
+    'text',
+    '--content',
+    JSON.stringify({ text }),
+    '--idempotency-key=' + idempotencyKey,
+  ]);
+}
+
 export async function invokeTool(
   host: ChannelPluginContext,
   identity: FeishuIdentity,
@@ -146,19 +167,7 @@ export async function invokeTool(
     }
     case 'feishu_chat_send': {
       check('chatSend');
-      const { target, text, idempotencyKey } = parse(schemas[name], input);
-      // --text treats @file and "-" as input sources. JSON keeps arbitrary user text literal.
-      return sendOnce(host, identity, run, idempotencyKey, [
-        'im',
-        '+messages-send',
-        target.startsWith('oc_') ? '--chat-id' : '--user-id',
-        target,
-        '--msg-type',
-        'text',
-        '--content',
-        JSON.stringify({ text }),
-        '--idempotency-key=' + idempotencyKey,
-      ]);
+      return sendChat(host, identity, run, parse(schemas[name], input));
     }
     case 'feishu_doc_search': {
       check('docSearch');

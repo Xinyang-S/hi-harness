@@ -7,6 +7,7 @@ import {
   assertDataScope,
   ChannelError,
   channelIdentitySchema,
+  sendDecisionSchema,
   channelSettingsChangeSchema,
   channelDiscoverySchema,
   type JsonValue,
@@ -428,6 +429,24 @@ export function createApplicationHandler(
         if (!query.success) throw new ChannelError('invalid_input');
         send(200, await services.channels.discover(context, parts[2]!, query.data));
         return;
+      }
+      if (
+        parts.length === 4 &&
+        parts[0] === 'v1' &&
+        parts[1] === 'connections' &&
+        parts[3] === 'send-reviews'
+      ) {
+        if (options?.directAccess || request.deviceSession) throw new ChannelError('unauthorized');
+        if (request.method === 'GET') {
+          send(200, await services.channels.reviewSends(context, parts[2]!));
+          return;
+        }
+        if (request.method === 'POST') {
+          const decision = sendDecisionSchema.safeParse(await body(request));
+          if (!decision.success) throw new ChannelError('invalid_input');
+          send(200, await services.channels.reviewSends(context, parts[2]!, decision.data));
+          return;
+        }
       }
       if (parts.length === 4 && parts[1] === 'connections' && parts[3] === 'settings') {
         if (request.method === 'GET') {

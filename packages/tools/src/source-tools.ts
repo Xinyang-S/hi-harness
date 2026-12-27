@@ -5,6 +5,7 @@ import {
   EventSearchQuerySchema,
   type JsonValue,
   type ToolDefinition,
+  type ChannelToolSource,
 } from '@hi-harness/contracts';
 import type { EventService } from '@hi-harness/events';
 import type { ChannelHost } from '@hi-harness/channel-host';
@@ -156,11 +157,18 @@ export function createSourceToolService(
             ),
           );
         }
+        const origin = invocation.origin;
+        const trigger = origin?.trigger;
+        const source: ChannelToolSource = {
+          kind: trigger?.kind ?? 'unknown',
+          ...(origin && { runId: origin.runId }),
+          ...(trigger && 'sourceId' in trigger && { sourceId: trigger.sourceId }),
+        };
         if (invocation.name === 'connections_execute') {
           const v = scoped.extend({ id: z.string().min(1), arguments: args }).parse(value);
           if (channels.toolExposure(context, v.connectionId) === 'direct')
             throw new ChannelError('unsupported');
-          return result(await channels.execute(context, v.connectionId, v.id, v.arguments));
+          return result(await channels.execute(context, v.connectionId, v.id, v.arguments, source));
         }
         if (invocation.name === 'connections_subscribe') {
           const v = scoped
@@ -182,7 +190,7 @@ export function createSourceToolService(
         const { connectionId } = scoped.parse(value);
         if (channels.toolExposure(context, connectionId) !== 'direct')
           return result({ error: 'unknown_tool' }, true);
-        return result(await channels.invokeTool(context, invocation.name, value));
+        return result(await channels.invokeTool(context, invocation.name, value, source));
       } catch (error) {
         if (error instanceof z.ZodError) return result({ error: 'invalid_input' }, true);
         if (error instanceof ChannelError || error instanceof ApplicationError) {

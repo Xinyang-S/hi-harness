@@ -6,6 +6,8 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { createChannelHost } from '../../packages/channel-host/dist/index.js';
+import { startGateway } from '../../packages/gateway/dist/index.js';
+import { createGatewayClient, createChatClient } from '../../packages/client-sdk/dist/index.js';
 import { createEventService } from '../../packages/events/dist/index.js';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createSourceToolService } from '../../packages/tools/dist/index.js';
@@ -60,6 +62,12 @@ test('coordinate a Feishu release through chats, the watched plan and email', as
     (
       await tools.invoke(who, {
         name: 'feishu_' + name,
+        runId: 'manual',
+        origin: {
+          runId: 'manual',
+          conversationId: 'main',
+          trigger: { kind: 'human', messageId: 'request' },
+        },
         input: { connectionId: 'feishu', ...input },
         callId: 'call',
       })
@@ -214,7 +222,100 @@ test('coordinate a Feishu release through chats, the watched plan and email', as
     assert.equal((await commands(action)).length, 2);
   }
   await scenario({});
+  await t.test(
+    'only an authenticated decision can send a reviewed background chat message once',
+    async () => {
+      const gateway = await startGateway(
+        { host: '127.0.0.1', port: 0 },
+        { authenticate: async () => owner, channels: host, events },
+      );
+      try {
+        function client() {
+          const transport = createGatewayClient({ baseUrl: gateway.url, token: 'local' });
+          return createChatClient({
+            request: (path, method = 'GET', body) => transport.request(method, path, body),
+          });
+        }
+        const one = client();
+        const two = client();
+        const invoke = async (key, change = {}) =>
+          (
+            await tools.invoke(owner, {
+              name: 'feishu_chat_send',
+              callId: key,
+              runId: 'run',
+              origin: {
+                runId: 'run',
+                conversationId: 'goal',
+                trigger: { kind: 'event', sourceId: 'issue-132', summary: 'external text' },
+              },
+              input: { connectionId: 'feishu', ...chat, idempotencyKey: key, ...change },
+            })
+          ).output;
+        const pending = await invoke('background');
+        assert.equal(pending.state, 'pending');
+        assert.deepEqual(await invoke('background'), pending);
+        const [item] = await one.sendReviews('feishu');
+        assert.equal(item.id, pending.reviewId);
+        assert.equal(item.text, chat.text);
+        assert.equal(item.target, chat.target);
+        assert.match(item.account, /ou_self/);
+        assert.deepEqual(item.source, { kind: 'event', sourceId: 'issue-132', runId: 'run' });
+        const approve = { id: item.id, action: 'send' };
+        await assert.rejects(one.sendReviews('feishu', { ...approve, target: 'ou_other' }), {
+          code: 'invalid_input',
+        });
+        assert.equal((await invoke('spoof', { source: { kind: 'human' } })).error, 'invalid_input');
+        assert.equal((await commands('+messages-send')).length, 2);
+        const results = await Promise.all([
+          one.sendReviews('feishu', approve),
+          two.sendReviews('feishu', approve),
+        ]);
+        assert.deepEqual(results[0], results[1]);
+        assert.equal(results[0][0].state, 'sent');
+        assert.ok(!('text' in results[0][0]));
+        const sent = await commands('+messages-send');
+        assert.equal(sent.length, 3);
+        assert.ok(sent.at(-1).includes(chat.target));
+        assert.ok(sent.at(-1).includes(JSON.stringify({ text: chat.text })));
+        const { reviewId: dismiss } = await invoke('decline');
+        await two.sendReviews('feishu', { id: dismiss, action: 'dismiss' });
+        assert.equal(
+          (await one.sendReviews('feishu', { id: dismiss, action: 'send' }))[0].state,
+          'dismissed',
+        );
+        const { reviewId: stale } = await invoke('changed');
+        assert.equal((await invoke('changed', { target: 'ou_other' })).error, 'invalid_input');
+        assert.equal(
+          (await two.sendReviews('feishu', { id: stale, action: 'send' }))[0].state,
+          'dismissed',
+        );
+        const { reviewId: denied } = await invoke('denied');
+        await set('chatSend', false);
+        await assert.rejects(one.sendReviews('feishu', { id: denied, action: 'send' }), {
+          code: 'insufficient_scope',
+        });
+        await two.sendReviews('feishu', { id: denied, action: 'dismiss' });
+        await set('chatSend');
+        assert.equal((await commands('+messages-send')).length, 3);
+        await scenario({ dropReceipt: true });
+        const { reviewId: lost } = await invoke('lost');
+        for (const user of [one, two]) {
+          assert.equal(
+            (await user.sendReviews('feishu', { id: lost, action: 'send' }))[0].state,
+            'unknown',
+          );
+        }
+        assert.equal((await invoke('lost')).error, 'unknown_outcome');
+        assert.equal((await commands('+messages-send')).length, 4);
+      } finally {
+        await gateway.close();
+        await scenario({});
+      }
+    },
+  );
   await host.connect(assistant, 'feishu');
+  assert.deepEqual(await host.reviewSends(assistant, 'feishu'), []);
   assert.equal((await run('mail_list', {}, assistant)).error, 'insufficient_scope');
   assert.equal((await run('chat_send', chat, assistant)).error, 'insufficient_scope');
   await host.disconnect(assistant, 'feishu');

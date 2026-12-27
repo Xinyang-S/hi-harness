@@ -163,6 +163,7 @@ export interface ChannelConnectionView extends ChannelConnection {
   canCopyIngressUrl?: boolean;
   subscriptionsSupported?: boolean;
   toolsSupported?: boolean;
+  sendReviewsSupported?: boolean;
   canSubscribe?: boolean;
   preparation?: ChannelPreparationProgress;
   presentation: ChannelPresentation;
@@ -230,6 +231,26 @@ export interface ChannelDiagnostic extends ChannelConnection {
   groups: readonly ChannelSyncStatus[];
 }
 
+/** Set by the host, independently of the tool arguments. Never pass trigger summaries to a connector. */
+export type ChannelToolSource = {
+  kind: import('./chat.js').RunTrigger['kind'] | 'unknown';
+  runId?: string;
+  sourceId?: string;
+};
+export const sendDecisionSchema = z.strictObject({
+  id: z.uuid(),
+  action: z.enum(['send', 'dismiss']),
+});
+export type SendDecision = z.infer<typeof sendDecisionSchema>;
+export type ChannelSendReview = {
+  id: string;
+  account: string;
+  target: string;
+  createdAt: string;
+  expiresAt: string;
+  source: ChannelToolSource;
+} & ({ state: 'pending'; text: string } | { state: 'sent' | 'dismissed' | 'expired' | 'unknown' });
+
 /** 入口协议由 Gateway 注册；来源协议解析/轮询逻辑由具体插件实现。 */
 export interface ChannelAdapter {
   readOutputReplies?(
@@ -249,6 +270,12 @@ export interface ChannelAdapter {
   discover?(query: ChannelDiscovery): Promise<Page<ChannelCapability>>;
   settings?(): Promise<ChannelSettings>;
   configure?(change: ChannelChange): Promise<void>;
+  /** Only the designated write is intercepted. Decisions are never exposed as tools. */
+  sendReviews?: {
+    tool: string;
+    propose(input: JsonValue, source: ChannelToolSource): Promise<JsonValue>;
+    review(decision?: SendDecision): Promise<ChannelSendReview[]>;
+  };
   /** Executes a tool declared by this channel plugin; host owns connection/identity. */
   invokeTool?(name: string, input: JsonValue): Promise<JsonValue>;
   /** Read-only GET queries may run alongside sync; must not mutate checkpoints or channel settings. */

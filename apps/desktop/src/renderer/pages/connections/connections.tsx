@@ -14,6 +14,7 @@ import { ApplicationCard } from './application-directory.js';
 import { macNotificationEntry } from './directory-entries.js';
 import { CapabilityDirectory } from './channel-capabilities.js';
 import { ConnectionState } from './connection-progress.js';
+import { SendReviews } from './send-reviews.js';
 import { ConnectionFlowDialog, usesConnectionFlowDialog } from './connection-flow-dialog.js';
 import { connectionAccountLabel, desktopLanguage, t } from '../../i18n/locale.js';
 import { SettingsListCount } from '../settings/settings.js';
@@ -1664,6 +1665,14 @@ export function ConnectionsPanel({
                         presentation &&
                         selected.pluginId === presentation.channelId && (
                           <presentation.Cli host={setupHost()} cli={connectorCli} />
+                        )}
+                      {!onboarding &&
+                        selected.state === 'connected' &&
+                        selected.sendReviewsSupported && (
+                          <SendReviews
+                            key={JSON.stringify([selected.connectionId, selected.account])}
+                            connectionId={selected.connectionId}
+                          />
                         )}
                       {selected.presentation.sources.length > 0 && (
                         <details

@@ -1,5 +1,8 @@
 import type {
   ChannelApplicationPage,
+  ChannelToolSource,
+  ChannelSendReview,
+  SendDecision,
   ChannelCatalogQuery,
   ChannelDiscovery,
   Page,
@@ -59,7 +62,13 @@ export interface ChannelHost {
     id: string,
     tool: string,
     args: Record<string, JsonValue>,
+    source?: ChannelToolSource,
   ): Promise<JsonValue>;
+  reviewSends(
+    context: RequestContext,
+    id: string,
+    decision?: SendDecision,
+  ): Promise<ChannelSendReview[]>;
   settings(context: RequestContext, id: string): Promise<ChannelSettings>;
   configure(context: RequestContext, id: string, change: ChannelSettingsChange): Promise<void>;
   catalog(context: RequestContext): Promise<readonly ChannelConnectionView[]>;
@@ -77,7 +86,12 @@ export interface ChannelHost {
     messageId: string | undefined,
     signal: AbortSignal,
   ): Promise<import('@hi-harness/contracts').OutputReplyEvidence | null>;
-  invokeTool(context: RequestContext, name: string, input: JsonValue): Promise<JsonValue>;
+  invokeTool(
+    context: RequestContext,
+    name: string,
+    input: JsonValue,
+    source?: ChannelToolSource,
+  ): Promise<JsonValue>;
   request(
     context: RequestContext,
     connectionId: string,
