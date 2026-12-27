@@ -79,6 +79,14 @@ When you copy a Codex chat, hi harness checks that the entire history matches wh
 
 If the new chat does not open, you can repeat the original action to retrieve the same branch. **Create another chat** starts a separate request and may create a second copy.
 
+## Compare file edits in two Codex side chats
+
+Right-click an unarchived Codex side chat or focus it and press Shift+F10. Choose **Compare file edits**, select a second Codex chat from the loaded list, then choose **Compare**. Each side shows up to four recent Codex runs from the latest chat page. Use **Open chat** to check the original discussion.
+
+**Exact path** groups identical recorded paths. Choose **File name** to find possible overlap across different checkouts, then check each full path. Matching is case-sensitive. Use **Both chats**, **Left only** or **Right only** to narrow the list. **Refresh** reads the latest records.
+
+Each successful Codex file change counts once per path. The time shown is when the latest run containing that edit began. The view lists up to 120 paths per chat. It flags missing runs and excludes failed or incomplete edits. Shell commands and edits made outside recorded tool calls can be missing. Identical relative paths can refer to different workspaces. A match alone cannot establish a Git conflict or prove the current state of a file.
+
 ## Antigravity permissions
 
 The installed CLI enforces the rules in `~/.gemini/antigravity-cli/settings.json`. If you rely on these rules, use a recent CLI. Version 1.5.26 can ignore deny rules in ACP sessions.

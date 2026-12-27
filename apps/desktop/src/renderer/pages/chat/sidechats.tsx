@@ -14,6 +14,7 @@ import type {
 } from '@hi-harness/contracts';
 import { Icon } from '../../ui/components.js';
 import { LoadingLabel } from '../../ui/loading.js';
+import { CompareChatEdits } from './compare-chat-edits.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
@@ -155,6 +156,7 @@ export function Sidechats({
   onConfigureRuntime(): void;
   children: ReactNode;
 }) {
+  const [compareId, setCompareId] = useState<string>();
   const [workspace, setWorkspace] = useState<SidechatWorkspace>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<SidebarError>();
@@ -326,7 +328,10 @@ export function Sidechats({
   }
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      setCompareId(undefined);
+      return;
+    }
     void refresh();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const changed = (event: Event) => {
@@ -1161,6 +1166,16 @@ export function Sidechats({
           onChange={onQueryChange}
         />
       )}
+      {visible && compareId && workspace && (
+        <CompareChatEdits
+          client={client}
+          base={compareId}
+          sessions={workspace.sessions}
+          close={() => setCompareId(undefined)}
+          visit={(id) => void open(id)}
+        />
+      )}
+
       {children}
       <section className="sidechat-list" aria-label={t('settings.App.sideChats')}>
         <div
@@ -1350,6 +1365,7 @@ export function Sidechats({
         <SidechatMenu
           key={menu.session.conversationId}
           session={menu.session}
+          compare={() => setCompareId(menu.session.conversationId)}
           point={menu.point}
           anchor={menu.anchor}
           close={() => setMenu(undefined)}
@@ -1403,6 +1419,7 @@ function SidechatMenu({
   anchor,
   point,
   close,
+  compare,
   manage,
   copy,
 }: {
@@ -1410,6 +1427,7 @@ function SidechatMenu({
   anchor: HTMLButtonElement;
   point: DOMRect;
   close(): void;
+  compare(): void;
   manage(): void;
   copy(): void;
 }) {
@@ -1437,10 +1455,18 @@ function SidechatMenu({
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
             const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
-            const last =
-              event.key === 'End' ||
-              (event.key.startsWith('Arrow') && document.activeElement === buttons[0]);
-            buttons.at(last ? -1 : 0)?.focus();
+            const at = buttons.findIndex((button) => button === document.activeElement);
+            const next =
+              event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? buttons.length - 1
+                  : event.key === 'ArrowUp'
+                    ? at <= 0
+                      ? buttons.length - 1
+                      : at - 1
+                    : (at + 1) % buttons.length;
+            buttons[next]?.focus();
           }}
         >
           <button
@@ -1469,6 +1495,19 @@ function SidechatMenu({
               </button>
               <p>{t('desktop.chat.forkDescription')}</p>
             </>
+          )}
+          {!session.archived && session.runtimeKind === 'codex' && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                close();
+                compare();
+              }}
+            >
+              <Icon name="search" />
+              {t('desktop.editReview.title')}
+            </button>
           )}
         </Popover.Content>
       </Popover.Portal>
