@@ -218,6 +218,28 @@ Generation opens a sidechat and waits for background extraction to produce a rec
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
 
+### Answer a running chat from the terminal
+
+When `hh chat send` returns `awaiting_input`, keep its conversation ID. With the same account and `HH_AGENT_ID`, list the current questions. Each request includes a run ID, a request ID and questions with their IDs and options. The request ID here belongs to the question. The original send operation has a separate ID.
+
+```sh
+./hh chat questions --conversation "$conversation"
+./hh chat answer --conversation "$conversation" --run "$run" --request "$request" --answers-stdin < answers.json
+```
+
+Use the exact IDs from the listing. Supply a UTF-8 JSON array on standard input, up to 256 KiB. Include one entry for each question. Use the full option label, enter your own text of up to 32,000 UTF-16 code units, or skip an individual question. For example, a request with two questions could take this input.
+
+```json
+[
+  { "id": "frequency", "answer": "Weekly" },
+  { "id": "scope", "skip": true }
+]
+```
+
+To skip the entire request, use `--skip` in place of `--answers-stdin`. Either action can resume the original run. The service stores the answers in chat history. The command prints only the IDs and receipt status. Protect any local answer file and remove it when finished.
+
+Only `accepted` returns success for an answer. It confirms the Runtime accepted the response. The run can still be working. A different saved answer returns `conflict`. If no pending request or matching reply is visible in the latest 200 saved messages, the command reports `not_pending` and sends nothing. For `unknown`, `not_supported` or `unconfirmed`, inspect the conversation before taking further action. The command can recheck a lost response once. It never resends automatically.
+
 ## Package a macOS disk image
 
 On Apple silicon, use the official standalone Node.js 22.x distribution (22.22.3 or later), Xcode Command Line Tools, and Swift 6.2 or later on your path. Run `pnpm package:mac:unsigned` for a local build. The DMG and SHA-256 checksum are written to `.runtime/macos-dist/unsigned/`. This package includes the desktop client, Runtime Service, local launcher, and Node.js. Local and Developer ID builds both bundle JavaScript dependencies and plugins before signing to reduce the DMG size.

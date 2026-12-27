@@ -218,6 +218,28 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
 
+### 在终端回答运行中的提问
+
+当 `hh chat send` 返回 `awaiting_input` 时，保留会话 ID，使用同一账号和 `HH_AGENT_ID` 查看当前提问。每组提问包含运行 ID、提问请求 ID，以及各个问题的 ID 和选项。请使用查询结果中的提问请求 ID。原发送操作有独立的请求 ID。
+
+```sh
+./hh chat questions --conversation "$conversation"
+./hh chat answer --conversation "$conversation" --run "$run" --request "$request" --answers-stdin < answers.json
+```
+
+使用查询结果中的完整 ID，通过标准输入提供不超过 256 KiB 的 UTF-8 JSON 数组。每个问题需要一条记录。可以填写完整的选项标签、自定义文本（最多 32,000 个 UTF-16 代码单元），也可以单独跳过某个问题。下面是包含两个问题的输入示例。
+
+```json
+[
+  { "id": "frequency", "answer": "每周一次" },
+  { "id": "scope", "skip": true }
+]
+```
+
+要跳过整组提问，可将 `--answers-stdin` 换成 `--skip`。两种操作都可能恢复原来的运行。服务会将回答存入会话历史，命令只输出 ID 和回执状态。请妥善保管本地回答文件，用完后删除。
+
+回答命令仅在状态为 `accepted` 时成功退出，表示运行时已接收回答，后续工作可能仍在进行。已保存的回答不同时会返回 `conflict`。当前没有对应提问且最近 200 条会话消息里也没有对应答复时，命令返回 `not_pending`，不会发送。如果收到 `unknown`、`not_supported` 或 `unconfirmed`，请先查看会话再决定下一步。响应丢失时命令可以回查一次，不会自动重发。
+
 ## 制作 macOS 安装包
 
 在 Apple 芯片的 Mac 上准备官方独立版 Node.js 22.x（22.22.3 或更高版本）、Xcode Command Line Tools，以及 PATH 中的 Swift 6.2 或更高版本。运行 `pnpm package:mac:unsigned` 构建本地验证包。DMG 和 SHA-256 校验文件位于 `.runtime/macos-dist/unsigned/`。安装包包含桌面端、运行服务、本地启动器和 Node.js。本地验证包和 Developer ID 签名包都在签名前合并 JavaScript 依赖和插件，以缩小 DMG 体积。

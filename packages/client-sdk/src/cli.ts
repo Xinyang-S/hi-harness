@@ -13,6 +13,7 @@ import {
   type RecallMode,
 } from '@hi-harness/contracts';
 import { createChatClient } from './chat.js';
+import { questionCommand } from './question-cli.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
@@ -32,6 +33,9 @@ const usage = `Usage
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
+  hh chat questions --conversation ID
+  hh chat answer --conversation ID --run ID --request ID (--answers-stdin | --skip)
+                                                            Provide JSON rows with id and answer or skip=true
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
   hh device status
@@ -500,6 +504,12 @@ async function main([group, command, ...args]: string[]) {
         : undefined;
     if (!input) throw new Error('Usage: hh install <package>[@version] [--allow=permission,...]');
     console.log(JSON.stringify(await clients().chat.installPlugin(input.spec, input.allow)));
+    return;
+  }
+  if (group === 'chat' && (command === 'questions' || command === 'answer')) {
+    const { output, ok } = await questionCommand(command, args, () => clients().chat);
+    console.log(output);
+    if (!ok) process.exitCode = 1;
     return;
   }
   if (group === 'memory' && command === 'recall') {

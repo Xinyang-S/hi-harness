@@ -2,6 +2,8 @@ import { Harness } from '../../packages/harness-adapter/dist/index.js';
 import { fixtureCapabilities } from '../../packages/harness-adapter/tests/driver-capabilities.mjs';
 import { createHarnessRuntime, runHarnessInference } from '@hi-harness/execution';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -158,8 +160,109 @@ async function fixture(t) {
     () => client.get(chat.conversationId),
     (s) => s.userInputRequests?.length === 1 && s.messages.some((m) => m.userInputRequest),
   );
-  return { client, bundle, calls, id: chat.conversationId, request: pending.userInputRequests[0] };
+  return {
+    token,
+    url: gateway.url,
+    client,
+    bundle,
+    calls,
+    id: chat.conversationId,
+    request: pending.userInputRequests[0],
+  };
 }
+
+async function runQuestionCli(f, args, input = '') {
+  const cli = fileURLToPath(new URL('../../packages/client-sdk/dist/cli.js', import.meta.url));
+  const options = {
+    env: { ...process.env, HH_URL: f.url, HH_API_TOKEN: f.token, HH_AGENT_ID: owner.scope.agentId },
+    timeout: 20000,
+    windowsHide: true,
+  };
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      process.execPath,
+      [cli, 'chat', ...args],
+      options,
+      (error, stdout, stderr) => {
+        if (error && error.code !== 1) return reject(error);
+        try {
+          assert.equal(stderr, '');
+          assert.ok(!stdout.includes(f.token));
+          resolve({ code: error?.code ?? 0, ...JSON.parse(stdout) });
+        } catch (failure) {
+          reject(failure);
+        }
+      },
+    );
+    child.stdin.end(input);
+  });
+}
+
+test('the CLI resumes a real pending request exactly once and does not echo answer text', async (t) => {
+  const f = await fixture(t);
+  const list = ['questions', '--conversation', f.id];
+  const current = await runQuestionCli(f, list);
+  assert.equal(current.code, 0);
+  assert.equal(current.requests.length, 1);
+  const { runId, requestId, questions: shown } = current.requests[0];
+  assert.equal(runId, f.request.runId);
+  assert.equal(requestId, f.request.id);
+  assert.deepEqual(
+    shown.map((q) => q.id),
+    ['frequency', 'scope'],
+  );
+  assert.equal(shown[0].options[0].label, questions[0].options[0].label);
+  const args = [
+    'answer',
+    '--conversation',
+    f.id,
+    '--run',
+    runId,
+    '--request',
+    requestId,
+    '--answers-stdin',
+  ];
+  const data = JSON.stringify([
+    { id: 'scope', skip: true },
+    { id: 'frequency', answer: '每周一次\nprivate note' },
+  ]);
+  const first = await runQuestionCli(f, args, data);
+  assert.deepEqual(first, { code: 0, conversationId: f.id, runId, requestId, status: 'accepted' });
+  assert.deepEqual(await runQuestionCli(f, args, data), first);
+  const conflict = await runQuestionCli(f, [...args.slice(0, -1), '--skip']);
+  assert.equal(conflict.status, 'conflict');
+  assert.equal(conflict.code, 1);
+  assert.deepEqual((await runQuestionCli(f, list)).requests, []);
+  assert.deepEqual(f.calls.answers, [
+    { frequency: { answers: ['每周一次\nprivate note'] }, scope: { answers: [] } },
+  ]);
+  assert.equal(f.calls.runs, 1);
+});
+
+test('CLI skip rejects a stale run and concurrent retries resume the original request once', async (t) => {
+  const f = await fixture(t);
+  const skip = (runId) =>
+    runQuestionCli(f, [
+      'answer',
+      '--conversation',
+      f.id,
+      '--run',
+      runId,
+      '--request',
+      f.request.id,
+      '--skip',
+    ]);
+  const stale = await skip('wrong-run');
+  assert.equal(stale.code, 1);
+  assert.equal(stale.status, 'not_pending');
+  assert.equal(f.calls.answers.length, 0);
+  const both = await Promise.all([skip(f.request.runId), skip(f.request.runId)]);
+  assert.ok(both.some((item) => item.status === 'accepted'));
+  assert.ok(both.every((item) => item.status === 'accepted' || item.status === 'unknown'));
+  assert.equal((await skip(f.request.runId)).status, 'accepted');
+  assert.deepEqual(f.calls.answers, [{ frequency: { answers: [] }, scope: { answers: [] } }]);
+  assert.equal(f.calls.runs, 1);
+});
 
 test('real gateway/SDK question answers preserve interleaved chat order, once-only delivery and original run identity', async (t) => {
   const f = await fixture(t);
