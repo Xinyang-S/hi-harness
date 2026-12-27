@@ -23,6 +23,12 @@ If a managed Codex CLI download is interrupted, restart the Runtime and open **S
 
 In chat, type `@` to browse conversations from a reference source. If the Codex CLI is missing or its reader cannot start, select **Open runtime settings** in the Codex group to check the installation. After correcting the problem, reopen the menu to try again.
 
+## Check model compatibility
+
+Open **Compatibility** in the desktop custom model settings. Choose **Responses only** or **Chat Completions only** to see which profiles declare support before saving a model. A profile with no protocol details may need a newer Runtime to report them.
+
+Select a saved model and choose **Check catalog** on a profile. This can start that runtime. It looks for the exact saved configuration and model ID, so a native subscription or another provider offering the same model has its own result. The check leaves your conversation selection unchanged and sends no test prompt. A listing alone cannot confirm that a provider will accept your credentials. Use **Refresh list** after editing a model on another device.
+
 ## Add a custom model
 
 For Codex or Pi, open **Settings → Models**. Next to **Custom models**, click **Manage → Add model**. Enter the provider’s base URL, protocol, and exact model identifier. Use the credentials issued for that provider if required. Give the entry a recognizable display name. In the example below the display name is **Release assistant** and the model identifier is **release-assistant**. The example domain is illustrative.

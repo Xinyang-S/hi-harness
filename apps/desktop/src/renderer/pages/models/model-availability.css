@@ -1,0 +1,48 @@
+dialog.settings-form-dialog.model-availability {
+  width: min(524px, calc(100vw - 32px));
+}
+.model-availability .settings-form-heading h2 {
+  margin-right: auto;
+}
+.model-availability .settings-form-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.model-availability-summary,
+.model-availability-list {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 13px;
+}
+.model-availability-summary strong,
+.model-availability-list strong {
+  color: var(--overlay-foreground);
+  font-weight: 600;
+}
+.model-availability-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.model-availability-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.model-availability-list li > div {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+.model-availability-list span {
+  font-size: 12px;
+}
+.model-availability-list p[data-state='listed'] {
+  color: var(--overlay-foreground);
+  font-weight: 600;
+}
+.model-availability-list button {
+  white-space: nowrap;
+}

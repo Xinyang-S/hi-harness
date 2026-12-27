@@ -6,6 +6,7 @@ import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { SetupModelCheck } from '../onboarding/setup-model-card.js';
 import { FeedbackToast, useResultToast } from '../../ui/result-toast.js';
 import { t } from '../../i18n/locale.js';
+import { ModelAvailabilityDialog } from './model-availability-dialog.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
 import { SettingsFieldGroup } from '../settings/settings-field-group.js';
 import { useEffect, useRef, useState } from 'react';
@@ -132,6 +133,7 @@ export function ModelSettingsPanel({
   const [managing, setManaging] = useState(false);
   const menuFor = useRowPopover();
   const addButton = useRef<HTMLButtonElement>(null);
+  const [checkingModels, setCheckingModels] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const { showToast, toast } = useResultToast();
@@ -338,7 +340,21 @@ export function ModelSettingsPanel({
       </SettingsFormDialog>
     );
   }
-  const actionGroup = <div className="model-settings-actions">{actions}</div>;
+  const actionGroup = (
+    <div className="model-settings-actions">
+      <button
+        className="pill"
+        type="button"
+        aria-haspopup="dialog"
+        disabled={busy}
+        onClick={() => setCheckingModels(true)}
+      >
+        {t('settings.compatibility.open')}
+      </button>
+      {actions}
+      {checkingModels && <ModelAvailabilityDialog onClose={() => setCheckingModels(false)} />}
+    </div>
+  );
   return actionsOnly ? (
     <section className="model-settings embedded" aria-label={title}>
       <header className="model-settings-header">
