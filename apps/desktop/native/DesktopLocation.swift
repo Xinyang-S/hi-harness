@@ -98,7 +98,7 @@ struct DesktopLocation {
             return source.range(of: sourceId, options: .regularExpression) != nil
         }
         let segments = subpath.split(separator: "/", omittingEmptySubsequences: false)
-        guard segments.count == 2, (segments[1] == "enabled" || segments[1] == "delete") else { return false }
+        guard segments.count == 2, (segments[1] == "enabled" || segments[1] == "delete" || segments[1] == "files") else { return false }
         return validEncodedSkillName(String(segments[0]))
     }
 

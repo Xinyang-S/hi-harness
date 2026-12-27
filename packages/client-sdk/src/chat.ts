@@ -1250,6 +1250,18 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         recallProvider,
       }),
     skills: () => request<{ items: SkillSummary[] }>('/v1/chat/skills'),
+    skillFiles: (name: string, source: string) =>
+      request<{ paths: string[]; truncated: boolean }>(
+        '/v1/chat/skills/' + encodeURIComponent(name) + '/files',
+        'POST',
+        { source },
+      ),
+    skillFile: (name: string, source: string, path: string) =>
+      request<{ text: string } | { unavailable: 'binary' | 'too_large' }>(
+        '/v1/chat/skills/' + encodeURIComponent(name) + '/files',
+        'POST',
+        { source, path },
+      ),
     skill: (name: string, source?: SkillSummary['source']) =>
       request<{ name: string; text: string }>(
         '/v1/chat/skills/' + encodeURIComponent(name) + (source ? '?source=' + source : ''),

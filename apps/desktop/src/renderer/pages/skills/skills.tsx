@@ -11,6 +11,7 @@ import { Drawer } from '../../ui/components.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
+import { SkillFiles } from './skill-files.js';
 
 type SkillFile = { path: string; file: File };
 const synced = presentation?.skillSource;
@@ -88,24 +89,12 @@ function SkillDetail({
   onDelete(): void;
 }) {
   const title = skill.displayName ?? skill.name;
-  const [text, setText] = useState<string>();
-  const [failed, setFailed] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  useEffect(() => {
-    let stale = false;
-    void client.skill(skill.name, skill.source).then(
-      (doc) => !stale && setText(doc.text),
-      () => !stale && setFailed(true),
-    );
-    return () => {
-      stale = true;
-    };
-  }, [skill.name, skill.source]);
   return (
     <Drawer title={title} onClose={onClose} className="settings-document">
       <header className="memory-modal-head">
         <div>
-          <small>SKILL.md · {sourceLabel(skill.source)}</small>
+          <small>{sourceLabel(skill.source)}</small>
         </div>
         {skill.source !== 'builtin' && !confirmDelete && (
           <button
@@ -113,23 +102,11 @@ function SkillDetail({
             disabled={busy}
             onClick={() => setConfirmDelete(true)}
           >
-            {t('settings.skills.delete')}
+            {t('settings.skills.files.deleteSkill')}
           </button>
         )}
       </header>
-      <div className="memory-modal-body">
-        <div className="memory-doc">
-          {failed ? (
-            <FeedbackToast tone="danger">{t('settings.skills.couldNotLoadTheSkill')}</FeedbackToast>
-          ) : text === undefined ? (
-            <p role="status">
-              <LoadingLabel>{t('settings.skills.loading')}</LoadingLabel>
-            </p>
-          ) : (
-            <pre className="skill-text">{text}</pre>
-          )}
-        </div>
-      </div>
+      <SkillFiles skill={skill} />
       {(confirmDelete || error) && (
         <footer className="memory-modal-foot">
           {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}

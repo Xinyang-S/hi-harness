@@ -190,6 +190,12 @@ macOS 在账号偏好加载前禁用回复详情开关。Windows 发送中隐藏
 
 Vite 开发模式和未配置 `hhDesktopAnalytics` 的发行版跳过统计。构建桌面端后，在已安装 Chrome 的环境里执行 `node --test tests/desktop/desktop-analytics.platform.test.mjs`。测试在本机截获 SDK 请求，阻止对外发送。
 
+## 查看已安装技能的文件
+
+在桌面端打开**技能**，选择内置技能 `hh-goal`，点击**浏览文件**。搜索并打开 `playbooks/start.md`，正文以纯文本显示。再次浏览时可以打开其他文件，也可以清空搜索并选择 `SKILL.md`。点击**返回文件**会关闭列表，保留当前选择。
+
+无需启用技能即可查看内容。同名技能按所选助手和来源区分，预览不会运行脚本。列表最多包含 200 个文件夹中的 200 个文件，跳过隐藏路径、链接、`node_modules` 以及超过 512 个字符的路径。仅支持预览不超过 1 MiB 的 UTF-8 文本文件。
+
 ## 构建独立桌面端
 
 在目标平台运行 `pnpm build:desktop`。macOS 产物是 `.runtime/products/hi harness Desktop.app`，独立客户端无需安装系统 Node.js。Windows x64 需要 .NET 10 SDK 构建 WPF 客户端，产物位于 `.runtime/products/windows-desktop/`，内含供 WebView 通信和桌宠使用的 Node.js。启动 `HH.Desktop.Windows.exe` 后选择连接文件，也可以用 `--connection <file>` 指定。文件字段见[配置与数据](../reference/config.md)。

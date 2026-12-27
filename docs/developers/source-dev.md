@@ -190,6 +190,12 @@ The renderer publishes `onAppOpened`, `onScreenViewed` and `onQuerySent` through
 
 Vite development runs and distributions without `hhDesktopAnalytics` skip analytics. After building the desktop app, run `node --test tests/desktop/desktop-analytics.platform.test.mjs` with Chrome installed. The test captures SDK requests locally and blocks network delivery.
 
+## Inspect installed skill files
+
+Open **Skills** in the desktop app, select the built-in `hh-goal` skill and choose **Browse files**. Search for `playbooks/start.md` and open it. The reader shows the file as plain text. Browse again to choose another file or clear the search and return to `SKILL.md`. **Back to file** closes the list without changing your selection.
+
+You can inspect a disabled skill without enabling it. The reader uses the selected assistant and source, even when two skills share a name. It never runs scripts. It lists up to 200 files across 200 folders, omitting hidden paths, links, `node_modules` and paths longer than 512 characters. Only UTF-8 text files up to 1 MiB have previews.
+
 ## Build the standalone desktop client
 
 Run `pnpm build:desktop` on the target platform. On macOS, the result is `.runtime/products/hi harness Desktop.app`. The standalone client runs without a system Node.js installation. On Windows x64, install the .NET 10 SDK for the WPF build. The command writes a portable desktop client to `.runtime/products/windows-desktop/`, including Node.js for the WebView transport and desktop companion. Launch `HH.Desktop.Windows.exe` and select a connection file, or pass `--connection <file>`. See [Configuration and data](../reference/config.md) for the connection fields.

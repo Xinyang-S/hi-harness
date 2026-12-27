@@ -9,9 +9,11 @@ import {
   fileModifiedAt,
   isVisibleDirectoryName,
   listDirectories,
+  listRegularFiles,
   localFileRevision,
   readOptionalTextFile,
   readOptionalTextFilePrefix,
+  readWorkspaceText,
   removeDirectory,
   resolveWorkspaceFile,
   syncDirectoryCopies,
@@ -630,6 +632,102 @@ export async function readSkillDocument(
     });
   }
   return { content: text, skillRoot };
+}
+
+const maxBrowserFiles = 200;
+const maxBrowserDirs = 200;
+
+function browsablePart(part: string) {
+  return (
+    isVisibleDirectoryName(part) &&
+    !part.trimStart().startsWith('.') &&
+    !/[:\p{Cf}]/u.test(part) &&
+    part.toLowerCase() !== 'node_modules'
+  );
+}
+
+// Management can inspect disabled skills. Never fall back to another source, host paths or a
+// native discovery directory, even when that directory has a skill with the same name.
+async function managedSkillFiles(workspace: string, skill: string, source: string) {
+  const root = sourceRoot(workspace, source);
+  if (
+    !browsablePart(skill) ||
+    (source !== syncedSource?.id && !name.test(skill)) ||
+    !(await listDirectories(root)).includes(skill)
+  )
+    throw new SkillError('skill_not_found');
+  const directory = path.join(root, skill);
+  const base = source === 'builtin' ? root : workspace;
+  const relative = path.relative(base, directory);
+  const read = (file: string) => readWorkspaceText(base, path.join(relative, file));
+  let main: string;
+  try {
+    main = await read('SKILL.md');
+  } catch (error) {
+    if (error instanceof WorkspaceReadError) throw new SkillError('skill_not_found');
+    throw error;
+  }
+  const metadata = frontmatter(main);
+  if (!metadata?.['description'] || (source !== syncedSource?.id && metadata['name'] !== skill))
+    throw new SkillError('skill_not_found');
+
+  const paths = ['SKILL.md'];
+  const queue = [''];
+  let truncated = false;
+  for (const prefix of queue) {
+    const folder = path.join(directory, prefix);
+    for (const leaf of await listRegularFiles(folder)) {
+      const file = prefix + leaf;
+      if (!browsablePart(leaf) || file === 'SKILL.md') continue;
+      if (paths.length === maxBrowserFiles) {
+        truncated = true;
+        break;
+      }
+      if (file.length > 512) truncated = true;
+      else paths.push(file);
+    }
+    if (paths.length === maxBrowserFiles && truncated) break;
+    for (const child of await listDirectories(folder)) {
+      if (!browsablePart(child)) continue;
+      if (queue.length === maxBrowserDirs || prefix.length + child.length >= 512) {
+        truncated = true;
+        continue;
+      }
+      queue.push(prefix + child + '/');
+    }
+  }
+  paths.sort((a, b) =>
+    a === b ? 0 : a === 'SKILL.md' ? -1 : b === 'SKILL.md' ? 1 : a.localeCompare(b),
+  );
+  return { paths, truncated, read, main };
+}
+
+/** A bounded list of relative paths only. Does not read supporting file contents. */
+export async function listSkillFiles(workspace: string, skill: string, source: string) {
+  const { paths, truncated } = await managedSkillFiles(workspace, skill, source);
+  return { paths, truncated };
+}
+
+/** Recheck the live inventory before reading one selected document as bounded UTF-8 text. */
+export async function previewSkillFile(
+  workspace: string,
+  skill: string,
+  source: string,
+  file: string,
+): Promise<{ text: string } | { unavailable: 'binary' | 'too_large' }> {
+  const parts = checkReadableRelative(file);
+  if (file.length > 512 || !parts.every(browsablePart)) throw new SkillError('invalid_path');
+  const { paths, read, main } = await managedSkillFiles(workspace, skill, source);
+  if (!paths.includes(file)) throw new SkillError('file_not_found');
+  try {
+    const text = file === 'SKILL.md' ? main : await read(file);
+    return text.includes('\0') ? { unavailable: 'binary' } : { text };
+  } catch (error) {
+    if (!(error instanceof WorkspaceReadError)) throw error;
+    if (error.code === 'too_large') return { unavailable: 'too_large' };
+    if (error.code === 'invalid_utf8') return { unavailable: 'binary' };
+    throw new SkillError(error.code === 'not_found' ? 'file_not_found' : 'invalid_path');
+  }
 }
 
 // Older hosts populated a native discovery directory. Only remove entries owned by their manifest.

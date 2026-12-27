@@ -890,6 +890,25 @@ export async function routeRuntime(
       send({ status: 'ok' });
       return true;
     }
+    // Use the request body to keep personal file paths out of URLs and support long Unicode names.
+    if (skills.files && parts.length === 4 && request.method === 'POST' && parts[3] === 'files') {
+      const { source, path, ...extra } = await input();
+      if (
+        url.search ||
+        Object.keys(extra).length ||
+        typeof source !== 'string' ||
+        !source ||
+        (source !== 'builtin' && source !== 'workspace' && source !== skills.syncedSource?.id) ||
+        (path !== undefined && (typeof path !== 'string' || !path || path.length > 512))
+      )
+        throw new ChannelError('invalid_input');
+      send(
+        path === undefined
+          ? await skills.files.list(context, parts[2]!, source)
+          : await skills.files.preview(context, parts[2]!, source, path),
+      );
+      return true;
+    }
     if (parts.length === 4 && request.method === 'POST' && parts[3] === 'delete') {
       const source = (await input()).source;
       if (

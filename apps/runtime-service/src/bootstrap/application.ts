@@ -124,6 +124,8 @@ import {
   deleteSkill,
   installSkill,
   readSkillFile,
+  listSkillFiles,
+  previewSkillFile,
   readSkillDocument,
   setSkillEnabled,
   SkillError,
@@ -3110,6 +3112,25 @@ async function startWithProvider(
                         skillCall(async () =>
                           skillSummaries((await agents.getDefinition(context)).workspace),
                         ) as never,
+                      files: {
+                        list: (context, name, source) =>
+                          skillCall(async () =>
+                            listSkillFiles(
+                              (await agents.getDefinition(context)).workspace,
+                              name,
+                              source,
+                            ),
+                          ),
+                        preview: (context, name, source, path) =>
+                          skillCall(async () =>
+                            previewSkillFile(
+                              (await agents.getDefinition(context)).workspace,
+                              name,
+                              source,
+                              path,
+                            ),
+                          ),
+                      },
                       read: async (context, name, source) =>
                         skillCall(async () =>
                           // The management page previews skills that are switched off too.

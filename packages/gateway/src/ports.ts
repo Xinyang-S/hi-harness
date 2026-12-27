@@ -186,6 +186,19 @@ export interface GatewayServices {
 /** Skill management for the current Agent's workspace. */
 export interface GatewaySkills {
   list(context: RequestContext): Promise<JsonValue>;
+  files?: {
+    list(
+      context: RequestContext,
+      name: string,
+      source: string,
+    ): Promise<{ paths: string[]; truncated: boolean }>;
+    preview(
+      context: RequestContext,
+      name: string,
+      source: string,
+      path: string,
+    ): Promise<{ text: string } | { unavailable: 'binary' | 'too_large' }>;
+  };
   read(context: RequestContext, name: string, source?: string): Promise<string>;
   setEnabled(context: RequestContext, name: string, enabled: boolean): Promise<void>;
   install(context: RequestContext, files: { path: string; text: string }[]): Promise<JsonValue>;

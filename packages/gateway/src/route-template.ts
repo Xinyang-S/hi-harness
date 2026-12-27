@@ -165,6 +165,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/skills',
     '/v1/skills/:sourceSync',
     '/v1/skills/:name/enabled',
+    '/v1/skills/:name/files',
     '/v1/skills/:name/delete',
   ],
 };
