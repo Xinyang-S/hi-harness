@@ -159,6 +159,12 @@ struct DesktopLocation {
         let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         let pathname = String(parts[0])
         let query = parts.count == 2 ? String(parts[1]) : nil
+        if pathname == "/v1/goals", let query {
+            return query.range(
+                of: #"\Aview=review&limit=(?:[1-9][0-9]?|100)(?:&cursor=[a-zA-Z0-9%_.~-]{1,512})?\z"#,
+                options: .regularExpression
+            ) != nil
+        }
         if pathname == "/v1/goal-updates/v2/feed" {
             guard let query else { return true }
             let pairs = query.split(separator: "&", omittingEmptySubsequences: false)

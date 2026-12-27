@@ -19,6 +19,7 @@ import type {
   FollowGoalInput,
   GoalProgress,
   GoalSummary,
+  GoalReview,
   IdeaLocale,
   Page,
   Schedule,
@@ -989,6 +990,12 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
     goals: (cursor?: string, limit = 100) =>
       request<Page<GoalSummary> & { version?: string }>(
         '/v1/goals?limit=' + limit + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+      ),
+    goalReview: (cursor?: string, limit = 20) =>
+      request<Page<GoalSummary & { review?: GoalReview }> & { view?: 'review' }>(
+        '/v1/goals?view=review&limit=' +
+          limit +
+          (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
       ),
     followGoal: (input: FollowGoalInput) => request<Goal>('/v1/goals', 'POST', input),
     editGoal: (

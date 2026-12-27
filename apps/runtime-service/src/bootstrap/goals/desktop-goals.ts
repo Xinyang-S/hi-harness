@@ -20,6 +20,7 @@ import type { SqliteStorageHandle } from '@hi-harness/storage';
 import type { ConversationService } from '@hi-harness/conversations';
 import { goalToolInputs } from '@hi-harness/tools';
 
+const desktopListInput = goalToolInputs.goals_list.extend({ view: z.literal('review').optional() });
 const desktopCreateInput = goalToolInputs.goals_create.omit({ homeConversationId: true });
 
 const detailsPatch = desktopCreateInput.pick({ title: true, description: true }).extend({
@@ -112,7 +113,15 @@ export function createDesktopGoals(
       const goal = await ops.getGoal(context, goalId);
       return goal ? ok({ ...goal, workspace: workspace.directory(goalId) }) : fail('not_found');
     }),
-    listGoals: checked(goalToolInputs.goals_list, async ({ filter, ...page }) => {
+    listGoals: checked(desktopListInput, async ({ filter, view, ...page }) => {
+      if (view === 'review') {
+        const goals = await ops.listGoals(context, {
+          ...defined(page),
+          filter: { states: ['active', 'paused'] },
+          includeReview: true,
+        });
+        return ok({ ...goals, view });
+      }
       const { goalsVersion: version } = ops.versions(context);
       const goals = await ops.listGoals(context, { ...defined(page), filter });
       return ok({

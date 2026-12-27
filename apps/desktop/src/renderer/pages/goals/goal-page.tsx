@@ -21,6 +21,7 @@ import { Drawer, Icon, IconButton } from '../../ui/components.js';
 import { useResizableColumn } from '../../app/session-column.js';
 import { TopicIcon } from '../../ui/topic-icon.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
+import { GoalReviewDialog, type OpenGoalReview } from './goal-review.js';
 import './goal-page.css';
 
 import { WideGoalLayout } from './goal-heading.js';
@@ -219,6 +220,8 @@ export function GoalPage({
   error,
   onCreate,
   onOpen,
+  onReviewOpen,
+  agentName = desktopAgentName(),
   actions,
   onIdeas,
   starters,
@@ -234,12 +237,15 @@ export function GoalPage({
   error: string;
   onCreate?: (() => void) | undefined;
   onOpen(goalId: string): void;
+  onReviewOpen: OpenGoalReview;
+  agentName?: string;
   actions(goal: GoalSummary): ReactNode;
   onIdeas?: () => void;
   starters?: ReactNode;
   onMore?: (() => void) | undefined;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const hasDetail = Boolean(detail);
   useLayoutEffect(() => {
     if (hasDetail) return;
@@ -350,7 +356,19 @@ export function GoalPage({
           aria-labelledby="goal-page-title"
         >
           <header className="card-tab-header">
-            <h1 id="goal-page-title">{t('desktop.goal.title')}</h1>
+            <div className="goal-page-heading">
+              <h1 id="goal-page-title">{t('desktop.goal.title')}</h1>
+              {goals.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-haspopup="dialog"
+                  onPress={() => setReviewOpen(true)}
+                >
+                  {t('desktop.goal.review')}
+                </Button>
+              )}
+            </div>
             <Button
               type="button"
               variant="primary"
@@ -422,6 +440,13 @@ export function GoalPage({
         </WideGoalLayout.Provider>
       </div>
       {!collapsed && handle}
+      {reviewOpen && (
+        <GoalReviewDialog
+          agentName={agentName}
+          onClose={() => setReviewOpen(false)}
+          onOpen={onReviewOpen}
+        />
+      )}
     </section>
   );
 }

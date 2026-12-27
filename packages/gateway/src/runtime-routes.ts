@@ -1286,6 +1286,7 @@ export async function routeRuntime(
       const result = parts[2]
         ? await goals.getGoal({ goalId: parts[2] })
         : await goals.listGoals({
+            ...(url.searchParams.get('view') === 'review' ? { view: 'review' } : {}),
             limit: Number(url.searchParams.get('limit') ?? 20),
             filter: { states: 'all' },
             ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor')! } : {}),

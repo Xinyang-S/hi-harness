@@ -9,6 +9,7 @@ export interface GoalConversation {
   heading: Pick<GoalHeadingProps, 'actions' | 'onBack' | 'fromItems' | 'onSaved'>;
   drafts: WorkspaceDrafts;
   active: boolean;
+  requestedTask?: { taskId: string } | undefined;
   unread: boolean;
   onChange(active: boolean): void;
   onCompose(text: string): void;
@@ -43,6 +44,10 @@ export function GoalWorkspace({
   const narrow = width !== 'wide';
   const [collapsed, setCollapsed] = useState(false);
   const [section, setSection] = useState<'tasks' | 'rules' | 'schedules' | 'activity'>('tasks');
+  // An overview selection can target this goal again while another tab is open.
+  useLayoutEffect(() => {
+    if (conversation.requestedTask) setSection('tasks');
+  }, [conversation.requestedTask]);
   const tab = conversation.active ? 'conversation' : section;
   const single = narrow || collapsed || tab === 'activity';
   const prefix = useId();

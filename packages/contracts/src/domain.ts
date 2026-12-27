@@ -28,6 +28,7 @@ export type {
   GoalContext,
   GoalContextSnapshot,
   GoalSummary,
+  GoalReview,
   GoalSession,
   GoalProgress,
   GoalPatch,

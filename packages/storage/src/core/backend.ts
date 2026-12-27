@@ -44,6 +44,7 @@ import type {
   EventDeliveryMetadata,
   EventInboxMetadata,
   GoalRecord,
+  GoalListRecord,
   GoalStorageScope,
   ListStoredGoalsQuery,
   ListStoredTasksQuery,
@@ -218,7 +219,7 @@ export interface PlanningBackendReader {
     owner: string,
     operationId: string,
   ): Promise<GoalRecord | null>;
-  listGoals(scope: GoalStorageScope, query: ListStoredGoalsQuery): Promise<Page<GoalRecord>>;
+  listGoals(scope: GoalStorageScope, query: ListStoredGoalsQuery): Promise<Page<GoalListRecord>>;
   getGoalSession(scope: GoalStorageScope, goalId: string): Promise<GoalSession | null>;
   countGoalsByOwner(scope: GoalStorageScope, ownerPrincipalId: string): Promise<number>;
   hasAnyGoal(scope: GoalStorageScope): Promise<boolean>;

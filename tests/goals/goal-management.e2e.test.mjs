@@ -40,6 +40,14 @@ test('a signed-in user creates a Goal and sees it on their Goal board', async (t
   assert.equal(saved?.title, 'Human goal');
   assert.equal(saved.description, 'No model or agent tools');
 
+  assert.equal(saved.review, undefined);
+  const overview = await request('/v1/goals?view=review');
+  assert.equal(overview.view, 'review');
+  assert.deepEqual(overview.items.find((item) => item.goalId === goal.goalId).review, {
+    total: 0,
+    completed: 0,
+  });
+
   const path = '/v1/goals/' + goal.goalId;
   const form = {
     title: 'Revised goal',
@@ -87,10 +95,16 @@ test('a signed-in user creates a Goal and sees it on their Goal board', async (t
   });
   assert.equal(editedWhilePaused.state, 'paused');
   assert.equal(editedWhilePaused.description, 'Review after resuming');
+  const review = () =>
+    request('/v1/goals?view=review').then((page) =>
+      page.items.find((item) => item.goalId === goal.goalId),
+    );
+  assert.equal((await review()).state, 'paused');
   const ended = await request(path + '/state', {
     state: 'cancelled',
     expectedRevision: editedWhilePaused.revision,
   });
   await request(path + '/edit', { ...form, expectedRevision: ended.revision }, 409);
+  assert.equal(await review(), undefined);
   assert.deepEqual((await request(path)).rules, []);
 });

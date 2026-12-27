@@ -10,6 +10,12 @@ In **Goals**, choose **New goal**, fill in the outcome and how the assistant can
 
 For a starting point, select a prompt in **Ideas**. You can close the preview without sending anything. **Start now** sends the displayed text to Main and keeps any existing draft. If Main is busy, try again after the current request finishes. If delivery is uncertain, check Main before sending again. A connection shortcut opens **Connections**.
 
+## Review several goals
+
+In **Goals**, choose **Overview** beside the list heading. On narrow screens, go back to the list first. The overview shows active and paused goals. Each row includes the latest goal update when available and a count of completed tasks across all pages. Closed tasks stay in the total.
+
+Select a task to open it for review or editing. Requests awaiting your confirmation appear first, followed by your tasks and then the assistant's tasks. Tasks waiting on prerequisites are skipped. Select **Conversation** to pick up the discussion in that goal. Choose **Refresh** for a new snapshot.
+
 ## Inspect or add a task
 
 In **Goals**, open a goal and select **Tasks**. Expand a task to check its description and completion criteria, or click **Add task**. Use **Conversation**, **Tracking rules**, and **Schedules** in the same view. **Progress** appears on the right or in a tab when the window is narrow.

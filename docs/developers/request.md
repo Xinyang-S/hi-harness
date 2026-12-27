@@ -105,6 +105,12 @@ The client SDK’s `followGoal` sends `POST /v1/goals`. Send the user’s goal d
 
 The response is a `Goal`. Retain its `goalId` for goal queries and its `revision` for guarded edits. `goalSessionId` identifies the goal’s execution context; `homeConversationId` identifies the home conversation. Let the service assign both.
 
+## Review active and paused goals
+
+Call `goalReview(cursor, limit)` or `GET /v1/goals?view=review&limit=20`. Pass the returned `nextCursor` unchanged for the next page. Check for `view: "review"` and a `review` object on each goal before showing counts. An older Runtime may return the ordinary list.
+
+Each goal’s `review.total` counts every task, including closed tasks. Only tasks in the done state contribute to `review.completed`. Optional `nextTask` gives the ID, title, worker and state of one actionable task. Optional `latestProgress` contains the latest goal-wide summary and recording time. Read task details again before editing.
+
 ## Save a manual goal edit
 
 Goal titles are limited to 120 characters. For an active or paused goal, read `GET /v1/goals/{goalId}` when opening the editor. Send the complete form to `POST /v1/goals/{goalId}/edit` with the revision you read. Use an empty array to clear the rules. Pause, resume and end remain separate actions.

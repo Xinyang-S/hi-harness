@@ -3,6 +3,7 @@ import { GoalRuntimeDetail } from '../src/renderer/app/App';
 import { ItemsPage } from '../src/renderer/pages/goals/items-page';
 import { client } from '../src/renderer/host/chat-client';
 import { useState } from 'react';
+import { desktopLanguage, saveDesktopLanguage } from '../src/renderer/i18n/locale';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import '../src/renderer/app/styles.css';
@@ -111,8 +112,12 @@ for (const row of rows) {
   const expectedBody = row === rows[0] ? 'Activity body' : 'No updates yet';
   if (row === rows[1] && document.querySelector('.goal-tabs small'))
     throw new Error('Zero counts should be hidden');
-  if (!narrow && (!toggle || !document.body.innerText.includes(expectedBody)))
+  // Browser chrome and scrollbars can leave room for the list but not a second column.
+  const split = document.querySelector('.goal-workspace').getBoundingClientRect().width > 820;
+  if (split && (!toggle || !document.body.innerText.includes(expectedBody)))
     throw new Error('All goals must have a progress panel');
+  if (!split && (toggle || document.querySelectorAll('.goal-tabs [role="tab"]').length !== 5))
+    throw new Error('Compact workspaces need a progress tab');
   if (toggle) {
     flushSync(() => toggle.click());
     if (
@@ -505,6 +510,83 @@ async function verifyWorkspace() {
   click('.task-revision-popover .pill');
   flushSync(() => root.render(items('cancelled')));
   if (find('.item-actions button')) throw Error('Ended goal still accepts responses');
+
+  const originalLanguage = desktopLanguage();
+  for (const language of ['en', 'zh-CN']) {
+    await saveDesktopLanguage(language);
+    let attempts = 0;
+    let selected;
+    const ticket = { taskId: 'invite', title: 'Confirm attendees' };
+    const first = {
+      ...goals[0],
+      title: 'Workshop '.repeat(15),
+      review: {
+        total: 27,
+        completed: 19,
+        latestProgress: { summary: 'Venue confirmed', recordedAt: '2026-01-01T09:30:00Z' },
+        nextTask: { ...ticket, state: 'awaiting_confirmation', worker: 'agent' },
+      },
+    };
+    const next = { ...goals[1], state: 'paused', review: { total: 0, completed: 0 } };
+    client.goalReview = async (cursor) => {
+      ++attempts;
+      if (!cursor) return { items: [first], view: 'review', nextCursor: 'second' };
+      if (cursor !== 'second' || attempts === 2) throw Error('Page failed');
+      return { items: [next], view: 'review' };
+    };
+    const render = () =>
+      flushSync(() =>
+        root.render(
+          <GoalPage
+            goals={goals}
+            loaded
+            error=""
+            actions={() => null}
+            selectedId="one"
+            onOpen={() => {}}
+            onReviewOpen={(goal, target) => {
+              selected = { id: goal.goalId, target };
+            }}
+          />,
+        ),
+      );
+    render();
+    if (attempts) throw Error('The ordinary goal list must not fetch review data');
+    const trigger = find('.goal-page-heading button');
+    trigger.focus();
+    click('.goal-page-heading button');
+    await waitFor('.goal-review-next');
+    const progress = find('.goal-review [role="progressbar"]');
+    const body = find('.goal-review-body');
+    if (
+      progress.getAttribute('aria-valuenow') !== '19' ||
+      progress.getAttribute('aria-valuemax') !== '27' ||
+      !body.innerText.includes('Venue confirmed') ||
+      !body.innerText.includes(language === 'en' ? 'Awaiting confirmation' : '待确认') ||
+      body.scrollWidth > body.clientWidth + 1
+    )
+      throw Error('Missing or clipped overview');
+    click('.goal-review-body > button');
+    await waitFor('.goal-review [role="alert"]');
+    if (!find('.goal-review-next')) throw Error('Review failed to retain the first page');
+    click('.goal-review [role="alert"] button');
+    await waitFor('.goal-review li:nth-child(2)');
+    click('.goal-review li:nth-child(2) .goal-review-chat');
+    if (selected?.id !== 'two' || selected.target !== 'chat' || find('.goal-review'))
+      throw Error('Review opened the wrong conversation');
+    click('.goal-page-heading button');
+    await waitFor('.goal-review-next');
+    click('.goal-review-next');
+    if (selected.id !== 'one' || selected.target.taskId !== ticket.taskId)
+      throw Error('Review opened the wrong goal task');
+    client.goalReview = async () => ({ items: goals });
+    click('.goal-page-heading button');
+    await waitFor('.goal-review [role="status"]:not(:has(*))');
+    if (find('.goal-review li')) throw Error('Legacy Runtime must not report zero counts');
+    click('.goal-review .detail-head-actions .icon-button');
+    if (find('.goal-review')) throw Error('Overview did not close');
+  }
+  await saveDesktopLanguage(originalLanguage);
 
   client.previewIdea = async () => ({ draft: 'A long plan. '.repeat(800) });
   flushSync(() =>

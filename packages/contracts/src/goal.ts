@@ -141,4 +141,15 @@ export type GoalSummary = Pick<
   'goalId' | 'title' | 'description' | 'kind' | 'domain' | 'state' | 'revision'
 >;
 
+/**
+ * A snapshot for one visible goal. Counts cover all tasks of this goal, even
+ * when a task list is paginated. Closing a task does not count as completing it.
+ */
+export interface GoalReview {
+  total: number;
+  completed: number;
+  nextTask?: Pick<Task, 'taskId' | 'title' | 'worker' | 'state'>;
+  latestProgress?: Pick<GoalProgress, 'summary' | 'recordedAt'>;
+}
+
 export const goalTitleLimit = 120;

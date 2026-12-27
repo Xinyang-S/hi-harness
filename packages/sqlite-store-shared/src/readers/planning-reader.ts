@@ -11,6 +11,7 @@ import {
   validateProgressEmoji,
   type DataScope,
   type GoalProgress,
+  type GoalReview,
   type GoalSession,
   type Page,
   type PageQuery,
@@ -27,6 +28,7 @@ import type {
   FeedProgressV2Query,
   FeedProgressV2Result,
   GoalRecord,
+  GoalListRecord,
   GoalStorageScope,
   ListStoredGoalsQuery,
   ListStoredTasksQuery,
@@ -621,6 +623,72 @@ function readTimelineRows(
   ).all(JSON.stringify(ids), ...scopeValues(scope), ...(owner ? [owner] : []));
 }
 
+// The goal page has already been scoped to this principal. Count all of its
+// tasks in one query, but return at most one actionable task per goal.
+async function reviewGoals(
+  db: DatabaseSync,
+  scope: GoalStorageScope,
+  principal: string,
+  goals: readonly GoalRecord[],
+): Promise<GoalListRecord[]> {
+  const rows = prepareCached(
+    db,
+    `WITH candidates AS (
+      SELECT t.goal_id, t.task_id, t.state, t.worker, t.created_at,
+        CASE
+          WHEN t.state = 'awaiting_confirmation' THEN 0
+          WHEN t.state IN ('done', 'closed') THEN NULL
+          WHEN json_array_length(${BLOCKED_BY_EXPR}) > 0 THEN NULL
+          WHEN t.worker = 'human' THEN 1
+          ELSE 2
+        END AS priority
+      FROM tasks t WHERE t.tenant_id=? AND t.account_id=? AND t.agent_id=?
+        AND t.goal_id IN (SELECT value FROM json_each(?))
+    ), ranked AS (
+      SELECT *, COUNT(*) OVER by_goal AS total, SUM(state='done') OVER by_goal AS completed,
+        ROW_NUMBER() OVER (by_goal ORDER BY priority NULLS LAST, state='in_progress' DESC,
+          created_at DESC, task_id DESC) AS position
+      FROM candidates WINDOW by_goal AS (PARTITION BY goal_id)
+    )
+    SELECT ranked.*, t.title FROM ranked JOIN tasks t ON t.task_id=ranked.task_id
+    WHERE position=1`,
+  ).all(...scopeValues(scope), JSON.stringify(goals.map((goal) => goal.goalId)));
+  const tasks = new Map(rows.map((row) => [String(row['goal_id']), row]));
+  const result: GoalListRecord[] = [];
+  for (const goal of goals) {
+    const row = tasks.get(goal.goalId);
+    const review: GoalReview = {
+      total: Number(row?.['total'] ?? 0),
+      completed: Number(row?.['completed'] ?? 0),
+    };
+    if (row && row['priority'] !== null) {
+      review.nextTask = {
+        taskId: String(row['task_id']),
+        title: String(row['title']),
+        worker: row['worker'] as Task['worker'],
+        state: row['state'] as Task['state'],
+      };
+    }
+    // Reuse the timeline's bounded, owner-aware seek. Linked task updates
+    // and legacy progress must not displace the latest goal-level report.
+    const [seq] = await timelineKeys(db, scope, goal.goalId, principal, undefined, undefined, 1);
+    if (seq !== undefined) {
+      const latest = prepareCached(
+        db,
+        `SELECT summary, recorded_at FROM progress p WHERE p.seq=? AND ${PROGRESS_SCOPE_WHERE}
+          AND p.owner_id=? AND p.subject_type='goal' AND p.subject_id=?`,
+      ).get(seq, ...scopeValues(scope), principal, goal.goalId);
+      if (latest)
+        review.latestProgress = {
+          summary: String(latest['summary']),
+          recordedAt: String(latest['recorded_at']),
+        };
+    }
+    result.push({ ...goal, review });
+  }
+  return result;
+}
+
 export type PlanningDbResolver = (scope: DataScope) => DatabaseSync | null;
 
 /**
@@ -674,7 +742,7 @@ export function createSqlitePlanningReader(
     async listGoals(
       scope: GoalStorageScope,
       query: ListStoredGoalsQuery,
-    ): Promise<Page<GoalRecord>> {
+    ): Promise<Page<GoalListRecord>> {
       if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100) {
         throw new RangeError('Goal list limit must be an integer between 1 and 100');
       }
@@ -699,7 +767,11 @@ export function createSqlitePlanningReader(
         states === 'all' ? null : JSON.stringify(states),
         query.limit + 1,
       );
-      const items = rows.slice(0, query.limit).map(goalFromRow);
+      const page = rows.slice(0, query.limit).map(goalFromRow);
+      const items =
+        query.includeReview && query.visibleToPrincipal && page.length
+          ? await reviewGoals(db, scope, query.visibleToPrincipal, page)
+          : page;
       return rows.length > query.limit
         ? { items, nextCursor: items[items.length - 1]!.goalId }
         : { items };

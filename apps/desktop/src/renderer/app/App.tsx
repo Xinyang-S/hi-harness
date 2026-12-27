@@ -1645,6 +1645,7 @@ function PersonalAgentApp({
     scrollTop: number;
     snapshot?: Task;
     sourceGoalId?: string;
+    requestedTask?: { taskId: string };
   }>();
   const [restoreGoalTask, setRestoreGoalTask] = useState<{
     taskId: string;
@@ -2480,6 +2481,7 @@ function PersonalAgentApp({
                   onBack: fromItems ? () => show('todo') : closeGoalDetail,
                 },
                 active: inGoalChat || goalHistory,
+                requestedTask: selectedGoalTask?.requestedTask,
                 unread: unread.goalIds.includes(selectedGoal.goalId),
                 onCompose: (text) => {
                   setAdditions((pending) => [...pending, { goalId: selectedGoal.goalId, text }]);
@@ -2685,7 +2687,21 @@ function PersonalAgentApp({
       )}
       {page === 'goals' && (
         <GoalPage
-          key={scopeKey}
+          key={connectionScope}
+          agentName={agentName}
+          onReviewOpen={(goal, target) => {
+            if (target === 'chat') return openGoalChat(goal);
+            changeGoalConversation(false);
+            selectGoal(goal.goalId);
+            if (target !== 'goal') {
+              setSelectedGoalTask({
+                ...target,
+                scrollTop: 0,
+                sourceGoalId: goal.goalId,
+                requestedTask: target,
+              });
+            }
+          }}
           goals={goals}
           onMore={goalPage.cursor ? goalPage.more : undefined}
           loaded={goalsLoaded}

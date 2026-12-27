@@ -105,6 +105,12 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 
 返回值为 `Goal`。使用 `goalId` 查询目标，编辑时保留 `revision` 以检测版本冲突。`goalSessionId` 标识目标的执行上下文，`homeConversationId` 标识主会话，二者均由服务分配。
 
+## 查看进行中和已暂停的目标
+
+调用 `goalReview(cursor, limit)` 或 `GET /v1/goals?view=review&limit=20`。翻页时原样传入返回的 `nextCursor`。显示统计结果前，先确认响应包含 `view: "review"` 且每个目标都带有 `review` 对象。旧版 Runtime 可能返回普通目标列表。
+
+每个目标的 `review.total` 统计全部事项，包含已关闭的事项。只有状态为 done 的事项计入 `review.completed`。可选的 `nextTask` 包含一项可处理事项的编号、标题、负责人类型和状态。可选的 `latestProgress` 包含最近一次目标整体进展的摘要和记录时间。编辑前请重新读取事项详情。
+
 ## 保存手动修改的目标
 
 目标名称最多 120 个字符。编辑进行中或已暂停的目标时，先通过 `GET /v1/goals/{goalId}` 读取详情。将完整表单和读取时的版本号一起提交到 `POST /v1/goals/{goalId}/edit`。规则传空数组即可清空。暂停、恢复和结束仍需单独操作。

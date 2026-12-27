@@ -273,3 +273,76 @@ test('independent task creates in two connections can share a goal', async (t) =
   );
   assert.equal((await a.tasks.list(scope, goalId, { limit: 20 })).items.length, 12);
 });
+
+test('a review page counts complete goal task sets and picks only an actionable task and goal-level report', async (t) => {
+  const db = await openSqliteStorage({ dataRoot: await fixture(t) });
+  t.after(() => db.close());
+  const goal = await db.goals.create(scope, input);
+  const second = await db.goals.create(scope, { ...input, title: 'Plan' });
+  await db.goals.create(scope, { ...input, ownerPrincipalId: 'other-owner' });
+  await db.goals.create(otherScope, input);
+  const create = async (title, worker, dependsOn = []) => {
+    const result = await db.tasks.create(scope, {
+      owner: { goalId: goal.goalId },
+      title,
+      description: 'Private notes',
+      worker,
+      dependsOn,
+    });
+    return result.task;
+  };
+  const editTask = (task, patch) =>
+    db.tasks.update(scope, {
+      taskId: task.taskId,
+      expectedRevision: task.revision,
+      patch,
+    });
+  const publish = (summary, taskId) =>
+    db.goalProgress.append(scope, {
+      subject: { type: 'goal', id: goal.goalId },
+      operationId: summary,
+      summary,
+      content: 'Full report stays out of the overview',
+      actor: { type: 'agent', id: input.ownerPrincipalId },
+      meta: { version: 1, kind: 'update', ...(taskId ? { taskId } : {}) },
+    });
+  const options = { visibleToPrincipal: input.ownerPrincipalId, limit: 1, includeReview: true };
+  const review = async () => {
+    const page = await db.goals.list(scope, options);
+    const rest = await db.goals.list(scope, { ...options, cursor: page.nextCursor });
+    assert.ok(page.nextCursor);
+    assert.equal(rest.nextCursor, undefined);
+    const items = [...page.items, ...rest.items];
+    assert.equal(items.length, 2);
+    assert.deepEqual(items.find((g) => g.goalId === second.goalId).review, {
+      total: 0,
+      completed: 0,
+    });
+    return items.find((g) => g.goalId === goal.goalId).review;
+  };
+  const agent = await create('Prepare draft', 'agent');
+  await create('Wait for draft', 'human', [agent.taskId]);
+  await editTask(await create('Signed off', 'human'), { state: 'done' });
+  await editTask(await create('Cancelled', 'human'), { state: 'closed' });
+  const latest = await publish('Ready for review');
+  await publish('Task detail', agent.taskId);
+  assert.deepEqual(await review(), {
+    total: 4,
+    completed: 1,
+    nextTask: { taskId: agent.taskId, title: agent.title, worker: 'agent', state: 'open' },
+    latestProgress: { summary: 'Ready for review', recordedAt: latest.progress.recordedAt },
+  });
+  const human = await create('Answer questions', 'human');
+  assert.equal((await review()).nextTask.taskId, human.taskId);
+  await editTask(agent, {
+    confirmation: {
+      question: 'Approve?',
+      context: 'Draft',
+      recommendation: 'Review',
+      nextAction: 'Publish',
+    },
+  });
+  assert.equal((await review()).nextTask.state, 'awaiting_confirmation');
+  const list = await db.goals.list(scope, { limit: 20 });
+  assert.ok(list.items.every((item) => !('review' in item)));
+});

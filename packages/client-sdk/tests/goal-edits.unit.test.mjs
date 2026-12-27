@@ -66,3 +66,21 @@ test('preview and edit send disjoint payloads for the same goal schedule version
     },
   ]);
 });
+
+test('review is an opt-in page and preserves opaque cursors', async () => {
+  const paths = [];
+  const client = createChatClient({
+    async request(path) {
+      paths.push(path);
+      return { items: [] };
+    },
+  });
+  await client.goals();
+  await client.goalReview();
+  await client.goalReview('a+b/c', 5);
+  assert.deepEqual(paths, [
+    '/v1/goals?limit=100',
+    '/v1/goals?view=review&limit=20',
+    '/v1/goals?view=review&limit=5&cursor=a%2Bb%2Fc',
+  ]);
+});

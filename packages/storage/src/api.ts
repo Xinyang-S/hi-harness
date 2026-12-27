@@ -12,6 +12,7 @@ import type {
   JsonValue,
   Goal,
   GoalSession,
+  GoalReview,
   Page,
   PageQuery,
   Task,
@@ -410,7 +411,11 @@ export type GoalUpdateResult =
     }
   | InvalidItemNumber;
 
+export type GoalListRecord = GoalRecord & { review?: GoalReview };
+
 export interface ListStoredGoalsQuery {
+  /** Include per-goal summaries only on an explicit, principal-scoped review. */
+  includeReview?: boolean;
   /** Trusted reader; omit for internal scope-wide maintenance queries. */
   visibleToPrincipal?: string;
   limit: number;
@@ -441,7 +446,7 @@ export interface GoalStore {
   ): Promise<GoalRecord | null>;
   get(scope: GoalStorageScope, goalId: string): Promise<GoalRecord | null>;
   getBySession(scope: GoalStorageScope, goalSessionId: string): Promise<GoalRecord | null>;
-  list(scope: GoalStorageScope, query: ListStoredGoalsQuery): Promise<Page<GoalRecord>>;
+  list(scope: GoalStorageScope, query: ListStoredGoalsQuery): Promise<Page<GoalListRecord>>;
   /** 字段级修改；省略字段保留，数组使用序号操作，语义变化递增 generation，状态变化不递增。 */
   update(scope: GoalStorageScope, input: UpdateStoredGoalInput): Promise<GoalUpdateResult>;
   getSession(scope: GoalStorageScope, goalId: string): Promise<GoalSession | null>;

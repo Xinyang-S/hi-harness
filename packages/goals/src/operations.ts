@@ -177,15 +177,18 @@ export function createGoalTaskService(storage: Pick<SqliteStorageHandle, 'goals'
       });
       return {
         ...page,
-        items: page.items.map(({ goalId, title, description, kind, domain, state, revision }) => ({
-          goalId,
-          title,
-          description,
-          kind,
-          domain,
-          state,
-          revision,
-        })),
+        items: page.items.map(
+          ({ goalId, title, description, kind, domain, state, revision, review }) => ({
+            goalId,
+            title,
+            description,
+            kind,
+            domain,
+            state,
+            revision,
+            ...(query.includeReview && review ? { review } : {}),
+          }),
+        ),
       };
     },
     async listTasks(context: RequestContext, query: ListStoredTasksQuery, owner: TaskOwner | null) {
