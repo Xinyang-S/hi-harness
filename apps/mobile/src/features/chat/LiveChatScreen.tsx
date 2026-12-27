@@ -35,6 +35,7 @@ import { Composer, type PendingAttachmentChip } from './Composer';
 import { MessageList, type MessageListHandle } from './MessageList';
 import { PermissionPickerSheet } from './PermissionPickerSheet';
 import { RunStepsBottomSheet } from './RunStepsTimeline';
+import { ArtifactShelf } from '../artifacts/ArtifactShelf';
 import { ReferenceChatSheet } from './SidechatSheets';
 import {
   derivePendingApprovals,
@@ -709,35 +710,18 @@ export function LiveChatScreen({
         ) : null}
       </AppBottomSheet>
 
-      {/* Artifacts Sheet */}
-      <AppBottomSheet
-        visible={artifactsSheetOpen}
-        title={t('chat.sheet.artifacts')}
-        onClose={() => setArtifactsSheetOpen(false)}
-      >
-        {snapshot?.artifacts?.length ? (
-          snapshot.artifacts.map((art, idx) => (
-            <ListRow
-              key={art.id}
-              title={art.title}
-              subtitle={art.summary || art.type}
-              icon="file"
-              showChevron
-              showDivider={idx < (snapshot.artifacts?.length ?? 0) - 1}
-              onPress={() => {
-                setArtifactsSheetOpen(false);
-                onOpenArtifact?.(snapshot.conversationId, art);
-              }}
-            />
-          ))
-        ) : (
-          <Text
-            style={[theme.typography.subtext, styles.emptySheet, { color: theme.colors.inkMuted }]}
-          >
-            {t('chat.artifactsEmpty')}
-          </Text>
-        )}
-      </AppBottomSheet>
+      {artifactsSheetOpen && (
+        <ArtifactShelf
+          key={JSON.stringify([session?.epoch, session?.agentId, conversationId])}
+          conversationId={conversationId ?? ''}
+          items={snapshot?.artifacts ?? []}
+          onClose={() => setArtifactsSheetOpen(false)}
+          onOpen={(item) => {
+            setArtifactsSheetOpen(false);
+            showArtifact(item);
+          }}
+        />
+      )}
 
       {/* Model Picker Sheet */}
       <AppBottomSheet

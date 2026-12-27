@@ -44,6 +44,14 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Browse shared files on your phone
+
+Open **Chat options → Artifacts**. Search titles, types, summaries or tags. Tap a result to preview it as usual. To share several files together, connect to the host and choose **Select files for ZIP**. Use **Show selected files** to see your choices across searches and pages.
+
+Choose up to eight files and tap **Review files**. The phone requests previews for your selection in order, up to 4 MiB in total. It can include Markdown, text, HTML, PNG, JPEG, GIF, WebP and WAV. Text and HTML use a .txt extension. External links and unsupported media cannot be packed. If one file fails, remove it or retry before continuing.
+
+Check the names and byte counts. Only the selected files go into the ZIP, including any private information they contain. Tap **Share ZIP** to choose a destination on your device. Going back to change the selection discards the prepared copy and reads the previews again on review.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.
