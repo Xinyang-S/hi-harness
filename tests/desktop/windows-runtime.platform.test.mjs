@@ -89,6 +89,31 @@ test(
 );
 
 test(
+  'Windows pet attention opens active conversations from the tray without reusing old identity or previews',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-windows-tray-work-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    await copyFile('tests/desktop/windows-tray-work.cs', join(dir, 'Program.cs'));
+    for (const file of ['TrayWorkMenu.cs', 'PetSnapshot.cs'])
+      await copyFile('apps/desktop/native-windows/HH.Desktop.Windows/' + file, join(dir, file));
+    const project = join(dir, 'Check.csproj');
+    await writeFile(
+      project,
+      `<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>`,
+    );
+    execFileSync('dotnet', ['run', '--project', project], { stdio: 'inherit', timeout: 90000 });
+  },
+);
+
+test(
   'Windows pet routes captured clicks and expands the popup within the work area',
   { skip: process.platform !== 'win32' },
   async (t) => {

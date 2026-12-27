@@ -58,6 +58,42 @@ function run(
   });
 }
 
+test('running work identifies the original Main, side and Goal chats without message bodies', () => {
+  const s = fixture();
+  s.conversations.push({ conversationId: 'worker', title: 'A & B', purpose: 'history' });
+  run(s, { id: 'a', state: 'starting', answer: '' });
+  run(s, { id: 'b', state: 'running', conversationId: 'worker', answer: '' });
+  run(s, { id: 'c', state: 'cancelling', conversationId: 'goal-chat', answer: '' });
+  run(s, { id: 'd', state: 'queued', answer: '' });
+  const { activeWork, queuedCount, runningCount } = projectAttention(s);
+  assert.equal(queuedCount, 1);
+  assert.equal(runningCount, 3);
+  assert.deepEqual(activeWork, [
+    {
+      id: 't-a',
+      state: 'starting',
+      conversationId: 'main',
+      conversationPurpose: 'main',
+      title: '主聊',
+    },
+    {
+      id: 't-b',
+      state: 'running',
+      conversationId: 'worker',
+      conversationPurpose: 'history',
+      title: 'A & B',
+    },
+    {
+      id: 't-c',
+      state: 'cancelling',
+      conversationId: 'goal-chat',
+      conversationPurpose: 'goal',
+      title: '整理周报',
+      goalId: 'g1',
+    },
+  ]);
+});
+
 test('attention reports completed human replies, not tool steps, raw events or automatic session paraphrases', () => {
   const s = fixture();
   run(s);

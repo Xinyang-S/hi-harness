@@ -12,6 +12,12 @@ _The proposal and next action are visible before you answer. Include feedback if
 
 Choose **Confirm and continue** to approve the proposed next step, or give feedback and request changes. Reopen the task if the result is uncertain. Check whether your reply was saved before submitting another decision.
 
+## Find active conversations on Windows
+
+Right-click the hi harness icon in the Windows notification area and open **Active conversations**. The menu checks once, even with the desktop pet hidden. Reopen it to refresh. It shows active and queued turn counts and up to ten starting, running or stopping turns. Select one to open its original Main Chat, side chat or goal. A running turn might finish before you open it.
+
+Turning off previews in the pet menu hides side chat and goal titles here too. Older Runtime versions can show counts without a destination. Those entries are disabled. Checking the list leaves notifications unread and does not approve any requests.
+
 ## Grant source access
 
 Review the provider account and the requested scopes when connecting a source. Disconnecting collection for one assistant and revoking the provider’s credentials have different effects. The [Feishu walkthrough](sources.md) shows both.

@@ -34,6 +34,10 @@ export interface AttentionItem {
 }
 export interface AttentionWork {
   id: string;
+  /** Older services only return the title and an optional Goal ID. */
+  conversationId?: string;
+  conversationPurpose?: 'main' | 'goal' | 'history';
+  state?: 'starting' | 'running' | 'cancelling';
   title: string;
   goalId?: string;
 }

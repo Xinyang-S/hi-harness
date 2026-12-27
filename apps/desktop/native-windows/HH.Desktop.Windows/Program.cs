@@ -246,6 +246,7 @@ internal sealed class DesktopWindow : Window
         return draft?.revision == revision ? draft?.text : null;
     }
 
+    private readonly TrayWorkMenu trayWork;
     private readonly Forms.NotifyIcon tray = new();
     private readonly Icon trayIcon;
     private readonly Forms.ContextMenuStrip menu = new();
@@ -321,6 +322,10 @@ internal sealed class DesktopWindow : Window
         open = menu.Items.Add("", null, (_, _) => RestoreWindow());
         togglePet = menu.Items.Add("", null, (_, _) => SetPetVisibility(!PetVisible));
         quit = menu.Items.Add("", null, (_, _) => Exit(0));
+        trayWork = new TrayWorkMenu(PetText, () => Pets?.Identity, () => Pets?.PreviewReplies == true,
+            (identity, token) => Pets!.ReadTrayWork(identity, token),
+            (destination, identity) => OpenPetAttention(destination, identity));
+        menu.Items.Insert(menu.Items.IndexOf(togglePet), trayWork);
         SetMenuLanguage(runtime?.Language == "en");
         var appIcon = new Uri("pack://application:,,,/Assets/HH.ico");
         Icon = System.Windows.Media.Imaging.BitmapFrame.Create(appIcon);
@@ -368,6 +373,7 @@ internal sealed class DesktopWindow : Window
             }
             Pets = new WindowsPets(runtime, this, petData, petAssets,
                 notifications == null ? null : notifications.PrepareToast);
+            Pets.Changed += trayWork.ResetWork;
             Pets.SelectionChanged += identity => PetCore?.PostWebMessageAsJson(JsonSerializer.Serialize(new { petChanged = identity }));
             ready = true;
             InitializeWebView();
@@ -719,6 +725,7 @@ internal sealed class DesktopWindow : Window
         quit.Text = english ? "Quit hi harness" : "退出 hi harness";
         togglePet.Name = PetVisible ? "tray.hidePet" : "tray.showPet";
         togglePet.Text = PetText(togglePet.Name!);
+        trayWork.ResetWork();
         pet?.RefreshAppearance();
         open.Name = "tray.open";
         quit.Name = "tray.quit";
@@ -811,6 +818,7 @@ internal sealed class DesktopWindow : Window
         if (runtime != null) runtime.ScopeChanged -= ClearHiddenDraft;
         hiddenDraft = null;
         notifications?.Dispose();
+        if (Pets != null) Pets.Changed -= trayWork.ResetWork;
         pet?.Close();
         Pets?.Dispose();
         if (runtime != null && Codex != null) runtime.ScopeChanged -= Codex.Reset;

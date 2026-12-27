@@ -175,7 +175,8 @@ export function renderAttention(state: AttentionCheckpoint) {
   let runningCount = 0;
   let queuedCount = 0;
   for (const t of turns) {
-    const running = ['starting', 'running', 'cancelling'].includes(t.state);
+    const state = t.state;
+    const running = state === 'starting' || state === 'running' || state === 'cancelling';
     if (running) runningCount++;
     if (t.state === 'queued') queuedCount++;
     const view = views.get(t.conversationId);
@@ -183,7 +184,10 @@ export function renderAttention(state: AttentionCheckpoint) {
     if (running)
       activeWork.push({
         id: t.turnId,
-        title: view.goalId ? view.title : '主聊',
+        title: view.goalId || view.purpose === 'history' ? view.title : '主聊',
+        conversationId: view.conversationId,
+        conversationPurpose: view.purpose ?? (view.goalId ? 'goal' : 'main'),
+        state,
         ...(view.goalId ? { goalId: view.goalId } : {}),
       });
     const side = view.purpose === 'history';

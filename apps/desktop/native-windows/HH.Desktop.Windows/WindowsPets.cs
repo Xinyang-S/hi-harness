@@ -39,7 +39,11 @@ internal sealed class WindowsPets : IDisposable
     internal string? Identity => identity;
     internal bool IsMuted => preferences.MutedUntil > DateTimeOffset.UtcNow;
     internal bool PreviewReplies => preferences.PreviewReplies;
-    internal void SetPreviewReplies(bool enabled) => Save(preferences with { PreviewReplies = enabled });
+    internal void SetPreviewReplies(bool enabled)
+    {
+        Save(preferences with { PreviewReplies = enabled });
+        Changed?.Invoke();
+    }
     internal PetChat Chat { get; private set; } = new();
     internal Task<bool> SendChat(string expected) =>
         disposed || identity != expected ? Task.FromResult(false) :
@@ -131,6 +135,18 @@ internal sealed class WindowsPets : IDisposable
     private async Task<JsonElement> Request(string path, string? expected, CancellationToken token, object? body = null) =>
         runtime != null ? await runtime.Request(path, expected, body, token) :
             JsonSerializer.Deserialize<JsonElement>(await Read(path, expected, 4 * 1024 * 1024, token, body));
+
+    // A tray inspection must not establish an alert baseline, claim output or mark anything read.
+    internal async Task<JsonElement> ReadTrayWork(string expected, CancellationToken token)
+    {
+        if (disposed || identity != expected) throw new OperationCanceledException();
+        using var read = CancellationTokenSource.CreateLinkedTokenSource(scope.Token, token);
+        read.CancelAfter(TimeSpan.FromSeconds(7));
+        var snapshot = await Request("/windows-host/attention", expected, read.Token);
+        read.Token.ThrowIfCancellationRequested();
+        PetSnapshot.Validate(snapshot);
+        return snapshot;
+    }
 
     internal async Task<PetQuota[]> ReadQuotas(string expected, CancellationToken token)
     {
