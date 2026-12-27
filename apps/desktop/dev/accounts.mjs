@@ -843,6 +843,7 @@ export function desktopAccounts(
             !activityRoute &&
             !cancelTurnRoute &&
             !modelUsageRoute &&
+            !(request.method === 'POST' && target === '/v1/model-configurations/add-models') &&
             !runtimeProfileRoute &&
             !applicationLogoRoute &&
             !deviceManagementRoute &&

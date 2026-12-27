@@ -1598,6 +1598,31 @@ export const zhCN = {
   'settings.modelSettings.customCompatibleService': '自定义兼容服务',
   'settings.modelSettings.verifyKeyAndGetModels': '验证 Key 并获取模型',
   'settings.modelSettings.noAvailableModels': '该供应商没有返回可选模型。',
+  'settings.modelSettings.batchClose': '关闭',
+  'settings.modelSettings.batchAction': '批量添加',
+  'settings.modelSettings.batchTitle': '从同一供应商批量添加模型',
+  'settings.modelSettings.batchReview': '核对模型',
+  'settings.modelSettings.batchSave': '保存模型（{count}）',
+  'settings.modelSettings.batchHint':
+    '所有模型使用同一服务地址和协议。这里只在本地保存配置，不会测试连接。',
+  'settings.modelSettings.batchAddress':
+    '请输入 HTTP 或 HTTPS 服务地址，不要包含凭据、参数或片段。',
+  'settings.modelSettings.batchKey': 'API 密钥（可选）',
+  'settings.modelSettings.batchKeyError': '请只在密钥栏填写 API 密钥，不要包含空格。',
+  'settings.modelSettings.batchModels': '模型 ID，每行一个（最多 50 个）',
+  'settings.modelSettings.batchIds':
+    '请输入 1 到 50 个模型 ID，每个最多 256 个字符，不能包含控制字符。',
+  'settings.modelSettings.batchKeyInfo':
+    '每个新增模型会单独保存一份刚输入的密钥。编辑或删除其中一个不会影响其他模型。',
+  'settings.modelSettings.batchKeyConfirm': '为这些新增模型使用刚输入的密钥',
+  'settings.modelSettings.batchNoKey': '新增模型不会保存 API 密钥。',
+  'settings.modelSettings.batchNew': '新增模型（{count}）',
+  'settings.modelSettings.batchExisting': '同地址和协议下已配置，将跳过',
+  'settings.modelSettings.batchRepeated': '已忽略 {count} 行重复输入',
+  'settings.modelSettings.batchResult': '已添加 {added} 个模型，跳过 {skipped} 个已配置的模型。',
+  'settings.modelSettings.batchUnconfirmed':
+    '无法确认保存结果。请先关闭窗口并核对模型列表，再决定是否重试。',
+  'settings.modelSettings.batchRefresh': '无法核对已配置的模型，请重试。',
   'settings.modelSettings.importGpt': '导入 GPT 模型',
   'settings.modelSettings.loadingGpt': '正在加载可用模型…',
   'settings.modelSettings.gptModels': '可用 GPT 模型',
@@ -5790,6 +5815,32 @@ export const en = {
   'settings.modelSettings.customCompatibleService': 'Custom compatible service',
   'settings.modelSettings.verifyKeyAndGetModels': 'Verify key and get models',
   'settings.modelSettings.noAvailableModels': 'No available models.',
+  'settings.modelSettings.batchClose': 'Close',
+  'settings.modelSettings.batchAction': 'Add several',
+  'settings.modelSettings.batchTitle': 'Add models from one provider',
+  'settings.modelSettings.batchReview': 'Review models',
+  'settings.modelSettings.batchSave': 'Save models ({count})',
+  'settings.modelSettings.batchHint':
+    'Use one endpoint and protocol for all models. This saves settings locally without testing the connection.',
+  'settings.modelSettings.batchAddress':
+    'Enter an HTTP or HTTPS base URL without credentials, parameters or a fragment.',
+  'settings.modelSettings.batchKey': 'API key (optional)',
+  'settings.modelSettings.batchKeyError':
+    'Enter the API key only in its own field, without spaces.',
+  'settings.modelSettings.batchModels': 'Model IDs, one per line (up to 50)',
+  'settings.modelSettings.batchIds':
+    'Enter 1 to 50 model IDs, up to 256 characters each, without control characters.',
+  'settings.modelSettings.batchKeyInfo':
+    'Each new model will store its own copy of the key you entered. Editing or deleting one model will leave the others unchanged.',
+  'settings.modelSettings.batchKeyConfirm': 'Use the entered key for these new models',
+  'settings.modelSettings.batchNoKey': 'New models will be saved without an API key.',
+  'settings.modelSettings.batchNew': 'New models ({count})',
+  'settings.modelSettings.batchExisting': 'Already configured here · skipped',
+  'settings.modelSettings.batchRepeated': 'Repeated lines ignored · {count}',
+  'settings.modelSettings.batchResult': 'Added {added}, skipped {skipped}.',
+  'settings.modelSettings.batchUnconfirmed':
+    'Could not confirm the save. Close this window and check the model list before trying again.',
+  'settings.modelSettings.batchRefresh': 'Could not check existing models. Try again.',
   'settings.modelSettings.importGpt': 'Import GPT models',
   'settings.modelSettings.loadingGpt': 'Loading available models…',
   'settings.modelSettings.gptModels': 'Available GPT models',

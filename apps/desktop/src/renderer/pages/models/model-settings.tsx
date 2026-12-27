@@ -13,6 +13,7 @@ import { Icon } from '../../ui/components.js';
 import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
 import type { RuntimeModelConfiguration, RuntimeModelProtocol } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
+import { ProviderBatchDialog } from './provider-batch-dialog.js';
 import { GptModelImport } from './gpt-model-import.js';
 import { UiSelect } from '../../ui/ui-select.js';
 
@@ -126,6 +127,7 @@ export function ModelSettingsPanel({
   dialog?: { onClose(): void };
 }) {
   const [items, setItems] = useState<RuntimeModelConfiguration[]>([]);
+  const [batch, setBatch] = useState(false);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<RuntimeModelConfiguration | null>();
   const [pendingDelete, setPendingDelete] = useState<RuntimeModelConfiguration>();
@@ -181,6 +183,19 @@ export function ModelSettingsPanel({
           {t(managing ? 'settings.App.back' : 'settings.modelSettings.manageModels')}
         </button>
       )}
+      {!dialog && protocols.length > 0 && (
+        <button
+          type="button"
+          className="pill"
+          disabled={busy}
+          onClick={() => {
+            setError('');
+            setBatch(true);
+          }}
+        >
+          {t('settings.modelSettings.batchAction')}
+        </button>
+      )}
       <button
         type="button"
         className="pill"
@@ -210,6 +225,21 @@ export function ModelSettingsPanel({
     <>
       {error && <FeedbackToast blocking>{error}</FeedbackToast>}
       {toast}
+      {batch && (
+        <ProviderBatchDialog
+          protocols={protocols}
+          onClose={() => {
+            setBatch(false);
+            void refresh();
+          }}
+          onSaved={(added, skipped) => {
+            setBatch(false);
+            showToast(t('settings.modelSettings.batchResult', { added, skipped }));
+            onChanged();
+            void refresh();
+          }}
+        />
+      )}
       {importing && (
         <GptModelImport
           items={items}

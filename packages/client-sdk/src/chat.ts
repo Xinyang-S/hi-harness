@@ -457,6 +457,12 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         input,
       ),
+    addProviderModels: (input: import('@hi-harness/contracts').AddProviderModels) =>
+      request<{ added: number; skipped: number }>(
+        '/v1/model-configurations/add-models',
+        'POST',
+        input,
+      ),
     discoverGptModels: (credential: import('@hi-harness/contracts').ModelCatalogCredential) =>
       request<string[]>('/v1/model-configurations/discover-gpt', 'POST', credential),
     importGptModels: (

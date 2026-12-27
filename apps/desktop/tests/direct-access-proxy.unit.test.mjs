@@ -82,6 +82,7 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
 
   for (const path of [
     '/v1/chat/references/projects',
+    '/v1/model-configurations/add-models',
     '/v1/plugins/other/http/pair-invite',
     '/v1/plugins/hub-connector/http/pair-invite',
     '/v1/plugins/direct-lan-connector/http/revoke',
@@ -107,6 +108,19 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
   // 2. Installed non-owned host MUST NOT attach X-HH-Host-Credential.
   const unowned = await mountProxy({ ownsManagementTarget: false }, true);
   seen.length = 0;
+  for (const [method, path] of [
+    ['GET', '/v1/model-configurations/add-models'],
+    ['POST', '/v1/model-configurations/add-models/extra'],
+    ['POST', '/v1/model-configurations/add-models?configurationId=other'],
+  ]) {
+    const result = await fetch(unowned.base + '/hh-api' + path, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-hh-identity': unowned.identity },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    });
+    assert.equal(result.status, 403);
+  }
+
   const unownedRes = await fetch(unowned.base + '/hh-api/v1/devices/pairing', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-hh-identity': unowned.identity },

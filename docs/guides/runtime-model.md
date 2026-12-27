@@ -33,6 +33,14 @@ _Check the model ID and protocol on the saved row. A saved row alone does not te
 
 Optionally set **Max output tokens** to cap how many tokens each request may generate. Responses API models receive the limit as `max_output_tokens` on every request; leave it empty to use the provider default. Chat Completions providers cannot honor this limit, so the field is disabled for that protocol. The saved limit appears on the model row.
 
+### Add several models from one provider
+
+In **Settings → Models → Custom models → Manage**, click **Add several**. Enter the provider’s base URL, choose a protocol supported by your harness and paste up to 50 model IDs, one per line. Enter an API key only if the provider requires one. Keep it out of the URL and the list of IDs.
+
+Select **Review models** to check the destination and each new ID. Repeated lines and models already saved for that address and protocol are skipped. If you entered a key, confirm its use for these new models. Choose **Save models** to create independent entries. Each entry uses its ID as the initial name and stores its own copy of the key you just entered. Changing or deleting one entry later leaves the others unchanged. If you leave the key blank, none of the new models receives a key.
+
+The review does not contact the provider or change your subscription or active model. Select and test a new entry before relying on it.
+
 ## Change the next run
 
 Click the model name beside Send. Choose an installed runtime on the left rail to browse its models, then select a model or a thinking level to apply it. Star a model to find it under Favorites. Codex and Pi keep their standalone approval/permission shield beside `+` on the left of the composer; enabling Full access requires a second click.

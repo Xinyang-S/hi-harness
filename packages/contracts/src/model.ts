@@ -97,6 +97,13 @@ export interface SaveRuntimeModelConfiguration {
   /** Omitted preserves the saved limit; null removes it. Responses API providers only. */
   maxOutputTokens?: number | null;
 }
+export interface AddProviderModels {
+  baseUrl: string;
+  protocol: RuntimeModelProtocol;
+  /** Freshly entered for this batch. Never read from an existing configuration. */
+  apiKey?: string;
+  models: readonly string[];
+}
 export type GptImportCredential = { apiKey: string } | { configurationId: string };
 export type ModelCatalogCredential = GptImportCredential | { apiKey: string; baseUrl: string };
 export interface RuntimeModelSettings {
@@ -108,6 +115,10 @@ export interface RuntimeModelSettings {
     context: import('./common.js').RequestContext,
     input: { credential: GptImportCredential; models: string[] },
   ): Promise<{ added: number }>;
+  addProviderModels?(
+    context: import('./common.js').RequestContext,
+    input: AddProviderModels,
+  ): Promise<{ added: number; skipped: number }>;
   list(
     context: import('./common.js').RequestContext,
   ): Promise<readonly RuntimeModelConfiguration[]>;

@@ -544,6 +544,15 @@ export async function routeRuntime(
   }
   if (services.models && parts[0] === 'v1' && parts[1] === 'model-configurations') {
     if (parts.length === 3 && request.method === 'POST') {
+      if (parts[2] === 'add-models' && services.models.addProviderModels) {
+        send(
+          await services.models.addProviderModels(
+            context,
+            (await input()) as unknown as import('@hi-harness/contracts').AddProviderModels,
+          ),
+        );
+        return true;
+      }
       if (parts[2] === 'discover-gpt') {
         send(
           await services.models.discoverGptModels(

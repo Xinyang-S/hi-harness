@@ -67,6 +67,12 @@ const inputSchema = z.strictObject({
   apiKey: z.string().min(1).max(16384).nullable().optional(),
   maxOutputTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
 });
+const addProviderModelsSchema = z.strictObject({
+  baseUrl: inputSchema.shape.baseUrl,
+  protocol: inputSchema.shape.protocol,
+  apiKey: credentialSchema.options[0].shape.apiKey.optional(),
+  models: z.array(text).min(1).max(50),
+});
 type Saved = {
   principalId: string;
   name: string;
@@ -267,6 +273,55 @@ export function createRuntimeModelSettings(options: {
             .filter((id) => text.safeParse(id).success && (base !== openAiUrl || isGptModel(id))),
         ),
       ].sort();
+    },
+    async addProviderModels(context, input) {
+      const parsed = addProviderModelsSchema.safeParse(input);
+      if (!parsed.success) throw new ApplicationError('invalid_request', 'Invalid model list');
+      const { baseUrl, protocol, apiKey, models } = parsed.data;
+      const store = secretStore(context);
+      const written: string[] = [];
+      try {
+        return await options.storage.transaction(context, async (tx) => {
+          const rows = await scopedRecords(context, tx);
+          const existing = new Set(
+            rows
+              .filter(
+                ({ value }) =>
+                  !value.accountProviderId &&
+                  value.protocol === protocol &&
+                  value.baseUrl?.replace(/\/+$/, '') === baseUrl.replace(/\/+$/, ''),
+              )
+              .map(({ value }) => value.model),
+          );
+          const additions = [...new Set(models)].filter((model) => !existing.has(model));
+          if (!additions.length) return { added: 0, skipped: models.length };
+          for (const model of additions) {
+            const saved: Saved = {
+              principalId: context.principalId,
+              baseUrl,
+              protocol,
+              model,
+              name: model,
+            };
+            if (apiKey) {
+              saved.secretRef = randomUUID();
+              written.push(saved.secretRef);
+              await store.write(saved.secretRef, apiKey);
+            }
+            await tx.put<Saved>(collection, {
+              id: randomUUID(),
+              expectedRevision: null,
+              value: saved,
+            });
+          }
+          return { added: additions.length, skipped: models.length - additions.length };
+        });
+      } catch {
+        // The storage adapter may have persisted a value before reporting failure.
+        // Attempt every cleanup and never surface the adapter's raw error.
+        await Promise.allSettled(written.map((ref) => store.delete(ref)));
+        throw new ApplicationError('unavailable', 'Could not add provider models');
+      }
     },
     async importGptModels(context, input) {
       const parsed = z
