@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { EventRecord } from '@hh/contracts';
+import type { EventRecord } from '@hi-harness/contracts';
 import { eventContent, eventState, needsReceiptReview } from './activity.js';
 
 const event: EventRecord = {
@@ -9,7 +9,7 @@ const event: EventRecord = {
     event: {
       request_id: 'mail-1',
       timestamp: '2026-11-01T08:00:00Z',
-      client: { os: 'service', app: 'gmail', detail: {} },
+      client: { os: 'service', app: 'mail', detail: {} },
       body: { subject: '周末行程', from: '我自己', text: '周六上午出发。\n请准备随身清单。' },
     },
     receive_timestamp: '2026-11-01T08:00:01Z',
@@ -42,7 +42,7 @@ test('a receipt preserves wait; a do receipt confirms arrangement rather than ex
       { ...actionable, delivery: { status: 'pending', reason: 'receipt_unconfirmed' } },
       true,
     ),
-    '交接结果待核对',
+    '已请求助手处理',
   );
 });
 
@@ -57,8 +57,42 @@ test('an uncertain legacy receipt requires review without relabeling the success
     delivery: { status: 'pending', reason: 'legacy_receipt_unconfirmed' },
   };
   assert.equal(needsReceiptReview(legacy), true);
-  assert.equal(eventState(legacy, true), '之前的处理结果需要核对');
+  assert.equal(eventState(legacy, true), '未收到上次的处理结果');
   assert.equal(legacy.evaluation!.status, 'decided');
+});
+
+test('Webhook previews use readable fields or the actual JSON, including scalar values', () => {
+  const content = (body: EventRecord['received']['event']['body']) =>
+    eventContent({
+      ...event,
+      received: {
+        ...event.received,
+        event: {
+          ...event.received.event,
+          body,
+          client: { os: 'service', app: 'webhook', detail: { plugin_id: 'webhook' } },
+        },
+      },
+    });
+  const readable = content({ title: 'Docked', text: 'Ready', extra: 1 });
+  assert.equal(readable.title, 'Docked');
+  assert.equal(readable.text, 'Ready');
+  for (const body of [
+    { messages: [{ count: 3 }] },
+    { title: ' ', text: false },
+    [1, null],
+    null,
+    false,
+    0,
+    'text',
+    '',
+  ])
+    assert.deepEqual(JSON.parse(content(body).title), body);
+  assert.equal(
+    content({ b: 1, a: { d: 2, c: 3 } }).title,
+    content({ a: { c: 3, d: 2 }, b: 1 }).title,
+  );
+  assert.equal(content({ long: 'a'.repeat(300) }).title.length, 120);
 });
 
 test('batched activity keeps each new message in source order without including history', () => {

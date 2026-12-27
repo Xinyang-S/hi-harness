@@ -5,12 +5,14 @@ import type {
   Page,
   ChannelCapability,
   ChannelSettings,
-  ChannelChange,
+  ChannelIdentity,
+  ChannelSettingsChange,
   RequestContext,
   ToolDefinition,
   ChannelConnection,
   ChannelDelivery,
   ChannelDeliveryReceipt,
+  Event,
   EventReceipt,
   JsonValue,
   ChannelConnectionView,
@@ -20,13 +22,28 @@ import type {
   AuthorizationStatus,
   PluginHttpRequest,
   PluginHttpResponse,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 export interface ChannelHost {
+  mountPackage(
+    context: RequestContext,
+    plugin: import('@hi-harness/plugin-sdk').PackageChannel,
+    restore: boolean,
+    trial?: import('@hi-harness/plugin-sdk').PluginTrial,
+    dataId?: string,
+  ): Promise<import('@hi-harness/plugin-sdk').PluginLifecycle>;
+  /** Remove this unmounted package's local connection state, preserving event history. */
+  purgePackage(context: RequestContext, dataId: string): Promise<void>;
   applications(
     context: RequestContext,
     query?: ChannelCatalogQuery,
   ): Promise<ChannelApplicationPage & { unavailable: readonly string[] }>;
-  add(context: RequestContext, pluginId: string, applicationId: string): Promise<ChannelConnection>;
+  applicationLogo(context: RequestContext, pluginId: string, key: string): Promise<string>;
+  add(
+    context: RequestContext,
+    pluginId: string,
+    applicationId: string,
+    identity?: ChannelIdentity,
+  ): Promise<ChannelConnection>;
   listDirectTools(
     context: RequestContext,
     catalog?: 'registered',
@@ -44,7 +61,7 @@ export interface ChannelHost {
     args: Record<string, JsonValue>,
   ): Promise<JsonValue>;
   settings(context: RequestContext, id: string): Promise<ChannelSettings>;
-  configure(context: RequestContext, id: string, change: ChannelChange): Promise<void>;
+  configure(context: RequestContext, id: string, change: ChannelSettingsChange): Promise<void>;
   catalog(context: RequestContext): Promise<readonly ChannelConnectionView[]>;
   beginConnection(
     context: RequestContext,
@@ -56,10 +73,10 @@ export interface ChannelHost {
   revoke(context: RequestContext, connectionId: string): Promise<void>;
   readOutputReplies(
     context: RequestContext,
-    event: import('@hh/contracts').Event,
+    event: import('@hi-harness/contracts').Event,
     messageId: string | undefined,
     signal: AbortSignal,
-  ): Promise<import('@hh/contracts').OutputReplyEvidence | null>;
+  ): Promise<import('@hi-harness/contracts').OutputReplyEvidence | null>;
   invokeTool(context: RequestContext, name: string, input: JsonValue): Promise<JsonValue>;
   request(
     context: RequestContext,
@@ -68,12 +85,29 @@ export interface ChannelHost {
     path: string,
     input: Pick<PluginHttpRequest, 'query' | 'body'>,
   ): Promise<PluginHttpResponse>;
-  connect(context: RequestContext, connectionId: string): Promise<ChannelConnection>;
-  disconnect(context: RequestContext, connectionId: string): Promise<void>;
+  connect(
+    context: RequestContext,
+    connectionId: string,
+    options?: { expectedPluginId?: string },
+  ): Promise<ChannelConnection>;
+  disconnect(
+    context: RequestContext,
+    connectionId: string,
+    options?: { expectedPluginId?: string },
+  ): Promise<void>;
   deliver(context: RequestContext, input: ChannelDelivery): Promise<ChannelDeliveryReceipt>;
   list(context: RequestContext): Promise<readonly ChannelConnection[]>;
   sync(context: RequestContext, connectionId: string, groupId?: string): Promise<void>;
   diagnostics(context: RequestContext): Promise<readonly ChannelDiagnostic[]>;
+  ingressKey(context: RequestContext, connectionId: string): string;
+  resolveIngress(connectionId: string, key: string): RequestContext;
+  /** Authenticated in-process sources only. Never exposed as a generic HTTP ingress. */
+  publishFromSource(
+    context: RequestContext,
+    connectionId: string,
+    event: Event,
+    options: { expectedPluginId: string; signal: AbortSignal },
+  ): Promise<EventReceipt>;
   receive(
     context: RequestContext,
     connectionId: string,

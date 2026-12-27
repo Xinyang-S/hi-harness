@@ -1,26 +1,28 @@
 import { createDecisionModelSettings } from '../decisions/decision-settings.js';
 import { installedPlugins } from '../../installed-plugins.js';
-import { createSourceToolService, type ToolService } from '@hh/tools';
-import { createDiagnosticService } from '@hh/diagnostics';
-import { ApplicationError, dataScopeKey, type RequestContext } from '@hh/contracts';
+import { createSourceToolService, type ToolService } from '@hi-harness/tools';
+import { createDiagnosticService } from '@hi-harness/diagnostics';
+import { ApplicationError, dataScopeKey, type RequestContext } from '@hi-harness/contracts';
 import { assembleRuntime } from '../runtime.js';
+import { modelSettingsRoutes } from '../conversations/inference-model-catalog.js';
 import {
   createGoalDefaultSchedules,
   type GoalDefaultSchedules,
 } from '../goals/goal-default-schedules.js';
-import { writePrivateTextFile } from '@hh/fs';
+import { writePrivateTextFile } from '@hi-harness/fs';
 import { join, resolve } from 'node:path';
-import { createRuntimeModelSettings } from '@hh/runtime';
-import { createRuntimeSecretStore } from '@hh/credentials';
-import { openSqliteStorage } from '@hh/storage';
-import { upgradeEventStorage, type EventService } from '@hh/events';
+import { createRuntimeModelSettings } from '@hi-harness/runtime';
+import { createRuntimeSecretStore, createScopedSecretStore } from '@hi-harness/credentials';
+import { randomBytes } from 'node:crypto';
+import { closeRuntimeStorage, openRuntimeStorage } from '../storage.js';
+import { upgradeEventStorage, type EventService } from '@hi-harness/events';
 import {
   createScheduledConversationRouting,
   startEventProcessing,
   startLoop,
 } from './event-processing.js';
-import { createChannelHost } from '@hh/channel-host';
-import { startGateway, type GatewayHandle } from '@hh/gateway';
+import { createChannelHost } from '@hi-harness/channel-host';
+import { startGateway, type GatewayHandle } from '@hi-harness/gateway';
 import type { IngestionServiceOptions } from '../../api.js';
 import {
   createConversationEventReceiver,
@@ -28,12 +30,20 @@ import {
   withEventContext,
 } from './event-routing.js';
 import { withGoalContext } from '../goals/goal-context.js';
-import { compileConversationContext } from '@hh/context';
+import { compileConversationContext } from '@hi-harness/context';
 
 export async function startIngestionService(options: IngestionServiceOptions) {
-  const storage = await openSqliteStorage({
+  const installed = options.installedPlugins ?? (await installedPlugins());
+  const runtimeStorage = await openRuntimeStorage({
     dataRoot: options.dataDirectory,
     exclusive: Boolean(options.runtimeConfigPath),
+    installedPlugins: installed,
+  });
+  const storage = runtimeStorage.storage.toStorageHandle({
+    databasePath: runtimeStorage.databasePath,
+    schemaVersion: runtimeStorage.schemaVersion,
+    startup: runtimeStorage.startup,
+    close: () => closeRuntimeStorage(runtimeStorage),
   });
   let ingestion: Awaited<ReturnType<typeof assembleIngestion>> | undefined;
   let processing: ReturnType<typeof startEventProcessing> | undefined;
@@ -105,7 +115,7 @@ export async function startIngestionService(options: IngestionServiceOptions) {
     const queue = runtime?.queue;
     const preferences = options.snapshot;
     const snapshot = queue
-      ? async (context: import('@hh/contracts').RequestContext) =>
+      ? async (context: import('@hi-harness/contracts').RequestContext) =>
           liveDecisionSnapshot(
             storage,
             queue,
@@ -165,7 +175,7 @@ export async function startIngestionService(options: IngestionServiceOptions) {
     const { channels } = ingestion;
     const gateway = await startGateway(options.gateway, {
       diagnostics: createDiagnosticService({ storage, channels: ingestion.channels.diagnostics }),
-      ...runtime,
+      ...(runtime ?? modelSettingsRoutes(storage, modelSettings)),
       models: modelSettings.api,
       decisions: decisionSettings.api,
       token: options.token,
@@ -221,16 +231,31 @@ export async function startIngestionService(options: IngestionServiceOptions) {
 }
 
 export function assembleIngestion(
-  storage: import('@hh/storage').StorageService,
+  storage: import('@hi-harness/storage').StorageService,
   options: Pick<
     IngestionServiceOptions,
-    'channels' | 'deployments' | 'authorization' | 'pollConnections'
+    'channels' | 'deployments' | 'authorization' | 'pollConnections' | 'dataDirectory'
   >,
   events: EventService,
-  registry?: import('@hh/plugin-sdk').PluginRegistry,
+  registry?: import('@hi-harness/plugin-sdk').PluginRegistry,
+  deferRestore = false,
 ) {
+  const secrets = createRuntimeSecretStore(
+    resolve(options.dataDirectory, 'auth/channel-ingress.json'),
+  );
   const channels = createChannelHost({
     storage,
+    async loadIngressKey(context, id) {
+      const scoped = createScopedSecretStore(secrets, context, 'channel-ingress', id);
+      const saved = await scoped.read('key');
+      if (saved) return saved;
+      const secret = randomBytes(32).toString('base64url');
+      await scoped.write('key', secret);
+      return secret;
+    },
+    async deleteIngressKey(context, id) {
+      await createScopedSecretStore(secrets, context, 'channel-ingress', id).delete('key');
+    },
     channels: options.channels,
     ...(options.deployments ? { deployments: options.deployments } : {}),
     ...(typeof registry !== 'undefined' ? { registry } : {}),
@@ -263,13 +288,28 @@ export function assembleIngestion(
   }
   let closed = false;
   const owners = new Map<string, { ready: Promise<void>; loops: ReturnType<typeof startLoop>[] }>();
-  async function resume(context: RequestContext) {
+  const retryStates = new Map<
+    string,
+    { attempts: number; timer?: ReturnType<typeof setTimeout> }
+  >();
+  function clearRetryTimers() {
+    for (const state of retryStates.values()) {
+      if (state.timer !== undefined) clearTimeout(state.timer);
+    }
+    retryStates.clear();
+  }
+  async function runResume(context: RequestContext, fromRetry: boolean) {
     if (closed) return;
     const key = JSON.stringify([dataScopeKey(context.scope), context.principalId]);
     let owner = owners.get(key);
     if (!owner) {
+      if (deferRestore && !fromRetry) {
+        const retryState = retryStates.get(key);
+        if (retryState && (retryState.timer !== undefined || retryState.attempts >= 5)) return;
+      }
       const loops: ReturnType<typeof startLoop>[] = [];
       const ready = channels.restore(context).then(() => {
+        retryStates.delete(key);
         if (closed) return;
         for (const { connectionId, groupId, intervalMs } of polling) {
           loops.push(
@@ -292,6 +332,28 @@ export function assembleIngestion(
       });
       owner = { ready, loops };
       owners.set(key, owner);
+      if (deferRestore) {
+        void ready.catch(() => {
+          if (owners.get(key) === owner) owners.delete(key);
+          if (closed) return;
+          const prev = retryStates.get(key);
+          const attempts = (prev?.attempts ?? 0) + 1;
+          if (prev?.timer !== undefined) clearTimeout(prev.timer);
+          if (attempts >= 5) {
+            retryStates.set(key, { attempts });
+            return;
+          }
+          const delayMs = Math.min(300_000, 30_000 * 2 ** (attempts - 1));
+          const state: { attempts: number; timer?: ReturnType<typeof setTimeout> } = { attempts };
+          state.timer = setTimeout(() => {
+            if (retryStates.get(key) === state) delete state.timer;
+            void runResume(context, true);
+          }, delayMs);
+          state.timer.unref();
+          retryStates.set(key, state);
+        });
+        return;
+      }
       try {
         await ready;
       } catch (error) {
@@ -299,17 +361,18 @@ export function assembleIngestion(
         throw error;
       }
     }
-    await owner.ready;
+    if (!deferRestore) await owner.ready;
   }
   return {
     channels,
-    resume,
+    resume: (context: RequestContext) => runResume(context, false),
     ...(options.authorization ? { authorization: options.authorization } : {}),
     async close() {
       closed = true;
+      clearRetryTimers();
       const results = await Promise.allSettled([
         ...[...owners.values()].map(async ({ ready, loops }) => {
-          await ready;
+          await ready.catch(() => {});
           await Promise.all(loops.map((loop) => loop.stop()));
         }),
         channels.close(),

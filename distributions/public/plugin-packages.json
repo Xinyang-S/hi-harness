@@ -2,44 +2,53 @@
   "version": 1,
   "packages": [
     {
-      "module": "@hh/plugin-agent-define-local",
+      "module": "@hi-harness/storage-sqlite",
+      "export": "sqliteStoragePlugin"
+    },
+    {
+      "module": "@hi-harness/plugin-agent-define-local",
       "export": "localAgentDefinePlugin"
     },
     {
-      "module": "@hh/decision-llm",
+      "module": "@hi-harness/decision-llm",
       "export": "decisionPlugins"
     },
     {
-      "module": "@hh/decision-jev",
+      "module": "@hi-harness/decision-jev",
       "export": "decisionPlugins"
     },
     {
-      "module": "@hh/channel-macos-notifications",
+      "module": "@hi-harness/channel-macos-notifications",
       "export": "channelPlugin",
       "manifest": "manifest"
     },
     {
-      "module": "@hh/channel-gmail",
+      "module": "@hi-harness/channel-webhook",
       "export": "channelPlugin",
       "manifest": "manifest"
     },
     {
-      "module": "@hh/channel-composio",
+      "module": "@hi-harness/plugin-hi-harness-chrome",
+      "export": "browserActivityChannel",
+      "manifest": "browserActivityManifest"
+    },
+    {
+      "module": "@hi-harness/channel-composio",
       "export": "channelPlugin",
       "manifest": "manifest"
     },
     {
-      "module": "@hh/channel-feishu",
+      "module": "@hi-harness/channel-feishu",
       "export": "channelPlugin",
       "manifest": "manifest"
     },
     {
-      "module": "@hh/channel-dingtalk",
+      "module": "@hi-harness/channel-dingtalk",
       "export": "channelPlugin",
       "manifest": "manifest"
     },
     {
-      "module": "@hh/model-openai-images",
+      "module": "@hi-harness/model-openai-images",
       "export": "imagePlugin",
       "grants": [
         "http:register",
@@ -53,7 +62,7 @@
       }
     },
     {
-      "module": "@hh/model-openai-asr",
+      "module": "@hi-harness/model-openai-asr",
       "export": "audioPlugin",
       "grants": [
         "http:register",
@@ -67,7 +76,7 @@
       }
     },
     {
-      "module": "@hh/model-openai-tts",
+      "module": "@hi-harness/model-openai-tts",
       "export": "audioPlugin",
       "grants": [
         "http:register",
@@ -81,12 +90,13 @@
       }
     },
     {
-      "module": "@hh/plugin-hi-harness-chrome",
+      "module": "@hi-harness/plugin-hi-harness-chrome",
       "export": "hiHarnessChromePlugin",
+      "manifest": "hiHarnessChromeManifest",
       "grants": ["tools:register"]
     },
     {
-      "module": "@hh/plugin-devtools",
+      "module": "@hi-harness/plugin-devtools",
       "export": "devtoolsPlugin",
       "grants": [
         "http:register",
@@ -99,7 +109,7 @@
       "storageCollections": ["plugin:debug-tools"]
     },
     {
-      "module": "@hh/channel-dingtalk",
+      "module": "@hi-harness/channel-dingtalk",
       "export": "settingsPlugin",
       "grants": ["channels:manage", "http:register"],
       "defaults": {
@@ -107,31 +117,25 @@
       }
     },
     {
-      "kind": "pet",
-      "module": "@hh/pet-hi",
+      "kind": "theme",
+      "module": "@hi-harness/theme-default",
       "manifestExport": "./manifest"
     },
     {
       "kind": "pet",
-      "module": "@hh/pet-blue-cat",
+      "module": "@hi-harness/pet-hi",
       "manifestExport": "./manifest"
     },
     {
-      "kind": "pet",
-      "module": "@hh/pet-classic",
-      "manifestExport": "./manifest"
-    },
-    {
-      "kind": "pet",
-      "module": "@hh/pet-fox-homie",
-      "manifestExport": "./manifest"
-    },
-    {
-      "module": "@hh/decision-openai",
+      "module": "@hi-harness/decision-openai",
       "export": "decisionPlugin"
     },
     {
-      "module": "@hh/channel-feishu",
+      "module": "@hi-harness/decision-gemini",
+      "export": "decisionPlugin"
+    },
+    {
+      "module": "@hi-harness/channel-feishu",
       "export": "settingsPlugin",
       "grants": ["http:register", "channels:manage"],
       "defaults": {
@@ -139,7 +143,7 @@
       }
     },
     {
-      "module": "@hh/channel-windows-notifications",
+      "module": "@hi-harness/channel-windows-notifications",
       "export": "channelPlugin",
       "manifest": "manifest"
     }

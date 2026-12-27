@@ -4,8 +4,8 @@ import {
   type DecisionEvaluation,
   type EventRecord,
   type RequestContext,
-} from '@hh/contracts';
-import type { StorageService, StorageTransaction, StoredRecord } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import type { EventBatch } from './api.js';
 import {
   listRecords,
@@ -23,10 +23,14 @@ type LegacyEventRecord = Omit<EventRecord, 'evaluation'> & {
 
 /** Run once per scope, before starting ingestion. Original values remain in the same scoped store. */
 export async function upgradeEventStorage(storage: StorageService, context: RequestContext) {
-  await storage.transaction(context, async (tx) => {
-    await upgradeWindow(tx);
-    await upgradeInboxes(tx);
-  });
+  await storage.transaction(
+    context,
+    async (tx) => {
+      await upgradeWindow(tx);
+      await upgradeInboxes(tx);
+    },
+    { stream: 'events' },
+  );
 }
 
 async function upgradeWindow(tx: StorageTransaction) {

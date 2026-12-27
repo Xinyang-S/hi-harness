@@ -36,9 +36,15 @@ const nativeSources = [
   'apps/desktop/native/DesktopCollector.swift',
   'apps/desktop/native/CollectorQueue.swift',
   'apps/desktop/native/DesktopWindow.swift',
+  'apps/desktop/native/DesktopDeviceAccess.swift',
+  'apps/desktop/native/DesktopWebContentRecovery.swift',
   'apps/desktop/native/DesktopLanguage.swift',
   'apps/desktop/native/DesktopAttachments.swift',
   'apps/desktop/native/CompanionState.swift',
+  'apps/desktop/native/CompanionChat.swift',
+  'apps/desktop/native/CompanionAttention.swift',
+  'apps/desktop/native/CompanionDelivery.swift',
+  'apps/desktop/native/CompanionUsage.swift',
   'apps/desktop/native/DesktopCompanion.swift',
   'apps/desktop/native/CompanionView.swift',
   'apps/desktop/native/CompanionSprite.swift',
@@ -79,11 +85,13 @@ let catalogDigest;
 let devEnvironmentSnapshotPath;
 let writePrivateTextFile;
 let codexIsolation;
+let energyPidFile;
 
 const loop = createRestartLoop({
   log,
   async build() {
     const settings = await devSettings();
+    energyPidFile = settings.runtimeStateFile + '.energy-pid';
     devEnvironmentSnapshotPath = join(
       settings.configDirectory,
       '.runtime/desktop-environment.json',
@@ -249,13 +257,20 @@ const loop = createRestartLoop({
       `打开 macOS 窗口（${mode === 'collect' ? '默认采集' : '仅主聊'}）；React/CSS 热更新，Swift 修改后自动重启窗口。`,
     );
     try {
-      return await startMacApplication(app, [
+      const launched = await startMacApplication(app, [
         '--config',
         configFile,
         mode === 'collect' ? '--ui' : '--chat-only',
         '--dev-url',
         'http://127.0.0.1:4318',
       ]);
+      // The development Runtime and native window are sibling processes.
+      if (energyPidFile) {
+        await writePrivateTextFile(energyPidFile, String(launched.pid)).catch((error) => {
+          log(`Could not share the development window PID for local diagnostics: ${error.message}`);
+        });
+      }
+      return launched;
     } catch (error) {
       log(
         error.message === 'desktop_already_running'

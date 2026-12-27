@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openSqliteStorage } from '../../packages/storage/dist/index.js';
+import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createMemoryService } from '../../packages/memory/dist/generation.js';
 
 const fixture = JSON.parse(
@@ -71,6 +71,50 @@ test('invalid citations never commit a processed batch and corrected rerun succe
   assert.equal((await service.search(context, { limit: 10 })).items.length, 0);
   answer = { memories: [candidate], supersede: [], conflicts: [], promote: [] };
   assert.equal((await service.generate(context, fixture)).created, 1);
+});
+
+test('a candidate whose quote is not in the source is dropped while the rest of the batch commits', async (t) => {
+  const storage = await database(t);
+  const service = createMemoryService(storage, {
+    ...config,
+    generate: async (_context, request) => ({
+      output: request.adjudication
+        ? {
+            decision: 'keep',
+            importance: { relevance: 35, usefulness: 30, reason: '确定性端口评分夹具。' },
+            previousId: null,
+            conflictMemoryIds: [],
+            mergedExperience: null,
+            reason: '具体取消事实。',
+          }
+        : {
+            memories: [
+              // Retyped punctuation still grounds to the source sentence.
+              {
+                ...candidate,
+                evidence: [{ sourceId: 'event:meeting', quote: '原定明天下午三点的评审取消.' }],
+              },
+              {
+                ...candidate,
+                key: 'fabricated',
+                title: '伪造候选',
+                evidence: [{ sourceId: 'event:meeting', quote: '伪造原文' }],
+              },
+            ],
+            supersede: [],
+            conflicts: [{ memoryIds: ['candidate', 'fabricated'], reason: '引用了被丢弃的候选。' }],
+            promote: [],
+          },
+    }),
+  });
+  const outcome = await service.generate(context, fixture);
+  assert.equal(outcome.created, 1);
+  const [stored] = (await service.search(context, { limit: 10 })).items;
+  assert.equal(stored.title, '评审取消');
+  assert.deepEqual(
+    stored.evidence.map(({ quote }) => quote),
+    ['原定明天下午三点的评审取消。'],
+  );
 });
 
 test('partial batch failure preserves committed work and retries only the missing batch', async (t) => {

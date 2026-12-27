@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ApplicationError } from './errors.js';
 import type { JsonValue, RequestContext } from './common.js';
 import type { ToolOrigin } from './tool.js';
 import type { AttentionSnapshot } from './attention.js';
@@ -42,7 +43,7 @@ export interface OutputInput {
   reason?: (typeof outputReasons)[number];
   recheck?: z.infer<typeof OutputRecheckSchema>;
   content:
-    | { type: 'text'; text: string; purpose?: 'human_task_proposal' }
+    | { type: 'text'; text: string; purpose?: 'human_task_created' | 'human_task_proposal' }
     | { type: 'questionnaire' | 'form' | 'artifacts'; data: JsonValue }
     | { type: 'external'; channelId: string; data: JsonValue };
   itemRef?: { type: 'task' | 'goal' | 'event'; id: string };
@@ -139,7 +140,8 @@ export const outputReviewCategories = [
 ] as const;
 export type OutputReviewCategory = (typeof outputReviewCategories)[number];
 export interface OutputGateEvent {
-  phase: 'request' | 'review' | 'claim_review' | 'outcome';
+  /** `engagement` closes the day after a background output was written; it reports conversation-level activity only. */
+  phase: 'request' | 'review' | 'claim_review' | 'outcome' | 'engagement';
   event_time: number;
   requested_at: number;
   request_id: string;
@@ -171,6 +173,9 @@ export interface OutputGateEvent {
   latest_useful_at?: string;
   action_deadlines?: string[];
   defer_reason?: 'quiet_hours' | 'daily_limit' | 'cooldown';
+  /** Conversation-level proxies: neither shows that this particular message was seen or answered. */
+  conversation_viewed_at?: string;
+  conversation_message_at?: string;
 }
 export type OutputGateObserver = (
   context: RequestContext,
@@ -201,12 +206,12 @@ export interface OutputChannel {
   }>;
 }
 const modelId = z.string().trim().min(1).max(512);
-const reviewModelSchema = z.union([
+export const OutputReviewModelSchema = z.union([
   z.strictObject({ model: modelId, configurationId: z.uuid() }),
   z.strictObject({ model: modelId, accountProviderId: modelId }),
   z.strictObject({ model: modelId, profileId: modelId, provider: modelId.optional() }),
 ]);
-export type OutputReviewModel = z.infer<typeof reviewModelSchema>;
+export type OutputReviewModel = z.infer<typeof OutputReviewModelSchema>;
 export function outputReviewModelKey(model: OutputSettings['reviewModel']) {
   if (!model) return 'auto';
   if ('configurationId' in model)
@@ -222,6 +227,15 @@ export interface OutputReviewModelOption {
 export interface OutputReviewModelCatalog {
   options: OutputReviewModelOption[];
   incomplete: boolean;
+}
+export function requireInferenceModel(
+  catalog: OutputReviewModelCatalog,
+  model: OutputReviewModel,
+  message: string,
+) {
+  const key = outputReviewModelKey(model);
+  if (!catalog.options.some(({ selection }) => outputReviewModelKey(selection) === key))
+    throw new ApplicationError(catalog.incomplete ? 'unavailable' : 'invalid_request', message);
 }
 export interface OutputSettings {
   reviewModel: OutputReviewModel | null;
@@ -254,6 +268,8 @@ export interface OutputService {
   reviewModels(context: RequestContext): Promise<OutputReviewModelCatalog>;
   channels(context: RequestContext): Promise<OutputChannelDeclaration[]>;
   observePresence(context: RequestContext, presence: OutputPresence): void;
+  /** A human sent a message in this conversation. This is conversation activity, not a reply to any output. */
+  observeUserMessage(context: RequestContext, conversationId: string): void;
   register(channel: OutputChannel): () => void;
   settings(context: RequestContext, update?: Partial<OutputSettings>): Promise<OutputSettings>;
   attention(context: RequestContext, snapshot: AttentionSnapshot): Promise<AttentionSnapshot>;
@@ -274,7 +290,7 @@ export interface OutputService {
 }
 
 export const OutputSettingsUpdateSchema = z.strictObject({
-  reviewModel: reviewModelSchema.nullable().optional(),
+  reviewModel: OutputReviewModelSchema.nullable().optional(),
   dailyLimit: z.number().int().min(0).max(100).optional(),
   cooldownMinutes: z.number().int().min(0).max(1440).optional(),
   quietEnabled: z.boolean().optional(),

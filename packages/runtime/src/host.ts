@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createLogger } from '@hh/observability';
+import { createLogger } from '@hi-harness/observability';
 import { listReferencePage, listReferenceProjects } from './reference-projects.js';
 import {
   EventDispatchSchema,
@@ -11,8 +11,13 @@ import {
   assertDataScope,
   dataScopeKey,
   isRuntimeKind,
-} from '@hh/contracts';
-import { type Harness, ExtensionBridge, type HookName } from '@hh/harness-adapter';
+} from '@hi-harness/contracts';
+import {
+  WorkspaceError,
+  type Harness,
+  ExtensionBridge,
+  type HookName,
+} from '@hi-harness/harness-adapter';
 import type {
   RequestContext,
   ChatProfile,
@@ -21,7 +26,7 @@ import type {
   RuntimeAdapter,
   RuntimeRunHandle,
   ToolOrigin,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type {
   ConfiguredRuntimeHost,
   RuntimeHostOptions,
@@ -31,12 +36,13 @@ import type {
 } from './api.js';
 import { createToolExtension } from './tool-extension.js';
 import { managedModelProviderPrefix } from './model-settings.js';
-import type { PluginDefinition } from '@hh/plugin-sdk';
+import type { PluginDefinition } from '@hi-harness/plugin-sdk';
 
 interface RuntimeConnection {
   harness: Harness;
   modelRoute?: string;
   entryPath?: string;
+  entryIdentity?: string;
   isCurrent(): boolean;
   adapter: RuntimeAdapter;
   resolveToolOrigin(sessionId: string): ToolOrigin | null;
@@ -83,7 +89,7 @@ function productHistorySession({
   title,
   cwd,
   updatedAt,
-}: import('@hh/contracts').RuntimeHistorySession) {
+}: import('@hi-harness/contracts').RuntimeHistorySession) {
   return {
     nativeSessionId,
     nativeSessionVersion,
@@ -140,6 +146,11 @@ export function createRuntimeHost(
     hostId: p.hostId,
     kind: p.kind,
     modelProtocols: p.modelProtocols ?? [],
+    ...(p.useConversationTranscript && { useConversationTranscript: true }),
+    ...(p.hostTools === false ? { hostTools: false } : {}),
+    ...(p.deferSessionCreation && { deferSessionCreation: true }),
+    ...(p.permissionModes && { permissionModes: p.permissionModes }),
+    ...(p.reportsChildSessions && { reportsChildSessions: true }),
     ...(p.defaultPermission ? { defaultPermission: p.defaultPermission } : {}),
   });
   const connectionKey = (context: RequestContext, id: string) =>
@@ -157,11 +168,18 @@ export function createRuntimeHost(
     return profile;
   };
   const enabled = () => options.registry?.policy('hh-tools')?.enabled !== false;
-  const definition = async (context: RequestContext, catalog?: 'registered') => {
+  const definition = async (
+    context: RequestContext,
+    catalog?: 'registered',
+    profile?: RuntimeProfileConfiguration,
+  ) => {
     return {
       systemPrompt: enabled() ? options.systemPrompt : '',
       version: '3',
-      tools: enabled() ? await options.tools.list(context, 'native', catalog) : [],
+      tools:
+        enabled() && profile?.hostTools !== false
+          ? await options.tools.list(context, 'native', catalog)
+          : [],
     };
   };
   async function sidechatTools(
@@ -177,10 +195,14 @@ export function createRuntimeHost(
     context: RequestContext,
     invoke: Parameters<typeof createToolExtension>[1] = (invocation) =>
       options.tools.invoke(context, invocation),
+    profile?: RuntimeProfileConfiguration,
   ) => {
     if (!enabled()) return { id: 'hh-tools', version: '3', tools: [], systemPrompt: '' };
+    const catalog = await definition(context, 'registered', profile);
     return createToolExtension(
-      await definition(context, 'registered'),
+      profile && options.managedSystemPrompt !== undefined
+        ? { ...catalog, systemPrompt: options.managedSystemPrompt }
+        : catalog,
       invoke,
       Object.fromEntries(
         (
@@ -200,7 +222,10 @@ export function createRuntimeHost(
       ),
     );
   };
-  const nativePlugin: PluginDefinition<import('@hh/harness-adapter').Extension, RequestContext> = {
+  const nativePlugin: PluginDefinition<
+    import('@hi-harness/harness-adapter').Extension,
+    RequestContext
+  > = {
     manifest: {
       id: 'hh-tools',
       name: 'PA 工具接入',
@@ -234,7 +259,10 @@ export function createRuntimeHost(
             ...(extension.tools ?? []),
             ...eventDispatchTools.map((tool) => ({
               ...tool,
-              inputSchema: tool.inputSchema as Record<string, import('@hh/harness-adapter').Json>,
+              inputSchema: tool.inputSchema as Record<
+                string,
+                import('@hi-harness/harness-adapter').Json
+              >,
             })),
           ]),
         )
@@ -251,9 +279,10 @@ export function createRuntimeHost(
     context: RequestContext,
     profile: RuntimeProfileConfiguration,
     selected?: Awaited<ReturnType<import('./api.js').RuntimeModelRegistry['resolve']>>,
-    nativeSession = false,
+    selection?: { nativeSession?: boolean; nativeSessionId?: string },
     startup?: DesktopDefaultStartup,
   ): Promise<RuntimeConnection> => {
+    const nativeSession = selection?.nativeSession === true;
     const revision = revisions.get(profile.profileId);
     const trusted = structuredClone(context);
     let binding: RuntimeBinding;
@@ -272,7 +301,7 @@ export function createRuntimeHost(
             },
             invoke,
           )
-        : createExtension(trusted, invoke);
+        : createExtension(trusted, invoke, profile);
     const preparing = prepareExtension().catch((error: unknown) => {
       if (!startup) throw error;
       throw new DesktopStartupError('tool_catalog_failed');
@@ -296,6 +325,9 @@ export function createRuntimeHost(
     const resource = await profile.create({
       context: trusted,
       nativeSession,
+      ...(nativeSession && selection.nativeSessionId
+        ? { nativeSessionId: selection.nativeSessionId }
+        : {}),
       ...(startup
         ? { startup: { attemptId: startup.attemptId, startedAt: startup.startedAt } }
         : { extension: await preparing }),
@@ -342,7 +374,7 @@ export function createRuntimeHost(
         activeToolNames: async (session) =>
           (nativeSession
             ? await sidechatTools(trusted, profile)
-            : (await definition(trusted)).tools
+            : (await definition(trusted, undefined, profile)).tools
           )
             .filter(
               (tool) =>
@@ -355,7 +387,15 @@ export function createRuntimeHost(
         ...(profile.artifactRoot ? { artifactRoot: profile.artifactRoot } : {}),
         product: {
           ...(options.storage ? { storage: options.storage } : {}),
-          ...(options.onSubagentActivity ? { onSubagentActivity: options.onSubagentActivity } : {}),
+          ...(options.onSubagentActivity
+            ? {
+                onSubagentActivity: (activityContext, activity) =>
+                  options.onSubagentActivity!(activityContext, {
+                    ...activity,
+                    ...(nativeSession ? { nativeSession: true } : {}),
+                  }),
+              }
+            : {}),
           ...(options.onSubagentError ? { onSubagentError: options.onSubagentError } : {}),
           ...(options.computerUseAccess ? { computerUseAccess: options.computerUseAccess } : {}),
         },
@@ -377,6 +417,7 @@ export function createRuntimeHost(
     return {
       harness: sdk,
       isCurrent: () => revision === revisions.get(profile.profileId),
+      ...(resource.entryIdentity ? { entryIdentity: resource.entryIdentity } : {}),
       ...(resource.entryPath ? { entryPath: resource.entryPath } : {}),
       ...(selected ? { modelRoute: selected.model.baseUrl } : {}),
       adapter: binding.adapter,
@@ -485,7 +526,7 @@ export function createRuntimeHost(
       await priorCleanup;
       controller.signal.throwIfAborted();
       mark('factory_started');
-      connection = await connect(key, trusted, profile, undefined, false, {
+      connection = await connect(key, trusted, profile, undefined, undefined, {
         attemptId,
         startedAt,
         signal: controller.signal,
@@ -563,7 +604,7 @@ export function createRuntimeHost(
     context: RequestContext,
     requested: RuntimeProfile,
     selection?: {
-      model?: import('@hh/contracts').RuntimeModelSelection;
+      model?: import('@hi-harness/contracts').RuntimeModelSelection;
       conversationId: string;
       nativeSession?: boolean;
       nativeSessionId?: string;
@@ -597,7 +638,9 @@ export function createRuntimeHost(
                 selected?.model.provider ?? selection.model?.provider,
                 selected?.model.id ?? selection.model?.id,
               ])
-            : 'sidechat'
+            : selected
+              ? 'sidechat:' + JSON.stringify([selection.conversationId, selected.model.provider])
+              : 'sidechat'
         : selected
           ? JSON.stringify([selection?.conversationId, selected.model.provider])
           : 'native');
@@ -636,7 +679,7 @@ export function createRuntimeHost(
             throw new Error('runtime_session_busy');
           }
           await (current.closing ??= current.close());
-          return connect(key, context, profile, selected, true);
+          return connect(key, context, profile, selected, selection);
         })();
         connection = replacement.catch((error) => {
           if (connections.get(key) === connection) connections.delete(key);
@@ -646,12 +689,10 @@ export function createRuntimeHost(
       }
     }
     if (!connection) {
-      connection = connect(key, context, profile, selected, selection?.nativeSession).catch(
-        (error) => {
-          connections.delete(key);
-          throw error;
-        },
-      );
+      connection = connect(key, context, profile, selected, selection).catch((error) => {
+        connections.delete(key);
+        throw error;
+      });
       connections.set(key, connection);
     }
     return connection;
@@ -666,7 +707,8 @@ export function createRuntimeHost(
       if (
         (connection.isCurrent() &&
           !(selection?.nativeSession
-            ? profiles.get(requested.profileId)?.nativeSessionScope !== undefined
+            ? profiles.get(requested.profileId)?.nativeSessionScope !== undefined ||
+              Boolean(selection?.model?.configurationId || selection?.model?.accountProviderId)
             : selection?.model?.configurationId || selection?.model?.accountProviderId)) ||
         !connection.idle()
       )
@@ -704,6 +746,12 @@ export function createRuntimeHost(
           throw error;
         }
       },
+      ...(adapter.canUpdateSessionModel
+        ? {
+            canUpdateSessionModel: (session, model) =>
+              bySession(session.runtimeSessionId).canUpdateSessionModel!(session, model),
+          }
+        : {}),
       ...(adapter.updateSessionModel
         ? {
             updateSessionModel: (session, context) =>
@@ -720,7 +768,7 @@ export function createRuntimeHost(
       async *observe(handle, afterSequence) {
         yield* byRun(handle).observe(handle, afterSequence);
       },
-      steer: (handle, instruction) => byRun(handle).steer(handle, instruction),
+      steer: (handle, instruction, options) => byRun(handle).steer(handle, instruction, options),
       interrupt: (handle) => byRun(handle).interrupt(handle),
       respondUserInput: (handle, id, answers) =>
         byRun(handle).respondUserInput!(handle, id, answers),
@@ -743,8 +791,11 @@ export function createRuntimeHost(
     await connection.closing;
     if (desktopDefaults.get(key) === attempt) desktopDefaults.delete(key);
   }
+  function supportsSidechat(profile: RuntimeProfileConfiguration): boolean {
+    return profile.sidechat ?? profile.historySidechat === true;
+  }
   function exposesHistory(profile: RuntimeProfileConfiguration): boolean {
-    return profile.historySidechat === true;
+    return profile.nativeHistory ?? profile.historySidechat === true;
   }
   function historyProfile(context: RequestContext, profileId: string) {
     const profile = authorized(context, profileId);
@@ -758,6 +809,55 @@ export function createRuntimeHost(
     if (!profile.nativeInference)
       throw new ApplicationError('unavailable', 'graph_native_inference_unsupported');
     return profile.nativeInference;
+  }
+  async function invalidate(
+    kind: RuntimeProfileConfiguration['kind'],
+    source: 'managedEntry' | 'managedCredentials',
+    discoveredIdentity?: string | null,
+  ) {
+    const changed = new Set(
+      [...profiles.values()].filter((p) => p.kind === kind && p[source]).map((p) => p.profileId),
+    );
+    if (discoveredIdentity !== undefined) {
+      const stale = new Set<string>();
+      await Promise.all(
+        [...connections].map(async ([key, pending]) => {
+          const id = JSON.parse(key.split('\n')[0]!)[2] as string;
+          if (!changed.has(id)) return;
+          const connection = await pending.catch(() => undefined);
+          if (connection?.isCurrent() && connection.entryIdentity !== discoveredIdentity)
+            stale.add(id);
+        }),
+      );
+      for (const id of changed) if (!stale.has(id)) changed.delete(id);
+    }
+    for (const id of changed) revisions.set(id, (revisions.get(id) ?? 0) + 1);
+    const affected = (key: string) => changed.has(JSON.parse(key.split('\n')[0]!)[2]);
+    const cleanup: Promise<void>[] = [];
+    for (const [key, reader] of referenceReaders)
+      if (affected(key)) {
+        referenceReaders.delete(key);
+        cleanup.push(reader.dispose());
+      }
+    for (const [key, attempt] of desktopDefaults)
+      if (affected(key) && !attempt.connection) {
+        desktopDefaults.delete(key);
+        cleanup.push(attempt.retire(unavailable()));
+      }
+    for (const [key, pending] of connections)
+      if (affected(key))
+        cleanup.push(
+          pending.then(
+            async (connection) => {
+              if (connections.get(key) !== pending || connection.isCurrent() || !connection.idle())
+                return;
+              await closeCachedConnection(key, connection);
+              if (connections.get(key) === pending) connections.delete(key);
+            },
+            () => {},
+          ),
+        );
+    await Promise.all(cleanup);
   }
   return {
     async runEventDispatch(context, input) {
@@ -823,6 +923,49 @@ export function createRuntimeHost(
         }
       } finally {
         await resource.close();
+      }
+    },
+    async completeSidechatTitle(context, profileId, input) {
+      const profile = authorized(context, profileId);
+      input.signal.throwIfAborted();
+      const { model } = input;
+      if (!profile.sidechatTitleInference) {
+        if (
+          profile.inference &&
+          !model?.configurationId &&
+          !model?.accountProviderId &&
+          !model?.provider
+        )
+          return profile.inference.complete(context, {
+            ...(model && { model: model.id }),
+            prompt: input.prompt,
+            maxOutputTokens: 96,
+            signal: input.signal,
+            namespace: 'sidechat-title',
+          });
+        throw new ApplicationError(
+          'unavailable',
+          'Sidechat title inference is unavailable on this profile',
+        );
+      }
+      const managed = model?.configurationId || model?.accountProviderId;
+      const route = managed
+        ? await options.modelRegistry?.resolve(
+            context,
+            modelTarget(profile),
+            model,
+            input.conversationId,
+            'one-shot',
+          )
+        : undefined;
+      if (managed && !route)
+        throw new ApplicationError('unavailable', 'Sidechat title model is unavailable');
+      try {
+        input.signal.throwIfAborted();
+        route?.beginRun?.(randomUUID(), 'side');
+        return await profile.sidechatTitleInference(context, input, route?.model);
+      } finally {
+        route?.release?.();
       }
     },
     async nativeInferenceModels(context, profileId) {
@@ -897,6 +1040,17 @@ export function createRuntimeHost(
         },
       };
     },
+    sidechatSources(context) {
+      assertDataScope(context.scope);
+      if (closed) throw new Error('runtime_host_closed');
+      return [...profiles.values()]
+        .filter((profile) => permitted(context, profile) && supportsSidechat(profile))
+        .map(({ profileId, kind }) => ({ profileId, kind }));
+    },
+    sidechatForkCapabilities(context, profileId) {
+      const profile = authorized(context, profileId);
+      return supportsSidechat(profile) ? profile.sidechatForks : undefined;
+    },
     historySources(context) {
       assertDataScope(context.scope);
       if (closed) throw new Error('runtime_host_closed');
@@ -913,6 +1067,55 @@ export function createRuntimeHost(
       const { harness } = await historyConnection(context, profile);
       const page = await harness.searchHistory(input);
       return { ...page, items: page.items.map(productHistorySession) };
+    },
+    async forkSidechat(context, session, lastTurnId, beforeDispatch, verifyHistory) {
+      const profile = authorized(context, session.profileId);
+      if (
+        profile.kind !== session.kind ||
+        !supportsSidechat(profile) ||
+        !profile.sidechatForks?.[lastTurnId === undefined ? 'whole' : 'throughTurn'] ||
+        typeof beforeDispatch !== 'function'
+      )
+        throw new ApplicationError('invalid_request', 'This runtime cannot fork side chats');
+      // Unsubscribing alone can leave the fork's writer lock in the app-server.
+      // Own a short-lived connection so neither the shared history reader nor
+      // the source chat needs to be stopped to release the new thread.
+      const connection = await connect(
+        cachePrefix(context, profile.profileId) + 'fork:' + randomUUID(),
+        context,
+        profile,
+        undefined,
+        { nativeSession: true, nativeSessionId: session.nativeSessionId },
+      );
+      try {
+        const { harness } = connection;
+        const { nativeSessionId, nativeSessionVersion } = session;
+        const { inheritedTools } = await harness.describeActions({ nativeSessionId });
+        const branch = await harness.forkConversation(
+          nativeSessionId,
+          {
+            purpose: 'sidechat',
+            toolNames: inheritedTools?.map((tool) => tool.name) ?? [],
+            ...(lastTurnId !== undefined && { lastTurnId }),
+            ...(nativeSessionVersion && { expectedNativeSessionVersion: nativeSessionVersion }),
+          },
+          beforeDispatch,
+          verifyHistory,
+        );
+        // Cleanup cannot undo a confirmed native fork. Preserve its identity for binding.
+        try {
+          await harness.closeSession(branch.id);
+        } catch {
+          startupLog.warn('runtime.sidechat.fork_cleanup_failed', { resource: 'session' });
+        }
+        return branch.nativeId;
+      } finally {
+        try {
+          await connection.close();
+        } catch {
+          startupLog.warn('runtime.sidechat.fork_cleanup_failed', { resource: 'connection' });
+        }
+      }
     },
     async readHistorySession(context, profileId, nativeId, cursor, limit) {
       const profile = historyProfile(context, profileId);
@@ -943,12 +1146,13 @@ export function createRuntimeHost(
       const { harness } = await (writer ?? historyConnection(context, profile));
       return harness.isHistoryWriteLocked(nativeId);
     },
-    referenceProviders(context) {
+    referenceProviders(context, readTranscript) {
       assertDataScope(context.scope);
       if (closed) throw new Error('runtime_host_closed');
       return [...profiles.values()].flatMap((profile) => {
-        if (!profile.referenceSource || !permitted(context, profile)) return [];
-        const { open, ...source } = profile.referenceSource;
+        if (!permitted(context, profile)) return [];
+        if (!profile.referenceSource) return [];
+        const { open, provider, isAvailable, ...source } = profile.referenceSource;
         const resource = async (): Promise<Harness> => {
           authorized(context, profile.profileId);
           const key = cachePrefix(context, profile.profileId);
@@ -960,7 +1164,7 @@ export function createRuntimeHost(
             await cached.dispose();
             return resource();
           }
-          const reader = await open();
+          const reader = await open(context);
           const existing = referenceReaders.get(key);
           if (key !== cachePrefix(context, profile.profileId)) {
             await reader.dispose();
@@ -974,9 +1178,24 @@ export function createRuntimeHost(
           referenceReaders.set(key, reader);
           return reader;
         };
+        const availability = isAvailable
+          ? { isAvailable: () => isAvailable(context, resource) }
+          : {};
+        if (provider) {
+          const reader = provider(
+            resource,
+            readTranscript &&
+              ((id) => {
+                authorized(context, profile.profileId);
+                return readTranscript(profile.profileId, id);
+              }),
+          );
+          return [isAvailable ? { ...reader, ...availability } : reader];
+        }
         return [
           {
             ...source,
+            ...availability,
             list: async (query: string, cursor?: string) =>
               listReferencePage(await resource(), query, cursor),
             projects: async (input: Omit<SessionReferenceProjectsInput, 'sourceId'>) =>
@@ -992,44 +1211,9 @@ export function createRuntimeHost(
         ];
       });
     },
-    async invalidateManagedEntry(kind) {
-      const changed = new Set(
-        [...profiles.values()]
-          .filter((p) => p.kind === kind && p.managedEntry)
-          .map((p) => p.profileId),
-      );
-      for (const id of changed) revisions.set(id, (revisions.get(id) ?? 0) + 1);
-      const affected = (key: string) => changed.has(JSON.parse(key.split('\n')[0]!)[2]);
-      const cleanup: Promise<void>[] = [];
-      for (const [key, reader] of referenceReaders)
-        if (affected(key)) {
-          referenceReaders.delete(key);
-          cleanup.push(reader.dispose());
-        }
-      for (const [key, attempt] of desktopDefaults)
-        if (affected(key) && !attempt.connection) {
-          desktopDefaults.delete(key);
-          cleanup.push(attempt.retire(unavailable()));
-        }
-      for (const [key, pending] of connections)
-        if (affected(key))
-          cleanup.push(
-            pending.then(
-              async (connection) => {
-                if (
-                  connections.get(key) !== pending ||
-                  connection.isCurrent() ||
-                  !connection.idle()
-                )
-                  return;
-                await closeCachedConnection(key, connection);
-                if (connections.get(key) === pending) connections.delete(key);
-              },
-              () => {},
-            ),
-          );
-      await Promise.all(cleanup);
-    },
+    invalidateManagedEntry: (kind, discoveredIdentity) =>
+      invalidate(kind, 'managedEntry', discoveredIdentity),
+    invalidateManagedCredentials: (kind) => invalidate(kind, 'managedCredentials'),
     defaultEntryPath(context, kind) {
       for (const profile of profiles.values()) {
         if (!profile.managedEntry || profile.kind !== kind || !permitted(context, profile))
@@ -1044,14 +1228,66 @@ export function createRuntimeHost(
       }
     },
     registerProfile,
-    async readSubagentResult(context, profileId, childThreadId) {
+    async readSubagentResult(context, profileId, childThreadId, readOptions) {
       const profile = authorized(context, profileId);
-      return (await connectionFor(context, profile)).harness.readSubagentResult(childThreadId);
+      const translate = async (harness: Harness) => {
+        try {
+          return await harness.readSubagentResult(childThreadId);
+        } catch (error) {
+          if (error instanceof WorkspaceError && error.code === 'unavailable')
+            throw new ApplicationError('not_found', 'Subagent thread not found');
+          throw error;
+        }
+      };
+      if (!readOptions?.nativeSession)
+        return translate((await connectionFor(context, profile)).harness);
+      const key = readOptions.parentThreadId
+        ? cachePrefix(context, profileId) + 'sidechat:' + readOptions.parentThreadId
+        : undefined;
+      const writer = key ? connections.get(key) : undefined;
+      const prepared = await writer;
+      if (prepared?.closing) await prepared.closing;
+      const connection =
+        prepared && !prepared.closing ? prepared : await historyConnection(context, profile);
+      try {
+        return await translate(connection.harness);
+      } catch (error) {
+        if (
+          connection !== prepared ||
+          (!connection.closing && (!key || connections.get(key) === writer))
+        )
+          throw error;
+        await connection.closing;
+        return translate((await historyConnection(context, profile)).harness);
+      }
     },
     list(context) {
       assertDataScope(context.scope);
       if (closed) throw new Error('runtime_host_closed');
       return [...profiles.values()].filter((p) => permitted(context, p)).map(publicProfile);
+    },
+    async quotas(context) {
+      // A preview must never start a CLI, reconnect a failed profile or open a chat.
+      return Promise.all(
+        this.list(context).map(async ({ profileId, kind }) => {
+          const key = defaultKey(context, profileId);
+          const current = connections.get(key);
+          const unavailable = { profileId, kind, limits: [] };
+          if (!current) return unavailable;
+          try {
+            // Only use a connection whose startup promise has already settled.
+            const connection = await Promise.race([current, undefined]);
+            if (!connection || connection.closing || !connection.isCurrent()) return unavailable;
+            const limits = await connection.harness.readRateLimits();
+            if (connections.get(key) !== current || connection.closing || !connection.isCurrent())
+              return unavailable;
+            return { profileId, kind, limits };
+          } catch {
+            // One unavailable provider must not hide other runtimes' balances.
+            return unavailable;
+          }
+        }),
+      );
     },
     async computerUseApps(context) {
       assertDataScope(context.scope);
@@ -1072,8 +1308,7 @@ export function createRuntimeHost(
       await options.onHook?.(context, structuredClone(event));
     },
     definition: async (context, profileId, catalog) => {
-      if (profileId) authorized(context, profileId);
-      return definition(context, catalog);
+      return definition(context, catalog, profileId ? authorized(context, profileId) : undefined);
     },
     async nativeBridge(context, prepare = false) {
       assertDataScope(context.scope);

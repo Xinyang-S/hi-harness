@@ -10,17 +10,21 @@ import {
   type BackgroundBudgetSnapshot,
   type BackgroundBudgetUpdate,
   type BackgroundPause,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { SettingsFormRow } from '../settings/settings-form-row.js';
 import { SettingsTimeSelect } from '../settings/settings-time-select.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
 
-function formatBudgetReset(cycleEnd: string, timezone: string) {
+function formatBudgetReset(cycleEnd: string, timezone: string, compact = false) {
   const date = new Date(cycleEnd);
   const format = (timeZone: string) =>
-    date.toLocaleString(desktopLanguage(), { timeZone, hourCycle: 'h23' });
+    date.toLocaleString(desktopLanguage(), {
+      timeZone,
+      hourCycle: 'h23',
+      ...(compact && { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    });
   try {
     return { reset: format(timezone), timezone };
   } catch {
@@ -35,6 +39,15 @@ export function BackgroundBudgetNotice({
   onOpen?: () => void;
   pause: BackgroundPause;
 }) {
+  if (pause.reason === 'background_paused_by_user')
+    return (
+      <p className="background-budget-notice" role="status">
+        {t('budget.userPaused')}{' '}
+        <a href="#background-budget" onClick={onOpen}>
+          {t('budget.resume')}
+        </a>
+      </p>
+    );
   if (pause.reason !== 'background_budget_exhausted')
     return <FeedbackToast tone="danger">{t('budget.unavailable')}</FeedbackToast>;
   const budget = pause.budget;
@@ -84,9 +97,10 @@ export function BackgroundBudgetCard({
 }) {
   const [snapshot, setSnapshot] = useState<BackgroundBudgetSnapshot>();
   const [draftLimit, setDraftLimit] = useState<string>();
-  const [pendingReminder, setPendingReminder] = useState<boolean>();
+  const [pendingSwitch, setPendingSwitch] =
+    useState<Pick<BackgroundBudgetUpdate, 'remindersEnabled' | 'paused'>>();
   const [draftResetTime, setDraftResetTime] = useState<string>();
-  const [error, setError] = useState<'' | 'load' | 'save' | 'reminder'>('');
+  const [error, setError] = useState<'' | 'load' | 'save' | 'switch'>('');
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -127,9 +141,35 @@ export function BackgroundBudgetCard({
   const resetTime = draftResetTime ?? snapshot?.resetTime ?? '08:00';
   const resetTimeChanged = snapshot && resetTime !== snapshot.resetTime;
   const changed = limitChanged || resetTimeChanged;
-  const budgetReset = snapshot && formatBudgetReset(snapshot.cycleEnd, snapshot.timezone);
-  const format = (value: number | null) =>
-    value === null ? '—' : value.toLocaleString(desktopLanguage());
+  const language = desktopLanguage();
+  const budgetReset = snapshot && formatBudgetReset(snapshot.cycleEnd, snapshot.timezone, true);
+  const format = (value: number | null) => (value === null ? '—' : value.toLocaleString(language));
+  const compactTokens = new Intl.NumberFormat(language, { notation: 'compact' });
+  const formatLimit = (value: number) =>
+    t('budget.tokenAmount', {
+      amount: compactTokens
+        .formatToParts(value)
+        .map(({ type, value: part }) =>
+          language === 'zh-CN' && type === 'compact' ? ' ' + part : part,
+        )
+        .join(''),
+    });
+  const percentage = new Intl.NumberFormat(language, {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  });
+  const ratio = snapshot?.usedRatio;
+  const ratioLabel =
+    ratio == null
+      ? undefined
+      : ratio > 0 && ratio < 0.001
+        ? '< ' + percentage.format(0.001)
+        : percentage.format(ratio);
+  const statusLevel = snapshot?.pausedByUser
+    ? 'userPaused'
+    : snapshot?.allowed
+      ? snapshot.mergeLevel
+      : 'exhausted';
   async function submit() {
     if (savingRef.current || !changed) return;
     savingRef.current = true;
@@ -158,42 +198,48 @@ export function BackgroundBudgetCard({
       setSaving(false);
     }
   }
-  async function changeReminder(remindersEnabled: boolean) {
+  async function changeSwitch(change: Pick<BackgroundBudgetUpdate, 'remindersEnabled' | 'paused'>) {
     const request = ++generation.current;
     savingRef.current = true;
-    setPendingReminder(remindersEnabled);
+    setPendingSwitch(change);
     setError('');
     setSaved(false);
     try {
-      const value = await writeBudget(save, { remindersEnabled });
+      const value = await writeBudget(save, change);
       if (request === generation.current) setSnapshot(value);
     } catch {
       if (request === generation.current) {
         // A lost response can follow a committed update. Read back before offering another edit.
         setSnapshot(undefined);
-        setError('reminder');
+        setError('switch');
         setRefresh((v) => v + 1);
       }
     } finally {
       if (request === generation.current) {
         savingRef.current = false;
-        setPendingReminder(undefined);
+        setPendingSwitch(undefined);
       }
     }
   }
   return (
-    <section className="background-budget-card" aria-labelledby="background-budget-title">
-      <div className="usage-section-heading">
+    <section className="background-budget-panel" aria-labelledby="background-budget-title">
+      <div className="usage-section-heading budget-heading">
         <h3 id="background-budget-title">{t('budget.title')}</h3>
-        <IconButton
-          icon="refresh"
-          label={t('budget.refresh')}
-          disabled={saving || pendingReminder !== undefined}
-          onClick={() => setRefresh((v) => v + 1)}
-        />
+        <div className="budget-heading-actions">
+          {snapshot && (
+            <span className={`budget-level budget-level-${statusLevel}`}>
+              {t(`budget.level.${statusLevel}`)}
+            </span>
+          )}
+          <IconButton
+            icon="refresh"
+            label={t('budget.refresh')}
+            disabled={saving || pendingSwitch !== undefined}
+            onClick={() => setRefresh((v) => v + 1)}
+          />
+        </div>
       </div>
-      <p className="usage-note">{t('budget.scope')}</p>
-      {error === 'reminder' && snapshot && (
+      {error === 'switch' && snapshot && (
         <FeedbackToast tone="danger">{t('settings.output.changeUnconfirmed')}</FeedbackToast>
       )}
       {(error === 'load' || error === 'save') && (
@@ -212,52 +258,61 @@ export function BackgroundBudgetCard({
       {!snapshot && error !== 'load' && <p role="status">{t('budget.loading')}</p>}
       {snapshot && budgetReset && (
         <>
-          <div className="budget-totals">
-            <div>
-              {t('budget.used')}
-              <strong data-testid="budget-used">{format(snapshot.usedTokens)}</strong>
-            </div>
-            {snapshot.limit !== null && (
-              <div>
-                {t('budget.remaining')}
-                <strong>{format(snapshot.remainingTokens)}</strong>
-              </div>
-            )}
+          <div className="budget-total">
+            <strong data-testid="budget-used">{format(snapshot.usedTokens)}</strong>
+            <span>
+              {snapshot.limit === null
+                ? t('budget.unlimitedUnit')
+                : '/ ' + formatLimit(snapshot.limit)}
+            </span>
           </div>
-          {snapshot.limit !== null && snapshot.usedRatio !== null && (
+          {snapshot.limit !== null && ratio != null && (
             <div className="budget-progress">
               <progress
                 aria-label={t('budget.progress')}
+                aria-valuetext={ratioLabel}
                 max={1}
-                value={Math.min(1, snapshot.usedRatio)}
-              />{' '}
-              <span>{(snapshot.usedRatio * 100).toFixed(1)}%</span>
+                value={Math.min(1, ratio)}
+              />
+              <span>{ratioLabel}</span>
             </div>
           )}
-          <dl className="budget-details">
-            <div>
-              <dt>{t('budget.currentLevel')}</dt>
-              <dd>
-                <span
-                  className={`budget-level budget-level-${snapshot.allowed ? snapshot.mergeLevel : 'exhausted'}`}
-                >
-                  {t(`budget.level.${snapshot.allowed ? snapshot.mergeLevel : 'exhausted'}`)}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>{t('budget.reset')}</dt>
-              <dd>
-                <time dateTime={snapshot.cycleEnd}>{budgetReset.reset}</time> ·{' '}
-                {budgetReset.timezone}
-              </dd>
-            </div>
-          </dl>
+          <p className="budget-reset">
+            <span>{t('budget.reset')}</span>
+            <time dateTime={snapshot.cycleEnd}>{budgetReset.reset}</time>
+            <span>
+              {t('budget.resetTimezone', {
+                timezone:
+                  budgetReset.timezone === Intl.DateTimeFormat().resolvedOptions().timeZone
+                    ? t('budget.localTime')
+                    : budgetReset.timezone,
+              })}
+            </span>
+          </p>
           {snapshot.pendingTimezone && (
             <p className="usage-note">
               {t('budget.pendingTimezone', { timezone: snapshot.pendingTimezone })}
             </p>
           )}
+          <p className="usage-note budget-scope">{t('budget.scope')}</p>
+          <SettingsFormRow
+            className="budget-setting-row"
+            label={t('budget.pauseAll')}
+            labelId="budget-pause-label"
+            description={<span id="budget-pause-help">{t('budget.pauseAllHelp')}</span>}
+            action={
+              <UiSwitch
+                as="input"
+                id="budget-pause"
+                aria-labelledby="budget-pause-label"
+                aria-describedby="budget-pause-help"
+                checked={pendingSwitch?.paused ?? snapshot.pausedByUser}
+                disabled={saving || pendingSwitch !== undefined}
+                onChange={(e) => void changeSwitch({ paused: e.target.checked })}
+              />
+            }
+          />
+          <h3 className="budget-settings-heading">{t('budget.settings')}</h3>
           <form
             className="budget-form"
             onSubmit={(event) => {
@@ -269,11 +324,9 @@ export function BackgroundBudgetCard({
               className="budget-setting-row"
               label={t('budget.limit')}
               labelId="budget-limit-label"
-              description={<span id="budget-limit-help">{t('budget.limitHelp')}</span>}
               action={
                 <Select
                   aria-labelledby="budget-limit-label"
-                  aria-describedby="budget-limit-help"
                   className="budget-limit-select"
                   variant="secondary"
                   isDisabled={saving}
@@ -288,7 +341,11 @@ export function BackgroundBudgetCard({
                   }}
                 >
                   <Select.Trigger ref={limitTrigger}>
-                    <Select.Value />
+                    <Select.Value>
+                      {() =>
+                        limit === 'unlimited' ? t('budget.unlimited') : formatLimit(Number(limit))
+                      }
+                    </Select.Value>
                     <Select.Indicator />
                   </Select.Trigger>
                   <Select.Popover
@@ -303,7 +360,7 @@ export function BackgroundBudgetCard({
                     <ListBox>
                       {backgroundBudgetLimits.map((value) => (
                         <ListBox.Item key={value} id={String(value)}>
-                          {format(value)} Token
+                          {t('budget.tokenAmount', { amount: format(value) })}
                         </ListBox.Item>
                       ))}
                       <ListBox.Item id="unlimited">{t('budget.unlimited')}</ListBox.Item>
@@ -315,13 +372,11 @@ export function BackgroundBudgetCard({
             <SettingsFormRow
               className="budget-setting-row"
               label={t('budget.resetTime')}
-              description={<span id="budget-reset-help">{t('budget.resetHelp')}</span>}
               action={
                 <I18nProvider locale={desktopLanguage()}>
                   <SettingsTimeSelect
                     hideLabel
                     label={t('budget.resetTime')}
-                    descriptionId="budget-reset-help"
                     hour={Number(resetTime.slice(0, 2))}
                     minute={Number(resetTime.slice(3, 5))}
                     disabled={saving}
@@ -336,10 +391,11 @@ export function BackgroundBudgetCard({
             />
             {changed && (
               <div className="budget-form-actions">
+                <p className="usage-note">{t('budget.editHelp')}</p>
                 <button
                   type="submit"
                   className="pill primary"
-                  disabled={saving || pendingReminder !== undefined}
+                  disabled={saving || pendingSwitch !== undefined}
                 >
                   {saving ? t('budget.saving') : t('budget.save')}
                 </button>
@@ -358,28 +414,43 @@ export function BackgroundBudgetCard({
                 id="budget-reminders"
                 aria-labelledby="budget-reminders-label"
                 aria-describedby="budget-reminders-help"
-                checked={pendingReminder ?? snapshot.remindersEnabled}
-                disabled={saving}
-                onChange={(e) => void changeReminder(e.target.checked)}
+                checked={pendingSwitch?.remindersEnabled ?? snapshot.remindersEnabled}
+                disabled={saving || pendingSwitch !== undefined}
+                onChange={(e) => void changeSwitch({ remindersEnabled: e.target.checked })}
               />
             }
           />
-          <div className="budget-coverage">
-            {(['user', 'background', 'unknown'] as const).map((source) => (
-              <div key={source}>
-                <strong>{t(`budget.source.${source}`)}</strong>
-                <span>{format(snapshot.usage[source].totalTokens)} Token</span>
-                <small>
-                  {t('budget.coverage', {
-                    known: snapshot.usage[source].usageCalls,
-                    total: snapshot.usage[source].calls,
-                  })}
-                </small>
-              </div>
-            ))}
-          </div>
-          <p className="usage-note">{t('budget.accounting')}</p>
-          <p className="usage-note">{t('budget.boundary')}</p>
+          <details className="ui-disclosure budget-breakdown">
+            <summary>{t('budget.viewBreakdown')}</summary>
+            {snapshot.limit !== null && (
+              <p className="budget-balance">
+                {t('budget.balance', {
+                  remaining: format(snapshot.remainingTokens),
+                  limit: format(snapshot.limit),
+                })}
+              </p>
+            )}
+            <div className="budget-coverage">
+              {(['user', 'background', 'unknown'] as const).map((source) => (
+                <div key={source}>
+                  <strong>{t(`budget.source.${source}`)}</strong>
+                  <span>
+                    {t('budget.tokenAmount', {
+                      amount: format(snapshot.usage[source].totalTokens),
+                    })}
+                  </span>
+                  <small>
+                    {t('budget.coverage', {
+                      known: snapshot.usage[source].usageCalls,
+                      total: snapshot.usage[source].calls,
+                    })}
+                  </small>
+                </div>
+              ))}
+            </div>
+            <p className="usage-note">{t('budget.accounting')}</p>
+            <p className="usage-note">{t('budget.boundary')}</p>
+          </details>
         </>
       )}
     </section>

@@ -1,14 +1,17 @@
-import { withModelUsageSource } from '@hh/model-usage';
+import { withModelUsageSource } from '@hi-harness/model-usage';
+import { isPrivateTempDirectoryError } from '@hi-harness/fs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   ApplicationError,
   assertDataScope,
   ChannelError,
-  channelChangeSchema,
+  channelIdentitySchema,
+  channelSettingsChangeSchema,
   channelDiscoverySchema,
   type JsonValue,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
+import { createHostStorageHandler, hostStoragePath } from './host-storage.js';
 import { routeRuntime } from './runtime-routes.js';
 import { routeMemoryStore } from './memory-routes.js';
 import type { GatewayServices } from './ports.js';
@@ -16,11 +19,28 @@ import { requestContext, type GatewayRequest } from './nest-context.js';
 import { featureRouteTemplate } from './route-template.js';
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
-export function createApplicationHandler(services: GatewayServices) {
+export function createApplicationHandler(
+  services: GatewayServices,
+  origin: () => string,
+  options?: { directAccess?: boolean },
+) {
   if (!services.authenticate && (!services.token || services.token.length < 32))
     throw new Error('Gateway token must contain at least 32 characters');
   const token = digest(`Bearer ${services.token}`);
+  const hostStorage = services.hostStorage
+    ? createHostStorageHandler(services.hostStorage)
+    : undefined;
   return async (request: GatewayRequest, response: ServerResponse): Promise<void> => {
+    if ((request.url ?? '').split('?', 1)[0] === hostStoragePath) {
+      if (hostStorage) {
+        request.routeTemplate = hostStoragePath;
+        await hostStorage(request, response);
+      } else {
+        response.writeHead(404, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ error: 'not_found' }));
+      }
+      return;
+    }
     const template = featureRouteTemplate(
       request.method ?? '',
       new URL(request.url ?? '/', 'http://localhost').pathname,
@@ -38,15 +58,6 @@ export function createApplicationHandler(services: GatewayServices) {
       response.writeHead(status);
       response.end(JSON.stringify(value));
     };
-    // Desktop WebView calls the native bridge; browser pages never receive this bearer token.
-    if (
-      !services.authenticate &&
-      (request.headers.origin ||
-        !timingSafeEqual(token, digest(request.headers.authorization ?? '')))
-    ) {
-      send(401, { error: 'unauthenticated' });
-      return;
-    }
     const host = request.headers.host;
     if (!host) {
       send(400, { error: 'invalid_host' });
@@ -54,6 +65,28 @@ export function createApplicationHandler(services: GatewayServices) {
     }
     try {
       const url = new URL(request.url ?? '/', `http://${host}`);
+      // A receiving URL authorizes only this POST. Never promote it to a session.
+      const ingress =
+        request.method === 'POST' &&
+        /^\/v1\/connections\/([a-zA-Z0-9_-]+)\/ingest$/.exec(url.pathname);
+      if (ingress && url.searchParams.has('key')) {
+        if (!services.channels || !services.events || request.headers.origin)
+          throw new ChannelError('unauthorized');
+        const id = ingress[1]!;
+        const owner = services.channels.resolveIngress(id, url.searchParams.get('key')!);
+        request.context = requestContext(owner, request.requestId);
+        send(200, await services.channels.receive(request.context, id, await body(request)));
+        return;
+      }
+      // Desktop WebView calls the native bridge; browser pages never receive this bearer token.
+      if (
+        !services.authenticate &&
+        (request.headers.origin ||
+          !timingSafeEqual(token, digest(request.headers.authorization ?? '')))
+      ) {
+        send(401, { error: 'unauthenticated' });
+        return;
+      }
       let identity = services.context;
       const auth = request.headers.authorization;
       if (services.authenticate) {
@@ -158,7 +191,7 @@ export function createApplicationHandler(services: GatewayServices) {
           request.method === 'POST'
             ? await services.backgroundBudget.update(
                 context,
-                (await body(request)) as import('@hh/contracts').BackgroundBudgetUpdate,
+                (await body(request)) as import('@hi-harness/contracts').BackgroundBudgetUpdate,
               )
             : await services.backgroundBudget.snapshot(context),
         );
@@ -195,7 +228,7 @@ export function createApplicationHandler(services: GatewayServices) {
               ? {
                   source: url.searchParams.get(
                     'source',
-                  ) as import('@hh/contracts').ModelUsageSource,
+                  ) as import('@hi-harness/contracts').ModelUsageSource,
                 }
               : {}),
           }),
@@ -296,7 +329,21 @@ export function createApplicationHandler(services: GatewayServices) {
         )
       )
         return;
-      if (await routeRuntime(services, context, url, request, response, body)) return;
+      if (
+        await routeRuntime(services, context, url, request, response, body, {
+          directAccess: Boolean(options?.directAccess || request.deviceSession),
+        })
+      )
+        return;
+      // The direct listener can list the account's Activity without managing channels.
+      if (services.events && request.method === 'GET' && url.pathname === '/v1/events') {
+        const limit = Number(url.searchParams.get('limit') ?? 50);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 200)
+          throw new ChannelError('invalid_input');
+        const cursor = url.searchParams.get('cursor');
+        send(200, await services.events.list(context, { limit, ...(cursor ? { cursor } : {}) }));
+        return;
+      }
       if (!services.channels || !services.events) {
         send(404, { error: 'not_found' });
         return;
@@ -317,16 +364,35 @@ export function createApplicationHandler(services: GatewayServices) {
         const search = url.searchParams.get('search') ?? '';
         const category = url.searchParams.get('category') ?? '';
         const cursor = url.searchParams.get('cursor') ?? '';
-        if (search.length > 256 || category.length > 256 || cursor.length > 8192)
+        const logos = url.searchParams.get('logos');
+        if (
+          search.length > 256 ||
+          category.length > 256 ||
+          cursor.length > 8192 ||
+          (logos !== null && logos !== 'deferred')
+        )
           throw new ChannelError('invalid_input');
         send(
           200,
           await services.channels.applications(context, {
+            ...(logos ? { logos } : {}),
             search,
             category,
             ...(cursor ? { cursor } : {}),
           }),
         );
+        return;
+      }
+      if (
+        template === '/v1/channel-applications/:pluginId/logos/:key' &&
+        request.method === 'GET'
+      ) {
+        const match =
+          /^\/v1\/channel-applications\/([a-z][a-z0-9-]{0,63})\/logos\/([a-f0-9]{64})$/.exec(
+            url.pathname,
+          );
+        if (!match) throw new ChannelError('invalid_input');
+        send(200, { logo: await services.channels.applicationLogo(context, match[1]!, match[2]!) });
         return;
       }
       if (url.pathname === '/v1/connections' && request.method === 'POST') {
@@ -342,7 +408,14 @@ export function createApplicationHandler(services: GatewayServices) {
           value.applicationId.length > 256
         )
           throw new ChannelError('invalid_input');
-        send(201, await services.channels.add(context, value.pluginId, value.applicationId));
+        const identity = channelIdentitySchema
+          .optional()
+          .safeParse('identity' in value ? value.identity : undefined);
+        if (!identity.success) throw new ChannelError('invalid_input');
+        send(
+          201,
+          await services.channels.add(context, value.pluginId, value.applicationId, identity.data),
+        );
         return;
       }
       if (
@@ -362,7 +435,7 @@ export function createApplicationHandler(services: GatewayServices) {
           return;
         }
         if (request.method === 'POST') {
-          const result = channelChangeSchema.safeParse(await body(request));
+          const result = channelSettingsChangeSchema.safeParse(await body(request));
           if (!result.success) throw new ChannelError('invalid_input');
           await services.channels.configure(context, parts[2]!, result.data);
           send(200, {});
@@ -408,6 +481,14 @@ export function createApplicationHandler(services: GatewayServices) {
             await services.channels.sync(context, id);
             send(200, { status: 'synced' });
             return;
+          case 'ingest-url': {
+            const secret = services.channels.ingressKey(context, id);
+            const endpoint = new URL('/v1/connections/' + id + '/ingest', origin());
+            endpoint.searchParams.set('key', secret);
+            response.setHeader('Cache-Control', 'no-store');
+            send(200, { url: endpoint.href });
+            return;
+          }
           case 'ingest':
             send(200, await services.channels.receive(context, id, await body(request)));
             return;
@@ -439,14 +520,6 @@ export function createApplicationHandler(services: GatewayServices) {
             ? services.authorization.status(context, parts[2]!)
             : services.channels.authorizationStatus(context, parts[2]!)),
         });
-        return;
-      }
-      if (request.method === 'GET' && url.pathname === '/v1/events') {
-        const limit = Number(url.searchParams.get('limit') ?? 50);
-        if (!Number.isInteger(limit) || limit < 1 || limit > 200)
-          throw new ChannelError('invalid_input');
-        const cursor = url.searchParams.get('cursor');
-        send(200, await services.events.list(context, { limit, ...(cursor ? { cursor } : {}) }));
         return;
       }
       // The decided events behind one Run trigger, so the Run can show what it received.
@@ -503,7 +576,9 @@ export function createApplicationHandler(services: GatewayServices) {
       const code =
         error instanceof ChannelError || error instanceof ApplicationError
           ? error.code
-          : 'unavailable';
+          : isPrivateTempDirectoryError(error)
+            ? error.code
+            : 'unavailable';
       send(
         code === 'invalid_input' || code === 'invalid_request'
           ? 400
@@ -513,13 +588,19 @@ export function createApplicationHandler(services: GatewayServices) {
               ? 404
               : code === 'forbidden'
                 ? 403
-                : code === 'rate_limited' && template === '/v1/diagnostics/reports'
+                : code === 'rate_limited' &&
+                    (template === '/v1/diagnostics/reports' ||
+                      template === '/v1/chat/attachments' ||
+                      template === '/v1/attachments')
                   ? 429
                   : code === 'too_large'
                     ? 413
                     : code === 'unavailable' ||
                         code === 'unknown_outcome' ||
-                        code === 'cli_install_failed'
+                        code === 'cli_install_failed' ||
+                        code === 'harness_cli_missing' ||
+                        code === 'harness_startup_failed' ||
+                        code === 'temp_dir_unavailable'
                       ? 503
                       : 409,
         { error: code },

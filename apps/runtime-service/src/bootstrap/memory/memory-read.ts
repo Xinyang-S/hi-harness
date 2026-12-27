@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { ToolService } from '@hh/tools';
+import type { ToolService } from '@hi-harness/tools';
 import { z } from 'zod';
 import {
   ApplicationError,
@@ -9,24 +9,31 @@ import {
   type JsonValue,
   type MemoryRecallItem,
   type RequestContext,
-} from '@hh/contracts';
-import type { ConversationService } from '@hh/conversations';
-import type { EventService } from '@hh/events';
-import { canonical } from '@hh/harness-adapter';
-import type { MemoryService } from '@hh/memory';
+} from '@hi-harness/contracts';
+import type { ConversationService } from '@hi-harness/conversations';
+import type { EventService } from '@hi-harness/events';
+import { canonical } from '@hi-harness/harness-adapter';
+import type { MemoryService } from '@hi-harness/memory';
 import {
   generatedMemoryIdPrefix,
   type MemoryGenerationProjection,
   type MemoryRecord,
   type MemoryService as GeneratedMemoryService,
-} from '@hh/memory/generation';
-import type { SqliteStorageHandle } from '@hh/storage';
+} from '@hi-harness/memory/generation';
+import type { PlannedMemoryStore, SqliteStorageHandle } from '@hi-harness/storage';
+import { centerExcerpt } from './memory-context.js';
+import { memoryGetDescription } from './memory-get-description.js';
+import { createOriginalReads } from './original-context.js';
+import { normalizeMemoryTag, type RecalledMemoryTags } from './recalled-tags.js';
 import type { RuntimeServiceDependencies } from '../../api.js';
 
 const input = z.strictObject({
-  path: z.string().min(1).max(512),
+  path: z.string().min(1).max(512).optional(),
+  ids: z.array(z.string().min(1).max(512)).min(1).max(8).optional(),
   from: z.number().int().positive().default(1),
   lines: z.number().int().min(1).max(120).default(120),
+  includeEvidence: z.boolean().optional(),
+  query: z.string().trim().min(1).max(1024).optional(),
 });
 const searchInput = z.strictObject({
   query: z.string().trim().min(1).max(4096),
@@ -36,14 +43,17 @@ const searchInput = z.strictObject({
     .describe('Current authorized source locator, as required by the distribution.'),
 });
 
+const originalInput = searchInput.pick({ query: true });
+
 const verifiedSourceIdentity = z
   .record(z.string(), z.json())
   .refine((value) => Object.keys(value).length > 0);
 
 export interface LocalMemoryReader {
+  originalNeighbors?: PlannedMemoryStore['originalNeighbors'];
   store: Pick<MemoryService, 'get' | 'recall'>;
   projection: Pick<MemoryGenerationProjection, 'filterForConversation'>;
-  generated: Pick<GeneratedMemoryService, 'get'>;
+  generated: Pick<GeneratedMemoryService, 'get' | 'search'>;
 }
 
 /** What one memory_search_local call handed to a Goal run for history insight dedupe. */
@@ -174,8 +184,8 @@ async function triggeringEvents(
  * The original sources behind a generated memory: where to reopen a captured chat or event, and
  * the user's own wording when they told the PA directly. The Store item only names the first one.
  */
-function memoryEvidence(record: MemoryRecord): JsonValue[] {
-  return record.evidence.slice(0, 3).flatMap(({ sourceId, quote }) => {
+function memoryEvidence(record: MemoryRecord, maxItems = 3): JsonValue[] {
+  return record.evidence.slice(0, maxItems).flatMap(({ sourceId, quote }) => {
     const source = record.sources.find((item) => item.sourceId === sourceId);
     if (!source) return [];
     return [
@@ -196,6 +206,95 @@ function memoryEvidence(record: MemoryRecord): JsonValue[] {
       },
     ];
   });
+}
+
+async function resolveEvidenceOriginalChunks(
+  context: RequestContext,
+  reader: LocalMemoryReader,
+  conversation: Awaited<ReturnType<ConversationService['get']>> | undefined,
+  records: readonly MemoryRecord[],
+  query: string | undefined,
+): Promise<JsonValue[]> {
+  const trimmedQuery = query?.trim();
+  if (!trimmedQuery || !records.length) return [];
+  if (!conversation || (conversation.purpose ?? 'main') !== 'main' || conversation.goalId) {
+    return [];
+  }
+  const conversationIds = new Set<string>();
+  const sourceIds = new Set<string>();
+  const unlinkedSourceIds = new Set<string>();
+  for (const record of records) {
+    for (const { sourceId } of record.evidence) {
+      const trimmed = sourceId.trim();
+      if (!trimmed) continue;
+      sourceIds.add(trimmed);
+      const colonIdx = trimmed.indexOf(':');
+      const prefix = colonIdx > 0 ? trimmed.slice(0, colonIdx) : '';
+      const sessionFallback =
+        prefix && prefix !== 'event' && prefix !== 'message' ? prefix : undefined;
+      if (sessionFallback) sourceIds.add(sessionFallback);
+      const matchedSource = record.sources.find((item) => item.sourceId === sourceId);
+      if (matchedSource?.conversationId) {
+        conversationIds.add(matchedSource.conversationId);
+      } else {
+        unlinkedSourceIds.add(trimmed);
+        if (sessionFallback) unlinkedSourceIds.add(sessionFallback);
+      }
+    }
+  }
+  if (!conversationIds.size && !sourceIds.size) return [];
+
+  const runScopedRecall = async (filter: {
+    sourceIds?: readonly string[];
+    conversationIds?: readonly string[];
+  }) => {
+    const result = await reader.store
+      .recall(context, {
+        query: trimmedQuery,
+        filter: { sourceKinds: ['original'], ...filter },
+        mode: 'hybrid',
+        includeGraph: false,
+        topK: 5,
+        rerank: false,
+        maxContentChars: 1200,
+      })
+      .catch(() => null);
+    if (!result?.items.length) return [];
+    return reader.projection.filterForConversation(context, result.items, conversation);
+  };
+
+  const hits: MemoryRecallItem[] = [];
+  if (conversationIds.size) {
+    hits.push(...(await runScopedRecall({ conversationIds: [...conversationIds].slice(0, 64) })));
+  }
+  if (unlinkedSourceIds.size) {
+    hits.push(...(await runScopedRecall({ sourceIds: [...unlinkedSourceIds].slice(0, 64) })));
+  } else if (!hits.length && sourceIds.size) {
+    hits.push(...(await runScopedRecall({ sourceIds: [...sourceIds].slice(0, 64) })));
+  }
+
+  const chunks: JsonValue[] = [];
+  const seen = new Set<string>();
+  let totalBytes = 0;
+  for (const item of hits) {
+    if (item.source.kind !== 'original') continue;
+    const dedupeKey = `${item.memoryId}:${item.sourceSpan.start}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    const content = centerExcerpt(item.content, trimmedQuery, 900);
+    const contentBytes = Buffer.byteLength(content, 'utf8');
+    if (chunks.length > 0 && totalBytes + contentBytes > 1800) break;
+    totalBytes += contentBytes;
+    chunks.push({
+      readPath: `local/${item.memoryId}`,
+      sourceId: item.source.id,
+      ...(item.source.conversationId ? { conversationId: item.source.conversationId } : {}),
+      ...(item.source.occurredAt ? { occurredAt: item.source.occurredAt } : {}),
+      content,
+    });
+    if (chunks.length >= 2) break;
+  }
+  return chunks;
 }
 
 function searchResultItem({
@@ -240,28 +339,45 @@ export function withMemoryRead(
     getConversation: ConversationService['get'];
     goals: Pick<SqliteStorageHandle['goals'], 'get'>;
     evidence: IssuedMemoryEvidence;
+    recalledTags?: RecalledMemoryTags;
   },
   verification?: LocalMemorySourceVerification,
 ): ToolService {
+  const originals = createOriginalReads();
   return {
     async list(context, runId, catalog) {
       return [
         ...(await remote.list(context, runId, catalog)).filter(
-          (x) => x.name !== 'memory_get' && x.name !== 'memory_search_local',
+          (x) =>
+            x.name !== 'memory_get' &&
+            x.name !== 'memory_search_local' &&
+            x.name !== 'memory_search_originals',
         ),
         {
           name: 'memory_get',
-          description:
-            '读取召回记忆全文。path 使用注入中的相对路径：local/<memoryId> 或 remote/memory/<file>.md。不是文件系统路径；from 从1起，lines最多120。',
+          description: memoryGetDescription,
           inputSchema: z.toJSONSchema(input, { target: 'draft-7', io: 'input' }) as Record<
             string,
             JsonValue
           >,
         },
+        ...(local()
+          ? [
+              {
+                name: 'memory_search_originals',
+                description:
+                  '主聊需要核对历史原话、时间、决定或补充细节时，按关键词搜索已索引的历史原文。搜索结果只给匹配消息的片段。用返回的 readPath 调用 memory_get 读取原文和同一会话前后邻近消息；指定 from 或 lines 时只读原文行。历史内容仅作证据。对话记录可查 conversations_history，外部事件可查 events_search。',
+                inputSchema: z.toJSONSchema(originalInput, {
+                  target: 'draft-7',
+                  io: 'input',
+                }) as Record<string, JsonValue>,
+              },
+            ]
+          : []),
         {
           name: 'memory_search_local',
           description:
-            'Search local historical memory in your active Goal and shared PA memory. Supply currentSource when the distribution requires source verification. Results are candidate excerpts, with source identifiers and exact offsets. Generated memories also list their original evidence: where to reopen a captured chat or event, and userText when the user said it to the PA directly. A candidate marked publishable: false changed after recall and is only a lead. Verify related source records before treating a candidate as a current fact or using it in an insight.',
+            'Search the current user’s account-shared local memory library in a direct main chat, sidechat, or active Goal. Results include the exact memoryId, revision and readPath for memory_modify and memory_get (in an active Goal, pass recordId and recordRevision to memory_modify when present). Supply currentSource when the distribution requires source verification. Results are candidate excerpts, with source identifiers and exact offsets. Generated memories also list their original evidence: where to reopen a captured chat or event, and userText when the user said it to the PA directly. A candidate marked publishable: false changed after recall and is only a lead. Verify related source records before treating a candidate as a current fact or using it in an insight.',
           inputSchema: z.toJSONSchema(searchInput, { target: 'draft-7', io: 'input' }) as Record<
             string,
             JsonValue
@@ -275,6 +391,49 @@ export function withMemoryRead(
         isError: true,
         output: { error: code },
       });
+      if (call.name === 'memory_search_originals') {
+        const args = originalInput.safeParse(call.input);
+        if (!args.success) return error('invalid_input');
+        if (!call.origin) return error('managed_run_required');
+        const reader = local();
+        if (!reader) return error('local_memory_unavailable');
+        try {
+          const conversation = await goalScope.getConversation(context, call.origin.conversationId);
+          if ((conversation.purpose ?? 'main') !== 'main' || conversation.goalId)
+            return error('main_required');
+          const result = await reader.store.recall(context, {
+            query: args.data.query,
+            filter: { sourceKinds: ['original'] },
+            mode: 'hybrid',
+            includeGraph: false,
+            topK: 5,
+            rerank: false,
+            maxContentChars: 4000,
+          });
+          const visible = await reader.projection.filterForConversation(
+            context,
+            result.items,
+            conversation,
+          );
+          const items = originals.search(
+            context,
+            call.origin.conversationId,
+            call.runId,
+            args.data.query,
+            visible,
+            result.partial,
+            searchResultItem,
+          );
+          return {
+            callId: call.callId,
+            isError: false,
+            output: { partial: result.partial, items },
+          };
+        } catch (e) {
+          if (e instanceof ApplicationError) return error(e.code);
+          throw e;
+        }
+      }
       if (call.name === 'memory_search_local') {
         const args = searchInput.safeParse(call.input);
         if (!args.success) return error('invalid_input');
@@ -282,6 +441,31 @@ export function withMemoryRead(
         if (!origin) return error('managed_run_required');
         try {
           const conversation = await goalScope.getConversation(context, origin.conversationId);
+          if (conversation.purpose !== 'goal' && origin.trigger?.kind === 'human') {
+            if (args.data.currentSource !== undefined) return error('invalid_input');
+            const library = local()?.generated;
+            if (!library) return error('local_memory_unavailable');
+            const { items, total } = await library.search(context, {
+              text: args.data.query,
+              limit: historyRecallTopK,
+            });
+            return {
+              callId: call.callId,
+              isError: false,
+              output: {
+                source: 'local',
+                partial: total > items.length,
+                items: items.map(({ memoryId, revision, title, content, type }) => ({
+                  memoryId,
+                  revision,
+                  title,
+                  type,
+                  content: Array.from(content).slice(0, 800).join(''),
+                  readPath: `local/${generatedMemoryIdPrefix}${memoryId}`,
+                })),
+              },
+            };
+          }
           if (conversation.purpose !== 'goal' || !conversation.goalId)
             return error('active_goal_required');
           const goal = await goalScope.goals.get(context.scope, conversation.goalId);
@@ -338,7 +522,6 @@ export function withMemoryRead(
           if (!reader) return error('local_memory_unavailable');
           const result = await reader.store.recall(context, {
             query: args.data.query,
-            goalId: goal.goalId,
             mode: 'hybrid',
             topK: historyRecallTopK,
             rerank: false,
@@ -353,15 +536,35 @@ export function withMemoryRead(
           const visibleChunks = new Set(visible.map((item) => item.chunkId));
           const found = result.items.filter((item) => visibleChunks.has(item.chunkId));
           const history = new Map<string, number | undefined>();
+          const docCache = new Map<string, string | undefined>();
           const items = await Promise.all(
             found.map(async (item) => {
-              const output = searchResultItem(item);
+              let fromLine = 1;
+              if (item.sourceSpan.start > 0) {
+                let docContent = docCache.get(item.memoryId);
+                if (!docCache.has(item.memoryId)) {
+                  const full =
+                    typeof reader.store.get === 'function'
+                      ? await reader.store.get(context, item.memoryId).catch(() => null)
+                      : null;
+                  docContent = full && 'content' in full ? full.content : undefined;
+                  docCache.set(item.memoryId, docContent);
+                }
+                if (docContent) {
+                  fromLine = docContent.slice(0, item.sourceSpan.start).split(/\r?\n/).length;
+                }
+              }
+              const output = {
+                ...searchResultItem(item),
+                ...(fromLine > 1 ? { fromLine } : {}),
+              };
               if (!item.memoryId.startsWith(generatedMemoryIdPrefix)) {
                 history.set(item.memoryId, undefined);
                 return output;
               }
+              const rawMemoryId = item.memoryId.slice(generatedMemoryIdPrefix.length);
               const record = await reader.generated
-                .get(context, item.memoryId.slice(generatedMemoryIdPrefix.length))
+                .get(context, rawMemoryId)
                 .catch((e: unknown) => {
                   if (e instanceof ApplicationError && e.code === 'not_found') return undefined;
                   throw e;
@@ -370,7 +573,12 @@ export function withMemoryRead(
               if (!record || String(record.revision) !== item.source.version)
                 return { ...output, publishable: false };
               history.set(item.memoryId, record.revision);
-              return { ...output, evidence: memoryEvidence(record) };
+              return {
+                ...output,
+                recordId: record.memoryId ?? rawMemoryId,
+                recordRevision: record.revision,
+                evidence: memoryEvidence(record),
+              };
             }),
           );
           goalScope.evidence.issue(context, goal.goalId, call.runId, {
@@ -396,39 +604,219 @@ export function withMemoryRead(
       if (call.name !== 'memory_get') return remote.invoke(context, call);
       const args = input.safeParse(call.input);
       if (!args.success) return error('invalid_input');
-      const { path, from, lines } = args.data;
+      const { path: rawPath, ids, from, lines, includeEvidence, query } = args.data;
+      if (!rawPath && !ids?.length) return error('invalid_input');
+      const origin = call.origin;
+
+      const resolveRef = (ref: string): { tag?: string; path: string; query?: string } | null => {
+        const tag = normalizeMemoryTag(ref);
+        if (!tag) return { path: ref };
+        if (!origin || !goalScope.recalledTags) return null;
+        const resolved = goalScope.recalledTags.resolve(context, origin.conversationId, tag);
+        return resolved ?? null;
+      };
+
+      if (ids?.length) {
+        const reader = local();
+        let conversation: Awaited<ReturnType<ConversationService['get']>> | undefined;
+        let conversationLoaded = false;
+        const getConv = async () => {
+          if (conversationLoaded) return conversation;
+          conversationLoaded = true;
+          if (!origin) return undefined;
+          conversation = await goalScope.getConversation(context, origin.conversationId);
+          return conversation;
+        };
+        const items: JsonValue[] = [];
+        const evidenceRecords: MemoryRecord[] = [];
+        let fallbackQuery: string | undefined;
+        const seenRefs = new Set<string>();
+        try {
+          for (const rawRef of ids) {
+            const normalizedKey = normalizeMemoryTag(rawRef) ?? rawRef;
+            if (seenRefs.has(normalizedKey)) continue;
+            seenRefs.add(normalizedKey);
+            const resolved = resolveRef(rawRef);
+            if (!resolved) {
+              items.push({ id: rawRef, status: 'not_found' });
+              continue;
+            }
+            if (resolved.query && !fallbackQuery) fallbackQuery = resolved.query;
+            if (!resolved.path.startsWith('local/')) {
+              const remoteResult = await remote.invoke(context, {
+                ...call,
+                input: { path: resolved.path.replace(/^remote\//, ''), from, lines },
+              });
+              items.push({
+                id: resolved.tag ?? rawRef,
+                path: resolved.path,
+                ...(remoteResult.isError
+                  ? { status: 'error', error: remoteResult.output }
+                  : { result: remoteResult.output }),
+              });
+              continue;
+            }
+            if (!reader) return error('local_memory_unavailable');
+            const id = resolved.path.slice(6);
+            if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id)) {
+              items.push({
+                id: resolved.tag ?? rawRef,
+                path: resolved.path,
+                status: 'invalid_path',
+              });
+              continue;
+            }
+            const conv = await getConv();
+            const readLibrary =
+              id.startsWith(generatedMemoryIdPrefix) &&
+              origin?.trigger?.kind === 'human' &&
+              conv?.purpose !== 'goal';
+            const doc = readLibrary
+              ? await reader.generated
+                  .get(context, id.slice(generatedMemoryIdPrefix.length))
+                  .catch((e: unknown) => {
+                    if (e instanceof ApplicationError && e.code === 'not_found') return null;
+                    throw e;
+                  })
+              : await reader.store.get(context, id);
+            if (!doc || ('status' in doc && doc.status === 'deleted')) {
+              items.push({ id: resolved.tag ?? rawRef, path: resolved.path, status: 'not_found' });
+              continue;
+            }
+            if (readLibrary && 'evidence' in doc) {
+              evidenceRecords.push(doc);
+              items.push({
+                id: resolved.tag ?? rawRef,
+                path: resolved.path,
+                revision: doc.revision,
+                evidence: memoryEvidence(doc, 6),
+              });
+            } else {
+              items.push({
+                id: resolved.tag ?? rawRef,
+                path: resolved.path,
+                text: doc.content.slice(0, 4000),
+              });
+            }
+          }
+          const originalChunks =
+            reader && evidenceRecords.length
+              ? await resolveEvidenceOriginalChunks(
+                  context,
+                  reader,
+                  await getConv(),
+                  evidenceRecords,
+                  query ?? fallbackQuery,
+                )
+              : [];
+          return {
+            callId: call.callId,
+            isError: false,
+            output: {
+              source: 'local',
+              items,
+              ...(originalChunks.length ? { originalChunks } : {}),
+            },
+          };
+        } catch (e) {
+          if (e instanceof ApplicationError) return error(e.code);
+          throw e;
+        }
+      }
+
+      const resolvedSingle = resolveRef(rawPath!);
+      if (!resolvedSingle) {
+        return {
+          callId: call.callId,
+          isError: false,
+          output: { source: 'local', status: 'not_found', path: rawPath! },
+        };
+      }
+      const path = resolvedSingle.path;
       if (!path.startsWith('local/'))
         return remote.invoke(context, {
           ...call,
-          input: { ...args.data, path: path.replace(/^remote\//, '') },
+          input: { path: path.replace(/^remote\//, ''), from, lines },
         });
       const id = path.slice(6);
       if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id)) return error('invalid_path');
-      const store = local()?.store;
-      if (!store) return error('local_memory_unavailable');
+      const reader = local();
+      if (!reader) return error('local_memory_unavailable');
       try {
-        const doc = await store.get(context, id);
-        if (!doc || doc.status === 'deleted')
+        const conversation =
+          origin &&
+          (id.startsWith(generatedMemoryIdPrefix) ||
+            includeEvidence ||
+            resolvedSingle.tag !== undefined ||
+            query !== undefined)
+            ? await goalScope.getConversation(context, origin.conversationId)
+            : undefined;
+        const readLibrary =
+          id.startsWith(generatedMemoryIdPrefix) &&
+          origin?.trigger?.kind === 'human' &&
+          conversation?.purpose !== 'goal';
+        const doc = readLibrary
+          ? await reader.generated
+              .get(context, id.slice(generatedMemoryIdPrefix.length))
+              .catch((e: unknown) => {
+                if (e instanceof ApplicationError && e.code === 'not_found') return null;
+                throw e;
+              })
+          : await reader.store.get(context, id);
+        if (!doc || ('status' in doc && doc.status === 'deleted'))
           return {
             callId: call.callId,
             isError: false,
             output: { source: 'local', status: 'not_found', path },
           };
-        const all = doc.content.split(/\r?\n/);
+        const ranged =
+          typeof call.input === 'object' &&
+          call.input !== null &&
+          ('from' in call.input || 'lines' in call.input);
+        const content =
+          origin && !ranged && 'source' in doc && doc.source.kind === 'original' && !doc.goalId
+            ? await originals.read(
+                context,
+                origin.conversationId,
+                call.runId,
+                id,
+                doc.revision,
+                doc.content,
+                reader.originalNeighbors,
+              )
+            : doc.content;
+        const all = content.split(/\r?\n/);
         const excerpt = all.slice(from - 1, from - 1 + lines).join('\n');
-        let text = excerpt.slice(0, 12000);
+        let text = excerpt.slice(0, 18000);
         if (/[\uD800-\uDBFF]$/.test(text)) text = text.slice(0, -1);
         const returned = from > all.length ? 0 : text.split('\n').length;
+        const wantsEvidence =
+          readLibrary &&
+          'evidence' in doc &&
+          (includeEvidence === true || resolvedSingle.tag !== undefined || query !== undefined);
+        const originalChunks = wantsEvidence
+          ? await resolveEvidenceOriginalChunks(
+              context,
+              reader,
+              conversation,
+              [doc],
+              query ?? resolvedSingle.query,
+            )
+          : [];
         return {
           callId: call.callId,
           isError: false,
           output: {
             source: 'local',
+            ...(resolvedSingle.tag ? { tag: resolvedSingle.tag } : {}),
             path,
             text,
             from,
             lines: returned,
             totalLines: all.length,
+            ...(readLibrary ? { revision: doc.revision } : {}),
+            ...(wantsEvidence ? { evidence: memoryEvidence(doc, 6) } : {}),
+            ...(originalChunks.length ? { originalChunks } : {}),
             truncated: text.length < excerpt.length || from - 1 + returned < all.length,
           },
         };

@@ -5,6 +5,8 @@ import type {
   ModelUsageCall,
   ModelUsageOperation,
   ModelUsageOperationQuery,
+  PromptCapture,
+  PromptCaptureSettings,
   PromptCaptureSource,
   ModelUsageScenario,
   ModelUsageStage,
@@ -12,7 +14,7 @@ import type {
   ModelUsageTotals,
   RequestContext,
   BackgroundBudgetUsage,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 
 export interface UsageIdentity {
   id: string;
@@ -62,6 +64,18 @@ export interface ModelUsageStore {
     utcOffsetMinutes: number,
     filter?: { source?: ModelUsageSource; allAgents?: boolean },
   ): Promise<UsageAggregate[]>;
+}
+export interface PromptCaptureStore {
+  settings(context: RequestContext, enabled?: boolean): Promise<PromptCaptureSettings>;
+  record(
+    context: RequestContext,
+    observationId: string,
+    source: PromptCaptureSource,
+    content: () => Record<string, string>,
+    capturedAt?: string,
+    captureId?: string,
+  ): Promise<void>;
+  prompt(context: RequestContext, id: string): Promise<PromptCapture>;
 }
 export interface ModelUsageService extends ModelUsageReader, ModelObservationReader {
   capturePrompt(

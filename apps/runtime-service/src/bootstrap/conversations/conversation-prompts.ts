@@ -1,21 +1,21 @@
-import { observePreparation } from '@hh/observability';
+import { observePreparation } from '@hi-harness/observability';
 import {
   modelUsageSourceForTrigger,
   type BackgroundBudgetReminderStage,
   type BackgroundBudgetSnapshot,
   type ContextPack,
   type PromptMemoryRecall,
-  type RecentMessageHit,
   type RequestContext,
-} from '@hh/contracts';
-import type { ConversationContextPort } from '@hh/conversations';
-import type { PluginHost } from '@hh/plugin-sdk';
-import { compileMemoryInjection, type MemoryContextAssessor } from '../memory/memory-context.js';
-import { createPromptService } from '@hh/prompts';
-
-export interface ConversationMemoryRecall extends PromptMemoryRecall {
-  recent?: readonly RecentMessageHit[];
-}
+} from '@hi-harness/contracts';
+import type { ConversationContextPort } from '@hi-harness/conversations';
+import type { PluginHost } from '@hi-harness/plugin-sdk';
+import {
+  compileMemoryInjection,
+  memoryInjectionTopK,
+  type MemoryContextAssessor,
+} from '../memory/memory-context.js';
+import type { RecalledMemoryTags } from '../memory/recalled-tags.js';
+import { createPromptService } from '@hi-harness/prompts';
 
 type ReadBudgetPolicy = (
   context: RequestContext,
@@ -32,24 +32,112 @@ type ReadBudgetPolicy = (
   >
 >;
 
+/**
+ * Keep recalled memory and the prompt body at the front so new sessions share
+ * a stable prompt cache prefix, and place the volatile <current_time> tag
+ * after the prompt body, immediately before any trailing feedback block.
+ */
+function withCurrentTime(
+  stable: readonly (string | undefined)[],
+  feedback: string | undefined,
+  currentTime?: string,
+) {
+  return [...stable, currentTime, feedback].filter(Boolean).join('\n\n');
+}
+
 /** Apply outer-conversation recall after event material has been resolved. */
+export interface ResidentMemorySnapshot {
+  ids: readonly string[];
+  managedBlock: string;
+  customizedIds: readonly string[];
+}
+
+function readManagedBlock(profile: string) {
+  const begin = '<!-- hh-memory:start -->';
+  const end = '<!-- hh-memory:end -->';
+  const start = profile.indexOf(begin);
+  if (start === -1) return undefined;
+  const finish = profile.indexOf(end, start + begin.length);
+  if (finish === -1) return undefined;
+  return profile.slice(start, finish + end.length);
+}
+
 export async function transformConversationPrompt(
   plugins: Pick<PluginHost, 'transformPrompt'>,
   context: RequestContext,
   input: Parameters<ConversationContextPort['compile']>[1],
   pack: ContextPack,
   memory: {
-    local?: ConversationMemoryRecall | Promise<ConversationMemoryRecall | undefined> | undefined;
+    followup?: { query: string; reminder: string } | undefined;
+    local?: PromptMemoryRecall | Promise<PromptMemoryRecall | undefined> | undefined;
+    residentMemory?:
+      | ResidentMemorySnapshot
+      | Promise<ResidentMemorySnapshot | undefined>
+      | undefined;
     assessor?: MemoryContextAssessor | undefined;
-    localFallback?: (() => Promise<PromptMemoryRecall['items'][number] | undefined>) | undefined;
+    recalledTags?: RecalledMemoryTags | undefined;
   } = {},
   readBudgetPolicy?: ReadBudgetPolicy,
+  currentTime?: string,
 ): Promise<ContextPack> {
   const prompts = createPromptService();
   const feedback = await backgroundFeedback(context, input, readBudgetPolicy);
   pack = { ...pack, ...(feedback.stage ? { backgroundBudgetStage: feedback.stage } : {}) };
   const previous = input.messages.filter((message) => message.seq < input.trigger.seq).at(-1);
   const recent = previous ? Array.from(previous.text.trim()).slice(-300).join('') : '';
+  const recallQuery = input.eventBatch
+    ? input.eventBatch.events
+        .map(({ event }) =>
+          typeof event.body === 'string' ? event.body : JSON.stringify(event.body),
+        )
+        .join('\n\n')
+    : input.trigger.text;
+  const injectMemory = async (pluginRecalls: readonly PromptMemoryRecall[] = []) => {
+    const [local, resident] = await Promise.all([memory.local, memory.residentMemory]);
+    const userProfile = pack.contextSnapshot?.['USER.md'] ?? '';
+    // A profile edit retires the old guidance even after its managed block disappears.
+    const excludeMemoryIds = new Set(resident?.customizedIds);
+    if (resident?.ids.length && readManagedBlock(userProfile) === resident.managedBlock) {
+      for (const id of resident.ids) excludeMemoryIds.add(id);
+    }
+    const dedupedLocal = local
+      ? {
+          ...local,
+          items: (excludeMemoryIds.size
+            ? local.items.filter((item) => !item.memoryId || !excludeMemoryIds.has(item.memoryId))
+            : local.items
+          ).slice(0, memoryInjectionTopK),
+        }
+      : undefined;
+    const effectiveQuery = memory.followup?.query ?? recallQuery;
+    if (memory.recalledTags) {
+      memory.recalledTags.setTurnQuery(context, input.conversation.conversationId, effectiveQuery);
+    }
+    const previousMemory = input.previousMemoryContextWindow ?? input.previousMemoryContext;
+    return observePreparation('context.inject_memory', () =>
+      compileMemoryInjection(context, {
+        query: effectiveQuery,
+        now: input.trigger.createdAt,
+        recalls: [...(dedupedLocal ? [dedupedLocal] : []), ...pluginRecalls],
+        excludeMemoryIds,
+        ...(recent ? { context: recent } : {}),
+        ...(previousMemory ? { previous: previousMemory } : {}),
+        ...(memory.assessor ? { assessor: memory.assessor } : {}),
+        ...(memory.recalledTags
+          ? {
+              assignTag: (readPath: string) =>
+                memory.recalledTags!.register(
+                  context,
+                  input.conversation.conversationId,
+                  readPath,
+                  effectiveQuery,
+                ),
+            }
+          : {}),
+        useLocalRrfFallback: !!local,
+      }),
+    );
+  };
 
   const transform = (text: string) =>
     plugins.transformPrompt(context, {
@@ -62,13 +150,7 @@ export async function transformConversationPrompt(
         ? {
             recallInput: {
               messageId: input.trigger.messageId,
-              text: input.eventBatch
-                ? input.eventBatch.events
-                    .map(({ event }) =>
-                      typeof event.body === 'string' ? event.body : JSON.stringify(event.body),
-                    )
-                    .join('\n\n')
-                : input.trigger.text,
+              text: recallQuery,
             },
           }
         : {}),
@@ -77,7 +159,7 @@ export async function transformConversationPrompt(
     const eventPrompt = input.eventBatch
       ? await prompts.render({
           id: 'conversation.events',
-          version: '1.2.0',
+          version: '1.3.0',
           variables: { events: JSON.stringify(input.eventBatch) },
         })
       : undefined;
@@ -89,21 +171,33 @@ export async function transformConversationPrompt(
         .filter(Boolean)
         .join('\n\n'),
     );
-    const injection = await compileMemoryInjection(context, {
-      query: input.trigger.text,
-      now: input.trigger.createdAt,
-      recalls: native.memoryRecalls ?? [],
-      ...(recent ? { context: recent } : {}),
-      ...(input.previousMemoryContext ? { previous: input.previousMemoryContext } : {}),
-      ...(memory.assessor ? { assessor: memory.assessor } : {}),
-    });
+    const injection = await injectMemory(native.memoryRecalls);
+    const keepSilentBackgroundWindow = Boolean(
+      input.background && !injection.recalledMemories.length,
+    );
+    const nextWindow = keepSilentBackgroundWindow
+      ? input.previousMemoryContextWindow
+      : injection.window;
+    const nextHashes = keepSilentBackgroundWindow
+      ? (input.previousMemoryContextWindow?.entries.map((entry) => entry.hash) ??
+        input.previousMemoryContext)
+      : injection.hashes;
     return {
       ...pack,
-      memoryContext: injection.hashes,
+      ...(nextHashes ? { memoryContext: nextHashes, initialMemoryContext: nextHashes } : {}),
+      ...(nextWindow ? { memoryContextWindow: nextWindow } : {}),
+      ...(injection.recalledMemories.length
+        ? {
+            recalledMemories: injection.recalledMemories,
+            initialRecalledMemories: injection.recalledMemories,
+          }
+        : {}),
       promptMemoryPrefix: { initial: injection.text.length, continuation: injection.text.length },
-      nativeInstruction: [injection.text, pack.userProfileUpdate, native.text, feedback.text]
-        .filter(Boolean)
-        .join('\n\n'),
+      nativeInstruction: withCurrentTime(
+        [injection.text, pack.userProfileUpdate, native.text],
+        feedback.text,
+        currentTime,
+      ),
       promptTransforms: native.applied,
     };
   }
@@ -122,43 +216,42 @@ export async function transformConversationPrompt(
             owner: pack.owner,
           }),
         ),
-    Promise.resolve(memory.local).then((local) =>
-      observePreparation('context.inject_memory', () =>
-        compileMemoryInjection(context, {
-          query: input.eventBatch
-            ? input.eventBatch.events
-                .map(({ event }) =>
-                  typeof event.body === 'string' ? event.body : JSON.stringify(event.body),
-                )
-                .join('\n\n')
-            : input.trigger.text,
-          now: input.trigger.createdAt,
-          recalls: [...(local ? [local] : []), ...(prompt.memoryRecalls ?? [])],
-          ...(local?.recent?.length ? { recent: local.recent } : {}),
-          ...(recent ? { context: recent } : {}),
-          ...(input.previousMemoryContext ? { previous: input.previousMemoryContext } : {}),
-          ...(memory.assessor ? { assessor: memory.assessor } : {}),
-          ...(local?.items.length && memory.localFallback
-            ? { localFallback: memory.localFallback }
-            : {}),
-        }),
-      ),
-    ),
+    injectMemory(prompt.memoryRecalls),
   ]);
+  const keepSilentBackgroundWindow = Boolean(
+    input.background && !injection.recalledMemories.length,
+  );
+  const nextWindow = keepSilentBackgroundWindow
+    ? input.previousMemoryContextWindow
+    : injection.window;
+  const nextHashes = keepSilentBackgroundWindow
+    ? (input.previousMemoryContextWindow?.entries.map((entry) => entry.hash) ??
+      input.previousMemoryContext)
+    : injection.hashes;
   return {
     ...pack,
-    memoryContext: injection.hashes,
-    initialMemoryContext: injection.initialHashes,
+    ...(nextHashes ? { memoryContext: nextHashes, initialMemoryContext: nextHashes } : {}),
+    ...(nextWindow ? { memoryContextWindow: nextWindow } : {}),
+    ...(injection.recalledMemories.length ? { recalledMemories: injection.recalledMemories } : {}),
+    ...(injection.initialRecalledMemories.length
+      ? { initialRecalledMemories: injection.initialRecalledMemories }
+      : {}),
     promptMemoryPrefix: {
       initial: injection.initialText.length,
       continuation: injection.text.length,
     },
-    instruction: [injection.initialText, prompt.text, feedback.text].filter(Boolean).join('\n\n'),
+    instruction: withCurrentTime(
+      [injection.initialText, prompt.text, memory.followup?.reminder],
+      feedback.text,
+      currentTime,
+    ),
     ...(continuation
       ? {
-          continuation: [injection.text, continuation.text, feedback.text]
-            .filter(Boolean)
-            .join('\n\n'),
+          continuation: withCurrentTime(
+            [injection.text, continuation.text, memory.followup?.reminder],
+            feedback.text,
+            currentTime,
+          ),
         }
       : {}),
     promptTransforms: prompt.applied,

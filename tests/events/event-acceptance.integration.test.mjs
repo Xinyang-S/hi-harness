@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { openSqliteStorage } from '../../packages/storage/dist/index.js';
+import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import {
   createEventService,
   createEventDecisionService,
@@ -96,7 +96,7 @@ test('independent user-memory record is persisted and queued atomically without 
     onDecided: async (tx, record) => {
       assert.equal(record.memoryDecision.tag, 'record');
       assert.ok(record.evaluation.decisions.every((d) => d.tag === 'trash'));
-      await tx.put('test-memory-admission', {
+      await tx.put('memory-event-admissions', {
         id: record.eventId,
         expectedRevision: null,
         value: record,
@@ -122,7 +122,7 @@ test('independent user-memory record is persisted and queued atomically without 
     { request_id: 'user-memory-only', tag: 'record' },
   ]);
   assert.ok(
-    await db.storage.transaction(context, (tx) => tx.get('test-memory-admission', event.eventId)),
+    await db.storage.transaction(context, (tx) => tx.get('memory-event-admissions', event.eventId)),
   );
 });
 
@@ -206,6 +206,59 @@ test('one event batch commits exact target groups including a multi-target event
   );
   assert.equal((await service.get(context, c.eventId)).delivery, undefined);
   assert.equal((await service.get(context, a.eventId)).delivery.status, 'accepted');
+});
+
+test('a dispatch snapshot sees all Main candidates even when a Goal-only event arrives first', async (t) => {
+  const { storage } = await database(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const policy = { mode: 'main', intervalMinutes: 5, revision: 1 };
+  const main = { type: 'main_session', id: 'main' };
+  const requests = [];
+  const service = createEventService({
+    storage,
+    processing: async () => policy,
+    snapshot: async (_, first, eligibleMainEvents) => {
+      requests.push({
+        first: first.event.request_id,
+        candidates: eligibleMainEvents.map(({ event }) => event.request_id),
+      });
+      return {
+        ...snapshot,
+        routing_rules: [
+          ...snapshot.routing_rules,
+          { target: main, description: 'Main', progress: '', todo: [] },
+        ],
+      };
+    },
+    dispatchEvents: async (_, { submit }) => {
+      await submit({ routes: [], noAction: receipts.map(({ eventId }) => eventId) });
+    },
+  });
+  const timestamp = new Date().toISOString();
+  const receipts = [];
+  for (const source of [
+    { ...event, request_id: 'goal-only' },
+    { ...untargeted, request_id: 'untargeted' },
+    { ...untargeted, request_id: 'main-only', target: main },
+    { ...untargeted, request_id: 'pending-goal' },
+  ]) {
+    receipts.push(await service.ingest(context, { ...source, timestamp }));
+    t.mock.timers.tick(1000);
+  }
+  await storage.transaction(
+    context,
+    async (tx) => {
+      const row = await tx.get('event_queue', receipts[3].eventId);
+      await tx.put('event_queue', {
+        id: row.id,
+        expectedRevision: row.revision,
+        value: { ...row.value, state: 'pending', targets: [event.target] },
+      });
+    },
+    { stream: 'events' },
+  );
+  await service.processBatch(context, policy, new AbortController().signal);
+  assert.deepEqual(requests, [{ first: 'goal-only', candidates: ['untargeted', 'main-only'] }]);
 });
 
 test('a superseded batch cannot submit after mode changes and its queue stays consumable', async (t) => {

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { openSqliteStorage } from '../../packages/storage/dist/index.js';
+import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createSchedulerService } from '../../packages/scheduler/dist/index.js';
 import { createTaskNudge } from '../../apps/runtime-service/dist/bootstrap/goals/task-nudge.js';
 
@@ -134,6 +134,16 @@ test('An unknown acknowledgement reserves members and immutable final text acros
   await f.start();
   const firstRequests = new Map(f.accepted);
   assert.equal(firstRequests.size, 1);
+  for (const request of firstRequests.values()) {
+    assert.match(
+      request.text,
+      /When a tool to delegate work to an independent agent is available this turn and permissions allow it, prefer delegating independent, long-running work—especially when this conversation is handling multiple events or tasks concurrently; handle short tasks directly when idle or when delegation overhead outweighs the benefit\. Verify the returned deliverable before treating the task as done\./,
+    );
+    assert.doesNotMatch(
+      request.text,
+      /supports an asynchronous result|host explicitly guarantees|parent turn|proactively/i,
+    );
+  }
   const evidence = await f.storage.transaction(context, async (tx) => ({
     batches: (await tx.list(batchCollection(), { limit: 100 })).items,
   }));
@@ -170,4 +180,6 @@ test('An unknown acknowledgement reserves members and immutable final text acros
   for (const [id, request] of firstRequests) assert.deepEqual(f.accepted.get(id), request);
   assert.ok(f.attempts.length > 1, 'fixture really lost acknowledgements and replayed');
   for (const request of f.attempts) assert.doesNotMatch(request.text, /变化-/);
+  for (const request of f.attempts)
+    assert.equal(request.displayText, '', 'reminder prompts must not render as chat bubbles');
 });

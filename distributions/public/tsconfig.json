@@ -27,9 +27,6 @@
       "path": "../../plugins/channels/macos-notifications"
     },
     {
-      "path": "../../plugins/channels/gmail"
-    },
-    {
       "path": "../../plugins/channels/feishu"
     },
     {
@@ -51,10 +48,16 @@
       "path": "../../plugins/decisions/openai"
     },
     {
+      "path": "../../plugins/decisions/gemini"
+    },
+    {
       "path": "../../plugins/channels/windows-notifications"
     },
     {
       "path": "../../plugins/channels/composio"
+    },
+    {
+      "path": "../../plugins/channels/webhook"
     },
     {
       "path": "../local-host"
@@ -66,10 +69,16 @@
       "path": "../../plugins/models/openai-tts"
     },
     {
+      "path": "../../plugins/storage/sqlite"
+    },
+    {
       "path": "../../packages/contracts"
     },
     {
       "path": "../../packages/fs"
+    },
+    {
+      "path": "../../packages/plugin-sdk"
     }
   ]
 }

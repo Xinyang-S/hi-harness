@@ -1,4 +1,4 @@
-import { createHarnessRuntime, runHarnessInference } from '@hh/execution';
+import { createHarnessRuntime, runHarnessInference } from '@hi-harness/execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createRuntimeHost } from '../../apps/runtime-service/dist/harnesses.js';
 import { createRuntimeConversationService } from '../../packages/conversations/dist/index.js';
-import { openSqliteStorage } from '../../packages/storage/dist/index.js';
+import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createArtifactToolService } from '../../packages/tools/dist/index.js';
 import {
   artifactItems,

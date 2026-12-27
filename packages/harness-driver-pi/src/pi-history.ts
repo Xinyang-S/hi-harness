@@ -1,12 +1,12 @@
 import type { SessionManager, SessionEntry } from '@earendil-works/pi-coding-agent';
-import type { DriverPort, ModelSelection } from '@hh/harness-adapter/driver';
+import type { DriverPort, ModelSelection } from '@hi-harness/harness-adapter/driver';
 
 export type HistoryPage = Awaited<ReturnType<NonNullable<DriverPort['readHistorySession']>>>;
 type MessageEntry = Extract<SessionEntry, { type: 'message' }>;
 
 // The selected CLI owns the native file format. Follow only the active parent chain, extending
 // the in-memory index as the reader moves backwards. Old cursors can also name non-message entries.
-export function transcript(manager: SessionManager, id: string) {
+export function transcript(manager: SessionManager, id: string, cwd: string | undefined) {
   const name = manager.getSessionName();
   let next = manager.getLeafEntry();
   const offsets = new Map<string, number>();
@@ -70,6 +70,7 @@ export function transcript(manager: SessionManager, id: string) {
       session: {
         nativeSessionId: id,
         nativeSessionVersion: id,
+        ...(cwd && { cwd }),
         title: name ?? messages.find((m) => m.role === 'user')?.text ?? 'New session',
       },
     };

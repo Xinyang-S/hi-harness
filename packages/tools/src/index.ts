@@ -17,9 +17,14 @@ export { goalToolDefinitions, goalToolInputs } from './goal-definitions.js';
 export type { GoalToolName, GoalToolInput } from './goal-definitions.js';
 export { createGoalToolService } from './goal-tool-service.js';
 export { createOutputToolService, conversationToolDefinitions } from './conversation-tools.js';
+export { createVoiceCallToolService, voiceCallToolDefinitions } from './voice-call-tools.js';
 
 export { createSkillToolService, skillToolDefinitions } from './skill-tools.js';
 export { createWorkspaceReadToolService } from './context-read-tools.js';
+export {
+  createRuntimeEnvironmentToolService,
+  runtimeEnvironmentToolDefinitions,
+} from './runtime-environment-tool.js';
 
 export { deliverCard, askUserInputSchema, genericFormSchema } from './card-tools.js';
 export { createConversationHistoryToolService } from './history-tool.js';

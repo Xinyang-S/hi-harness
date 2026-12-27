@@ -12,7 +12,7 @@ import type {
   JsonValue,
   PluginHttpRequest,
   PluginHttpResponse,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import type { ChannelPluginDefinition } from './api.js';
 
 /** Authorization protocol belongs to the channel; the host only coordinates completion. */
@@ -23,7 +23,7 @@ export interface ChannelAuthorization {
   choices?(
     context: RequestContext,
   ): Promise<
-    Extract<import('@hh/contracts').ChannelConnectResult, { status: 'choose' }> | undefined
+    Extract<import('@hi-harness/contracts').ChannelConnectResult, { status: 'choose' }> | undefined
   >;
   begin(context: RequestContext, signal: AbortSignal): Promise<AuthorizationFlow>;
   status(context: RequestContext, flowId: string): Promise<AuthorizationStatus>;
@@ -89,6 +89,8 @@ export interface ChannelDeployment {
     context: RequestContext,
     query: ChannelCatalogQuery,
   ): Promise<ChannelApplicationPage>;
+  /** Resolve a key issued by this catalog to an image data URL or an empty string. */
+  applicationLogo?(context: RequestContext, key: string): Promise<string>;
   /** Bind without contacting the source so a saved connection can also be restored offline. */
   bind(context: RequestContext, applicationId: string, connectionId: string): ChannelRegistration;
   /** Preconfigured collectors have a stable address used by existing device and polling jobs. */

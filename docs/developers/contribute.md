@@ -2,9 +2,20 @@
 
 Prepare a focused change and show how you verified it.
 
+## Start Development
+
+Create a working branch from the latest `main`. Replace `<your-branch>` with your branch name. Here, `upstream` points to the official hi harness repository.
+
+```sh
+git fetch upstream
+git switch -c "<your-branch>" upstream/main
+```
+
+Set the **base** of your pull request to `main`. See the [contribution guide](https://github.com/hi-harness/hi-harness/blob/main/CONTRIBUTING.md#open-a-pull-request) for review requirements.
+
 ## Choose the right module
 
-Find the package that owns the behavior and read its README, exported interface, implementation and tests. Look in the public distribution for packaging choices. Use the [project file layout](file-layout.md) to place new files and plan directory moves.
+Find the package that owns the behavior and read its README, exported interface, implementation and tests. See the distribution settings for packaging choices. Use the [project file layout](file-layout.md) to place new files and plan directory moves.
 
 ## Verify the change
 

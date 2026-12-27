@@ -1,9 +1,14 @@
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { createRuntimeSecretStore } from '@hh/credentials';
-import { readLocalConfigText } from '@hh/fs';
-import { configureLogging, createLogger } from '@hh/observability';
-import { databaseBusyExitCode } from '@hh/runtime-service/launch-control';
+import type { HarnessInstallationStatus } from '@hi-harness/contracts';
+import { createRuntimeSecretStore } from '@hi-harness/credentials';
+import { readLocalConfigText } from '@hi-harness/fs';
+import { configureLogging, createLogger } from '@hi-harness/observability';
+import {
+  databaseBusyExitCode,
+  isStorageStartupOperationId,
+  storageStartupTimeoutExitCode,
+} from '@hi-harness/runtime-service/launch-control';
 import {
   prepareDesktop,
   saveCodexIsolation,
@@ -12,7 +17,7 @@ import {
 } from './settings.js';
 import { writeDesktopBundle } from './bundle.js';
 import { superviseRuntime } from './supervisor.js';
-import { prepareLocalLaunch } from './launch.js';
+import { prepareLocalLaunch, publishLocalStartup } from './launch.js';
 import { codexArchiveIds, hideOldCodexThreads, restoreOldCodexThreads } from './codex-archive.js';
 configureLogging({
   sink: (line) => {
@@ -44,25 +49,34 @@ async function main(
   const [command, directory, resources, nonce, port] = process.argv.slice(2);
   if (!directory || !resources) throw new Error('desktop_host_arguments_required');
   if (command === 'inspect-onboarding-harnesses') {
-    const { createHarnessInstallations, probeHarnessVersion } = await import(
-      '@hh/runtime-service/harness-installations'
-    );
+    const {
+      claudeCodeLoginCommand,
+      createHarnessInstallations,
+      harnessKinds,
+      qwenCodeSignInCommand,
+    } = await import('@hi-harness/runtime-service/harness-installations');
     const installations = createHarnessInstallations(directory, resources);
-    const kinds = ['pi', 'openclaw', 'opencode'] as const;
-    const found = await Promise.all([
-      ...kinds.map(
-        async (kind) => [kind, Boolean(await installations.discover(kind, true))] as const,
-      ),
-      probeHarnessVersion({ command: 'claude', args: [] }).then(
-        (version) => ['claude-code', Boolean(version)] as const,
-      ),
-    ]);
-    process.stdout.write(JSON.stringify(Object.fromEntries(found)));
+    // Codex has its own parallel account scan. All other rows use the same
+    // discovery and download estimates as the Runtime settings page.
+    const kinds = harnessKinds.filter((kind) => kind !== 'codex');
+    const status: HarnessInstallationStatus = { installPlans: installations.installPlans() };
+    await Promise.all(
+      kinds.map(async (kind) => {
+        const entry = await installations.discover(kind, true);
+        status[kind] = Boolean(entry && !entry.unsupportedOpenCode);
+        if (entry?.unsupportedOpenCode) status.unsupportedOpenCode = entry.unsupportedOpenCode;
+        if (kind === 'claude-code' && entry)
+          status.claudeCodeLoginCommand = claudeCodeLoginCommand(entry);
+        if (kind === 'qwen-code' && entry)
+          status.qwenCodeSignInCommand = qwenCodeSignInCommand(entry);
+      }),
+    );
+    process.stdout.write(JSON.stringify(status));
     return;
   }
   if (command === 'inspect-onboarding-codex') {
     const { createHarnessInstallations } = await import(
-      '@hh/runtime-service/harness-installations'
+      '@hi-harness/runtime-service/harness-installations'
     );
     const text = await readLocalConfigText(join(directory, 'desktop-settings.json'), {
       optional: true,
@@ -81,14 +95,31 @@ async function main(
   if (command === 'serve' || command === 'serve-setup') {
     if (!nonce || !/^[a-zA-Z0-9-]{1,100}$/.test(nonce)) throw new Error('desktop_nonce_required');
     startupPhase('launch_configuration');
-    process.exitCode = await superviseRuntime({
+    const operationId =
+      process.platform === 'win32' ? process.env['HH_STORAGE_STARTUP_OPERATION_ID'] : undefined;
+    const startedAt = Number(process.env['HH_DESKTOP_START_STARTED_AT']);
+    delete process.env['HH_STORAGE_STARTUP_OPERATION_ID'];
+    delete process.env['HH_DESKTOP_START_STARTED_AT'];
+    const exitCode = await superviseRuntime({
       directory,
       resources,
       setup: command === 'serve-setup',
+      ...(command === 'serve' && isStorageStartupOperationId(operationId)
+        ? { storageStartupOperationId: operationId }
+        : {}),
+      ...(Number.isSafeInteger(startedAt) && startedAt > 0 && startedAt <= Date.now()
+        ? { startedAt }
+        : {}),
       monitoringWorker,
       entry: join(dirname(process.argv[1]!), 'runtime.js'),
       prepare: (setup) => prepareLocalLaunch(directory, resources, nonce, setup, port),
+      publishStartup: (state) => publishLocalStartup(directory, nonce, state),
     });
+    if (exitCode === storageStartupTimeoutExitCode) {
+      await new Promise<void>((resolve) => process.stderr.write('', () => resolve()));
+      process.exit(exitCode);
+    }
+    process.exitCode = exitCode;
     return;
   }
   async function selectedCodexPath() {

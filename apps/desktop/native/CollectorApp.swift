@@ -184,8 +184,30 @@ struct Receipt: Decodable { let eventId: String; let status: String }
         return Int(elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000)
     }
     static func main() {
-        if CommandLine.arguments.dropFirst().first == "--relaunch-desktop-for-language" {
-            Task { exit(await DesktopLanguage.relaunch(arguments: Array(CommandLine.arguments.dropFirst(2)))) }
+        // Replace any inherited external TMPDIR with the OS per-user temporary directory before threads start.
+        do { _ = try DesktopTemporaryDirectory.ensureProcessEnvironment() }
+        catch {
+            NSLog("System user temporary directory is unavailable: %@", error.localizedDescription)
+            let cliSubmode = CommandLine.arguments.dropFirst().first == DesktopRelaunch.command
+                || CommandLine.arguments.dropFirst().first == "--finish-desktop-update"
+                || CommandLine.arguments.contains("--check-for-updates")
+            if !cliSubmode {
+                let app = NSApplication.shared
+                app.setActivationPolicy(.regular)
+                app.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.alertStyle = .critical
+                alert.messageText = DesktopLanguage.text("无法启动 hi harness", "Could not start hi harness")
+                alert.informativeText = DesktopLanguage.text(
+                    "无法访问系统用户临时目录，请检查系统权限后重试。",
+                    "The system user temporary directory is unavailable. Check system permissions and try again.")
+                alert.addButton(withTitle: DesktopLanguage.text("关闭", "Close"))
+                alert.runModal()
+            }
+            exit(1)
+        }
+        if CommandLine.arguments.dropFirst().first == DesktopRelaunch.command {
+            Task { exit(await DesktopRelaunch.relaunch(arguments: Array(CommandLine.arguments.dropFirst(2)))) }
             RunLoop.main.run(); return
         }
         startupInstant = .now
@@ -305,17 +327,42 @@ struct Receipt: Decodable { let eventId: String; let status: String }
         }
         app.run()
     }
-    @MainActor static func collect(_ config: CollectorConfig, queue existingQueue: CollectorQueue? = nil, subscriptions existingSubscriptions: NotificationSubscriptions? = nil) async throws {
+    @MainActor static func collect(
+        _ config: CollectorConfig,
+        queue existingQueue: CollectorQueue? = nil,
+        subscriptions existingSubscriptions: NotificationSubscriptions? = nil,
+        onStatus: (@MainActor ([String: Any]) -> Void)? = nil
+    ) async throws {
+        var lastStatus: CollectorStatusSnapshot?
+        func recordStatus(_ state: String, captured: Int = 0, uploaded: Int = 0) {
+            let payload: [String: Any] = [
+                "state": state,
+                "captured": captured,
+                "uploaded": uploaded,
+                "timestamp": ISO8601DateFormatter().string(from: Date()),
+            ]
+            onStatus?(payload)
+            let next = CollectorStatusSnapshot(state: state, captured: captured, uploaded: uploaded)
+            lastStatus = CollectorPollPolicy.persistStatus(
+                payload: payload,
+                statusPath: config.statusPath,
+                previous: lastStatus,
+                next: next
+            )
+        }
         do {
-            status(config, "starting")
+            recordStatus("starting")
             let identity = [config.connectionId, config.deviceId]
             let queue = try existingQueue ?? CollectorQueue(path: config.queuePath, startTime: Date().timeIntervalSinceReferenceDate, identity: identity.joined(separator: "\n"))
             let subscriptions = try existingSubscriptions ?? NotificationSubscriptions(directory: URL(fileURLWithPath: config.queuePath).deletingLastPathComponent())
             try queue.retainSubscriptions(subscriptions)
             if CommandLine.arguments.contains("--self-test") { try await notify() }
             var enabled = false
+            var consecutiveFailures = 0
             while !Task.isCancelled {
                 if (try? String(contentsOfFile: config.controlPath, encoding: .utf8)) == "stop" { NSApplication.shared.terminate(nil); return }
+                var capturedCount = 0
+                var uploadedCount = 0
                 do {
                     // A paused/disconnected connection stops OS reads as well as uploads.
                     // Preserve the last confirmed policy across a temporary network outage.
@@ -324,26 +371,37 @@ struct Receipt: Decodable { let eventId: String; let status: String }
                     catch let error as CollectorError where error == .unauthenticated { throw error }
                     catch { if !enabled { throw error } }
                     try Task.checkCancellation()
-                    guard enabled else { status(config, "paused"); try await Task.sleep(nanoseconds: 2_000_000_000); continue }
+                    guard enabled else {
+                        consecutiveFailures = 0
+                        recordStatus("paused")
+                        try await Task.sleep(nanoseconds: CollectorPollPolicy.sleepNanoseconds(enabled: false, captured: 0, uploaded: 0))
+                        continue
+                    }
                     let cursor = try queue.cursor()
                     let source = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Group Containers/group.com.apple.usernoted/db2/db").path
-                    let page = try readNotifications(path: source, afterTime: cursor.0, afterSequence: cursor.1, subscriptions: subscriptions.enabledSince)
+                    let page = try await readNotificationsAsync(path: source, afterTime: cursor.0, afterSequence: cursor.1, subscriptions: subscriptions.enabledSince)
                     try queue.capture(page)
                     let items = try queue.pending()
                     try Task.checkCancellation()
                     if !items.isEmpty { try await upload(config, items); try queue.acknowledge(items) }
-                    status(config, "running", captured: page.rows.count, uploaded: items.count)
+                    consecutiveFailures = 0
+                    capturedCount = page.rows.count
+                    uploadedCount = items.count
+                    recordStatus("running", captured: capturedCount, uploaded: uploadedCount)
                 } catch is CancellationError { throw CancellationError() }
                 catch let error as CollectorError where error == .unauthenticated { throw error }
-                catch { status(config, (error as? CollectorError)?.rawValue ?? "unavailable") }
-                try await Task.sleep(nanoseconds: 2_000_000_000)
+                catch {
+                    consecutiveFailures = min(consecutiveFailures + 1, 16)
+                    recordStatus((error as? CollectorError)?.rawValue ?? "unavailable")
+                }
+                try await Task.sleep(nanoseconds: CollectorPollPolicy.sleepNanoseconds(enabled: enabled, captured: capturedCount, uploaded: uploadedCount, consecutiveFailures: consecutiveFailures))
             }
         } catch is CancellationError {
             // The owning desktop is closing or restarting its Runtime.
         } catch let error as CollectorError where error == .unauthenticated {
             throw error
         } catch {
-            status(config, (error as? CollectorError)?.rawValue ?? "collector_start_failed")
+            recordStatus((error as? CollectorError)?.rawValue ?? "collector_start_failed")
         }
     }
     static func validate(_ config: CollectorConfig) throws {

@@ -1,15 +1,27 @@
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { isHhHistory, isRuntimeKind, dataScopeKey } from '@hh/contracts';
-import { createHarness, harnessModelProtocols, type Harness } from '@hh/harness-adapter';
+import { isHhHistory, isRuntimeKind, dataScopeKey } from '@hi-harness/contracts';
+import {
+  createHarness,
+  harnessModelProtocols,
+  harnessSidechatForks,
+  type Harness,
+} from '@hi-harness/harness-adapter';
 import {
   createRuntimeHost as createHost,
   type RuntimeProfileConfiguration as HostProfile,
-} from '@hh/runtime';
-import { startCodexNativeTiming, createLogger } from '@hh/observability';
-import type { CodexStartupEvent } from '@hh/harness-adapter/harness/codex';
-import { createNativeInference } from './native-inference.js';
+} from '@hi-harness/runtime';
+import { startCodexNativeTiming, createLogger } from '@hi-harness/observability';
+import type { CodexStartupEvent } from '@hi-harness/harness-adapter/harness/codex';
+import { acpEntryIdentity } from './install/harness-tools.js';
+import { geminiLaunch, readSavedGeminiApiKey } from './install/gemini-setup.js';
+import { localHarnessEnvironment } from './launch/environment.js';
+import { withPrivateTempDirectory } from '@hi-harness/fs';
+import { referenceSource } from './session-reference-sources.js';
+import { createCodexInferenceConnection } from './codex-inference.js';
+import { bindCodexMemoryGet } from './bootstrap/memory/memory-get-description.js';
+import { completeHarnessInference, createNativeInference } from './native-inference.js';
 import type {
   RuntimeHarnessOptions,
   RuntimeHarnessHost,
@@ -38,29 +50,18 @@ function nativeCodexOptions(
     commandArgs: args.includes('--no-daemon') ? args : [...args, '--no-daemon'],
   };
 }
-/** References use the configured read-only home, independently of sidechat execution. */
-function referenceCodexOptions(
-  driver: Extract<RuntimeProfileConfiguration['driver'], { kind: 'codex' }>,
-) {
-  const args = driver.options.commandArgs ?? [];
-  return {
-    ...(driver.options.command ? { command: driver.options.command } : {}),
-    cwd: driver.options.cwd,
-    ...(driver.historyHome
-      ? { env: { ...(driver.options.env ?? process.env), CODEX_HOME: driver.historyHome } }
-      : driver.options.env
-        ? { env: driver.options.env }
-        : {}),
-    commandArgs:
-      driver.historyHome && !args.includes('--no-daemon') ? [...args, '--no-daemon'] : args,
-  };
-}
+
 /** Compose a native implementation before giving its resource factory to Host. */
 function configureRuntimeProfile(
   profile: RuntimeProfileConfiguration,
   options: RuntimeHarnessOptions,
 ): HostProfile {
-  const { driver: configured, requireConnection, ...base } = profile;
+  const {
+    driver: configured,
+    requireConnection,
+    sidechatForks: registeredForks,
+    ...base
+  } = profile;
   if (
     !isRuntimeKind(profile.kind) ||
     (configured.kind !== 'registered' && configured.kind !== profile.kind)
@@ -71,13 +72,72 @@ function configureRuntimeProfile(
     (!profile.scope?.agentId || (configured.kind === 'openclaw' && !configured.options.agentId))
   )
     throw new Error(configured.kind + '_agent_binding_required');
+  const nativeHistory = profile.nativeHistory ?? profile.historySidechat === true;
+  const openCodeAcp =
+    configured.kind === 'opencode' && configured.options.transport === 'acp'
+      ? configured.options
+      : undefined;
+  function piSessionDir(context: import('@hi-harness/contracts').RequestContext) {
+    if (configured.kind !== 'pi' || !configured.historyDirectory)
+      throw new Error('pi_history_directory_required');
+    const key = JSON.stringify([
+      dataScopeKey(context.scope),
+      context.principalId,
+      profile.profileId,
+    ]);
+    return join(
+      configured.historyDirectory,
+      createHash('sha256').update(key).digest('hex'),
+      'sessions',
+    );
+  }
+
+  const geminiRoot = options.geminiDataRoot ?? options.harnessInstallations?.geminiDataRoot;
   async function entry(
-    kind: 'pi' | 'codex',
-    native: { command?: string; commandArgs?: readonly string[] },
-  ) {
-    if (!options.harnessInstallations || (native.command && native.command !== kind)) return {};
-    const selected = await options.harnessInstallations.discover(kind);
-    if (!selected) throw new Error('harness_cli_missing');
+    kind:
+      | 'pi'
+      | 'codex'
+      | 'dsh'
+      | 'antigravity'
+      | 'claude-code'
+      | 'opencode'
+      | 'gemini'
+      | 'qwen-code',
+    native: { command?: string; commandArgs?: readonly string[]; env?: NodeJS.ProcessEnv },
+    missingCliError = (): Error => new Error('harness_cli_missing'),
+  ): Promise<{
+    env: NodeJS.ProcessEnv;
+    command?: string;
+    commandArgs?: string[];
+    entryIdentity?: string | null;
+    useGeminiApiKey?: boolean;
+  }> {
+    const commandAlias =
+      kind === 'antigravity'
+        ? 'agy'
+        : kind === 'claude-code'
+          ? 'claude'
+          : kind === 'qwen-code'
+            ? 'qwen'
+            : kind;
+    const installations =
+      native.command && native.command !== kind && native.command !== commandAlias
+        ? undefined
+        : options.harnessInstallations;
+    const googleCli = kind === 'gemini' || kind === 'antigravity';
+    const [baseEnv, selected, savedGeminiKey] = await Promise.all([
+      localHarnessEnvironment(native.env),
+      kind === 'opencode'
+        ? installations?.discover(kind, true, undefined, 'acp')
+        : installations?.discover(kind),
+      googleCli && geminiRoot ? readSavedGeminiApiKey(geminiRoot, kind) : undefined,
+    ]);
+    const launch =
+      googleCli && geminiRoot
+        ? await geminiLaunch(kind, baseEnv, geminiRoot, savedGeminiKey)
+        : { env: baseEnv };
+    if (!installations) return launch;
+    if (!selected) throw missingCliError();
     const commandArgs = [...selected.args, ...(native.commandArgs ?? [])];
     if (
       kind === 'codex' &&
@@ -86,43 +146,77 @@ function configureRuntimeProfile(
     )
       commandArgs.push('--no-daemon');
     return {
+      ...launch,
+      ...(kind === 'dsh' || kind === 'claude-code' || kind === 'opencode' || kind === 'qwen-code'
+        ? { entryIdentity: await acpEntryIdentity(selected, { kind, env: baseEnv }) }
+        : {}),
       command: selected.command,
       commandArgs,
     };
   }
+  const source =
+    configured.kind !== 'registered' &&
+    referenceSource(configured, {
+      profile,
+      nativeHistory,
+      geminiRoot,
+      piSessionDir,
+      entry,
+      installations: options.harnessInstallations,
+    });
   const protocols = configured.kind === 'registered' ? [] : harnessModelProtocols(configured.kind);
+  const sidechatForks =
+    configured.kind === 'registered' ? registeredForks : harnessSidechatForks(configured.kind);
   return {
     ...base,
+    ...(sidechatForks && { sidechatForks }),
+    managedCredentials:
+      !!geminiRoot && (configured.kind === 'antigravity' || configured.kind === 'gemini'),
     managedEntry:
-      configured.kind === 'codex' &&
       !!options.harnessInstallations &&
-      (!configured.options.command || configured.options.command === 'codex'),
+      (openCodeAcp
+        ? !openCodeAcp.command || openCodeAcp.command === 'opencode'
+        : (configured.kind === 'codex' ||
+            configured.kind === 'antigravity' ||
+            configured.kind === 'gemini' ||
+            configured.kind === 'qwen-code' ||
+            configured.kind === 'claude-code' ||
+            configured.kind === 'dsh') &&
+          (!configured.options.command ||
+            configured.options.command === configured.kind ||
+            (configured.kind === 'antigravity' && configured.options.command === 'agy') ||
+            (configured.kind === 'claude-code' && configured.options.command === 'claude') ||
+            (configured.kind === 'qwen-code' && configured.options.command === 'qwen'))),
+    ...((configured.kind === 'dsh' ||
+      configured.kind === 'gemini' ||
+      configured.kind === 'qwen-code' ||
+      openCodeAcp) && {
+      deferSessionCreation: true,
+    }),
+    ...(openCodeAcp && { permissionModes: ['ask', 'full'] as const, reportsChildSessions: true }),
+    ...(openCodeAcp && nativeHistory && { useConversationTranscript: true }),
     modelProtocols: protocols,
     desktopDefaultConnection: requireConnection === true,
-    boundToolOrigin: configured.kind === 'codex' || configured.kind === 'pi',
-    ...(configured.kind === 'codex'
+    boundToolOrigin:
+      configured.kind === 'codex' ||
+      configured.kind === 'pi' ||
+      configured.kind === 'antigravity' ||
+      configured.kind === 'gemini' ||
+      configured.kind === 'qwen-code' ||
+      configured.kind === 'claude-code' ||
+      configured.kind === 'dsh' ||
+      (configured.kind === 'opencode' && configured.options.transport === 'acp'),
+    ...(configured.kind === 'codex' || openCodeAcp
       ? { nativeSessionScope: 'thread' as const }
       : configured.kind === 'pi'
         ? { nativeSessionScope: 'conversation-model' as const }
         : {}),
-    ...(configured.kind === 'codex'
-      ? {
-          referenceSource: {
-            searchable: true,
-            id: 'codex:' + profile.profileId,
-            label: 'Codex',
-            iconUrl: '/source-codex.png',
-            open: async () =>
-              createHarness('codex', {
-                ...referenceCodexOptions(configured),
-                ...(await entry('codex', referenceCodexOptions(configured))),
-                preserveNativeSession: true,
-                excludeHistory: isHhHistory,
-              }),
-          },
-        }
+    ...(source && { referenceSource: source }),
+    ...(configured.kind === 'pi' || openCodeAcp ? { defaultPermission: 'ask' as const } : {}),
+    ...(configured.kind === 'antigravity' ? { defaultPermission: 'ask' as const } : {}),
+    ...(configured.kind === 'gemini' || configured.kind === 'qwen-code'
+      ? { defaultPermission: 'ask' as const }
       : {}),
-    ...(configured.kind === 'pi' ? { defaultPermission: 'ask' as const } : {}),
     ...(configured.kind === 'codex' &&
     (configured.options.approvalPolicy === undefined ||
       configured.options.approvalPolicy === 'on-request')
@@ -130,7 +224,7 @@ function configureRuntimeProfile(
       : {}),
     ...(configured.kind === 'openclaw'
       ? { resourceEndpoint: new URL(configured.options.url).href }
-      : configured.kind === 'opencode'
+      : configured.kind === 'opencode' && configured.options.transport !== 'acp'
         ? { resourceEndpoint: new URL(configured.options.baseUrl).href }
         : {}),
     ...(configured.kind === 'codex'
@@ -142,7 +236,85 @@ function configureRuntimeProfile(
           ),
         }
       : {}),
-    ...(configured.kind === 'codex'
+    ...((configured.kind === 'codex' || configured.kind === 'pi' || openCodeAcp) && {
+      sidechatTitleInference: async (_context, input, customModel) =>
+        withPrivateTempDirectory(async (cwd) => {
+          let harness: Harness;
+          if (configured.kind === 'codex') {
+            const native = nativeCodexOptions(configured);
+            const resolved = await entry('codex', native);
+            input.signal.throwIfAborted();
+            harness = createCodexInferenceConnection({
+              ...native,
+              ...resolved,
+              cwd,
+              disableMcpServers: true,
+              config: {
+                'features.plugins': false,
+                'features.multi_agent_v2': false,
+                'agents.enabled': false,
+              },
+              ...(customModel && {
+                customModels: [customModel],
+                modelProvider: customModel.provider,
+              }),
+            });
+          } else if (openCodeAcp) {
+            const resolved = await entry('opencode', openCodeAcp);
+            const base = JSON.parse(resolved.env.OPENCODE_CONFIG_CONTENT || '{}');
+            input.signal.throwIfAborted();
+            harness = createHarness('opencode', {
+              ...openCodeAcp,
+              ...resolved,
+              ephemeralSessions: true,
+              env: {
+                ...resolved.env,
+                OPENCODE_CONFIG_CONTENT: JSON.stringify({
+                  ...base,
+                  permissions: [{ action: '*', resource: '*', effect: 'deny' }],
+                  mcp: {},
+                }),
+              },
+              directory: cwd,
+              ...(customModel && { customModels: [customModel] }),
+            });
+          } else if (configured.kind === 'pi') {
+            const {
+              sessionDir: _sessions,
+              shellEnvironment: _shell,
+              ...native
+            } = configured.options;
+            const resolved = await entry('pi', native);
+            input.signal.throwIfAborted();
+            harness = createHarness('pi', {
+              ...native,
+              ...resolved,
+              cwd,
+              disableTools: true,
+              ...(customModel && { customModels: [customModel] }),
+            });
+          } else throw new Error('sidechat_title_inference_unavailable');
+          const model = customModel ?? input.model;
+          return completeHarnessInference(
+            harness,
+            {
+              prompt: input.prompt,
+              signal: input.signal,
+              ...(model && {
+                model: model.id,
+                ...(model.provider && { provider: model.provider }),
+              }),
+              ...(input.model?.reasoningEffort && { reasoningEffort: input.model.reasoningEffort }),
+            },
+            options.completeInference,
+            'sidechat_title_inference_failed',
+          );
+        }),
+    }),
+    ...(configured.kind === 'codex' ||
+    configured.kind === 'dsh' ||
+    configured.kind === 'claude-code' ||
+    configured.kind === 'qwen-code'
       ? { artifactRoot: configured.options.cwd }
       : configured.kind === 'opencode'
         ? { artifactRoot: configured.options.directory }
@@ -150,6 +322,7 @@ function configureRuntimeProfile(
     async create({
       context,
       nativeSession,
+      nativeSessionId,
       ephemeral,
       extension,
       model,
@@ -161,7 +334,15 @@ function configureRuntimeProfile(
       const trusted = structuredClone(context);
       let connectionProfile = profile;
       if (model) {
-        if (configured.kind === 'registered') throw new Error('runtime_custom_model_unsupported');
+        if (
+          configured.kind === 'registered' ||
+          configured.kind === 'antigravity' ||
+          configured.kind === 'gemini' ||
+          configured.kind === 'qwen-code' ||
+          configured.kind === 'claude-code' ||
+          configured.kind === 'dsh'
+        )
+          throw new Error('runtime_custom_model_unsupported');
         connectionProfile = {
           ...profile,
           driver: {
@@ -181,26 +362,9 @@ function configureRuntimeProfile(
       }
       if (nativeSession && connectionProfile.driver.kind === 'pi') {
         const driver = connectionProfile.driver;
-        if (!driver.historyDirectory) throw new Error('pi_history_directory_required');
-        // Stable actual account/Agent/principal/Profile scope; unrelated model routes share native history.
-        const scopeKey = JSON.stringify([
-          dataScopeKey(trusted.scope),
-          trusted.principalId,
-          profile.profileId,
-        ]);
         connectionProfile = {
           ...connectionProfile,
-          driver: {
-            ...driver,
-            options: {
-              ...driver.options,
-              sessionDir: join(
-                driver.historyDirectory,
-                createHash('sha256').update(scopeKey).digest('hex'),
-                'sessions',
-              ),
-            },
-          },
+          driver: { ...driver, options: { ...driver.options, sessionDir: piSessionDir(trusted) } },
         };
       }
       const config = connectionProfile.driver;
@@ -234,6 +398,7 @@ function configureRuntimeProfile(
       recordStartup?.({ phase: timing ? 'timing_receiver_ready' : 'timing_receiver_unavailable' });
       let harness: Harness;
       let entryPath: string | undefined;
+      let entryIdentity: string | null | undefined;
       try {
         if (config.kind === 'registered' && extension)
           harness = config.create(
@@ -297,11 +462,27 @@ function configureRuntimeProfile(
                 }
               : {}),
           });
-        } else if (config.kind === 'openclaw')
+        } else if (config.kind === 'dsh') {
+          const { entryIdentity: identity, ...resolved } = await entry(config.kind, config.options);
+          entryIdentity = identity;
+          harness = createHarness(config.kind, {
+            ...config.options,
+            ...resolved,
+          });
+        } else if (config.kind === 'openclaw') {
+          await profile.waitUntilReady?.();
           harness = createHarness('openclaw', { ...config.options, bridge: await bridge() });
-        else if (config.kind === 'opencode')
-          harness = createHarness('opencode', { ...config.options, bridge: await bridge() });
-        else if (config.kind === 'pi')
+        } else if (config.kind === 'opencode') {
+          await profile.waitUntilReady?.();
+          if (config.options.transport === 'acp') {
+            const { entryIdentity: identity, ...resolved } = await entry(
+              config.kind,
+              config.options,
+            );
+            entryIdentity = identity;
+            harness = createHarness('opencode', { ...config.options, ...resolved });
+          } else harness = createHarness('opencode', { ...config.options, bridge: await bridge() });
+        } else if (config.kind === 'pi')
           harness = createHarness('pi', {
             ...config.options,
             ...(await entry('pi', config.options)),
@@ -309,7 +490,46 @@ function configureRuntimeProfile(
               ? { shellEnvironment: options.shellEnvironment(structuredClone(trusted)) }
               : {}),
           });
-        else throw new Error('runtime_harness_not_configured');
+        else if (config.kind === 'antigravity')
+          harness = createHarness('antigravity', {
+            ...config.options,
+            ...(await entry('antigravity', config.options)),
+            ...(options.shellEnvironment
+              ? { shellEnvironment: options.shellEnvironment(structuredClone(trusted)) }
+              : {}),
+          });
+        else if (config.kind === 'gemini')
+          harness = createHarness('gemini', {
+            ...config.options,
+            ...(await entry('gemini', config.options)),
+            ...(options.shellEnvironment
+              ? { shellEnvironment: options.shellEnvironment(structuredClone(trusted)) }
+              : {}),
+          });
+        else if (config.kind === 'qwen-code') {
+          const { entryIdentity: identity, ...resolved } = await entry(config.kind, config.options);
+          entryIdentity = identity;
+          harness = createHarness(config.kind, {
+            ...config.options,
+            ...resolved,
+            ...(options.shellEnvironment
+              ? { shellEnvironment: options.shellEnvironment(structuredClone(trusted)) }
+              : {}),
+          });
+        } else if (config.kind === 'claude-code') {
+          const { entryIdentity: identity, ...resolved } = await entry(
+            'claude-code',
+            config.options,
+          );
+          entryIdentity = identity;
+          harness = createHarness('claude-code', {
+            ...config.options,
+            ...resolved,
+            ...(options.shellEnvironment
+              ? { shellEnvironment: options.shellEnvironment(structuredClone(trusted)) }
+              : {}),
+          });
+        } else throw new Error('runtime_harness_not_configured');
       } catch (error) {
         await timing?.close();
         throw error;
@@ -322,26 +542,45 @@ function configureRuntimeProfile(
         }
       };
       try {
-        if (extension) harness.mount(extension);
+        if (extension) {
+          const mounted =
+            config.kind === 'codex' && nativeSession && nativeSessionId
+              ? await bindCodexMemoryGet(harness, nativeSessionId, extension)
+              : extension;
+          harness.mount(mounted);
+        }
       } catch (error) {
         await close();
         throw error;
       }
-      return { harness, close, ...(entryPath ? { entryPath } : {}) };
+      return {
+        harness,
+        close,
+        ...(entryPath ? { entryPath } : {}),
+        ...(entryIdentity ? { entryIdentity } : {}),
+      };
     },
   };
 }
 
 /** Application composition entry: Host receives only configured resource factories. */
 export function createRuntimeHost(options: RuntimeHarnessOptions): RuntimeHarnessHost {
+  const startingChecks = new Map<string, () => boolean>();
+  for (const profile of options.profiles) {
+    if (profile.isStarting) startingChecks.set(profile.profileId, profile.isStarting);
+  }
   const host = createHost(
     options,
     options.profiles.map((profile) => configureRuntimeProfile(profile, options)),
   );
   return {
     ...host,
-    registerHarnessProfile: (profile) =>
-      host.registerProfile(configureRuntimeProfile(profile, options)),
+    isProfileStarting: (profileId) => startingChecks.get(profileId)?.() ?? false,
+    registerHarnessProfile: (profile) => {
+      host.registerProfile(configureRuntimeProfile(profile, options));
+      if (profile.isStarting) startingChecks.set(profile.profileId, profile.isStarting);
+      else startingChecks.delete(profile.profileId);
+    },
   };
 }
 

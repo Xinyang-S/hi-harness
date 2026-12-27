@@ -18,6 +18,8 @@ export interface EventSubscription {
 }
 
 export interface ChannelApplication {
+  /** Opaque plugin-scoped key to load a missing or unreadable logo. */
+  logoKey?: string;
   popular?: boolean;
   applicationId: string;
   pluginId: string;
@@ -25,6 +27,8 @@ export interface ChannelApplication {
 }
 
 export interface ChannelCatalogQuery {
+  /** Return the page without waiting on remote images when supported. */
+  logos?: 'deferred';
   applicationId?: string;
   search?: string;
   category?: string;
@@ -64,7 +68,27 @@ export const channelChangeSchema = z.discriminatedUnion('action', [
 ]);
 export type ChannelChange = z.infer<typeof channelChangeSchema>;
 
+export const channelIdentitySchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[^\p{Cc}]+$/u),
+  logo: z
+    .string()
+    .max(87_407)
+    .regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/)
+    .optional(),
+});
+export type ChannelIdentity = z.infer<typeof channelIdentitySchema>;
+export const channelSettingsChangeSchema = channelChangeSchema.or(
+  z.strictObject({ action: z.literal('identity'), identity: channelIdentitySchema }),
+);
+export type ChannelSettingsChange = z.infer<typeof channelSettingsChangeSchema>;
+
 export interface ChannelConnection {
+  identity?: ChannelIdentity;
   /** Older, preconfigured connections derive this identity from the installed plugin. */
   applicationId?: string;
   connectionId: string;
@@ -85,6 +109,10 @@ export type ChannelIcon =
 
 /** Plugin-owned content, rendered by the client's common connection UI. No executable UI. */
 export interface ChannelPresentation {
+  /** Show connection settings before starting authorization when adding this channel. */
+  setupBeforeConnect?: boolean;
+  /** Users create named channels directly, without an external account grant. */
+  userCreated?: boolean;
   categories?: readonly string[];
   website?: string;
   nativeOnly?: boolean;
@@ -132,6 +160,7 @@ export type ChannelPreparationProgress =
 
 export interface ChannelConnectionView extends ChannelConnection {
   supportsAdditionalAccounts?: boolean;
+  canCopyIngressUrl?: boolean;
   subscriptionsSupported?: boolean;
   toolsSupported?: boolean;
   canSubscribe?: boolean;
@@ -257,7 +286,16 @@ export interface AuthorizationFlow {
 }
 /** 'continue' finishes a setup step. A new user gesture begins the next authorization step. */
 export type AuthorizationStatus = 'pending' | 'continue' | 'ready' | 'failed' | 'expired';
+// A published plugin bundles its own SDK, so the two constructors have different identities.
+const channelError = Symbol.for('@hi-harness/ChannelError');
 export class ChannelError extends Error {
+  readonly [channelError] = true;
+  static override [Symbol.hasInstance](value: unknown): boolean {
+    return this === ChannelError
+      ? value instanceof Error && channelError in value
+      : super[Symbol.hasInstance](value);
+  }
+
   constructor(
     readonly code: ChannelErrorCode,
     readonly missingPermissionSources?: readonly string[],

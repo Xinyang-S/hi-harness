@@ -8,6 +8,7 @@ import type {
   Task,
   DecidedEventsBatch,
   ContextPack,
+  MemoryContextWindow,
   DataScope,
   ConversationBinding,
   ConversationView,
@@ -18,13 +19,17 @@ import type {
   ConversationRunDetail,
   ConversationSession,
   RuntimeControlReceipt,
-} from '@hh/contracts';
-import type { StorageService } from '@hh/storage';
+  RuntimeSteerOptions,
+  RuntimeModelSelection,
+} from '@hi-harness/contracts';
+import type { StorageService } from '@hi-harness/storage';
 
 export interface ConversationRunRequest {
   requestKey: string;
   owner: { kind: 'conversation'; conversationId: string };
   triggerMessageId: string;
+  /** Visible user inputs held for this dispatch, frozen with its history snapshot. */
+  heldMessageSeqs?: readonly number[];
   triggerText?: string;
   context: ContextPack;
   runtimeProfileId: string;
@@ -59,12 +64,13 @@ export interface ConversationExecutionPort {
     instruction: string,
     /** Compiled input whose sent-state baseline may advance only after a current-turn receipt. */
     pack?: ContextPack,
+    options?: RuntimeSteerOptions,
   ): Promise<RuntimeControlReceipt>;
   respondUserInput?(
     context: RequestContext,
     runId: string,
     requestId: string,
-    answers: import('@hh/contracts').RuntimeUserInputAnswers,
+    answers: import('@hi-harness/contracts').RuntimeUserInputAnswers,
   ): Promise<void>;
   respondApproval?(
     context: RequestContext,
@@ -88,8 +94,6 @@ export interface ConversationContextPort {
       /** Trusted runtime-selected skill source. */
       additionalSkillWorkspace?: string;
       goalContext?: GoalContext;
-      /** Last published progress (or Goal creation) is over 24 hours old; Context gates the reminder to a new baseline. */
-      goalProgressReminder?: boolean;
       /** Brief owned active Goals for the first Main input, not ongoing state injection. */
       activeGoals?: readonly Pick<Goal, 'goalId' | 'title' | 'description'>[];
       /**
@@ -108,6 +112,8 @@ export interface ConversationContextPort {
       previousGoalContextSnapshot?: GoalContextSnapshot;
       previousContextSnapshot?: ContextPack['contextSnapshot'];
       previousMemoryContext?: readonly string[];
+      /** Persisted conversation-level sliding window of recently injected memories. */
+      previousMemoryContextWindow?: MemoryContextWindow;
       /** A brief steering notice was already accepted into this Run's current native context. */
       steeringNoticeSent?: boolean;
       /** Last confirmed budget feedback state within the active Run; absent after context loss. */
@@ -119,6 +125,10 @@ export interface ConversationContextPort {
       /** Trusted rules selected for the current user request only. */
       scopedPreferences?: readonly string[];
       eventBatch?: DecidedEventsBatch;
+      /** True only when this profile exposes the paged events_search schema. */
+      eventPaging?: boolean;
+      /** Rendered together with held deliveries; the original batch remains available to host services. */
+      eventBatchText?: string;
       runTrigger?: RunTrigger;
       /** Trusted source of the newly arriving input, independent of the active Run. */
       inputTrigger?: RunTrigger;
@@ -139,25 +149,36 @@ export interface ConversationContextPort {
     },
   ): Promise<ContextPack>;
 }
+export interface SidechatTitleInput {
+  conversationId: string;
+  profileId: string;
+  model: RuntimeModelSelection | undefined;
+  user: string;
+}
 export interface ConversationDependencies {
+  generateSidechatTitle?(
+    context: RequestContext,
+    input: SidechatTitleInput,
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
   /** Host routes the final reply-repair fallback through the registered output channel. */
   deliverReplyFallback?(
     context: RequestContext,
     text: string,
-    origin: import('@hh/contracts').ToolOrigin,
+    origin: import('@hi-harness/contracts').ToolOrigin,
   ): Promise<void>;
   previewArtifactFile?(
     root: string,
     filename: string,
     session?: ConversationSession,
-  ): Promise<import('@hh/contracts').ArtifactPreview>;
+  ): Promise<import('@hi-harness/contracts').ArtifactPreview>;
   /** 首次接纳输入后的只读通知；失败不影响消息或执行。 */
   onQuery?(
     context: RequestContext,
     input: { conversation: ConversationView; message: MessageView; trigger?: RunTrigger },
   ): void | Promise<void>;
   /** Soft admission for new automatic work only; already submitted Runs continue. */
-  canStartBackground?: import('@hh/contracts').BackgroundAdmissionCheck;
+  canStartBackground?: import('@hi-harness/contracts').BackgroundAdmissionCheck;
   storage: StorageService;
   execution?: ConversationExecutionPort;
   context?: ConversationContextPort;

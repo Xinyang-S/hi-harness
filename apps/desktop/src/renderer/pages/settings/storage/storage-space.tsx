@@ -1,3 +1,5 @@
+import { Icon } from '../../../ui/components.js';
+import { SettingsPageActions } from '../settings.js';
 import { FeedbackToast } from '../../../ui/result-toast.js';
 import { desktopBridge, installedWindows, windowsRequest } from '../../../host/desktop-bridge.js';
 import { t } from '../../../i18n/locale.js';
@@ -5,6 +7,7 @@ import { LoadingLabel } from '../../../ui/loading.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { desktopIdentity } from '../../../host/account-client.js';
 import { SettingsFormDialog } from '../settings-form-dialog.js';
+import { StorageInstancesSection } from './storage-instances.js';
 import './storage-space.css';
 
 const categories = [
@@ -106,15 +109,28 @@ export function useStorageSpace(active: boolean) {
     }
   }, []);
 
+  const clearNotice = useCallback(() => setNotice(''), []);
+  const clearError = useCallback(() => setError(''), []);
+
   useEffect(() => {
     if (active && !snapshot) void update();
   }, [active, snapshot, update]);
 
+  useEffect(() => {
+    if (!active) {
+      setNotice('');
+      setError('');
+    }
+  }, [active]);
+
   return {
+    active,
     refresh: () => void update(),
     clean: (kind: CleanupKind) => {
       if (snapshot && previewValid) void update({ kind, id: snapshot.id });
     },
+    clearNotice,
+    clearError,
     snapshot,
     busy,
     error,
@@ -143,6 +159,21 @@ export function StorageSpacePanel({ storage }: { storage: ReturnType<typeof useS
   );
   return (
     <>
+      <SettingsPageActions>
+        <button
+          type="button"
+          className="icon-button storage-refresh"
+          aria-label={
+            busy === 'refresh' ? t('settings.App.refreshing2') : t('settings.App.refreshStorage')
+          }
+          aria-busy={busy === 'refresh'}
+          data-ui-tooltip={t('settings.App.refreshStorage')}
+          disabled={Boolean(busy)}
+          onClick={storage.refresh}
+        >
+          <Icon name="refresh" />
+        </button>
+      </SettingsPageActions>
       <div className="storage-space">
         {!snapshot && busy && (
           <p className="storage-loading" role="status">
@@ -211,8 +242,15 @@ export function StorageSpacePanel({ storage }: { storage: ReturnType<typeof useS
             </section>
           </>
         )}
-        {storage.notice && <FeedbackToast>{storage.notice}</FeedbackToast>}
-        {storage.error && <FeedbackToast tone="danger">{storage.error}</FeedbackToast>}
+        <StorageInstancesSection active={storage.active} />
+        {storage.notice && (
+          <FeedbackToast onDismiss={storage.clearNotice}>{storage.notice}</FeedbackToast>
+        )}
+        {storage.error && (
+          <FeedbackToast tone="danger" onDismiss={storage.clearError}>
+            {storage.error}
+          </FeedbackToast>
+        )}
       </div>
       {confirm && snapshot?.id === confirm.snapshotId && storage.previewValid && (
         <SettingsFormDialog

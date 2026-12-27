@@ -41,7 +41,10 @@ internal static class Program
             return RuntimeWorker.Run(node, gate, entry, data, resources, nonce).GetAwaiter().GetResult();
         if (args is ["--dev-server", var profile, var petDirectory, .. var tools] && Regex.IsMatch(profile, @"\A[0-9a-f]{64}\z")
             && Path.IsPathFullyQualified(petDirectory) && (tools.Length == 0 || (tools.Length == 2 && tools.All(Path.IsPathFullyQualified))))
+        {
+            PrivateStorage.EnsureProcessTempEnvironment();
             return new Application().Run(new DesktopWindow(profile, devPetAssets: petDirectory, devTools: tools));
+        }
         string? descriptor = null;
         string? descriptorHash = null;
         JsonElement? connection = null;
@@ -89,6 +92,17 @@ internal static class Program
         var installedData = PrivateStorage.PrepareWorkspace(profileId, installed: true);
         var log = new RuntimeLog(installedData);
         log.Event("desktop.starting");
+        try { PrivateStorage.EnsureProcessTempEnvironment(); }
+        catch (IOException error)
+        {
+            log.Event($"desktop.temp_dir_unavailable {error.Message}");
+            System.Windows.MessageBox.Show(
+                "The system user temporary directory (%LOCALAPPDATA%\\Temp) is unavailable or not writable. Check folder permissions and try again.",
+                "hi harness",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return 1;
+        }
         try { return RunInstalled(installedData, log, address, pipe, activation, identity.User.Value, appIdentity, profileId, descriptor, descriptorHash, connection); }
         catch (Exception error)
         {
@@ -134,18 +148,21 @@ internal sealed class DesktopWindow : Window
     }
     private Window? startupPet;
     private DispatcherTimer? startupAnimation;
+    private System.Windows.Controls.TextBlock? startupPetLabel;
+    private bool storageStartupPetShown;
 
-    private void ShowStartupPet()
+    private void ShowStartupPet(bool forStorageRestart = false)
     {
         var image = new System.Windows.Controls.Image { Source = Icon, Width = 164, Height = 164 };
         var content = new System.Windows.Controls.StackPanel();
         content.Children.Add(image);
+        startupPetLabel = new System.Windows.Controls.TextBlock { Text = PetText("startup.loading"),
+            Foreground = System.Windows.Media.Brushes.White, FontSize = 13, TextWrapping = TextWrapping.Wrap };
         content.Children.Add(new System.Windows.Controls.Border {
             Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(210, 35, 42, 52)),
             CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 4, 12, 4),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Child = new System.Windows.Controls.TextBlock { Text = PetText("startup.loading"),
-                Foreground = System.Windows.Media.Brushes.White, FontSize = 13, TextWrapping = TextWrapping.Wrap }
+            Child = startupPetLabel
         });
         startupPet = new Window {
             Width = 184, SizeToContent = SizeToContent.Height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
@@ -153,6 +170,7 @@ internal sealed class DesktopWindow : Window
             ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen,
             Content = content
         };
+        if (forStorageRestart && IsVisible) startupPet.Owner = this;
         try {
             var frames = StartupPetCache.Read(petData) ?? PetAppearance.Bundled(petAssets).Clip("waiting");
             image.Source = frames[0].Image;
@@ -179,6 +197,31 @@ internal sealed class DesktopWindow : Window
         startupAnimation = null;
         startupPet?.Close();
         startupPet = null;
+        startupPetLabel = null;
+        storageStartupPetShown = false;
+    }
+
+    private void UpdateStorageStartupProgress(InstalledRuntime.StorageMigrationProgress? progress)
+    {
+        if (closed) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.BeginInvoke(() => UpdateStorageStartupProgress(progress));
+            return;
+        }
+        if (progress == null)
+        {
+            if (storageStartupPetShown) CloseStartupPet();
+            else if (startupPetLabel != null) startupPetLabel.Text = PetText("startup.loading");
+            return;
+        }
+        if (startupPet == null)
+        {
+            ShowStartupPet(forStorageRestart: true);
+            storageStartupPetShown = true;
+        }
+        if (startupPetLabel != null && runtime != null)
+            startupPetLabel.Text = runtime.FormatStorageProgress(progress);
     }
     private readonly Uri entry;
     private readonly InstalledRuntime? runtime;
@@ -253,13 +296,17 @@ internal sealed class DesktopWindow : Window
             runtime.ScopeChanged += Codex.Reset;
             runtime.CodexReady += NotifyCodexReady;
             runtime.EmbeddingReady += NotifyEmbeddingReady;
+            runtime.StorageReady += NotifyStorageReady;
+            runtime.StorageRecovered += NotifyStorageRecovered;
+            runtime.StorageDesktopRestart += HandleStorageDesktopRestart;
+            runtime.StorageStartupProgress += UpdateStorageStartupProgress;
         } else if (runtime == null) {
             devHttp = new(new SocketsHttpHandler { UseProxy = false, UseCookies = false, AllowAutoRedirect = false });
             if (devTools is [var node, var hostEntry])
                 Codex = new WindowsCodex(petData, Path.Combine(petData, "resources"), node, hostEntry, RequireDevIdentity);
         }
         profileFolder = Path.Combine(PrivateStorage.Root(runtime != null), "WebView2", profile);
-        Title = "HH";
+        Title = "hi harness";
         ShowActivated = false;
         ShowInTaskbar = false;
         SourceInitialized += (_, _) => CloakStartupWindow(true);
@@ -281,7 +328,7 @@ internal sealed class DesktopWindow : Window
         using (var decoded = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize))
             trayIcon = (System.Drawing.Icon)decoded.Clone();
         tray.Icon = trayIcon;
-        tray.Text = "HH";
+        tray.Text = "hi harness";
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (_, _) => RestoreWindow();
         if (runtime != null) {
@@ -294,7 +341,12 @@ internal sealed class DesktopWindow : Window
             };
             toast.Click += (_, _) => notifications?.SetToastEnabled(!toast.Checked);
         }
-        Activated += (_, _) => pet?.RefreshViewedConversation();
+        Activated += (_, _) => {
+            if (!IsMainForeground) return;
+            // A system toast may be in flight even if the pet window is hidden.
+            Pets?.InterruptDelivery();
+            Pets?.RefreshViewedConversation();
+        };
         PreviewKeyDown += CloseOnShortcut;
         Loaded += Start;
     }
@@ -314,7 +366,8 @@ internal sealed class DesktopWindow : Window
                 runtime.ScopeChanged += ClearHiddenDraft;
                 if (runtime.PairedDevice != null) notifications = new WindowsNotifications(runtime, this);
             }
-            Pets = new WindowsPets(runtime, this, petData, petAssets);
+            Pets = new WindowsPets(runtime, this, petData, petAssets,
+                notifications == null ? null : notifications.PrepareToast);
             Pets.SelectionChanged += identity => PetCore?.PostWebMessageAsJson(JsonSerializer.Serialize(new { petChanged = identity }));
             ready = true;
             InitializeWebView();
@@ -324,32 +377,45 @@ internal sealed class DesktopWindow : Window
 
     private WindowsLink? pendingLink;
     private PetPage? pendingPage;
-    private string? pendingAttention;
-    private bool petPageReady;
     internal void QueueLink(WindowsLink link)
     {
         bool chat = link is { PetId: null, LocalPath: null };
         pendingLink = chat ? null : link;
         OpenPetPage(chat ? PetPage.MainChat : PetPage.Settings);
     }
-    internal void OpenPetPage(PetPage page)
+    internal void OpenPetPage(PetPage page, Action? placeWindow = null)
     {
-        pendingAttention = null;
+        if (page == PetPage.MainChat && Pets?.Identity is { } identity) {
+            OpenPetAttention(null, identity, placeWindow);
+            return;
+        }
+        // Invalidate the previous view before restoring the window. The
+        // current account may still be loading for a cold-start app link.
+        companionContext.ClearUnless(null);
+        notifications?.ClearContext();
         pendingPage = page;
-        if (IsLoaded) RestoreWindow();
         DispatchPetPage();
+        placeWindow?.Invoke();
+        if (IsLoaded) RestoreWindow();
     }
-    internal void OpenPetAttention(JsonElement item, string identity)
+
+    internal void OpenPetAttention(JsonElement? item, string identity, Action? placeWindow = null)
     {
-        string? Field(string name) => item.TryGetProperty(name, out var value) ? value.GetString() : null;
-        pendingAttention = JsonSerializer.Serialize(new { petAttention = new {
-            identity, kind = Field("kind"), conversationId = Field("conversationId"),
+        // A replay can outlive the snapshot that owned this JsonElement.
+        var reminder = item?.Clone();
+        string? Field(string name) => reminder is { } target && target.TryGetProperty(name, out var value) ? value.GetString() : null;
+        // Even moving a minimized window between screens can activate it.
+        companionContext.QueueNavigation(identity, deliveryId => JsonSerializer.Serialize(new { petAttention = new {
+            identity, deliveryId, kind = Field("kind"), conversationId = Field("conversationId"),
             conversationPurpose = Field("conversationPurpose"), goalId = Field("goalId"),
             runId = Field("runId"), messageId = Field("messageId"), approvalId = Field("approvalId")
-        } });
-        pendingPage = PetPage.MainChat;
-        if (IsLoaded) RestoreWindow();
+        } }));
+        notifications?.ClearContext();
+        pendingPage = null;
+        // Queue the renderer's read suspension before any focus events.
         DispatchPetPage();
+        placeWindow?.Invoke();
+        if (IsLoaded) RestoreWindow();
     }
     internal void OnLaunchContentReady()
     {
@@ -365,17 +431,29 @@ internal sealed class DesktopWindow : Window
     internal void OnPetPageReady()
     {
         OnLaunchContentReady();
-        if (!petPageReady && !File.Exists(Path.Combine(petData, "pet-hidden"))) SetPetVisibility(true);
-        petPageReady = true;
-        if (pendingLink != null) pendingPage ??= PetPage.Settings;
+        if (companionContext.MarkReady()) {
+            if (!File.Exists(Path.Combine(petData, "pet-hidden"))) SetPetVisibility(true);
+            // Recover an unconsumed link once per document, never over a newer selection.
+            if (pendingLink != null && companionContext.QueuedMessage == null)
+                pendingPage ??= PetPage.Settings;
+        }
+        ReportPetPanel();
         DispatchPetPage();
     }
     private void DispatchPetPage()
     {
-        if (!petPageReady || pendingPage == null || PetCore == null) return;
-        PetCore.PostWebMessageAsJson(pendingAttention ??
+        if (!companionContext.Ready || PetCore == null) return;
+        // A visibility report posted before opening settings can arrive after
+        // activation. Only the document returning from settings has this ID.
+        if (companionContext.QueuedMessage == null && pendingPage == PetPage.Settings &&
+            Pets?.Identity is { } identity)
+            companionContext.QueueNavigation(identity, deliveryId =>
+                JsonSerializer.Serialize(new { petOpen = true, deliveryId }), replayUntilHandled: false);
+        var message = companionContext.QueuedMessage;
+        if (message == null && pendingPage == null) return;
+        PetCore.PostWebMessageAsJson(message ??
             (pendingPage == PetPage.MainChat ? "{\"petOpenMain\":true}" : "{\"petOpen\":true}"));
-        pendingAttention = null;
+        companionContext.DidDispatch();
         pendingPage = null;
     }
     internal string? TakeLink()
@@ -394,52 +472,56 @@ internal sealed class DesktopWindow : Window
     }
     private void ClearHiddenDraft(bool disconnected)
     {
-        hiddenDraft = null; pendingLink = null; pendingPage = null; pendingAttention = null;
-        ClearCompanionConversation();
+        hiddenDraft = null; pendingLink = null; pendingPage = null;
+        companionContext.ClearUnless(null);
     }
 
-    private string? companionIdentity, companionConversation;
-    internal void ClearCompanionConversation() => companionIdentity = companionConversation = null;
-    internal void ClearCompanionConversationUnless(string? identity)
+    private readonly PetConversationContext companionContext = new();
+
+    internal void ClearCompanionConversation() => companionContext.DocumentChanged();
+
+    internal void ClearCompanionConversationUnless(string? identity) => companionContext.ClearUnless(identity);
+
+    internal void AcknowledgeCompanionNavigation(string? identity, string? deliveryId)
     {
-        if (companionIdentity != identity) ClearCompanionConversation();
+        if (companionContext.Ready) companionContext.Acknowledge(identity, deliveryId);
     }
-    internal void SetCompanionConversation(string? identity, string? conversation)
+
+    internal bool SetCompanionConversation(string? identity, string? conversation, string? deliveryId)
     {
-        companionIdentity = identity;
-        companionConversation = conversation is { Length: > 0 and <= 160 } ? conversation : null;
-        pet?.RefreshViewedConversation();
+        // The outgoing document can still post a pagehide report after
+        // NavigationStarting has invalidated its delivery token.
+        if (!companionContext.Ready || !companionContext.Report(identity, conversation, deliveryId)) return false;
+        Pets?.RefreshViewedConversation();
+        return true;
     }
-    internal string? ViewedCompanionConversation =>
-        IsMainForeground && companionIdentity != null && companionIdentity == Pets?.Identity
-            ? companionConversation : null;
+
+    internal string? ViewedCompanionConversation => companionContext.Viewed(Pets?.Identity, IsMainForeground);
 
     internal bool PetVisible => pet?.IsVisible == true;
+    internal void NotificationConnectionChanged(bool disconnected) => notifications?.Reset(disconnected);
     internal bool PetReading => pet?.Reading == true;
+    internal bool ShowPetBubble(JsonElement item, string identity, string? preview) =>
+        pet?.ShowBubble(item, identity, preview) == true;
     internal void SetPetVisibility(bool visible)
     {
         if (Pets == null || closed) return;
         var file = Path.Combine(petData, "pet-hidden");
         if (visible)
         {
-            if (pet == null)
-            {
-                pet = new CompanionWindow(petData, this, Pets);
-                if (notifications != null) notifications.Attention += pet.Update;
-                else Pets.DevAttention += pet.Update;
-            }
+            pet ??= new CompanionWindow(petData, this, Pets);
             pet.Show();
+            if (Pets.Attention == null) Pets.RefreshAttention();
             File.Delete(file);
         }
         else
         {
             if (pet != null)
             {
-                if (notifications != null) notifications.Attention -= pet.Update;
-                else Pets.DevAttention -= pet.Update;
                 pet.Close();
                 pet = null;
             }
+            Pets.Hidden();
             File.WriteAllText(file, "");
         }
         SetMenuLanguage(english);
@@ -447,7 +529,14 @@ internal sealed class DesktopWindow : Window
     }
 
     private bool Hidden => !IsVisible || WindowState == WindowState.Minimized;
-    internal bool IsMainForeground => !Hidden && IsActive;
+    // A non-activating WPF popup can own keyboard input while both IsActive
+    // and WebView2 document.hasFocus() still describe the underlying window.
+    internal bool IsMainForeground => !Hidden && IsActive && pet?.PanelOpen != true;
+    internal void ReportPetPanel()
+    {
+        if (!closed && companionContext.Ready)
+            PetCore?.PostWebMessageAsJson(JsonSerializer.Serialize(new { petPanelOpen = pet?.PanelOpen == true }));
+    }
     private void UpdateDeadline()
     {
         visibilityRevision++;
@@ -479,7 +568,6 @@ internal sealed class DesktopWindow : Window
 
     private void DisposeWebView()
     {
-        petPageReady = false;
         actions?.OnNavigation();
         actions = null;
         transport?.Dispose();
@@ -523,7 +611,7 @@ internal sealed class DesktopWindow : Window
                     try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
                     catch (Win32Exception) { Console.Error.WriteLine("link_browser_unavailable"); }
                 }
-                if (!args.Cancel) { petPageReady = false; pageActions.OnNavigation(); transport?.Reset(); }
+                if (!args.Cancel) { pageActions.OnNavigation(); transport?.Reset(); }
             };
             await core.AddScriptToExecuteOnDocumentCreatedAsync($$"""
                 if (window === window.top && location.origin === {{JsonSerializer.Serialize(entry.GetLeftPart(UriPartial.Authority))}} &&
@@ -614,12 +702,12 @@ internal sealed class DesktopWindow : Window
         CloseStartupPet();
         var key = missingWebView ? "startup.webviewMissing" : "startup.runtimeUnavailable";
         var message = (key, english) switch {
-            ("startup.webviewMissing", true) => "Install Microsoft Edge WebView2 Runtime, then open HH again.",
-            ("startup.webviewMissing", false) => "请安装 Microsoft Edge WebView2 Runtime，然后重新打开 HH。",
-            (_, true) => "The local service is unavailable. Close HH and open it again.",
-            _ => "本地服务不可用，请关闭 HH 后重新打开。"
+            ("startup.webviewMissing", true) => "Install Microsoft Edge WebView2 Runtime, then open hi harness again.",
+            ("startup.webviewMissing", false) => "请安装 Microsoft Edge WebView2 Runtime，然后重新打开 hi harness。",
+            (_, true) => "The local service is unavailable. Close hi harness and open it again.",
+            _ => "本地服务不可用，请关闭 hi harness 后重新打开。"
         };
-        MessageBox.Show(this, message, "HH", MessageBoxButton.OK, MessageBoxImage.Error);
+        MessageBox.Show(this, message, "hi harness", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
     internal void RefreshLanguage() => SetMenuLanguage(runtime?.Language == "en");
@@ -627,8 +715,8 @@ internal sealed class DesktopWindow : Window
     private void SetMenuLanguage(bool english)
     {
         this.english = english;
-        open.Text = english ? "Open HH" : "打开 HH";
-        quit.Text = english ? "Quit HH" : "退出 HH";
+        open.Text = english ? "Open hi harness" : "打开 hi harness";
+        quit.Text = english ? "Quit hi harness" : "退出 hi harness";
         togglePet.Name = PetVisible ? "tray.hidePet" : "tray.showPet";
         togglePet.Text = PetText(togglePet.Name!);
         pet?.RefreshAppearance();
@@ -652,6 +740,29 @@ internal sealed class DesktopWindow : Window
     private void NotifyCodexReady()
     {
         if (!closed) PetCore?.PostWebMessageAsJson("{\"codexReady\":true}");
+    }
+
+    private void NotifyStorageReady()
+    {
+        if (closed) return;
+        if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(NotifyStorageReady); return; }
+        PetCore?.PostWebMessageAsJson("{\"storageReady\":true}");
+    }
+
+    private void NotifyStorageRecovered()
+    {
+        if (closed) return;
+        if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(NotifyStorageRecovered); return; }
+        PetCore?.PostWebMessageAsJson("{\"storageRecovered\":true}");
+    }
+
+    private void HandleStorageDesktopRestart()
+    {
+        if (closed || exiting) return;
+        if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(HandleStorageDesktopRestart); return; }
+        runtime?.Log.Event("desktop.reloading_for_storage");
+        DisposeWebView();
+        if (ready && !Hidden) InitializeWebView();
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -703,7 +814,14 @@ internal sealed class DesktopWindow : Window
         pet?.Close();
         Pets?.Dispose();
         if (runtime != null && Codex != null) runtime.ScopeChanged -= Codex.Reset;
-        if (runtime != null) { runtime.CodexReady -= NotifyCodexReady; runtime.EmbeddingReady -= NotifyEmbeddingReady; }
+        if (runtime != null) {
+            runtime.CodexReady -= NotifyCodexReady;
+            runtime.EmbeddingReady -= NotifyEmbeddingReady;
+            runtime.StorageReady -= NotifyStorageReady;
+            runtime.StorageRecovered -= NotifyStorageRecovered;
+            runtime.StorageDesktopRestart -= HandleStorageDesktopRestart;
+            runtime.StorageStartupProgress -= UpdateStorageStartupProgress;
+        }
         Codex?.Dispose();
         devHttp?.Dispose();
         DisposeWebView();

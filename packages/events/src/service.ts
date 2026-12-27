@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eventIdFromRequestId } from '@hh/contracts/event-id';
+import { eventIdFromRequestId } from '@hi-harness/contracts/event-id';
 import {
   ApplicationError,
   backgroundPauseFor,
@@ -13,8 +13,8 @@ import {
   type EventReceipt,
   type RequestContext,
   type DecisionRequest,
-} from '@hh/contracts';
-import type { StorageTransaction } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageTransaction } from '@hi-harness/storage';
 import { processDispatch } from './dispatch.js';
 import type { EventBatch, EventDelivery, EventService } from './api.js';
 import type { EventDependencies } from './ports.js';
@@ -32,7 +32,18 @@ import {
   type SourceAdvancement,
 } from './records.js';
 
-export function createEventService(deps: EventDependencies): EventService {
+export function createEventService(rawDeps: EventDependencies): EventService {
+  const deps: EventDependencies = {
+    ...rawDeps,
+    storage: {
+      ...(rawDeps.storage.readHistory
+        ? { readHistory: rawDeps.storage.readHistory.bind(rawDeps.storage) }
+        : {}),
+      accountTransaction: rawDeps.storage.accountTransaction.bind(rawDeps.storage),
+      transaction: (context, operation, options) =>
+        rawDeps.storage.transaction(context, operation, { stream: 'events', ...options }),
+    },
+  };
   if (Boolean(deps.decision || deps.dispatchEvents) !== Boolean(deps.snapshot))
     throw new Error('event_decision_snapshot_required');
   if (
