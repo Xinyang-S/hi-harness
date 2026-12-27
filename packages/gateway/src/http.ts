@@ -1,5 +1,6 @@
 import {
   pluginCommandSchemas,
+  inactiveDeviceReview,
   MobileReminderSettingsSchema,
   PushRegistrationSchema,
   ReplyStyleChangeSchema,
@@ -1410,6 +1411,24 @@ export class DeviceManagementController {
     const grants = await deps.accounts.listDevices(request.context);
     const profiles = await deps.encryptedDevices?.profiles(request.context);
     return { items: grants.map((grant) => ({ ...grant, ...profiles?.get(grant.deviceId) })) };
+  }
+  @Post('devices/:deviceId/revoke-inactive')
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  async revokeInactiveDevice(@Req() request: GatewayRequest, @Param('deviceId') deviceId: string) {
+    const deps = await requireRemoteManagement(this.gateway, request);
+    if (!deps.accounts?.revokeInactiveDevice)
+      throw new ApplicationError('not_implemented', 'Inactive device review is unavailable');
+    const parsed = inactiveDeviceReview.safeParse(await body(request, 4096));
+    if (!parsed.success) throw new ApplicationError('invalid_request', 'Invalid device review');
+    const profiles = await deps.encryptedDevices?.profiles(request.context);
+    if (profiles?.get(deviceId)?.online) return { revoked: false };
+    const revoked = await deps.accounts.revokeInactiveDevice(
+      request.context,
+      deviceId,
+      parsed.data,
+    );
+    return { revoked };
   }
   @Post('devices/:deviceId/revoke')
   @HttpCode(200)

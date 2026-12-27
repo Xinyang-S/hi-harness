@@ -3253,6 +3253,19 @@ async function startWithProvider(
             },
             accounts: {
               ...accounts,
+              async revokeInactiveDevice(owner, id, review) {
+                if (!accounts.revokeInactiveDevice)
+                  throw new ApplicationError(
+                    'not_implemented',
+                    'Inactive device review is unavailable',
+                  );
+                const revoked = await accounts.revokeInactiveDevice(owner, id, review);
+                if (revoked) {
+                  await iosPush.forgetDevice(id);
+                  await remoteAccessManager?.forget(owner, id);
+                }
+                return revoked;
+              },
               async revokeDevice(owner, id) {
                 const revoked = await accounts.revokeDevice(owner, id);
                 if (revoked) await iosPush.forgetDevice(id);

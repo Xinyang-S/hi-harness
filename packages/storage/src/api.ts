@@ -148,6 +148,7 @@ export interface AccountStore {
     accountId: string,
     deviceId: string,
     revokedAt: string,
+    expected?: Pick<StoredDeviceGrant, 'createdAt' | 'lastSeenAt'>,
   ): Promise<boolean>;
 }
 export interface StoredRecord<T> {

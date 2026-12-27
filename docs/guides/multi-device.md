@@ -53,6 +53,14 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 
+## Review inactive devices
+
+Open **Settings → Multi-device → Connected devices → Review inactive devices** on the computer hosting the Runtime. Select a minimum of 7, 30 or 90 days since the last recorded activity. You can filter by platform and whether the device paired or signed in with a password. Activity timestamps can lag. The list omits the current device and devices known to be online.
+
+Compare the device names, identifier suffixes, grant dates and last active times. Nothing starts selected. Changing a filter clears your selection. Choose up to 20 entries, review the names again and confirm to revoke access. Each affected device will need to pair or sign in again.
+
+The Runtime checks recorded activity again before revocation. Check the outcome for each device. If a result is unconfirmed, refresh first to see whether the entry remains. The app never retries automatically. Use the trash icon on an individual row to revoke a recently used device.
+
 ## Connection help
 
 - **Can’t scan?** Click **Copy pairing link** on your computer and tap **Paste link** on your phone. Each code works once. Clicking the refresh icon replaces the current code.

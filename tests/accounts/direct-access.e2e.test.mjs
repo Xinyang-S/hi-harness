@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createLocalCaAndLeafCert } from '../support/local-cert.mjs';
 import { readConfig, startRuntimeService } from '../../apps/runtime-service/dist/index.js';
@@ -543,6 +544,7 @@ test('Phase 1 direct secure access: pairing, dual-gateway isolation, route allow
     ['POST', '/v1/devices/pairing'],
     ['POST', '/v1/devices/pairing/clear'],
     ['GET', '/v1/devices'],
+    ['POST', `/v1/devices/${device1Id}/revoke-inactive`],
     ['POST', `/v1/devices/${device1Id}/revoke`],
     ['GET', '/v1/direct-access/status'],
     ['POST', '/v1/direct-access/settings'],
@@ -628,6 +630,23 @@ test('Phase 1 direct secure access: pairing, dual-gateway isolation, route allow
   });
   assert.equal(listBefore.status, 200);
   assert.equal(listBefore.json.items.length, 2);
+
+  const inactiveRoute = '/v1/devices/' + encodeURIComponent(device1Id) + '/revoke-inactive';
+  const firstGrant = listBefore.json.items.find((item) => item.deviceId === device1Id);
+  const review = { days: 7, createdAt: firstGrant.createdAt, lastSeenAt: firstGrant.lastSeenAt };
+  const guarded = (input, credential) =>
+    localApi(inactiveRoute, {
+      method: 'POST',
+      bearer: desktopSessionToken,
+      ...(credential && { hostCred: credential }),
+      body: input,
+    });
+  assert.equal((await guarded(review)).status, 403);
+  assert.equal((await guarded({ ...review, days: 0 }, hostToken)).status, 400);
+  assert.equal((await guarded({ ...review, source: 'web' }, hostToken)).status, 400);
+  const active = await guarded(review, hostToken);
+  assert.equal(active.status, 200);
+  assert.deepEqual(active.json, { revoked: false });
 
   const wsDev2 = await openPinnedWs(activeDirectUrl, {
     ca: certPem,
@@ -715,7 +734,7 @@ function runCli(args, { env, stdin }) {
   return new Promise((resolve, reject) => {
     const child = execFile(
       process.execPath,
-      [new URL('../../packages/client-sdk/dist/cli.js', import.meta.url).pathname, ...args],
+      [fileURLToPath(new URL('../../packages/client-sdk/dist/cli.js', import.meta.url)), ...args],
       { env: { ...process.env, ...env } },
       (error, stdout, stderr) => {
         if (error) {
@@ -1578,10 +1597,11 @@ test('direct_access allows sidechat draft creation while blocking host history d
   assert.equal(isDirectAccessRouteAllowed('POST', '/v1/notifications/read'), true);
 
   const directory = await mkdtemp(join(tmpdir(), 'hh-b6-notifications-'));
-  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
-
   const storage = await openSqliteStorage({ dataRoot: directory });
-  t.after(() => storage.close());
+  t.after(async () => {
+    await storage.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+  });
   const scope = { tenantId: 'b6-test', accountId: 'acct-1', agentId: 'agent-1' };
   const ownerCtx = { scope, principalId: 'principal-1', requestId: 'req-seed', traceId: 'tr-seed' };
   const conversationId = 'conv-b6';

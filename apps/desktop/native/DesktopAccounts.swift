@@ -146,7 +146,7 @@ func allowedAuthorizationURL(_ url: URL) -> Bool {
             path == "/v1/devices/push/settings" ||
             (post && path == "/v1/devices/push/settings/test") ||
             (!post && (path == "/v1/direct-access/status" || path == "/v1/devices")) ||
-            (post && (path == "/v1/direct-access/settings" || path == "/v1/devices/pairing" || path == "/v1/devices/pairing/clear" || path.range(of: #"^/v1/devices/[a-zA-Z0-9_-]{1,128}/(?:revoke|rename)$"#, options: .regularExpression) != nil))
+            (post && (path == "/v1/direct-access/settings" || path == "/v1/devices/pairing" || path == "/v1/devices/pairing/clear" || path.range(of: #"^/v1/devices/[a-zA-Z0-9_-]{1,128}/(?:revoke|revoke-inactive|rename)$"#, options: .regularExpression) != nil))
         var selected = anonymous ? nil : try (credential ?? identity.current())
         let progressTimeout: TimeInterval? = !post && path == "/v1/harness-installations/progress" ? 3 : nil
         if let active = selected, !active.local, ownsManagementTarget(config),

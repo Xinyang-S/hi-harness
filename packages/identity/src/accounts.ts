@@ -5,6 +5,8 @@ import {
   type AccountCredentials,
   type AccountView,
   type AccountRequestContext,
+  isInactiveDevice,
+  type InactiveDeviceReview,
   type DeviceGrantView,
   type DevicePlatform,
 } from '@hi-harness/contracts';
@@ -382,6 +384,33 @@ export function createAccountAuthentication(
       return issued;
     });
   }
+  async function revokeDevice(
+    owner: AccountRequestContext,
+    deviceId: string,
+    review?: InactiveDeviceReview,
+  ) {
+    if (owner.principalId !== owner.scope.accountId)
+      throw new ApplicationError('forbidden', 'Account owner required');
+    if (typeof deviceId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(deviceId))
+      throw new ApplicationError('invalid_request', 'Invalid deviceId');
+    if (review) {
+      // Activity can already have been observed while its throttled write is pending.
+      if (
+        !isInactiveDevice(review, review.days, Date.now()) ||
+        (lastTouchedAt.get(deviceId) ?? 0) > Date.parse(review.lastSeenAt)
+      )
+        return false;
+    }
+    const revoked = await store.revokeDeviceGrant(
+      owner.scope.tenantId,
+      owner.scope.accountId,
+      deviceId,
+      new Date().toISOString(),
+      review,
+    );
+    if (revoked) lastTouchedAt.delete(deviceId);
+    return revoked;
+  }
   async function lookupSession(digest: string, touch = true) {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -637,20 +666,8 @@ export function createAccountAuthentication(
         toDeviceGrantView(grant, Boolean(currentDeviceId && grant.deviceId === currentDeviceId)),
       );
     },
-    async revokeDevice(owner, deviceId) {
-      if (owner.principalId !== owner.scope.accountId)
-        throw new ApplicationError('forbidden', 'Account owner required');
-      if (typeof deviceId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(deviceId))
-        throw new ApplicationError('invalid_request', 'Invalid deviceId');
-      const revoked = await store.revokeDeviceGrant(
-        owner.scope.tenantId,
-        owner.scope.accountId,
-        deviceId,
-        new Date().toISOString(),
-      );
-      if (revoked) lastTouchedAt.delete(deviceId);
-      return revoked;
-    },
+    revokeDevice: (owner, id) => revokeDevice(owner, id),
+    revokeInactiveDevice: (owner, id, review) => revokeDevice(owner, id, review),
     async list() {
       return (await store.list()).map(context);
     },

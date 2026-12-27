@@ -554,6 +554,7 @@ export function createAccountsPlanner(deps: AccountsPlannerDeps): AccountStore {
       accountId: string,
       deviceId: string,
       revokedAt: string,
+      expected?: Pick<StoredDeviceGrant, 'createdAt' | 'lastSeenAt'>,
     ): Promise<boolean> {
       return locks.runExclusive(SHARED_STREAM, async () => {
         const existing = await readGateway.reader.accounts.getDeviceGrant(
@@ -564,6 +565,12 @@ export function createAccountsPlanner(deps: AccountsPlannerDeps): AccountStore {
         if (!existing || existing.revokedAt !== null) {
           return false;
         }
+        // Check inside the same stream lock as touchDeviceGrant and session removal.
+        if (
+          expected &&
+          (existing.createdAt !== expected.createdAt || existing.lastSeenAt !== expected.lastSeenAt)
+        )
+          return false;
         await commitShared([
           {
             op: 'entity.put',

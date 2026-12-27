@@ -21,6 +21,7 @@ import { desktopBridge } from '../../host/desktop-bridge.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { Icon, IconButton } from '../../ui/components.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
+import { InactiveDeviceReviewDialog } from './inactive-device-dialog.js';
 import { deviceLabels, labeledDevices } from './multi-device-labels.js';
 import { PairingDialog, type Channel } from './multi-device-pairing.js';
 import {
@@ -577,6 +578,13 @@ function AccountDeviceSettings({ session }: MultiDeviceAccessSettingsProps) {
       )}
       <MobileReminderSettingsPanel key={session.agent.agentId} reminders={reminders} />
       <SettingsFieldGroup
+        actions={
+          <InactiveDeviceReviewDialog
+            disabled={busy || loading || !devices.length}
+            updateDevices={setDevices}
+            formatPlatform={formatPlatform}
+          />
+        }
         title={t('settings.devices.authorizedTitle')}
         cardClassName="settings-rows-card"
       >

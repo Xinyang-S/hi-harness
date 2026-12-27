@@ -28,6 +28,7 @@ export * from './pet.js';
 export * from './theme.js';
 export type * from './conversation.js';
 export * from './conversation-artifact.js';
+export * from './inactive-device.js';
 export type * from './identity.js';
 export type * from './model.js';
 export { assertAccountScope, assertDataScope, dataScopeKey } from './scope.js';

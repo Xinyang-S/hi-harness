@@ -3,6 +3,7 @@ import type {
   MobileReminderView,
   MobileNotice,
   MobileReminderSettings,
+  InactiveDeviceReview,
   DeviceGrantView,
   DeviceLoginResult,
   DevicePlatform,
@@ -439,6 +440,12 @@ export function createDeviceClient(transport: Pick<ChatTransport, 'request'>) {
     markItemsRead: (kind: 'progress' | 'todo', ids: string[]) =>
       request<{ ok: true }>('/v1/notifications/items/read', 'POST', { kind, ids }),
     listDevices: () => request<{ items: readonly DeviceGrantView[] }>('/v1/devices'),
+    revokeInactiveDevice: (deviceId: string, review: InactiveDeviceReview) =>
+      request<{ revoked: boolean }>(
+        '/v1/devices/' + encodeURIComponent(deviceId) + '/revoke-inactive',
+        'POST',
+        review,
+      ),
     revokeDevice: (deviceId: string) =>
       request<{ revoked: boolean }>(
         `/v1/devices/${encodeURIComponent(deviceId)}/revoke`,

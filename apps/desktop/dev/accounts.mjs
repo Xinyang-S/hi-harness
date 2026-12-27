@@ -822,7 +822,9 @@ export function desktopAccounts(
               (target === '/v1/direct-access/settings' ||
                 target === '/v1/devices/pairing' ||
                 target === '/v1/devices/pairing/clear' ||
-                /^\/v1\/devices\/[a-zA-Z0-9_-]{1,128}\/(?:revoke|rename)$/.test(target)));
+                /^\/v1\/devices\/[a-zA-Z0-9_-]{1,128}\/(?:revoke|revoke-inactive|rename)$/.test(
+                  target,
+                )));
           if (
             target !== '/v1/sidechat-title/settings' &&
             !chatImageRequest(request.method, target) &&

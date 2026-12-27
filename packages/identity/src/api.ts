@@ -3,6 +3,7 @@ import type {
   AgentView,
   AgentDefinition,
   CreateAgentInput,
+  InactiveDeviceReview,
   DeviceGrantView,
   DevicePlatform,
   RequestContext,
@@ -99,6 +100,11 @@ export interface AccountAuthentication {
     context: AccountRequestContext,
     currentDeviceId?: string | null,
   ): Promise<DeviceGrantView[]>;
+  revokeInactiveDevice?(
+    context: AccountRequestContext,
+    deviceId: string,
+    review: InactiveDeviceReview,
+  ): Promise<boolean>;
   revokeDevice(context: AccountRequestContext, deviceId: string): Promise<boolean>;
   list(): Promise<AccountRequestContext[]>;
 }

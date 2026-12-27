@@ -172,6 +172,58 @@ test('device pairing, single-active rotation, clear, revocation, logout, and cha
   }
 });
 
+test('inactive access requires the exact reviewed grant at the time of the locked write', async (t) => {
+  const env = await openTestAccounts();
+  t.after(() => env.close());
+  const issued = await env.auth.register({
+    username: 'review@example.com',
+    password: 'isolated-test-password',
+  });
+  const owner = await env.auth.authenticate(issued.token);
+  async function pair(name) {
+    const { pairingCode } = await env.auth.createPairing(owner);
+    return env.auth.exchangePairing({ pairingCode, device: { platform: 'web', deviceName: name } });
+  }
+  const { device, token } = await pair('Unchanged');
+  const second = await pair('Changed');
+  const third = await pair('Recently active');
+  function review(grant) {
+    return { createdAt: grant.createdAt, lastSeenAt: grant.lastSeenAt, days: 7 };
+  }
+  const revoke = (grant) => env.auth.revokeInactiveDevice(owner, grant.deviceId, review(grant));
+  assert.equal(await revoke(device), false);
+  const clock = Date.now() + 8 * 86400000;
+  t.mock.method(Date, 'now', () => clock);
+  await assert.rejects(
+    env.auth.revokeInactiveDevice(
+      { ...owner, principalId: 'not-owner' },
+      device.deviceId,
+      review(device),
+    ),
+    { code: 'forbidden' },
+  );
+  assert.equal(
+    await revoke({
+      ...device,
+      createdAt: new Date(Date.parse(device.createdAt) - 1).toISOString(),
+    }),
+    false,
+  );
+  await env.manager.accounts.touchDeviceGrant(
+    owner.scope.tenantId,
+    owner.scope.accountId,
+    second.device.deviceId,
+    new Date(clock - 60000).toISOString(),
+  );
+  assert.equal(await revoke(second.device), false);
+  await env.auth.authenticateSession(third.token);
+  assert.equal(await revoke(third.device), false);
+  assert.equal(await revoke(device), true);
+  assert.equal(await revoke(device), false);
+  await assert.rejects(env.auth.authenticateSession(token), { code: 'unauthenticated' });
+  assert.equal((await env.auth.listDevices(owner)).length, 2);
+});
+
 test('external account supports pairing but rejects password device login; device login rate limiter is isolated from local login', async () => {
   const env = await openTestAccounts();
   try {
