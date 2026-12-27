@@ -9,6 +9,7 @@ import { enabledSkills, type Skill } from '@hi-harness/skills';
 import { ensureMemory, isCurrentAgentDefault, memoryFiles, memoryMaxChars } from './memory.js';
 import { readEnterpriseContext } from './enterprise-context.js';
 import { restoredHistory, restoredHistoryMaxChars, writeTranscript } from './transcript.js';
+import { activeGoalText } from './active-goals.js';
 import { goalEditNotice } from './goal-edit-notice.js';
 import {
   goalContextSnapshot,
@@ -203,19 +204,8 @@ export async function compileConversationContext(
       ? observeAction('compile.active_goals', () =>
           createPromptService().render({
             id: 'conversation.active-goals',
-            version: '1.1.0',
-            variables: {
-              goals: activeGoalList.length
-                ? activeGoalList
-                    .map((goal) => {
-                      const description = Array.from(
-                        [goal.title, goal.description].join(' — ').replace(/\s+/g, ' '),
-                      );
-                      return `- ${goal.goalId}: ${description.slice(0, 200).join('')}${description.length > 200 ? '… (truncated)' : ''}`;
-                    })
-                    .join('\n')
-                : 'No active Goals.',
-            },
+            version: '1.2.0',
+            variables: { goals: activeGoalText(activeGoalList) },
           }),
         )
       : undefined,

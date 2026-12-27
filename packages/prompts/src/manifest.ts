@@ -705,9 +705,9 @@ export const promptManifest = [
 
   {
     id: 'conversation.active-goals',
-    version: '1.1.0',
+    version: '1.2.0',
     status: 'draft',
-    templatePath: 'templates/conversation/active-goals.v1.1.md',
+    templatePath: 'templates/conversation/active-goals.v1.2.md',
     variables: ['goals'],
   },
   {
