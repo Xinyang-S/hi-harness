@@ -1,13 +1,16 @@
-import type {
-  AccountScope,
-  AgentView,
-  ConversationSnapshot,
-  ConversationView,
-  GatewayStatus,
-  MessageReceipt,
-  MessageView,
-  Page,
-  TurnView,
+import {
+  CHAT_ATTACHMENT_ID_PATTERN,
+  CHAT_ATTACHMENT_MAX_BYTES,
+  type ChatAttachmentView,
+  type AccountScope,
+  type AgentView,
+  type ConversationSnapshot,
+  type ConversationView,
+  type GatewayStatus,
+  type MessageReceipt,
+  type MessageView,
+  type Page,
+  type TurnView,
 } from '@hi-harness/contracts';
 
 import {
@@ -16,6 +19,7 @@ import {
   type SyncOptions,
   type SyncConnection,
 } from './sync.js';
+import { chatAttachmentUploadPath } from './chat.js';
 import { createRequestId, createTimeoutSignal } from './runtime-compat.js';
 export type { SyncOptions, SyncConnection } from './sync.js';
 
@@ -49,10 +53,25 @@ export function createGatewayClient(configuration: GatewayClientOptions) {
     throw new Error('Expected HTTP service URL');
   const baseUrl = base.origin;
   const fetchImpl = options.fetch ?? globalThis.fetch;
-  async function request<T>(
+  function request<T>(
     method: 'GET' | 'POST',
     path: string,
     body?: unknown,
+    signal?: AbortSignal,
+    extraHeaders?: Readonly<Record<string, string>>,
+  ): Promise<T> {
+    return execute(
+      method,
+      path,
+      body === undefined ? undefined : { json: body },
+      signal,
+      extraHeaders,
+    );
+  }
+  async function execute<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: { json: unknown } | { bytes: Uint8Array<ArrayBuffer> },
     signal?: AbortSignal,
     extraHeaders?: Readonly<Record<string, string>>,
   ): Promise<T> {
@@ -63,7 +82,9 @@ export function createGatewayClient(configuration: GatewayClientOptions) {
         path === '/v1/plugins/update' ||
         path === '/v1/plugins/uninstall'
         ? 1_900_000
-        : 15_000,
+        : body && 'bytes' in body
+          ? 120_000
+          : 15_000,
       signal,
     );
     try {
@@ -72,10 +93,15 @@ export function createGatewayClient(configuration: GatewayClientOptions) {
         headers: {
           Authorization: 'Bearer ' + options.token,
           ...(options.agentId ? { 'X-Agent-Id': options.agentId } : {}),
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(body && {
+            'Content-Type': 'bytes' in body ? 'application/octet-stream' : 'application/json',
+          }),
           ...extraHeaders,
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body &&
+          ('bytes' in body
+            ? { body: body.bytes, redirect: 'error' as const }
+            : { body: JSON.stringify(body.json) })),
         signal: timeout.signal,
       });
       const result = (await response.json()) as {
@@ -97,6 +123,42 @@ export function createGatewayClient(configuration: GatewayClientOptions) {
   }
   return {
     request,
+    async uploadChatAttachment(
+      name: string,
+      bytes: Uint8Array,
+      signal?: AbortSignal,
+    ): Promise<ChatAttachmentView> {
+      if (
+        !name.trim() ||
+        /[/\\\u0000-\u001f\u007f]/.test(name) ||
+        !bytes.byteLength ||
+        bytes.byteLength > CHAT_ATTACHMENT_MAX_BYTES
+      )
+        throw new Error('Expected a filename and 1 byte to 20 MiB of attachment data');
+      const result = await execute<ChatAttachmentView>(
+        'POST',
+        chatAttachmentUploadPath(name),
+        { bytes: Uint8Array.from(bytes) },
+        signal,
+      );
+      if (
+        !result ||
+        typeof result.attachmentId !== 'string' ||
+        !CHAT_ATTACHMENT_ID_PATTERN.test(result.attachmentId) ||
+        typeof result.name !== 'string' ||
+        !result.name.trim() ||
+        /[/\\\u0000-\u001f\u007f]/.test(result.name) ||
+        (result.kind !== 'file' && result.kind !== 'image') ||
+        result.sizeBytes !== bytes.byteLength
+      )
+        throw new Error('Invalid chat attachment receipt');
+      return {
+        attachmentId: result.attachmentId,
+        name: result.name,
+        kind: result.kind,
+        sizeBytes: result.sizeBytes,
+      };
+    },
     status: () => request<GatewayStatus>('GET', '/v1/status'),
     me: () => request<AccountScope & { principalId: string }>('GET', '/v1/me'),
     agents: () => request<{ items: readonly AgentView[] }>('GET', '/v1/agents'),

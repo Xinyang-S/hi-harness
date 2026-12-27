@@ -204,6 +204,23 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 在 macOS 上，Runtime Service 启动本地 Codex、Pi、OpenCode 和 OpenClaw 时，会从服务用户的交互式登录 zsh 读取 `PATH`，把其中的绝对目录追加到执行器原有的搜索路径后面。这样从桌面启动服务时，任务也能找到在 `~/.zshrc` 中配置的 `pnpm` 等工具。服务只读取 `PATH`，成功后缓存到服务重启。若 shell 出错或超时，执行器会使用原有环境启动。
 
+### 通过命令行发送文件
+
+请参考下文的[命令行客户端设置](#使用命令行客户端)。先在本地检查文件，再上传。将 `CHAT` 设为已有会话的 ID，把返回的 `uploaded[].attachmentId` 分别填入 `REPORT_ID` 和 `CHART_ID`。全程使用同一运行服务、账号和助手。
+
+```sh
+./hh chat upload --check report.pdf chart.png
+./hh chat upload report.pdf chart.png
+./hh chat send --conversation "$CHAT" --request-id review-1 --text "请比较合计数" \
+  --attachment "$REPORT_ID" --attachment "$CHART_ID"
+```
+
+`--check` 离线显示文件名和字节数。上传会重新读取文件，请先确认文件没有意外改动。每次指定 1 至 8 个普通文件，每个文件为 1 字节至 20 MiB。命令拒绝文件本身是符号链接的路径，读完全部文件才开始按顺序上传。上传时只传文件名和内容。文件名以短横线开头时，在前面加 `--`。上传仅保存草稿，不启动会话或调用模型。未绑定的附件在 24 小时后可被清理。
+
+按展示顺序重复传入 `--attachment`。只发附件时可省略 `--text`。插件命令不支持附件。附件绑定后仅可在原会话中使用。重试发送时，保持会话、请求 ID、正文和附件 ID 顺序一致。
+
+`upload_unconfirmed` 会以错误状态退出。请保留 `uploaded` 中已确认的 ID。运行服务可能已经收到 `unconfirmed` 所指的文件，`notAttempted` 中的文件未尝试上传。若发送返回 `attachments_unconfirmed`，表示已保存的消息未确认完整的附件顺序，请先查看会话再决定是否重试。两条命令都不会自动重试结果未知的操作。
+
 ## 使用命令行客户端
 
 启动 Runtime Service 后，将 `HH_URL` 设为服务的 HTTP(S) 地址，将 `HH_API_TOKEN` 设为账号令牌。可通过 `HH_AGENT_ID` 选择 Agent。在 Runtime 产物目录中运行 macOS 的 `./hh` 或 Windows 的 `hh.cmd`。从源码运行时，在仓库根目录先执行一次 `pnpm exec tsc --build packages/client-sdk`，再用 `pnpm hh` 代替 `./hh`。

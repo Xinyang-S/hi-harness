@@ -204,6 +204,23 @@ Configure account credentials and Harness profiles on the service host. From the
 
 On macOS, the Runtime Service appends absolute tool directories from its user’s interactive login zsh to the `PATH` of local Codex, Pi, OpenCode, and OpenClaw processes. This lets tasks find tools configured in `~/.zshrc`, such as `pnpm`, when the service starts from the desktop. Existing search paths take precedence. The service reads only `PATH` and caches a successful lookup until it restarts. If the shell fails or times out, the harness starts with its existing environment.
 
+### Send files from the command line
+
+Use the [command-line client settings](#use-the-command-line-client) below. Check the selected files locally, upload them, then use the returned `uploaded[].attachmentId` values in the message. Set `CHAT` to an existing conversation ID and `REPORT_ID` and `CHART_ID` to the corresponding upload IDs. Keep the same Runtime, account and Agent throughout.
+
+```sh
+./hh chat upload --check report.pdf chart.png
+./hh chat upload report.pdf chart.png
+./hh chat send --conversation "$CHAT" --request-id review-1 --text "Compare the totals" \
+  --attachment "$REPORT_ID" --attachment "$CHART_ID"
+```
+
+`--check` works offline and shows names and byte counts. Upload reads the files again. Review changes before uploading. Each invocation accepts one to eight explicit regular files of 1 byte to 20 MiB each. The CLI rejects final symlinks, reads the whole selection before sending any bytes and uploads each file with its basename. Use `--` before a filename beginning with a dash. Uploading stores drafts without starting a conversation or invoking a model. Unbound files become eligible for cleanup after 24 hours.
+
+Repeat `--attachment` in display order. You can omit `--text` for a file-only message. Plugin commands cannot carry attachments. After binding, an ID is scoped to that conversation. To retry a send, keep the same conversation, request ID, text and ordered IDs.
+
+An `upload_unconfirmed` result exits with an error. Keep the IDs in `uploaded`. The Runtime may already have received `unconfirmed`. Files in `notAttempted` were skipped. A send returning `attachments_unconfirmed` means the saved message did not confirm the exact sequence. Check the conversation before retrying. Neither command automatically retries an uncertain upload or send.
+
 ## Use the command-line client
 
 With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TOKEN` to an account token. Set `HH_AGENT_ID` to select an Agent. Run `./hh` from the Runtime product directory on macOS or `hh.cmd` on Windows. From the repository root, run `pnpm exec tsc --build packages/client-sdk` once and use `pnpm hh` in place of `./hh`.

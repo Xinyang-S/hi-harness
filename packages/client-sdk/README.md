@@ -70,6 +70,8 @@ ChatClient 提供 pluginCatalog/plugins/configurePlugin/setPluginEnabled/pluginU
 respondApproval 支持 allow-always，仅用于支持长期授权的 Computer Use 应用访问请求。computerUseApps / revokeComputerUseApp 读取、撤销当前身份的已保存授权；不提供直接新增授权的接口，不自动重试。
 通过相同可信 Transport 访问，客户端不持有渠道 Token、不自动重发开始跟进操作。同次失败重试复用原值，重新开始生成新值。
 
+`gateway.uploadChatAttachment(name, bytes, signal?)` 通过当前账号和助手上传一个文件，返回服务端确认的附件 ID、文件名、类型和字节数。使用 `hh chat upload --check FILE...` 可先离线查看名称和大小，实际上传时去掉 `--check`。按顺序重复 `hh chat send` 的 `--attachment ID` 参数发送 1 至 8 个已上传文件。正文可省略。重试沿用原会话、请求 ID、正文及附件顺序。
+
 chat.send 的可选第四参数 displayText 用于界面投影；text 始终携带完整执行输入。
 
 `profiles(kind?)` 读取执行器连接状态，传入类型时只查询该类执行器。

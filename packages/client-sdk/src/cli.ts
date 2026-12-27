@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
+import { attachmentIds, uploadFiles, uploadUsage } from './cli-attachments.js';
 import {
   pluginInstallOptions,
   pluginUninstallCommand,
@@ -29,6 +30,8 @@ const usage = `Usage
   hh update [package] [--check] [--allow=permission,...]     Grant new permissions only for a named update
   ${uninstallUsage}           Uninstall by plugin ID or package name
                                                             Keep plugin-owned local data unless --purge is set
+  ${uploadUsage}                             Check files offline or upload them without sending a message
+  hh chat send --attachment ID [--attachment ID]... [--text TEXT] [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
@@ -49,6 +52,13 @@ Commands print JSON. Set --wait-seconds 0 to return after message acceptance.`;
 function required(value: string | undefined, name: string): string {
   if (!value?.trim()) throw new Error(name + ' is required');
   return value;
+}
+
+function agentCredentials() {
+  return {
+    token: required(process.env.HH_API_TOKEN, 'HH_API_TOKEN'),
+    ...(process.env.HH_AGENT_ID ? { agentId: process.env.HH_AGENT_ID } : {}),
+  };
 }
 
 function count(value: string, name: string, min: number, max: number): number {
@@ -73,8 +83,7 @@ async function poll<T>(
 function clients() {
   const gateway = createGatewayClient({
     baseUrl: required(process.env.HH_URL, 'HH_URL'),
-    token: required(process.env.HH_API_TOKEN, 'HH_API_TOKEN'),
-    ...(process.env.HH_AGENT_ID ? { agentId: process.env.HH_AGENT_ID } : {}),
+    ...agentCredentials(),
   });
   const transport = {
     request: (path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
@@ -147,11 +156,21 @@ async function recall(args: string[]) {
 async function send(args: string[]) {
   const { values } = parseArgs({
     args,
-    options: { ...sourceOptions, profile: stringOption, conversation: stringOption },
+    options: {
+      ...sourceOptions,
+      profile: stringOption,
+      conversation: stringOption,
+      attachment: { ...stringOption, multiple: true },
+    },
   });
   if (values.profile !== undefined && values.conversation !== undefined)
     throw new Error('Use either --profile or --conversation');
-  const text = required(values.text, '--text');
+  const attachments = attachmentIds(values.attachment);
+  const text = attachments ? (values.text ?? '') : required(values.text, '--text');
+  const update = pluginUpdateCommand(text);
+  const uninstall = pluginUninstallCommand(text);
+  const plugin = update || uninstall || pluginInstallOptions(text);
+  if (attachments && plugin) throw new Error('Plugin commands do not accept chat attachments');
   const requestId = required(values['request-id'] ?? randomUUID(), '--request-id');
   const waitSeconds = count(values['wait-seconds'] ?? '120', '--wait-seconds', 0, 3600);
   const { chat } = clients();
@@ -162,9 +181,7 @@ async function send(args: string[]) {
       : values.profile === undefined
         ? (await chat.mainConversation()).conversationId
         : (await chat.main(required(values.profile, '--profile'))).conversationId;
-  const update = pluginUpdateCommand(text);
-  const uninstall = pluginUninstallCommand(text);
-  if (update || uninstall || pluginInstallOptions(text)) {
+  if (plugin) {
     const result = update
       ? await chat.updatePluginsFromChat(conversationId, text, requestId)
       : uninstall
@@ -173,11 +190,29 @@ async function send(args: string[]) {
     const message = result.messages.find((item) => item.clientMessageId === requestId);
     return { status: 'accepted', conversationId, requestId, messageId: message?.id };
   }
-  const accepted = await chat.send(conversationId, text, requestId);
+  const accepted = await chat.send(
+    conversationId,
+    text,
+    requestId,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    attachments,
+  );
   const message = accepted.messages.find(
     (item) => item.role === 'user' && item.clientMessageId === requestId,
   );
   const receipt = { conversationId, requestId, messageId: message?.id };
+  if (attachments) {
+    const saved = message?.attachments?.map((file) => file.attachmentId) ?? [];
+    if (
+      !message ||
+      saved.length !== attachments.length ||
+      !saved.every((id, i) => id === attachments[i])
+    )
+      return { status: 'attachments_unconfirmed', ...receipt };
+  }
   if (!waitSeconds) return { status: 'accepted', ...receipt };
   if (!message) return { status: 'source_unconfirmed', ...receipt };
 
@@ -481,6 +516,17 @@ async function main([group, command, ...args]: string[]) {
     const results = await clients().chat.updatePlugins(options);
     console.log(JSON.stringify(results));
     if (results.some((item) => item.status === 'failed')) process.exitCode = 1;
+    return;
+  }
+  if (group === 'chat' && command === 'upload') {
+    const result = await uploadFiles(args, () =>
+      createGatewayClient({
+        baseUrl: required(process.env.HH_URL, 'HH_URL'),
+        ...agentCredentials(),
+      }),
+    );
+    console.log(JSON.stringify(result));
+    if (result.status === 'upload_unconfirmed') process.exitCode = 1;
     return;
   }
   if (group === 'uninstall') {
