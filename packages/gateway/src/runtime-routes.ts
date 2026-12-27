@@ -4,6 +4,7 @@ import {
   MessageReferencesSchema,
   SessionReferenceListSchema,
   SessionReferenceProjectsSchema,
+  skillPresetCommand,
   SessionReferencePrepareSchema,
 } from '@hi-harness/contracts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -841,6 +842,12 @@ export async function routeRuntime(
     const skills = services.skills;
     if (parts.length === 2 && request.method === 'GET') {
       send({ items: await skills.list(context) });
+      return true;
+    }
+    if (request.method === 'POST' && url.pathname === '/v1/skills/presets' && skills.presets) {
+      const command = skillPresetCommand.safeParse(await input());
+      if (!command.success) throw new ChannelError('invalid_input');
+      send(await skills.presets(context, command.data));
       return true;
     }
     if (

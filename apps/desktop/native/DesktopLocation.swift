@@ -97,6 +97,7 @@ struct DesktopLocation {
             let source = String(subpath.dropLast("-sync".count))
             return source.range(of: sourceId, options: .regularExpression) != nil
         }
+        if subpath == "presets" { return true }
         let segments = subpath.split(separator: "/", omittingEmptySubsequences: false)
         guard segments.count == 2, (segments[1] == "enabled" || segments[1] == "delete") else { return false }
         return validEncodedSkillName(String(segments[0]))

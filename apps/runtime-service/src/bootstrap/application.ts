@@ -121,6 +121,7 @@ import {
 import { createWorkspaceReader } from './workspace-read.js';
 import { createChatAttachmentService } from './chat-attachments.js';
 import {
+  manageSkillPresets,
   deleteSkill,
   installSkill,
   readSkillFile,
@@ -3143,6 +3144,12 @@ async function startWithProvider(
                             name,
                             source,
                           ),
+                        ),
+                      presets: async (context, command) =>
+                        manageSkillPresets(
+                          (await agents.getDefinition(context)).workspace,
+                          command,
+                          dependencies.localCodexTools?.skillWorkspace,
                         ),
                       ...(dependencies.skillSync
                         ? {

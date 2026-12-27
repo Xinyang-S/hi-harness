@@ -108,6 +108,12 @@ When notifications are disabled on iPhone, the phone removes the push address fo
 
 Run `pnpm check` and the tests that cover your change. `pnpm check:full` builds the workspace and runs its broader checks. Native coverage depends on the host platform.
 
+## Verify skill presets
+
+In Desktop **Skills**, switch off one skill and leave another on. Choose **Presets**, name the combination _Writing_ and save. Reverse both switches, then select **Review** for _Writing_. Check both directions and cancel. The switches should stay as they were. Confirm the review to restore both together for this assistant in Main Chat and goals. Deleting the preset keeps installed skills and their current switches.
+
+Repeat after installing a new skill, editing a supporting file or changing which source supplies a name. Expand **Keep current settings** and check why those names are skipped. Also check names shared with the local Codex catalog. Presets exclude packages with links, more than 200 files or directories, or over 1 MiB of files. Change a switch in a second window while reviewing. Applying the old review should leave all switches untouched and require a new review.
+
 ## Pick a verification path
 
 | Change        | First check                                          | Observable result                                                          |

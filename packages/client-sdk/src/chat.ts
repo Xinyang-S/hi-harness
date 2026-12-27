@@ -1,4 +1,6 @@
 import type {
+  SkillPresetList,
+  SkillPresetPreview,
   GoalUpdate,
   TaskConfirmationReply,
   TaskConfirmationReceipt,
@@ -1262,6 +1264,20 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
           enabled,
         },
       ),
+    skillPresets: () =>
+      request<SkillPresetList>('/v1/chat/skills/presets', 'POST', { action: 'list' }),
+    saveSkillPreset: (name: string) =>
+      request<SkillPresetList>('/v1/chat/skills/presets', 'POST', { action: 'save', name }),
+    previewSkillPreset: (id: string) =>
+      request<SkillPresetPreview>('/v1/chat/skills/presets', 'POST', { action: 'preview', id }),
+    applySkillPreset: (id: string, revision: string) =>
+      request<{ status: 'ok' }>('/v1/chat/skills/presets', 'POST', {
+        action: 'apply',
+        id,
+        revision,
+      }),
+    removeSkillPreset: (id: string) =>
+      request<SkillPresetList>('/v1/chat/skills/presets', 'POST', { action: 'remove', id }),
     syncSkills: (source: string) =>
       request<{
         updated: string[];

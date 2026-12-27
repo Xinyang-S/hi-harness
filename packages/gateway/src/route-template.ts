@@ -163,6 +163,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/memory-documents/:memoryId/update',
     '/v1/memory-documents/:memoryId/delete',
     '/v1/skills',
+    '/v1/skills/presets',
     '/v1/skills/:sourceSync',
     '/v1/skills/:name/enabled',
     '/v1/skills/:name/delete',

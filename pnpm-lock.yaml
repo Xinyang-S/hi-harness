@@ -1453,6 +1453,9 @@ importers:
 
   packages/skills:
     dependencies:
+      '@hi-harness/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@hi-harness/fs':
         specifier: workspace:*
         version: link:../fs
@@ -1462,6 +1465,9 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+      zod:
+        specifier: 4.1.12
+        version: 4.1.12
     devDependencies:
       '@types/node':
         specifier: 22.20.5

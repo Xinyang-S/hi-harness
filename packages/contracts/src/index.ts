@@ -35,6 +35,7 @@ export { ApplicationError, RuntimeRecoveringError } from './errors.js';
 export type { ErrorCode } from './errors.js';
 export * from './channel.js';
 export * from './event.js';
+export * from './skill-presets.js';
 export * from './schedule.js';
 export * from './event-search.js';
 export * from './decision.js';

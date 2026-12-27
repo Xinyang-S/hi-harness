@@ -1,3 +1,5 @@
+import type { SkillPresetCommand } from '@hi-harness/contracts';
+import { managePresets, readPreferences } from './presets.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { observePreparation } from '@hi-harness/observability';
 import path from 'node:path';
@@ -286,14 +288,7 @@ async function discoverEnabledSkills(
 }
 
 async function disabledSkills(workspace: string): Promise<string[]> {
-  return parseDisabled(await readOptionalTextFile(path.join(workspace, 'skills.json')));
-}
-
-function parseDisabled(text: string | null | undefined): string[] {
-  const disabled = text == null ? [] : (JSON.parse(text) as { disabled?: unknown }).disabled;
-  if (!Array.isArray(disabled) || disabled.some((item) => typeof item !== 'string'))
-    throw new Error('Invalid skills.json');
-  return disabled as string[];
+  return readPreferences(await readOptionalTextFile(path.join(workspace, 'skills.json'))).disabled;
 }
 
 export interface SkillSummary {
@@ -420,6 +415,18 @@ export async function skillSummaries(workspace: string): Promise<SkillSummary[]>
   }));
 }
 
+export async function manageSkillPresets(
+  workspace: string,
+  command: SkillPresetCommand,
+  sharedWorkspace?: string,
+) {
+  try {
+    return await managePresets(workspace, command, () => listSkills(workspace), sharedWorkspace);
+  } finally {
+    if (command.action === 'apply') await invalidateSkillCache(workspace);
+  }
+}
+
 export async function prewarmSkillCatalog(workspace: string): Promise<void> {
   await Promise.all([cachedCatalog(workspace), cachedEnabledSkills(workspace)]);
 }
@@ -477,9 +484,10 @@ export async function remapSkillPreferences(
 async function updateDisabled(workspace: string, update: (disabled: Set<string>) => void) {
   try {
     await updatePrivateTextFile(path.join(workspace, 'skills.json'), (current) => {
-      const disabled = new Set(parseDisabled(current));
+      const preferences = readPreferences(current);
+      const disabled = new Set(preferences.disabled);
       update(disabled);
-      return JSON.stringify({ disabled: [...disabled].sort() }, null, 2) + '\n';
+      return JSON.stringify({ ...preferences, disabled: [...disabled].sort() }, null, 2) + '\n';
     });
   } finally {
     await refreshEnabledSkills(workspace);

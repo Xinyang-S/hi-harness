@@ -1,4 +1,5 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
+import { SkillPresets } from './skill-presets.js';
 import { Tabs } from '@heroui/react/tabs';
 import { presentation, setupHost } from '../../app/desktop-presentation.js';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
@@ -305,6 +306,11 @@ export function SkillsPanel() {
               ))}
             </Tabs.List>
           </Tabs.ListContainer>
+          <SkillPresets
+            disabled={busy || !items}
+            sourceLabel={sourceLabel}
+            updateSkills={setItems}
+          />
           <button
             className="pill primary skills-add"
             disabled={busy}

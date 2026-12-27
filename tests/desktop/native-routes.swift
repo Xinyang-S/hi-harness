@@ -10,5 +10,13 @@ import Foundation
         precondition(!DesktopLocation.allowsHarnessInstallRoute(verb: "POST", path: "/v1/harness-installations/qwen-code/unknown"))
         precondition(!DesktopLocation.allowsHarnessInstallRoute(verb: "POST", path: "/v1/harness-installations/qwen-code/install/cancel/extra"))
         print("native harness install route checks passed")
+
+        let presets = "/v1/chat/skills/presets"
+        precondition(DesktopLocation.allowsSkillRoute(verb: "POST", path: presets))
+        precondition(DesktopLocation.allowsSkillRoute(verb: "GET", path: presets))
+        precondition(!DesktopLocation.allowsSkillRoute(verb: "DELETE", path: presets))
+        precondition(!DesktopLocation.allowsSkillRoute(verb: "POST", path: presets + "?name=other"))
+        precondition(!DesktopLocation.allowsSkillRoute(verb: "POST", path: presets + "/apply"))
+        print("native skill preset route checks passed")
     }
 }

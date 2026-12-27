@@ -1,5 +1,7 @@
 import type {
   RequestContext,
+  SkillPresetCommand,
+  SkillPresetResult,
   AuthorizationFlow,
   AuthorizationStatus,
   JsonValue,
@@ -190,6 +192,7 @@ export interface GatewaySkills {
   setEnabled(context: RequestContext, name: string, enabled: boolean): Promise<void>;
   install(context: RequestContext, files: { path: string; text: string }[]): Promise<JsonValue>;
   delete(context: RequestContext, name: string, source?: string): Promise<void>;
+  presets?(context: RequestContext, command: SkillPresetCommand): Promise<SkillPresetResult>;
   syncedSource?: { id: string; sync(context: RequestContext): Promise<JsonValue> };
 }
 
