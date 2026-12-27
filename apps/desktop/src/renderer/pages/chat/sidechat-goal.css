@@ -1,0 +1,94 @@
+.sidechat-current-heading .sidechat-goal-start {
+  flex: none;
+  white-space: nowrap;
+  font-size: 12px;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 10px;
+  color: var(--ink);
+  background: var(--field-background);
+}
+dialog.drawer.content-dialog.sidechat-goal-picker[open] {
+  width: min(564px, var(--hh-dialog-available-width));
+  height: fit-content;
+}
+.sidechat-goal-picker > .detail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: var(--hh-dialog-available-height);
+  overflow: hidden;
+}
+.sidechat-goal-picker .detail-head {
+  margin-bottom: 0;
+}
+.sidechat-goal-context {
+  display: grid;
+  gap: 5px;
+}
+.sidechat-goal-context strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidechat-goal-context p,
+.sidechat-goal-footer > span,
+.sidechat-goal-review {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+  color: var(--muted);
+}
+.sidechat-goal-passages {
+  display: grid;
+  gap: 4px;
+  min-height: 0;
+  max-height: 44vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+}
+.sidechat-goal-passage {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border-radius: var(--hh-control-radius);
+  padding: 10px;
+  width: 100%;
+}
+.sidechat-goal-passage > span:last-child {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.sidechat-goal-passage:is([data-selected], :hover) {
+  background: var(--list-row-hover);
+}
+.sidechat-goal-passage[data-focus-visible] {
+  outline: 2px solid var(--ink);
+}
+.sidechat-goal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+.sidechat-goal-footer > span {
+  margin-inline-end: auto;
+}
+.sidechat-goal-footer > span[data-over-limit='true'] {
+  color: var(--danger);
+}
+@media (height < 480px) {
+  .sidechat-goal-picker > .detail-panel {
+    overflow: auto;
+  }
+  .sidechat-goal-passages {
+    min-height: 120px;
+  }
+}

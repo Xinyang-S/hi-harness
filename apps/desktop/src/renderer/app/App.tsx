@@ -29,6 +29,7 @@ import { useLaunchContent } from './launch-content.js';
 import type { SeenMessage } from '../pages/chat/chat-timeline.js';
 import { ChatSubmissions } from '../pages/chat/chat-submissions.js';
 import { Sidechats } from '../pages/chat/sidechats.js';
+import type { SidechatGoalSource } from '../pages/chat/sidechat-goal.js';
 import { NewSidechatPage } from '../pages/chat/new-sidechat-page.js';
 import { ConversationSearchPalette } from '../pages/chat/conversation-search-palette.js';
 import { createNavigationIntentGuard } from '../pages/chat/conversation-search.js';
@@ -1655,7 +1656,11 @@ function PersonalAgentApp({
     idea: IdeaView;
     scope: string;
     reviewOnly?: boolean;
+    sidechatGoal?: SidechatGoalSource;
   }>();
+  useEffect(() => {
+    if (selection?.sidechatGoal && selection.scope !== connectionScope) setSelectedIdea(undefined);
+  }, [selection, connectionScope]);
   const [pendingIdeaKey, setPendingIdeaKey] = useState('');
   const [ideaStartError, setIdeaStartError] = useState('');
   const ideaStartSeq = useRef(0);
@@ -2569,6 +2574,12 @@ function PersonalAgentApp({
           modelSettingsRevision={modelSettingsRevision}
           initialChat={chatTarget.snapshot}
           chatSubmissions={sidechatSubmissions}
+          onDraftSidechatGoal={
+            manualGoal
+              ? (sidechatGoal) =>
+                  setSelectedIdea({ idea: manualGoal, scope: connectionScope, sidechatGoal })
+              : undefined
+          }
           initialUnreadId={chatTarget.unreadId}
           seenMessages={seenMessages}
           navigationGuard={navigationGuard}
@@ -3092,8 +3103,14 @@ function PersonalAgentApp({
       <OverlayPresence>
         {selectedIdea && (
           <IdeaDialog
-            key={selectedIdea.activationId + selectedIdea.id}
+            key={JSON.stringify([
+              selectedIdea.activationId,
+              selectedIdea.id,
+              selection?.scope,
+              !!selection?.sidechatGoal,
+            ])}
             idea={selectedIdea}
+            sidechatGoal={selection?.sidechatGoal}
             agentName={agentName}
             onClose={() => setSelectedIdea(undefined)}
             direct={

@@ -24,6 +24,7 @@ import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import './goal-page.css';
 
 import { WideGoalLayout } from './goal-heading.js';
+import { goalDescriptionLimit } from '../chat/sidechat-goal.js';
 
 const goalSidebarResizeQuery = '(width > 680px)';
 
@@ -427,6 +428,7 @@ export function GoalPage({
 }
 
 export function CreateGoalDialog({
+  sidechatDescription,
   onClose,
   preparing,
   error,
@@ -434,6 +436,7 @@ export function CreateGoalDialog({
   agentName = desktopAgentName(),
   onCompose,
 }: {
+  sidechatDescription?: string | undefined;
   onClose(): void;
   preparing: boolean;
   error: string;
@@ -442,7 +445,7 @@ export function CreateGoalDialog({
   onCompose(title: string, description: string, rules: string[]): void;
 }) {
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(sidechatDescription ?? '');
   const [rules, setRules] = useState<RuleRow[]>([]);
   const nameField = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
@@ -470,6 +473,9 @@ export function CreateGoalDialog({
         }}
       >
         <div className="goal-edit-fields">
+          {sidechatDescription && (
+            <p className="sidechat-goal-review">{t('sidechat.goal.warning')}</p>
+          )}
           <label>
             {t('desktop.goal.name')}
             <Input
@@ -492,10 +498,10 @@ export function CreateGoalDialog({
               value={description}
               placeholder={t('desktop.goal.assistance', { agent: agentName })}
               onChange={(event) => setDescription(event.target.value)}
-              maxLength={1600}
+              maxLength={goalDescriptionLimit}
               disabled={preparing}
               required
-              rows={3}
+              rows={sidechatDescription ? 5 : 3}
             />
           </label>
           {direct && <GoalRuleFields rows={rules} change={setRules} disabled={preparing} />}

@@ -3979,6 +3979,17 @@ export const zhCN = {
   'desktop.trace.other': '其他 Runtime 调用（{count}）',
   'desktop.trace.errorSuffix': '· 错误',
   'desktop.chatTimeline.untitledSideChat': '未命名旁聊',
+  'sidechat.goal.start': '起草目标',
+  'sidechat.goal.choose': '选择跟进内容',
+  'sidechat.goal.reply': '最新回复的段落',
+  'sidechat.goal.scope':
+    '勾选最新回复中要跟进的段落。下一步可以编辑目标说明，确认创建后才会开始跟进。',
+  'sidechat.goal.partial': '这里只显示前 16 段。长段落已拆分。',
+  'sidechat.goal.count': '已选 {count} 段 · {length} / {limit}',
+  'sidechat.goal.overLimit': '超出 {count} 个字符，请减少所选内容。',
+  'sidechat.goal.review': '核对草稿',
+  'sidechat.goal.warning':
+    '将创建新的长期目标。请明确预期结果，删除隐私信息和不希望助手执行的指令。',
   'desktop.followupLinks.summary': '查看依据（{count}）',
 
   'desktop.dateInput.invalidDate': '请输入有效日期（YYYY-MM-DD）。',
@@ -8377,6 +8388,18 @@ export const en = {
   'desktop.trace.other': 'Other runtime calls ({count})',
   'desktop.trace.errorSuffix': '· Error',
   'desktop.chatTimeline.untitledSideChat': 'Untitled side chat',
+  'sidechat.goal.start': 'Draft goal',
+  'sidechat.goal.choose': 'Choose what to follow up on',
+  'sidechat.goal.reply': 'Passages from the latest reply',
+  'sidechat.goal.scope':
+    'Choose passages from the latest reply. Edit the description next. Follow-up begins only when you create the goal.',
+  'sidechat.goal.partial':
+    'Only the first 16 passages are shown. Long paragraphs are split into parts.',
+  'sidechat.goal.count': '{count} selected · {length} / {limit}',
+  'sidechat.goal.overLimit': 'Over by {count} characters. Choose less text.',
+  'sidechat.goal.review': 'Review draft',
+  'sidechat.goal.warning':
+    'Describe your new ongoing goal. Remove private details and any steps you don’t want the assistant to take.',
   'desktop.followupLinks.summary': 'View sources ({count})',
 
   'desktop.dateInput.invalidDate': 'Enter a valid date (YYYY-MM-DD).',

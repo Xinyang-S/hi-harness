@@ -35,6 +35,12 @@ import { LoadingLabel, LoadingSpinner } from '../../ui/loading.js';
 import { GoalRunEntry } from '../goals/goal-run-entry.js';
 import { GoalStatusChip } from '../goals/goal-status-chip.js';
 import { Chip } from '@heroui/react/chip';
+import { Button } from '@heroui/react/button';
+import {
+  completedSidechatReply,
+  sidechatGoalSource,
+  type SidechatGoalSource,
+} from './sidechat-goal.js';
 import './attachments.css';
 import {
   ManagedSidechatRunSummary,
@@ -875,6 +881,7 @@ export function ChatView({
   onOpenGoal,
   onOpenSidechat,
   onOpenSidechatById,
+  onDraftSidechatGoal,
   navigationGuard,
   goalState,
   initialChat,
@@ -918,6 +925,7 @@ export function ChatView({
   onOpenGoal?(): void;
   onOpenSidechat?(snapshot: ChatSnapshot): void;
   onOpenSidechatById?(conversationId: string): Promise<void>;
+  onDraftSidechatGoal?: ((source: SidechatGoalSource) => void) | undefined;
   navigationGuard?: NavigationIntentGuard;
   goalState?: GoalSummary['state'];
   initialChat?: ChatSnapshot;
@@ -1733,6 +1741,10 @@ export function ChatView({
     () => chatNavigationTurns(displayMessages, chat?.runs ?? [], purpose),
     [displayMessages, chat?.runs, purpose],
   );
+  const sidechatReplyForGoal =
+    chat && onDraftSidechatGoal && !messagesHidden && !submittedId
+      ? completedSidechatReply(chat, rows.at(-1)?.message)
+      : undefined;
   const turnIds = new Set(turns.map((turn) => turn.id));
   const waitingForFirstReply =
     (purpose === 'main' || historyKind) &&
@@ -3462,6 +3474,26 @@ export function ChatView({
                   <span className="sidechat-breadcrumb-title">
                     {sidechatDisplayTitle(chat?.title)}
                   </span>
+                  {sidechatReplyForGoal && onDraftSidechatGoal && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      aria-haspopup="dialog"
+                      className="sidechat-goal-start"
+                      onPress={() =>
+                        onDraftSidechatGoal(
+                          sidechatGoalSource(
+                            sidechatDisplayTitle(chat?.title),
+                            sidechatReplyForGoal,
+                          ),
+                        )
+                      }
+                    >
+                      <Icon name="goals" />
+                      {t('sidechat.goal.start')}
+                    </Button>
+                  )}
                 </>
               );
             })()}

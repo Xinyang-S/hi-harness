@@ -46,6 +46,14 @@ From **Progress** in the main navigation, select a goal or task name to open it 
 
 To continue a goal conversation, open **Goals**, select the goal and choose **Conversation**. You can switch between the progress sidebar and tab even before the first update is published.
 
+## Turn a side chat reply into a goal
+
+After a desktop side chat finishes, select **Draft goal** beside the chat title. For example, when the assistant reports that the installer starts offline but still needs a signature check, choose just the passage about the remaining check.
+
+The picker shows up to 16 passages from the latest assistant reply. Long paragraphs are split into parts. Select up to 1,600 characters, including the line breaks between passages, then choose **Review draft**. Enter a name, edit the description and add any tracking rules. Check for private paths, links or instructions in the original Markdown before selecting **Create goal**.
+
+Closing either step discards the draft. The new goal receives the fields you submit. The source chat, attachments and execution history stay in place. The action requires manual goal creation and an eligible final reply. It stays hidden during a run or while the assistant is waiting for input.
+
 ## Give the assistant an update
 
 In the goal conversation, say what changed and what you want recorded. For example: “I verified the checksum against the release record. Mark that task complete and publish an update listing any remaining checks.” Read the task state and the update separately. Completing one task can still leave the goal open.

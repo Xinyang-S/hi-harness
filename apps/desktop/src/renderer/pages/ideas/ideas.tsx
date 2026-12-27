@@ -13,6 +13,8 @@ import {
 import { Input } from '@heroui/react/input';
 import { UiSelect } from '../../ui/ui-select.js';
 import { CreateGoalDialog } from '../goals/goal-page.js';
+import { SidechatGoalPicker } from '../chat/sidechat-goal-picker.js';
+import type { SidechatGoalSource } from '../chat/sidechat-goal.js';
 import { client } from '../../host/chat-client.js';
 import { Drawer, Icon, IconButton, type IconName } from '../../ui/components.js';
 import { TopicIcon, isTopicIconKind } from '../../ui/topic-icon.js';
@@ -245,7 +247,9 @@ export function IdeaDialog({
   onClose,
   onCompose,
   direct,
+  sidechatGoal,
 }: {
+  sidechatGoal?: SidechatGoalSource | undefined;
   direct?: IdeaActions | undefined;
   idea: IdeaView;
   agentName?: string;
@@ -254,6 +258,7 @@ export function IdeaDialog({
 }) {
   const [preparing, setPreparing] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [reviewDescription, setReviewDescription] = useState<string>();
   const [repository, setRepository] = useState('https://github.com/hi-harness/hi-harness');
   const [repositoryTouched, setRepositoryTouched] = useState(false);
   const [schedule, setSchedule] = useState(() => t('desktop.ideas.reviewScheduleDefault'));
@@ -311,9 +316,14 @@ export function IdeaDialog({
     }
   }
   const { title, description, includes, how } = localizedIdea(idea, agentName, !!direct);
+  if (idea.form === 'goal' && direct && sidechatGoal && reviewDescription === undefined)
+    return (
+      <SidechatGoalPicker source={sidechatGoal} onClose={onClose} onReview={setReviewDescription} />
+    );
   if (idea.form === 'goal')
     return (
       <CreateGoalDialog
+        sidechatDescription={reviewDescription}
         onClose={() => {
           if (!preparing) onClose();
         }}
