@@ -6,12 +6,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   githubRepositorySchema,
   ideaScheduleSchema,
+  type FollowGoalInput,
   type IdeaGroup,
   type IdeaView,
   type JsonValue,
 } from '@hi-harness/contracts';
 import { Input } from '@heroui/react/input';
 import { UiSelect } from '../../ui/ui-select.js';
+import { GoalTemplateSource } from '../goals/goal-template.js';
 import { CreateGoalDialog } from '../goals/goal-page.js';
 import { client } from '../../host/chat-client.js';
 import { Drawer, Icon, IconButton, type IconName } from '../../ui/components.js';
@@ -244,9 +246,11 @@ export function IdeaDialog({
   agentName,
   onClose,
   onCompose,
+  templateGoalId,
   direct,
 }: {
   direct?: IdeaActions | undefined;
+  templateGoalId?: string | undefined;
   idea: IdeaView;
   agentName?: string;
   onClose(): void;
@@ -311,9 +315,10 @@ export function IdeaDialog({
     }
   }
   const { title, description, includes, how } = localizedIdea(idea, agentName, !!direct);
-  if (idea.form === 'goal')
-    return (
+  if (idea.form === 'goal') {
+    const form = (template?: FollowGoalInput) => (
       <CreateGoalDialog
+        template={template}
         onClose={() => {
           if (!preparing) onClose();
         }}
@@ -327,6 +332,14 @@ export function IdeaDialog({
         }}
       />
     );
+    return templateGoalId && direct ? (
+      <GoalTemplateSource key={templateGoalId} goalId={templateGoalId} onClose={onClose}>
+        {form}
+      </GoalTemplateSource>
+    ) : (
+      form()
+    );
+  }
   if (direct && (!idea.form || fields)) {
     return (
       <IdeaPreview

@@ -56,6 +56,14 @@ For an active message follow-up goal, a new message from a connected source can 
 
 Before the assistant marks a goal achieved, it checks for open, in-progress and waiting tasks. It must publish an update explaining the outcome after the last goal or task change. Deleting a task also changes the work covered by the report. Retrying the earlier publication returns its original receipt. Publish a fresh update after deletion or when an older report lacks a goal or task revision. A risk report alone cannot close the goal. Review the update against the completion conditions.
 
+## Reuse a goal as a template
+
+Open the **…** menu on a goal and choose **Use as template**. You can reuse a paused or ended goal, too. For example, start next month’s release checklist from last month’s goal.
+
+Give the new ongoing goal a name. Review the copied description for old dates or private details. Choose the rules you want to keep and edit them as needed. No rules are selected by default. Select **Create goal** to save a separate goal, or cancel to discard the draft.
+
+The original goal keeps its conversation, tasks, updates, schedules and execution settings. Creating a goal this way does not publish a template or resume the original goal.
+
 ## Pause or finish tracking
 
 Open the goal’s **…** menu and choose **Pause tracking** to suspend future follow-ups. A running task may still finish. Choose **End goal** to stop tracking the goal. To review saved updates, open **Progress**. See [your first goal](first-goal.md).

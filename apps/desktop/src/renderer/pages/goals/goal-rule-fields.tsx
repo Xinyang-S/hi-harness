@@ -29,7 +29,7 @@ export function GoalRuleFields({
             rows={2}
             disabled={disabled}
             aria-label={t('desktop.goal.ruleNumber', { number: index + 1 })}
-            autoFocus={id >= (originalCount ?? 0)}
+            autoFocus={originalCount === undefined || id >= originalCount}
             value={value}
             onChange={(event) => {
               const text = event.target.value;

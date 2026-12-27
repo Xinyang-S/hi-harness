@@ -1,6 +1,7 @@
 import { canEditGoal } from './task-status.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { desktopAgentName, t } from '../../i18n/locale.js';
+import { TemplateRules } from './goal-template.js';
 import { GoalRuleFields, type RuleRow } from './goal-rule-fields.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import {
@@ -13,7 +14,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import { goalTitleLimit, type GoalSummary } from '@hi-harness/contracts';
+import { goalTitleLimit, type FollowGoalInput, type GoalSummary } from '@hi-harness/contracts';
 import { Button } from '@heroui/react/button';
 import { Input } from '@heroui/react/input';
 import { TextArea } from '@heroui/react/textarea';
@@ -31,6 +32,7 @@ export function GoalActions({
   goal,
   busy,
   onOpenChat,
+  onReuse,
   onEdit,
   onManage,
   onHistory,
@@ -41,6 +43,7 @@ export function GoalActions({
   goal: GoalSummary;
   busy: boolean;
   onOpenChat?: () => void;
+  onReuse?: () => void;
   onEdit(): void;
   onManage?: () => void;
   onHistory?: () => void;
@@ -135,6 +138,11 @@ export function GoalActions({
         {onManage && (
           <button type="button" onClick={() => runAction(onManage)}>
             {t('desktop.goal.details')}
+          </button>
+        )}
+        {onReuse && (
+          <button type="button" onClick={() => runAction(onReuse)}>
+            {t('desktop.goal.useTemplate')}
           </button>
         )}
         {canEdit && (
@@ -431,6 +439,7 @@ export function CreateGoalDialog({
   preparing,
   error,
   direct,
+  template,
   agentName = desktopAgentName(),
   onCompose,
 }: {
@@ -438,20 +447,23 @@ export function CreateGoalDialog({
   preparing: boolean;
   error: string;
   direct: boolean;
+  template?: FollowGoalInput | undefined;
   agentName?: string | undefined;
   onCompose(title: string, description: string, rules: string[]): void;
 }) {
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(template?.description ?? '');
   const [rules, setRules] = useState<RuleRow[]>([]);
   const nameField = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     nameField.current?.focus();
   }, []);
-  const valid = !preparing && !!title.trim() && !!description.trim();
+  const descriptionLimit = 1600;
+  const tooLong = description.length > descriptionLimit;
+  const valid = !preparing && !!title.trim() && !!description.trim() && !tooLong;
   return (
     <Drawer
-      title={t('desktop.goal.new')}
+      title={t(template ? 'desktop.goal.useTemplate' : 'desktop.goal.new')}
       className="prd-dialog goal-edit-dialog goal-new-dialog"
       focusTitleOnOpen={false}
       placement="center"
@@ -470,6 +482,12 @@ export function CreateGoalDialog({
         }}
       >
         <div className="goal-edit-fields">
+          {template && (
+            <div className="goal-template-summary">
+              <strong>{t('desktop.goal.templateSource', { title: template.title })}</strong>
+              <p>{t('desktop.goal.templateHint')}</p>
+            </div>
+          )}
           <label>
             {t('desktop.goal.name')}
             <Input
@@ -492,12 +510,25 @@ export function CreateGoalDialog({
               value={description}
               placeholder={t('desktop.goal.assistance', { agent: agentName })}
               onChange={(event) => setDescription(event.target.value)}
-              maxLength={1600}
+              maxLength={descriptionLimit}
               disabled={preparing}
               required
               rows={3}
             />
           </label>
+          {tooLong && (
+            <p role="alert" className="goal-template-limit">
+              {t('desktop.goal.templateLimit', { max: descriptionLimit })}
+            </p>
+          )}
+          {template && (
+            <TemplateRules
+              source={template.rules}
+              rows={rules}
+              change={setRules}
+              disabled={preparing}
+            />
+          )}
           {direct && <GoalRuleFields rows={rules} change={setRules} disabled={preparing} />}
           {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
         </div>

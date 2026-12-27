@@ -1,0 +1,41 @@
+dialog.drawer.content-dialog.goal-new-dialog[open]:has(.goal-template-summary) {
+  height: min(740px, var(--hh-dialog-available-height));
+}
+.goal-template-summary,
+.goal-template-rules {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-size: var(--hh-font-size-base);
+}
+.goal-template-summary {
+  display: grid;
+  gap: var(--hh-space-1);
+}
+.goal-template-summary p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+.goal-template-rules summary {
+  color: var(--accent);
+}
+.goal-template-rules ul {
+  padding: 0;
+  margin: 0;
+}
+.goal-template-rules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--hh-space-3);
+  padding-block: var(--hh-space-2);
+  border-block-end: var(--hh-divider-width) solid var(--line);
+}
+.goal-template-rules li span {
+  white-space: pre-wrap;
+}
+.goal-template-limit {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--hh-font-size-sm);
+}

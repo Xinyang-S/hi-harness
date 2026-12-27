@@ -1655,6 +1655,7 @@ function PersonalAgentApp({
     idea: IdeaView;
     scope: string;
     reviewOnly?: boolean;
+    templateGoalId?: string;
   }>();
   const [pendingIdeaKey, setPendingIdeaKey] = useState('');
   const [ideaStartError, setIdeaStartError] = useState('');
@@ -2081,6 +2082,14 @@ function PersonalAgentApp({
       <GoalActions
         goal={goal}
         busy={goalUpdating}
+        {...(manualGoal && {
+          onReuse: () =>
+            setSelectedIdea({
+              idea: manualGoal,
+              scope: connectionScope,
+              templateGoalId: goal.goalId,
+            }),
+        })}
         {...(!inDetail
           ? { onOpenChat: () => openGoalChat(goal) }
           : page === 'goals'
@@ -3092,7 +3101,13 @@ function PersonalAgentApp({
       <OverlayPresence>
         {selectedIdea && (
           <IdeaDialog
-            key={selectedIdea.activationId + selectedIdea.id}
+            key={JSON.stringify([
+              connectionScope,
+              selectedIdea.activationId,
+              selectedIdea.id,
+              selection?.templateGoalId,
+            ])}
+            templateGoalId={selection?.templateGoalId}
             idea={selectedIdea}
             agentName={agentName}
             onClose={() => setSelectedIdea(undefined)}

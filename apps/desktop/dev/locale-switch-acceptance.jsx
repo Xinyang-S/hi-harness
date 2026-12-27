@@ -6,6 +6,7 @@ import {
 import { configureAntigravity, verifyAntigravity } from './antigravity-acceptance.js';
 import { configureOpenCodeChat, verifyOpenCodeModelPicker } from './opencode-model-acceptance.js';
 import { ScheduleRuns } from '../src/renderer/pages/schedules/schedule-runs.js';
+import { GoalTemplateAcceptance, verifyGoalTemplate } from './goal-template-acceptance.jsx';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { client, runtimeConnection } from '../src/renderer/host/chat-client.js';
@@ -356,7 +357,9 @@ function App() {
       >
         {language === 'en' ? '简体中文' : 'English'}
       </button>
-      {screen === 'runs' ? (
+      {screen === 'goal-template' ? (
+        <GoalTemplateAcceptance />
+      ) : screen === 'runs' ? (
         <ScheduleRuns
           schedule={{ scheduleId: 'job', timezone: 'UTC', lastFiredAt }}
           formatTime={(time) => time}
@@ -862,6 +865,7 @@ async function verifyInstallRetry() {
 }
 
 async function verify() {
+  if (screen === 'goal-template') return verifyGoalTemplate(waitFor, changeLanguage);
   if (screen === 'runs') {
     await waitFor(() => root.querySelector('[data-state="running"]'));
     const first = root.querySelector('details');
