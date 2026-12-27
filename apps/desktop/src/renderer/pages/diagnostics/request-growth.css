@@ -1,0 +1,104 @@
+.request-growth {
+  margin: 8px 14px;
+  padding-block: 8px;
+  border-block: var(--hh-divider-width) solid var(--dev-line);
+  font-variant-numeric: tabular-nums;
+}
+.request-growth summary {
+  cursor: var(--cursor-interactive);
+  font-weight: 600;
+}
+.request-growth summary span {
+  margin-inline-start: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.request-growth-body {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.request-growth-body p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.request-growth-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 8px;
+}
+.request-growth-choice > * {
+  min-width: 0;
+}
+.request-growth-choice button {
+  width: 100%;
+}
+.request-growth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.request-growth-table {
+  overflow-x: auto;
+}
+.request-growth table {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+.request-growth :is(th, td) {
+  text-align: end;
+  white-space: nowrap;
+  padding: 6px 5px;
+  border-bottom: var(--hh-divider-width) solid var(--dev-line);
+}
+.request-growth th:first-child {
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 76px;
+}
+.request-growth th {
+  font-weight: 500;
+}
+.request-growth code {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.request-growth-total {
+  background: var(--dev-panel);
+  font-weight: 600;
+}
+.request-growth-scale {
+  position: relative;
+  display: block;
+  min-width: 58px;
+  height: 6px;
+  margin-top: 4px;
+}
+.request-growth-scale::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--dev-line);
+}
+.request-growth-scale i {
+  position: absolute;
+  top: 1px;
+  height: 4px;
+  border-radius: 2px;
+}
+.request-growth-scale i[data-side='left'] {
+  right: 50%;
+  background: #16816d;
+}
+.request-growth-scale i[data-side='right'] {
+  left: 50%;
+  background: var(--dev-accent);
+}

@@ -22,6 +22,7 @@ import { desktopLanguage, t } from '../../i18n/locale.js';
 import { dateText, moveDate } from '../models/model-usage.js';
 import { RuntimeTracePanel } from './runtime-trace.js';
 import { ModelReceiptBody, PromptPreview } from './prompt-preview.js';
+import { RequestGrowth } from './request-growth.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import './developer-tools.css';
@@ -797,6 +798,17 @@ function ModelInspector({ captureEnabled }: { captureEnabled: boolean | undefine
                 </p>
               )}
               <UsageNumbers usage={request ? (request.call?.usage ?? null) : operation.usage} />
+              {request && requests.length > 1 && (
+                <RequestGrowth
+                  key={operationsKey + operation.id}
+                  requests={requests}
+                  selected={request.id}
+                  prompts={operation.prompts}
+                  requestLabel={requestLabel}
+                  sectionLabel={sectionLabel}
+                  onInspect={(id) => selectRecord(operation.id, id)}
+                />
+              )}
               <PromptInspector
                 key={operationsKey + operation.id + (request?.id ?? '')}
                 operation={operation}

@@ -99,6 +99,18 @@ Each time you open Usage, the panel requests the remaining percentages and reset
 
 Open **Model usage → Background quota** in Settings to see the current cycle's usage, quota, and next reset. Use the refresh button to check immediately, or expand the usage breakdown for the remaining tokens and source totals. Save changes to the daily quota or reset time with **Save budget**. Changes to **Background savings prompts** take effect immediately. The quota applies to automatic background work across assistants on the same local account.
 
+## Compare request sizes
+
+Use **Developer tools → Model observations** to find what made one model request larger than another. Opening Developer tools with Ctrl+Shift+P on Windows or Command+Shift+P on macOS enables local prompt capture. It continues after the window closes. Turn it off in the same panel when you finish. Only use capture for material you are comfortable storing locally.
+
+Some direct connections expose only the host input. The comparison appears for operations with at least two retained outbound requests through the Runtime model proxy.
+
+1. Select an operation with at least two retained outbound inputs. Expand **Compare request sizes**. The coverage count shows how many requests have comparable input fields.
+2. Choose a baseline and another request, or use **Largest change** to find the biggest rise or fall between neighboring retained inputs. Missing captures are skipped. The numbers match the original request list.
+3. Read the fields in order of absolute change. A dash marks an absent field and zero marks an empty one. Choose **Swap** to reverse the comparison. Select a different comparison target and use **Inspect** to open that request.
+
+The sizes count UTF-8 bytes of stored input fields. For example, tool definitions can shrink while the message history grows. Use the separate usage figures for provider-reported tokens. Changing the comparison uses the existing size summaries without fetching more prompt bodies.
+
 ## Harness setup by provider
 
 For Gemini CLI, open **Settings → Runtime → Gemini CLI**. Use the existing CLI sign-in or [configure a Gemini API key](../reference/runtimes.md#antigravity-and-gemini-cli-credentials).
