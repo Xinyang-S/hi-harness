@@ -40,6 +40,7 @@ export {
   type PairWithTicketOptions,
   type ParsedPairingTicket,
 } from './device.js';
+export { pluginActivity, type PluginActivityEntry } from './plugin-activity.js';
 export { numberFootnoteIdentifiers } from './markdown.js';
 export {
   chatInlineImagePath,

@@ -1,0 +1,65 @@
+.plugin-activity {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.plugin-activity-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(196px, 100%), 1fr));
+  gap: 8px;
+}
+.plugin-activity-controls .ui-select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.plugin-activity-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.plugin-activity ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plugin-activity li {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 6px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.plugin-activity li > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  justify-items: start;
+  min-width: 0;
+}
+.plugin-activity :is(time, code, .plugin-note) {
+  color: var(--muted);
+  margin: 0;
+}
+.plugin-activity li strong {
+  font-weight: 550;
+}
+.plugin-activity-error {
+  color: var(--danger);
+}
+.plugin-activity details summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.plugin-activity pre {
+  font-size: 12px;
+  max-height: 220px;
+  white-space: pre-wrap;
+  overflow: auto;
+  user-select: text;
+}

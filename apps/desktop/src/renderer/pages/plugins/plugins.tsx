@@ -3,6 +3,7 @@ import { Checkbox } from '@heroui/react/checkbox';
 import { Label } from '@heroui/react/label';
 import { TextArea } from '@heroui/react/textarea';
 import { localizePluginDisplay } from '@hi-harness/plugin-sdk/browser';
+import { PluginActivity } from './plugin-activity.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { Icon } from '../../ui/components.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
@@ -251,6 +252,16 @@ export function PluginsPanel({
           </button>
         </div>
       )}
+      {catalog && (
+        <PluginActivity
+          instances={instances}
+          catalog={catalog}
+          busy={Boolean(busy)}
+          stale={stale}
+          onInspect={setInspecting}
+          onRefresh={() => void refreshList()}
+        />
+      )}
       {updates?.unavailable && <p className="plugin-note">{t('plugins.autoCheckFailed')}</p>}
       {stale && (
         <FeedbackToast blocking>
@@ -329,7 +340,12 @@ export function PluginsPanel({
             kind === 'extension' ||
             entries.some((entry) => {
               const view = instances.find((item) => item.manifest.id === entry.manifest.id);
-              return Boolean(entry.removable || view?.removable || view?.developmentTrial);
+              return Boolean(
+                entry.manifest.id === inspecting ||
+                  entry.removable ||
+                  view?.removable ||
+                  view?.developmentTrial,
+              );
             })
           }
         >

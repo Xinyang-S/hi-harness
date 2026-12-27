@@ -84,6 +84,19 @@ In **Settings → Plugins**, follow the message for the step that failed.
 - For an invalid package, check the entry and manifest with `hh plugin validate`. For a conflict, check the plugin ID and the private data schema version. For activation or recovery failures, check the plugin state and Runtime logs before retrying.
 - If the list fails to refresh after a confirmed install or update, the confirmation still stands. Changes are paused while the list is stale. Reconnect and select **Refresh list** to reload the status without repeating the operation. If the original request lost its reply, check the installed version and state before submitting it again.
 
+### Review activity across plugins
+
+In desktop **Settings → Plugins → Plugin activity**, filter the current assistant’s events by plugin ID or event type. Choose **Error** to narrow the list by failure code. Open **Details** to check the plugin’s current state. An earlier failure may have been resolved. Refresh after reproducing a problem.
+
+The Runtime retains up to 20 events for each registered plugin in memory. A restart begins a new history. Older events and removed plugins may be absent. The view reports missing diagnostics and skipped records separately. Preview a page before copying its JSON. It includes plugin IDs, UTC timestamps, event types and known failure codes. Review plugin IDs before sharing.
+
+```sh
+hh plugin activity --errors --limit=50
+hh plugin activity debug-tools --code=http_failed
+```
+
+The CLI reads one plugin list for the selected assistant. Use an exact manifest ID. Choose either `--errors` or one `--code`. `matched` and `failures` count all matching retained events before the output limit (default 20, range 1–200). `unavailable` counts plugins without diagnostics and `omitted` counts skipped records before event filtering. Unrecognized failure codes appear as errors without a code. Neither the CLI report nor the desktop copy includes configuration, exception messages or plugin output.
+
 ### Create a plugin with a settings page
 
 Run the following in an empty working directory. The generator refuses to overwrite an existing project. It creates a configurable greeting, an English and Chinese settings page and a test. The project needs no dependency installation or Runtime connection.

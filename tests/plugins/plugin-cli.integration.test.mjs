@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { pnpmCommand } from '../../scripts/dev/workspaces.mjs';
-import { runtime, token } from '../support/npm-runtime.mjs';
+import { other, runtime, token } from '../support/npm-runtime.mjs';
 import { testDirectory } from '../support/test-directory.mjs';
 
 const exec = promisify(execFile);
@@ -36,6 +36,64 @@ test('create refuses unsafe names and never overwrites existing directories, fil
     await assert.rejects(run('create', name), /EEXIST/);
   assert.deepEqual(await readdir(join(root, 'existing')), []);
   assert.equal(await readFile(join(root, 'taken'), 'utf8'), 'keep');
+});
+
+test('plugin activity follows one assistant, validates filters and resets on Runtime restart', async (t) => {
+  const root = await testDirectory('hh-events-');
+  // Run a local fixture whose HTTP handler always fails with a private message.
+  const name = '@example/demo-log';
+  const { pluginId: id } = await commands(root)('create', name);
+  const file = join(root, id, 'index.js');
+  await writeFile(
+    file,
+    (await readFile(file, 'utf8')).replace(
+      'async handle() {',
+      "async handle() { throw new Error('private-exception');",
+    ),
+  );
+  const service = await runtime(t, async (spec, target) => {
+    await cp(join(root, id), join(target, 'node_modules', spec), { recursive: true });
+  });
+  const run = commands(root, service);
+  const chat = service.chat();
+  await chat.installPlugin(name);
+  await assert.rejects(chat.pluginRequest(id, 'GET', '/greeting'));
+  await assert.rejects(
+    exec(process.execPath, [cli, 'plugin', 'activity', id], {
+      cwd: root,
+      env: { ...process.env, HH_URL: service.url, HH_API_TOKEN: other, HH_AGENT_ID: 'default' },
+    }),
+    /Plugin not found/,
+  );
+  await run('disable', id);
+  await chat.configurePlugin(id, { message: 'private-greeting', key: 'private-value' });
+  const result = await run('activity', id, '--limit=1');
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].pluginId, id);
+  assert.equal(result.items[0].event, 'disable');
+  assert.ok(result.matched >= 2);
+  assert.doesNotMatch(
+    JSON.stringify(await run('activity')),
+    /private-value|greeting|config"|private-exception/,
+  );
+  const failures = await run('activity', id, '--errors');
+  assert.equal(failures.matched, 1);
+  assert.equal(failures.items[0].code, 'http_failed');
+  assert.deepEqual(await run('activity', id, '--code=http_failed'), failures);
+  assert.equal((await run('activity', id, '--code=hook_failed')).matched, 0);
+  await assert.rejects(run('activity', 'demo'), /Plugin not found/);
+  for (const args of [
+    ['--code=unknown'],
+    ['--limit=201'],
+    ['--limit=0'],
+    ['--limit=3', '--limit=4'],
+    ['--errors', '--code=invalid_package'],
+    [id, id],
+    ['--errors', '--errors'],
+  ])
+    await assert.rejects(commands(root)('activity', ...args), /Usage: hh plugin activity/);
+  await service.restart();
+  assert.equal((await run('activity', id)).matched, 0);
 });
 
 test('an offline project includes a working test, UI integrity rebuild and valid npm archive', async () => {

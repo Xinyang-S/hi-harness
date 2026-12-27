@@ -147,6 +147,8 @@ task(taskId) 通过 GET /v1/tasks/:taskId 读取单条可见任务及其 revisio
 
 `hh install <package>[@version]` 调用 `chat.installPlugin(spec, allow?)`。主聊直接提交安装命令使用 `installPluginFromChat(conversationId, text, clientMessageId)`。两个入口均不自动重试。权限和包格式见[插件指南](../../docs/zh/developers/plugin.md)。
 
+`hh plugin activity [id] [--errors | --code=code] [--limit=1..200]` 按时间倒序输出当前助手的插件活动，默认 20 条。`pluginActivity(views, { pluginId, event, code })` 仅投影主机事件字段，保留各插件最近 20 条内存记录，Runtime 重启后重新记录。详见[插件活动记录](../../docs/zh/developers/plugin.md#跨插件查看活动记录)。
+
 `chat.reapprovePlugin(id, installationId, permissions)` 重新授权当前安装实例。传入插件列表返回的 `installationId` 和完整的 `details.revoked`。桌面操作发生 409 冲突后刷新列表重新确认，禁止自动重放。
 
 `hh uninstall <target> [--id|--package] [--purge]` 调用 `chat.uninstallPlugin(target, { by, purge })`。包名与另一插件的 ID 重名时须显式指定目标。卸载回执中的 `data` 为 `retained` 或 `purged`。

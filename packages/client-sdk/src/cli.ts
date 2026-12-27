@@ -14,9 +14,11 @@ import {
 } from '@hi-harness/contracts';
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
+import { isPluginFailureCode, pluginActivity } from './plugin-activity.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
 
+const activityUsage = 'hh plugin activity [id] [--errors | --code=code] [--limit=1..200]';
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
 const usage = `Usage
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
@@ -24,6 +26,7 @@ const usage = `Usage
   hh plugin info <id>                                      Inspect a plugin by manifest ID
   hh plugin enable <id>                                    Enable a plugin by manifest ID
   hh plugin disable <id>                                   Disable a plugin by manifest ID
+  ${activityUsage}      Review recent host events, newest first
   hh plugin validate [directory|file.tgz]                   Check a built plugin offline (default: current directory)
   hh install <package>[@version] [--allow=permission,...]    Install and enable a trusted npm plugin
   hh update [package] [--check] [--allow=permission,...]     Grant new permissions only for a named update
@@ -390,6 +393,33 @@ async function deviceCommand(command: string | undefined, args: string[]) {
   throw new Error('Unknown device command. Run hh --help for usage.');
 }
 
+async function pluginEvents(args: string[]) {
+  let pluginId: string | undefined;
+  let limit: number | undefined;
+  let errors = false;
+  let code: NonNullable<import('@hi-harness/contracts').PluginDiagnosticsEvent['code']> | undefined;
+  for (const value of args) {
+    if (!pluginId && /^[a-z][a-z0-9-]{0,63}$/.test(value)) pluginId = value;
+    else if (!errors && !code && value === '--errors') errors = true;
+    else if (!errors && !code && value.startsWith('--code=')) {
+      const candidate = value.slice(7);
+      if (!isPluginFailureCode(candidate)) throw new Error('Usage: ' + activityUsage);
+      code = candidate;
+    } else if (!limit && /^--limit=(?:[1-9]\d?|1\d{2}|200)$/.test(value))
+      limit = Number(value.slice(8));
+    else throw new Error('Usage: ' + activityUsage);
+  }
+  const { items: views } = await clients().chat.plugins();
+  if (pluginId && !views.some((view) => view.manifest.id === pluginId))
+    throw new Error('Plugin not found: ' + pluginId);
+  const { items, ...coverage } = pluginActivity(views, {
+    ...(pluginId && { pluginId }),
+    ...(errors && { event: 'error' }),
+    ...(code && { code }),
+  });
+  return { ...coverage, matched: items.length, items: items.slice(0, limit ?? 20) };
+}
+
 // Project only user-facing metadata. Runtime views also contain private configuration.
 function pluginSummary(view: PluginView) {
   const { id, name, kind, version } = view.manifest;
@@ -412,6 +442,7 @@ async function pluginCommand(command: string | undefined, args: string[]) {
     const { validatePluginPackage } = await import('@hi-harness/plugin-sdk/validate');
     return validatePluginPackage(args[0] ?? '.');
   }
+  if (command === 'activity') return pluginEvents(args);
   if (command === 'create') {
     if (args.length !== 1 || !args[0]) throw new Error('Usage: hh plugin create <name>');
     const { createPluginProject } = await import('@hi-harness/plugin-sdk/validate');
