@@ -1686,6 +1686,11 @@ export class PluginController {
     const input = await body(request, action === 'install' ? 12 * 1024 * 1024 : 4096);
     return dispatchPluginCommand(host, request.context, action, input, deps);
   }
+  @Get('ideas') async ideas(@Req() request: GatewayRequest) {
+    const host = this.host();
+    if (!host.bundledIdeas) throw new ApplicationError('not_found', 'Ideas catalog unavailable');
+    return { ideas: await host.bundledIdeas(request.context) };
+  }
   @Get('ui') async ui(@Req() request: GatewayRequest) {
     const url = new URL(request.url!, 'http://localhost');
     const platform = url.searchParams.get('platform');

@@ -374,6 +374,10 @@ export interface PluginHost {
   ): Promise<PluginView>;
   enable(context: RequestContext, pluginId: string, installationId?: string): Promise<PluginView>;
   disable(context: RequestContext, pluginId: string, installationId?: string): Promise<PluginView>;
+  /** Enabled host registrations only. No UI assets or personalized suggestions. */
+  bundledIdeas?(
+    context: RequestContext,
+  ): Promise<readonly import('@hi-harness/contracts').IdeaView[]>;
   ui(
     context: RequestContext,
     platform: import('@hi-harness/contracts').PluginPlatform,

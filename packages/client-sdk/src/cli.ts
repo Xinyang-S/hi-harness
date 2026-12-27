@@ -16,9 +16,11 @@ import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
+import { ideaCommand, ideaUsage } from './cli-ideas.js';
 
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
 const usage = `Usage
+  ${ideaUsage}
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
   hh plugin list                                           List plugins for the selected assistant
   hh plugin info <id>                                      Inspect a plugin by manifest ID
@@ -488,6 +490,10 @@ async function main([group, command, ...args]: string[]) {
     if (!input) throw new Error('Usage: ' + uninstallUsage);
     const { target, ...options } = input;
     console.log(JSON.stringify(await clients().chat.uninstallPlugin(target, options)));
+    return;
+  }
+  if (group === 'idea') {
+    console.log(JSON.stringify(await ideaCommand(command, args, () => clients().chat)));
     return;
   }
   if (group === 'install') {

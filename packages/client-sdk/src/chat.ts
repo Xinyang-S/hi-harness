@@ -811,6 +811,8 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         installationId === undefined ? {} : { installationId },
       ),
+    bundledIdeas: () =>
+      request<{ ideas: readonly import('@hi-harness/contracts').IdeaView[] }>('/v1/plugins/ideas'),
     pluginUi: (platform: PluginPlatform) =>
       request<PluginUiSnapshot>('/v1/plugins/ui?platform=' + platform + '&uiApiVersion=1'),
     previewIdea: (

@@ -91,6 +91,20 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'en');
 
 This sets `previewOnly: true` on the idea start request. The host returns the prepared text without sending a chat message, creating follow-up records or consuming a memory suggestion. The desktop sends the displayed text only on an explicit send action. Navigation shortcuts use their registered destinations. A plugin with a selector keeps its own selection flow.
 
+### Browse built-in ideas in the terminal
+
+Set `HH_URL` and `HH_API_TOKEN` for your Runtime. Set `HH_AGENT_ID` to choose an assistant. List the enabled prompts, then preview a draft by ID. Commands print JSON in English by default.
+
+```sh
+hh idea list --group projects
+hh idea preview daily-plan
+hh idea preview github-pr-review --repository example/project --timezone Asia/Shanghai --schedule "Weekdays at 10" --locale zh-CN
+```
+
+Use `--group getting-started`, `--group projects` or `--group daily` to narrow the list. A repository prompt takes an owner and repository or a public GitHub URL. Its time zone and schedule are optional text for the draft. Keep private details out of command history and saved output.
+
+Each preview reads the current catalog from `GET /v1/plugins/ideas` before requesting a draft with `previewOnly: true`. It does not send the draft, schedule a run or contact GitHub. If the catalog is unavailable, check your Runtime version and run `hh idea list` again. Use the desktop for personal suggestions, navigation shortcuts and plugin selectors.
+
 ## Create and identify a goal
 
 The client SDK’s `followGoal` sends `POST /v1/goals`. Send the user’s goal definition. The gateway binds the account and assistant from the authenticated request.

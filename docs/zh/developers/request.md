@@ -91,6 +91,20 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 
 这次请求在启动点子的接口上设置 `previewOnly: true`。宿主返回消息正文，保留记忆推荐，不创建跟进记录，也不发送消息。用户明确点击发送后，桌面端才将预览的正文发到主聊。跳转类点子打开注册的目标页面。带选择器的插件保留原有选择流程。
 
+### 在终端浏览内置点子
+
+设置 `HH_URL` 和 `HH_API_TOKEN` 以连接 Runtime。可以通过 `HH_AGENT_ID` 选择助手。先列出已启用的内置提示，再按 ID 预览草稿。命令输出 JSON，默认语言为英文。
+
+```sh
+hh idea list --group projects --locale zh-CN
+hh idea preview daily-plan --locale zh-CN
+hh idea preview github-pr-review --repository example/project --timezone Asia/Shanghai --schedule "工作日十点" --locale zh-CN
+```
+
+可以用 `--group getting-started`、`--group projects` 或 `--group daily` 筛选列表。仓库类点子接受所有者和仓库名或 GitHub 公开网址。时区和时间安排可选，仅用于填写草稿。请避免让敏感信息留在命令历史和已保存的输出里。
+
+每次预览都会通过 `GET /v1/plugins/ideas` 读取最新目录，再用 `previewOnly: true` 请求草稿。预览不会发送消息、安排任务或访问 GitHub。目录不可用时，请检查 Runtime 版本，再运行 `hh idea list`。个性化建议、页面跳转和插件选择器仍在桌面使用。
+
 ## 创建并标识目标
 
 客户端 SDK 的 `followGoal` 调用 `POST /v1/goals`。发送用户定义的目标。网关根据已认证的请求确定账户和助手。

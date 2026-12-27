@@ -786,6 +786,26 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
     save,
     view,
   };
+  function ideaViews(context: RequestContext, bundledOnly = false) {
+    return [...scopes.get(key(context))!.values()]
+      .filter(
+        (entry) =>
+          entry.state === 'enabled' &&
+          (!bundledOnly ||
+            (registrations.get(entry.registration.definition.manifest.id) === entry.registration &&
+              !entry.registration.developmentTrial &&
+              !entry.temporary &&
+              !entry.settings.source)),
+      )
+      .flatMap((entry) =>
+        [...entry.ideas.values()].map(([definition]) => ({
+          ...structuredClone(definition),
+          pluginId: entry.registration.definition.manifest.id,
+          activationId: entry.activationId,
+        })),
+      );
+  }
+
   const host: PluginHost = {
     ...createPackageManager(lifecycle, deps),
     ...permissionCommands(lifecycle),
@@ -998,6 +1018,10 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
       await initialize(context);
       return [...scopes.get(key(context))!.values()].map(view);
     },
+    async bundledIdeas(context) {
+      await initialize(context);
+      return ideaViews(context, true);
+    },
     async ui(context, platform) {
       await initialize(context);
       const items = [...scopes.get(key(context))!.values()]
@@ -1015,15 +1039,7 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
             definition: { ...structuredClone(definition), entry: entries[platform]! },
           };
         });
-      const ideas = [...scopes.get(key(context))!.values()]
-        .filter((entry) => entry.state === 'enabled')
-        .flatMap((entry) =>
-          [...entry.ideas.values()].map(([definition]) => ({
-            ...structuredClone(definition),
-            pluginId: entry.registration.definition.manifest.id,
-            activationId: entry.activationId,
-          })),
-        );
+      const ideas = ideaViews(context);
       return { revision: digest([items, ideas]), items, ideas };
     },
     async startIdea(context, pluginId, ideaId, body) {
