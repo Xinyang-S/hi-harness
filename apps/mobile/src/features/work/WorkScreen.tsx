@@ -40,6 +40,8 @@ import {
   UnderlineTabs,
 } from '../../ui';
 import { MarkdownView } from '../../ui/MarkdownView';
+import { TaskTiming } from './TaskTiming';
+import { canEditTiming } from './task-timing';
 
 export type WorkTab = 'goals' | 'tasks' | 'progress';
 type TaskFilter = 'needs_me' | 'all' | 'human' | 'agent';
@@ -447,6 +449,21 @@ export function WorkScreen({
         ? t('work.completed')
         : t('work.todo');
     const relatedTitle = selectedTask.goalId ? goalTitleMap.get(selectedTask.goalId) : undefined;
+    const owner =
+      goalDetail?.goalId === selectedTask.goalId
+        ? goalDetail
+        : goals.find((goal) => goal.goalId === selectedTask.goalId);
+    const applyTiming = (next: Task) => {
+      const update = (item: Task) =>
+        item.taskId === next.taskId && item.goalId === next.goalId && item.revision <= next.revision
+          ? next
+          : item;
+      setSelectedTask((current) => current && update(current));
+      setTasks((list) => list.map(update));
+      setGoalTasks((list) => list.map(update));
+      void loadAll(true);
+      void refreshWorkspaceLists();
+    };
 
     return (
       <SafeAreaView
@@ -513,6 +530,16 @@ export function WorkScreen({
                   : t('work.assignedAssistant')}
               </Text>
             </View>
+            {selectedTask.checkAt ? (
+              <View style={[styles.metaRow, { borderBottomColor: theme.colors.border }]}>
+                <Text style={[styles.metaKey, { color: theme.colors.inkMuted }]}>
+                  {t('timing.check')}
+                </Text>
+                <Text style={[styles.metaVal, { color: theme.colors.inkStrong }]}>
+                  {formatRelativeDateTime(selectedTask.checkAt, isZh)}
+                </Text>
+              </View>
+            ) : null}
             {selectedTask.dueAt ? (
               <View style={[styles.metaRow, { borderBottomColor: theme.colors.border }]}>
                 <Text style={[styles.metaKey, { color: theme.colors.inkMuted }]}>
@@ -525,6 +552,20 @@ export function WorkScreen({
             ) : null}
           </View>
 
+          {canEditTiming(selectedTask) &&
+          (!owner || owner.state === 'active' || owner.state === 'paused') ? (
+            <TaskTiming
+              key={JSON.stringify([
+                session?.epoch,
+                session?.agentId,
+                selectedTask.goalId,
+                selectedTask.taskId,
+              ])}
+              task={selectedTask}
+              disabled={submitting}
+              onTask={applyTiming}
+            />
+          ) : null}
           {selectedTask.goalId ? (
             <>
               <SectionHeader label={t('work.relatedGoal')} />

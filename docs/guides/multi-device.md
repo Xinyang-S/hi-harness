@@ -53,6 +53,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 
+## Change task times from your phone
+
+Open **Work → Tasks** and choose an open or in-progress task belonging to an active or paused goal. Tap **Edit task times**. The check time is when the assistant should review the task. It does not guarantee an alert. The due time is the deadline.
+
+Enter a date and time in the displayed phone time zone, use a shortcut, or clear either field. Review the times and offsets, then tap **Save**. Other clients see the new times when they refresh the task. If the task changed while you were editing it, review the latest version and reload it before editing again.
+
 ## Connection help
 
 - **Can’t scan?** Click **Copy pairing link** on your computer and tap **Paste link** on your phone. Each code works once. Clicking the refresh icon replaces the current code.
