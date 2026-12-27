@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Turn a message into a task
+
+Long-press a text message in a writable chat and choose **Turn into a task**. Pick an active goal, choose **Me** or **Assistant**, and enter a task name. Edit the copied message text and add optional completion criteria, one per line. The original message and your composer draft stay in place.
+
+Check the destination and remove private details before tapping **Create task**. The task goes into the selected goal, with updates sent to Main and the goal chat. Attachments and separate quote objects are not copied. If a response is lost, leave the review open and tap **Retry same request** after reconnecting. After closing the review, check **Work → Tasks** before creating another task.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.

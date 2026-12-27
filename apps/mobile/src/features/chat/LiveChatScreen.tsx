@@ -33,6 +33,7 @@ import { RemoteStatusDot } from '../connection/RemoteStatusDot';
 import { ImageVisibilityContext } from './ChatImage';
 import { Composer, type PendingAttachmentChip } from './Composer';
 import { MessageList, type MessageListHandle } from './MessageList';
+import { MessageTaskScreen } from './MessageTaskScreen';
 import { PermissionPickerSheet } from './PermissionPickerSheet';
 import { RunStepsBottomSheet } from './RunStepsTimeline';
 import { ReferenceChatSheet } from './SidechatSheets';
@@ -55,6 +56,7 @@ export function LiveChatScreen({
   openGesture,
   onNewSidechat,
   onOpenSchedules,
+  onOpenTask,
   onOpenArtifact,
   onPickPhoto,
   onPickFile,
@@ -69,6 +71,7 @@ export function LiveChatScreen({
   openGesture: PanGesture;
   onNewSidechat(folderId?: string): void;
   onOpenSchedules?(): void;
+  onOpenTask?(taskId: string): void;
   onOpenArtifact?(conversationId: string, artifact: ConversationArtifact): void;
   onPickPhoto?(): void;
   onPickFile?(): void;
@@ -114,6 +117,11 @@ export function LiveChatScreen({
 
   const messageListRef = useRef<MessageListHandle>(null);
   const [actionMessage, setActionMessage] = useState<ChatMessage | null>(null);
+  const [taskSource, setTaskSource] = useState<{
+    text: string;
+    conversationId: string;
+    epoch: number;
+  } | null>(null);
   const [activeQuote, setActiveQuote] = useState<{
     input: MessageQuoteInput;
     previewText: string;
@@ -225,6 +233,14 @@ export function LiveChatScreen({
   }, [loadingRunDetail, stepsRunId, stepsConversationId, fetchRunDetail]);
 
   const conversationId = snapshot?.conversationId;
+  const taskOpen =
+    taskSource &&
+    !readOnly &&
+    taskSource.epoch === session?.epoch &&
+    taskSource.conversationId === conversationId;
+  useEffect(() => {
+    if (taskSource && !taskOpen) setTaskSource(null);
+  }, [taskOpen, taskSource]);
   const showArtifact = useCallback(
     (artifact: ConversationArtifact) => {
       if (conversationId) onOpenArtifact?.(conversationId, artifact);
@@ -244,6 +260,7 @@ export function LiveChatScreen({
     !covered &&
     !imageOpen &&
     !actionMessage &&
+    !taskOpen &&
     !addSheetOpen &&
     !refSheetOpen &&
     !optionsSheetOpen &&
@@ -582,6 +599,22 @@ export function LiveChatScreen({
             setActionMessage(null);
           }}
         />
+        {!readOnly &&
+        session &&
+        client &&
+        conversationId &&
+        actionMessage?.text.trim() &&
+        visibleMessages.some((m) => m.id === actionMessage.id && m.text === actionMessage.text) ? (
+          <ListRow
+            title={t('messageTask.new')}
+            icon="check-circle"
+            showDivider
+            onPress={() => {
+              setTaskSource({ text: actionMessage.text, conversationId, epoch: session.epoch });
+              setActionMessage(null);
+            }}
+          />
+        ) : null}
         <ListRow
           title={t('chat.sheet.copyText')}
           icon="copy"
@@ -594,6 +627,21 @@ export function LiveChatScreen({
           }}
         />
       </AppBottomSheet>
+
+      {taskSource && taskOpen && (
+        <MessageTaskScreen
+          source={taskSource.text}
+          onClose={() => setTaskSource(null)}
+          {...(onOpenTask
+            ? {
+                onView: (taskId: string) => {
+                  setTaskSource(null);
+                  onOpenTask(taskId);
+                },
+              }
+            : {})}
+        />
+      )}
 
       {/* Composer + Add Sheet */}
       <AppBottomSheet

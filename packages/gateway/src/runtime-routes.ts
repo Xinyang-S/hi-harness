@@ -1185,6 +1185,7 @@ export async function routeRuntime(
       if (action !== 'create' && action !== 'update' && action !== 'delete')
         throw new ChannelError('invalid_input');
       if ('goalId' in fields) throw new ChannelError('invalid_input');
+      if ('fromMessage' in fields && !services.desktopGoals) throw new ChannelError('unavailable');
       const result = await goals.editTask(action, { goalId: parts[2]! }, fields);
       if (result.isError) {
         const error = result.output as { error?: string };

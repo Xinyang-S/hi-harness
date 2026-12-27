@@ -493,8 +493,10 @@ export interface HumanTaskCreationReceipt {
 }
 
 export interface CreateStoredTaskInput {
-  /** Trusted tool invocation identity. Omit for independent manual creates. */
+  /** Trusted operation identity. Omit for independent manual creates. */
   operationId?: string;
+  /** Guard new writes after the caller reviewed a destination. Replays never create a task. */
+  expectedActiveGoalRevision?: number;
   /** 归属二选一，由宿主按调用来源绑定；Agent 不指定。 */
   owner: TaskOwner;
   /** 省略时按 agent 处理：已有调用都是 Agent 推进的待办。 */

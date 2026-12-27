@@ -750,6 +750,12 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
           const existing = await replay();
           if (existing) return existing;
         }
+        if (
+          input.expectedActiveGoalRevision !== undefined &&
+          (goal?.state !== 'active' || goal.revision !== input.expectedActiveGoalRevision)
+        ) {
+          return { status: 'conflict' };
+        }
 
         const dependsOn = [...(input.dependsOn ?? [])];
         let blockedBy: string[] = [];

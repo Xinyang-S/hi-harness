@@ -411,6 +411,7 @@ function AuthenticatedWorkspace({
         openGesture={drawer.openGesture}
         onNewSidechat={(folderId) => newSidechat(folderId, true)}
         onOpenSchedules={() => push({ kind: 'schedules' })}
+        onOpenTask={(taskId) => push({ kind: 'work', tab: 'tasks', taskId })}
         onOpenArtifact={showArtifact}
         onPickPhoto={() => void handlePickPhoto()}
         onPickFile={() => void handlePickFile()}

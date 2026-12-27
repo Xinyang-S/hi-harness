@@ -21,6 +21,14 @@ import type { ConversationService } from '@hi-harness/conversations';
 import { goalToolInputs } from '@hi-harness/tools';
 
 const desktopCreateInput = goalToolInputs.goals_create.omit({ homeConversationId: true });
+const desktopTaskCreate = goalToolInputs.tasks_create.extend({
+  fromMessage: z
+    .strictObject({
+      clientRequestId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+      goalRevision: z.number().int().positive(),
+    })
+    .optional(),
+});
 
 const detailsPatch = desktopCreateInput.pick({ title: true, description: true }).extend({
   rules: z.strictObject({ set: desktopCreateInput.shape.rules.unwrap() }),
@@ -229,6 +237,7 @@ export function createDesktopGoals(
             receipt as unknown as JsonValue,
             before,
             dependents,
+            name === 'tasks_create' && raw['fromMessage'] ? 'message' : 'goal',
           );
           return ok({ ...receipt, ...notification });
         }
@@ -250,9 +259,20 @@ export function createDesktopGoals(
               : fail(result.status);
           })(raw);
         if (action === 'create')
-          return checked(goalToolInputs.tasks_create, async (data) => {
-            const result = await ops.createTask(context, { ...defined(data), owner });
+          return checked(desktopTaskCreate, async ({ fromMessage, ...data }) => {
+            if (fromMessage && !goal) return fail('invalid_input');
+            const result = await ops.createTask(context, {
+              ...defined(data),
+              owner,
+              ...(fromMessage
+                ? {
+                    operationId: 'message-task:' + fromMessage.clientRequestId,
+                    expectedActiveGoalRevision: fromMessage.goalRevision,
+                  }
+                : {}),
+            });
             if (result.status !== 'created') return fail(result.status);
+            if (result.replayed) return ok({ ...result.task, replayed: true });
             return saved('tasks_create', result.task.taskId, {
               ...result.task,
               ...(await ops.taskSummary(context, result.task, owner, true)),

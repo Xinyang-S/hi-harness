@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createGoalToolService } from '../../packages/tools/dist/index.js';
+import { createChatClient } from '../../packages/client-sdk/dist/index.js';
+import { startGateway, startHubLoopbackGateway } from '../../packages/gateway/dist/index.js';
 import { createIssuedMemoryEvidence } from '../../apps/runtime-service/dist/bootstrap/memory/memory-read.js';
 
 const goalInput = {
@@ -23,6 +25,115 @@ async function fixture(t) {
   t.after(() => storage.close());
   return { root, storage };
 }
+
+test('reviewed chat tasks bind to one Goal version and do not repeat notifications after a lost response', async (t) => {
+  const { createDesktopGoals } = await import(
+    '../../apps/runtime-service/dist/bootstrap/goals/desktop-goals.js'
+  );
+  const { storage } = await fixture(t);
+  const goal = await storage.goals.create(testScope, goalInput);
+  const notices = [];
+  let changes = 0;
+  const desktopGoals = createDesktopGoals(
+    storage,
+    {
+      goal: async () => ({ conversationId: 'target' }),
+      deliver: async (_, notice) => {
+        notices.push(notice);
+      },
+    },
+    { refresh: async () => {} },
+    {
+      onTaskChanged: async () => {
+        changes++;
+      },
+    },
+  );
+  const deps = {
+    status: { protocolVersion: 1, persistence: 'sqlite', execution: 'debug_echo' },
+    authenticate: async (token) => ({
+      scope: testScope,
+      principalId: token === 'owner' ? goalInput.ownerPrincipalId : 'other',
+      requestId: 'phone',
+      traceId: 'test',
+    }),
+    sessionDevice: async () => ({
+      deviceId: 'mobile',
+      platform: 'android',
+      deviceName: 'Mobile',
+      grantSource: 'pairing',
+      createdAt: new Date().toISOString(),
+      lastSeenAt: new Date().toISOString(),
+    }),
+    services: { desktopGoals },
+  };
+  const phone = (gateway, token = 'owner') =>
+    createChatClient({
+      request: async (path, method, body) => {
+        const response = await fetch(gateway.url + path, {
+          method,
+          headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(7000),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(response.status + ' ' + result.error);
+        return result;
+      },
+    });
+  const direct = await startGateway({ surface: 'default', host: '127.0.0.1', port: 0 }, deps);
+  t.after(() => direct.close());
+  const hub = await startHubLoopbackGateway(deps);
+  t.after(() => hub.close());
+  const fromMessage = { clientRequestId: 'phone-1', goalRevision: goal.revision };
+  const task = {
+    title: 'Review changes',
+    description: 'Read release notes',
+    worker: 'human',
+    doneWhen: ['Reviewed'],
+    dependsOn: [],
+    fromMessage,
+  };
+  const submit = (input = task) => phone(direct).createTask(goal.goalId, input);
+  await assert.rejects(phone(hub, 'other').createTask(goal.goalId, task), /404/);
+  await assert.rejects(submit({ ...task, operationId: 'raw' }), /400/);
+  await assert.rejects(
+    submit({ ...task, fromMessage: { ...fromMessage, goalRevision: goal.revision + 1 } }),
+    /409/,
+  );
+  assert.equal(notices.length, 0);
+  const results = await Promise.all([submit(), phone(hub).createTask(goal.goalId, task)]);
+  assert.equal(results.filter((r) => r.replayed).length, 1);
+  assert.equal(results[0].taskId, results[1].taskId);
+  assert.equal(results[0].worker, 'human');
+  assert.deepEqual(results[0].doneWhen, task.doneWhen);
+  assert.equal(changes, 1);
+  assert.deepEqual(notices.map((notice) => notice.conversationId).sort(), [
+    goal.homeConversationId,
+    'target',
+  ]);
+  for (const notice of notices) {
+    assert.match(notice.text, /User-confirmed task from a chat message/);
+    assert.doesNotMatch(notice.text, /phone-1/);
+    assert.equal(notice.wake, 'next');
+  }
+  await assert.rejects(submit({ ...task, worker: 'agent' }), /409/);
+  await storage.goals.update(testScope, {
+    goalId: goal.goalId,
+    expectedRevision: goal.revision,
+    patch: { state: 'paused' },
+  });
+  assert.equal((await submit()).replayed, true);
+  await assert.rejects(
+    submit({
+      ...task,
+      fromMessage: { clientRequestId: 'phone-2', goalRevision: goal.revision + 1 },
+    }),
+    /409/,
+  );
+  assert.equal(changes, 1);
+  assert.equal(notices.length, 2);
+});
 
 test('desktop replaces criteria and edits task fields in a single revision and notification', async (t) => {
   const { createDesktopGoals } = await import(

@@ -1020,6 +1020,8 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
     createTask: (
       goalId: string,
       input: {
+        /** Bind a reviewed chat handoff to one active Goal and one manual retry identity. */
+        fromMessage?: { clientRequestId: string; goalRevision: number };
         worker: Task['worker'];
         title: string;
         description: string;
@@ -1029,10 +1031,14 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         dueAt?: TaskTimeInput | null;
       },
     ) =>
-      request<GoalEditResult<Task>>(goalPath(goalId) + '/tasks', 'POST', {
-        action: 'create',
-        ...input,
-      }),
+      request<GoalEditResult<Task> & { replayed?: true; warnings?: readonly string[] }>(
+        goalPath(goalId) + '/tasks',
+        'POST',
+        {
+          action: 'create',
+          ...input,
+        },
+      ),
     updateTask: (goalId: string, taskId: string, patch: TaskPatchInput, expectedRevision: number) =>
       request<GoalEditResult<Task>>(goalPath(goalId) + '/tasks', 'POST', {
         action: 'update',
