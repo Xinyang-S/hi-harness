@@ -371,3 +371,140 @@ test('a diagonal path across other rows preserves the intended preview until the
   await point(2, 100, 162);
   assert.equal(rows[2]!.parentElement!.getAttribute('data-preview'), 'true');
 });
+
+test('comparison spans harnesses and only applies the chosen side after an explicit click', async (t) => {
+  const { calls } = await fixture(t);
+  await click('.model-compare-toggle');
+  await key('1', { metaKey: true });
+  assert.match(find('.model-comparison-hint').textContent!, /Model 0/);
+  await click('[aria-label="Pi"]');
+  await click('.model-picker-choice');
+  assert.equal(document.querySelectorAll('.model-comparison-column').length, 2);
+  assert.match(find('.model-comparison').textContent!, /Model 0.*Pi model/);
+  assert.ok(
+    find('.model-comparison-column:first-child .model-comparison-apply').hasAttribute('disabled'),
+  );
+  assert.deepEqual(calls, []);
+  await click('.model-comparison-column:last-child .model-comparison-apply');
+  assert.deepEqual(calls, [{ profileId: 'pi', model: { id: 'pi' } }]);
+  assert.equal(document.querySelector('.model-comparison'), null);
+});
+
+test('comparison levels are provisional and preserve the execution identity without display metadata', async (t) => {
+  const custom: RuntimeModel = {
+    id: 'external',
+    configurationId: 'custom-provider',
+    provider: 'demo',
+    name: 'Studio',
+    source: 'custom',
+    budgetLabel: 'Local budget',
+    reasoningEfforts: ['low', 'high'],
+  };
+  const { calls } = await fixture(t, 'main', [models[0]!, custom]);
+  await click('.model-compare-toggle');
+  await key('1', { ctrlKey: true });
+  await key('2', { ctrlKey: true });
+  assert.match(find('.model-comparison').textContent!, /Local budget/);
+  await click('.model-comparison-column:last-child .model-comparison-efforts button:last-child');
+  assert.deepEqual(calls, []);
+  await click('.model-comparison-column:last-child .model-comparison-apply');
+  assert.deepEqual(calls, [
+    {
+      profileId: 'codex',
+      model: {
+        id: 'external',
+        configurationId: 'custom-provider',
+        provider: 'demo',
+        reasoningEffort: 'high',
+      },
+    },
+  ]);
+});
+
+test('unavailable models can be inspected but cannot be applied, and replacement keeps the other side', async (t) => {
+  const { calls } = await fixture(
+    t,
+    'history',
+    [
+      models[0]!,
+      {
+        id: 'blocked',
+        name: 'Blocked',
+        available: false,
+        unavailableReason: 'Provider paused',
+        source: 'native',
+      },
+    ],
+    [],
+  );
+  await click('.model-compare-toggle');
+  await click('.model-picker-choice');
+  await click('.model-picker-row:last-child .model-picker-choice');
+  assert.match(find('.model-comparison').textContent!, /Provider paused/);
+  assert.ok(
+    find('.model-comparison-column:last-child .model-comparison-apply').hasAttribute('disabled'),
+  );
+  await click('.model-comparison-column:last-child .model-comparison-header button');
+  assert.match(find('.model-comparison-hint').textContent!, /Model 0/);
+  await click('.model-compare-toggle');
+  assert.equal(document.querySelector('.model-comparison-hint'), null);
+  assert.deepEqual(calls, []);
+});
+
+test('stale groups, loading catalogs and profiles removed from the side chat allowlist cannot be reused', async () => {
+  const { comparisonPin, resolveComparison } = await import('./model-comparison.js');
+  const { pickerSections } = await import('./model-picker-groups.js');
+  const section = pickerSections(models, 'Codex')[0]!;
+  const group = section.groups[0]!;
+  const pin = comparisonPin(
+    { ...group, profileId: 'codex', key: JSON.stringify(['codex', section.id, group.id]) },
+    profiles[0]!,
+  );
+  assert.ok(resolveComparison(pin, profiles, catalogs));
+  assert.equal(resolveComparison(pin, [profiles[1]!], catalogs), undefined);
+  assert.equal(
+    resolveComparison(pin, [{ ...profiles[0]!, hostId: 'new-host' }], catalogs),
+    undefined,
+  );
+  assert.equal(
+    resolveComparison(
+      pin,
+      profiles,
+      new Map(catalogs).set('codex', { profileId: 'codex', loading: true, items: models }),
+    ),
+    undefined,
+  );
+  const changed = [{ ...models[0]!, available: false }, ...models.slice(1)];
+  assert.equal(
+    resolveComparison(
+      pin,
+      profiles,
+      new Map(catalogs).set('codex', { profileId: 'codex', loading: false, items: changed }),
+    ),
+    undefined,
+  );
+});
+
+test('comparison selects the exact variant of a grouped model, dropping its display metadata', async (t) => {
+  const variants: RuntimeModel[] = ['fast', 'deep'].map((name) => ({
+    id: name,
+    name,
+    groupLabel: 'Writer',
+    groupKey: 'writer',
+    levelLabel: name,
+    levelKey: name,
+    source: 'native',
+    consumptionLabel: name === 'fast' ? '1×' : '2×',
+  }));
+  const { calls } = await fixture(t, 'goal', [models[0]!, ...variants]);
+  await click('.model-compare-toggle');
+  await key('1', { metaKey: true });
+  await key('2', { metaKey: true });
+  const target = '.model-comparison-column:last-child ';
+  await click(target + '.model-comparison-efforts button:last-child');
+  assert.equal(find(target + 'code').textContent, 'deep');
+  assert.match(find(target + '.model-comparison-facts').textContent!, /2×/);
+  assert.deepEqual(calls, []);
+  await click(target + '.model-comparison-apply');
+  assert.deepEqual(calls, [{ profileId: 'codex', model: { id: 'deep' } }]);
+});

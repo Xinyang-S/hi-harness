@@ -23,6 +23,13 @@ import {
 } from './model-picker-groups.js';
 import { useModelPreview } from './use-model-preview.js';
 import { ModelIcon, PickerStar, ModelPickerRail, runtimeLabel } from './model-picker-rail.js';
+import {
+  ComparisonHint,
+  ModelComparison,
+  comparisonPin,
+  resolveComparison,
+  type ComparisonPin,
+} from './model-comparison.js';
 import { ModelPickerLevels } from './model-picker-levels.js';
 import { UNCONNECTED_OPENCODE_PROFILE_ID, type Catalog } from './use-runtime-catalogs.js';
 import './model-picker.css';
@@ -113,6 +120,15 @@ export function ModelPicker(props: PickerProps) {
   } = props;
   const language = useDesktopLanguage();
   const [open, setOpen] = useState(false);
+  const [pins, setPins] = useState<ComparisonPin[] | null>(null);
+  const comparing = pins !== null;
+  const reviewing = pins?.length === 2;
+  useEffect(() => {
+    if (!open) return;
+    const reset = () => setPins(null);
+    window.addEventListener('hh-identity-changed', reset);
+    return () => window.removeEventListener('hh-identity-changed', reset);
+  }, [open]);
   const [tab, setTab] = useState<string | null>(profileId);
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(() => new Set<string>());
@@ -144,6 +160,13 @@ export function ModelPicker(props: PickerProps) {
       ),
     [profiles, history, profileId, props.sidechatRuntimeIds],
   );
+  const first = pins?.[0] && resolveComparison(pins[0], availableProfiles, catalogs);
+  const firstModel =
+    first && groupModel(first.group, first.profile.profileId === profileId ? selected : undefined);
+  function unpin(pin: ComparisonPin) {
+    setPins((previous) => previous?.filter((item) => item.key !== pin.key) ?? null);
+    setQuery('');
+  }
   const resolvedTab =
     tab === UNCONNECTED_OPENCODE_PROFILE_ID
       ? (availableProfiles.find((p) => p.kind === 'opencode')?.profileId ?? tab)
@@ -276,7 +299,7 @@ export function ModelPicker(props: PickerProps) {
     if (document.activeElement === document.body) {
       search.current?.focus({ preventScroll: true });
     }
-  }, [open, target?.key, resolvedTab]);
+  }, [open, target?.key, resolvedTab, reviewing]);
   const levels = target
     ? resolvePickerLevels(target, target.profileId === profileId ? selected : undefined)
     : [];
@@ -294,6 +317,13 @@ export function ModelPicker(props: PickerProps) {
   const error = failed.length > 0 || props.directoryError || unavailable;
   const enabled = items.filter((row) => row.model.available !== false).slice(0, 9);
   function choose(row: (typeof items)[number], model?: RuntimeModelSelection) {
+    if (pins) {
+      if (reviewing) return;
+      if (pins[0]?.key === row.key) return unpin(pins[0]);
+      const profile = availableProfiles.find((p) => p.profileId === row.profileId);
+      if (profile) setPins([...pins, comparisonPin(row, profile)]);
+      return;
+    }
     if (busy || (!model && row.model.available === false)) return;
     preview.show(row.key);
     const reasoningEffort = resolveEffectiveEffort(row.model, selected);
@@ -303,6 +333,7 @@ export function ModelPicker(props: PickerProps) {
     });
   }
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (reviewing) return;
     if (event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node))
       return;
     if ((event.metaKey || event.ctrlKey) && /^[1-9]$/.test(event.key)) {
@@ -325,6 +356,7 @@ export function ModelPicker(props: PickerProps) {
     <Popover.Root
       open={open}
       onOpenChange={(next) => {
+        setPins(null);
         if (next) {
           // Keep the entire editor clickable, including when a draft spans several lines.
           const button = trigger.current;
@@ -368,6 +400,11 @@ export function ModelPicker(props: PickerProps) {
             search.current?.focus();
           }}
           onEscapeKeyDown={(event) => {
+            if (comparing) {
+              event.preventDefault();
+              setPins(null);
+              return;
+            }
             if (query) {
               event.preventDefault();
               preview.show();
@@ -377,8 +414,25 @@ export function ModelPicker(props: PickerProps) {
           }}
           onKeyDownCapture={onKeyDown}
         >
+          {reviewing && (
+            <ModelComparison
+              pins={pins}
+              profiles={availableProfiles}
+              catalogs={catalogs}
+              profileId={profileId}
+              selected={selected}
+              busy={busy || props.disabled || !!props.directoryLoading || !!props.directoryError}
+              replace={unpin}
+              apply={(id, model) => {
+                setPins(null);
+                browse(id);
+                props.onSelectExecution({ profileId: id, model });
+              }}
+            />
+          )}
           <div
             className="model-picker-body"
+            hidden={reviewing}
             onPointerLeave={(event) => {
               if (
                 !event.currentTarget
@@ -471,7 +525,7 @@ export function ModelPicker(props: PickerProps) {
                     )}
                   </UiEmptyState>
                 )}
-                {canSwitchToPi && (
+                {!comparing && canSwitchToPi && (
                   <button
                     type="button"
                     className="model-picker-more"
@@ -509,6 +563,7 @@ export function ModelPicker(props: PickerProps) {
                     </div>
                     {section.items.map((row) => {
                       const { model, label } = row;
+                      const highlighted = pins ? pins[0]?.key === row.key : row.current;
                       const shortcut = enabled.indexOf(row) + 1;
                       const unavailable = model.available === false;
                       const detail = unavailable
@@ -520,7 +575,7 @@ export function ModelPicker(props: PickerProps) {
                         <div
                           className="model-picker-row"
                           key={row.key}
-                          data-selected={row.current}
+                          data-selected={highlighted}
                           data-preview={!row.current && row.key === preview.key}
                           onPointerOver={(event) => {
                             if (
@@ -536,9 +591,9 @@ export function ModelPicker(props: PickerProps) {
                           <button
                             type="button"
                             className="model-picker-choice"
-                            aria-pressed={row.current}
-                            disabled={unavailable}
-                            aria-disabled={busy || unavailable}
+                            aria-pressed={highlighted}
+                            disabled={!comparing && unavailable}
+                            aria-disabled={!comparing && (busy || unavailable)}
                             data-ui-tooltip={
                               unavailable && model.unavailableReason
                                 ? model.unavailableReason
@@ -548,7 +603,7 @@ export function ModelPicker(props: PickerProps) {
                           >
                             <ModelIcon model={model} kind={row.kind} />
                             <span>{label}</span>
-                            {row.current && <Icon name="check" />}
+                            {highlighted && <Icon name="check" />}
                             {detail && (
                               <small data-consumption={!!model.consumptionLabel}>{detail}</small>
                             )}
@@ -588,17 +643,39 @@ export function ModelPicker(props: PickerProps) {
                 ))}
               </div>
             </div>
-            <ModelPickerLevels
-              name={target?.label ?? ''}
-              levels={levels}
-              busy={busy}
-              choose={(model) => target && choose(target, model)}
-            />
+            {pins ? (
+              <ComparisonHint
+                name={
+                  firstModel?.groupLabel ||
+                  firstModel?.name ||
+                  (pins.length ? t('desktop.modelCompare.changed') : undefined)
+                }
+                remove={() => setPins([])}
+              />
+            ) : (
+              <ModelPickerLevels
+                name={target?.label ?? ''}
+                levels={levels}
+                busy={busy}
+                choose={(model) => target && choose(target, model)}
+              />
+            )}
           </div>
           <div className="model-picker-footer">
             <button type="button" onClick={() => settings('models')}>
               <Icon name="sliders" />
               {t('desktop.chat.modelSettingsMenu')}
+            </button>
+            <button
+              type="button"
+              className="model-compare-toggle"
+              aria-pressed={comparing}
+              onClick={() => {
+                setPins(comparing ? null : []);
+                search.current?.focus();
+              }}
+            >
+              {t(comparing ? 'desktop.modelCompare.cancel' : 'desktop.modelCompare.title')}
             </button>
             {scope === 'goal' && !!resolvedTab && resolvedTab !== profileId && (
               <span className="model-picker-scope">{t('desktop.modelPicker.goalHint')}</span>

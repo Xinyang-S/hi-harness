@@ -39,6 +39,8 @@ Click the model name beside Send. Choose an installed runtime on the left rail t
 
 The picker stays open after a selection. Hover over a model and click a level to choose both at once. Search includes collapsed models. Press ⌘1–9 on Mac or Ctrl+1–9 on Windows to select a numbered model without leaving the picker. Click the message field to start typing. Escape clears a search first, then closes the picker and returns focus to the model button.
 
+To check two options first, click **Compare**. Select two models using the same list, search or number shortcuts. You can change harness tabs between picks. Review the model IDs, sources, thinking levels, reported usage labels and protocols supported by each harness. A missing label means the catalog supplied no value. Use **Replace** to keep one side and choose another. Pick a level if needed, then click **Use this model** to switch. Press Escape or **Exit comparison** to discard the comparison. If a catalog changes, select the affected model again.
+
 New goals follow the main chat. For example, choosing Pi in the Friday release goal saves that goal’s runtime, model and access settings together. Changing the main chat later leaves that goal’s check-ins and event follow-ups on Pi. Changing just the model, thinking level or access mode also saves an independent choice. A run already in progress keeps its original settings.
 
 ## Switch harnesses in a side chat

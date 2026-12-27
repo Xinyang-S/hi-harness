@@ -1,0 +1,162 @@
+.model-picker-body[hidden] {
+  display: none;
+}
+.model-picker-panel .model-comparison-hint {
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  line-height: 1.5;
+  text-align: center;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.model-picker-panel .model-comparison-hint button {
+  color: var(--ink);
+  padding: 6px 10px;
+  background: var(--picker-selected);
+  max-width: 100%;
+}
+.model-comparison-hint button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto auto 1fr auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.4;
+  font-size: 13px;
+  outline: none;
+}
+.model-comparison-column {
+  display: grid;
+  grid-row: 1/-1;
+  grid-template-rows: subgrid;
+  align-items: start;
+  gap: 0;
+  overflow-wrap: anywhere;
+  padding: 0 14px;
+}
+.model-comparison-column + .model-comparison-column {
+  border-left: var(--picker-divider);
+}
+.model-comparison-column > div {
+  padding: 10px 0;
+  min-width: 0;
+}
+.model-comparison-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 6px;
+  border-bottom: var(--picker-divider);
+  align-self: stretch;
+}
+.model-comparison-header strong {
+  font-size: 14px;
+}
+.model-comparison small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.model-comparison code {
+  display: block;
+  font-size: 12px;
+  color: var(--picker-tag);
+  margin-bottom: 3px;
+}
+.model-comparison button {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: var(--picker-hover);
+}
+.model-comparison button:enabled:hover {
+  background: var(--picker-selected);
+}
+.model-comparison button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.model-comparison-header button {
+  flex: none;
+}
+.model-comparison-efforts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.model-comparison-efforts button[aria-pressed='true'] {
+  color: var(--picker-tag);
+  background: color-mix(in srgb, var(--picker-tag) 12%, transparent);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.model-comparison-efforts button:disabled {
+  opacity: 0.55;
+}
+.model-comparison-facts {
+  border-top: var(--picker-divider);
+  align-self: stretch;
+}
+.model-comparison-facts small:not(:first-child) {
+  margin-top: 6px;
+}
+.model-comparison-facts [role='status'] {
+  display: block;
+  margin-top: 6px;
+  color: var(--picker-danger);
+}
+.model-comparison .model-comparison-apply {
+  margin: 6px 0 12px;
+  font-weight: 600;
+  min-height: 32px;
+}
+.model-comparison .model-comparison-apply:enabled {
+  color: var(--overlay);
+  background: var(--ink);
+}
+.model-comparison .model-comparison-apply:enabled:hover {
+  opacity: 0.85;
+}
+.model-comparison-missing {
+  display: grid;
+  align-content: center;
+  align-self: stretch;
+  grid-row: 1/-1;
+  gap: 12px;
+  color: var(--muted);
+}
+@media (width < 480px) {
+  .model-picker-panel .model-comparison-hint {
+    flex-direction: row;
+    gap: 8px;
+    padding: 6px 10px;
+  }
+  .model-picker-panel .model-comparison-hint button {
+    max-width: 38%;
+    flex: none;
+  }
+  .model-comparison-column {
+    padding: 0 8px;
+  }
+  .model-comparison-column > div {
+    padding: 5px 0;
+  }
+  .model-comparison .model-comparison-apply {
+    margin: 4px 0 6px;
+  }
+  .model-comparison-header {
+    gap: 3px;
+    display: grid;
+  }
+  .model-comparison-header button {
+    justify-self: start;
+  }
+}
