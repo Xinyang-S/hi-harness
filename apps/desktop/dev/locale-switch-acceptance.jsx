@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import { client, runtimeConnection } from '../src/renderer/host/chat-client.js';
 import { saveDesktopLanguage, useDesktopLanguage } from '../src/renderer/i18n/locale.js';
 import { DesktopToastLayer } from '../src/renderer/ui/result-toast.js';
+import { PortableGoalAcceptance, verifyPortableGoal } from './portable-goal-acceptance.jsx';
 import { ItemsPage } from '../src/renderer/pages/goals/items-page.js';
 import { SkillsPanel } from '../src/renderer/pages/skills/skills.js';
 import { HarnessSettingsPanel } from '../src/renderer/pages/harnesses/harness-settings.js';
@@ -379,6 +380,8 @@ function App() {
           onCompose={() => {}}
           active
         />
+      ) : screen === 'portable-goal' ? (
+        <PortableGoalAcceptance />
       ) : screen === 'skills' ? (
         <SkillsPanel />
       ) : screen === 'onboarding' ? (
@@ -968,6 +971,7 @@ async function verify() {
     return;
   }
   if (mode === 'antigravity') return verifyAntigravity(screen, waitFor, changeLanguage);
+  if (screen === 'portable-goal') return verifyPortableGoal(waitFor, changeLanguage);
   if (screen === 'opencode-chat') return verifyOpenCodeModelPicker(waitFor, changeLanguage);
   if (screen === 'references') return verifyDshReferences(waitFor, changeLanguage, mode);
   await waitFor(() =>

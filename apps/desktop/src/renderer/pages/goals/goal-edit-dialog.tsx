@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { client } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';
 import { Drawer } from '../../ui/components.js';
+import { ExportGoalTemplate } from './portable-goal.js';
 import { GoalRuleFields, type RuleRow } from './goal-rule-fields.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
@@ -19,6 +20,8 @@ type Props = {
 
 export function GoalEditDialog({ goalId, onClose, onSaved }: Props) {
   const [original, setOriginal] = useState<Goal>();
+  const [exporting, setExporting] = useState(false);
+  const share = useRef<HTMLButtonElement>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [rules, setRules] = useState<RuleRow[]>([]);
@@ -119,15 +122,35 @@ export function GoalEditDialog({ goalId, onClose, onSaved }: Props) {
           )}
         </UiEmptyState>
       )}
+      {exporting && original?.goalId === goalId && (
+        <ExportGoalTemplate
+          key={goalId}
+          goal={{ title, description, rules: rules.map(({ value }) => value) }}
+          back={() => {
+            setExporting(false);
+            requestAnimationFrame(() => share.current?.focus());
+          }}
+        />
+      )}
       {original && (
         <form
           className="goal-create-form"
+          hidden={exporting}
           onSubmit={(event) => {
             event.preventDefault();
-            void save();
+            if (!exporting) void save();
           }}
         >
           <div className="goal-edit-fields">
+            <button
+              className="pill portable-goal-entry"
+              ref={share}
+              type="button"
+              disabled={saving || !!error || original.goalId !== goalId}
+              onClick={() => setExporting(true)}
+            >
+              {t('desktop.portable.share')}
+            </button>
             <label>
               {t('desktop.goal.name')}
               <Input

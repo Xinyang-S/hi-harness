@@ -24,6 +24,7 @@ import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import './goal-page.css';
 
 import { WideGoalLayout } from './goal-heading.js';
+import { ImportGoalTemplate } from './portable-goal.js';
 
 const goalSidebarResizeQuery = '(width > 680px)';
 
@@ -445,6 +446,20 @@ export function CreateGoalDialog({
   const [description, setDescription] = useState('');
   const [rules, setRules] = useState<RuleRow[]>([]);
   const nameField = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const initiallyEmpty = useRef(!title && !description && rules.length === 0);
+  const blank =
+    initiallyEmpty.current &&
+    direct &&
+    !preparing &&
+    !error &&
+    !title &&
+    !description &&
+    rules.length === 0;
+  function closeImport() {
+    setImporting(false);
+    requestAnimationFrame(() => nameField.current?.focus());
+  }
   useLayoutEffect(() => {
     nameField.current?.focus();
   }, []);
@@ -457,8 +472,22 @@ export function CreateGoalDialog({
       placement="center"
       onClose={onClose}
     >
+      {importing && blank && (
+        <ImportGoalTemplate
+          back={closeImport}
+          apply={(draft) => {
+            if (!blank) return;
+            setTitle(draft.title);
+            setDescription(draft.description);
+            // Reserve nonnegative IDs and autofocus for rows added in the form.
+            setRules(draft.rules.map((value, index) => ({ id: -1 - index, value })));
+            closeImport();
+          }}
+        />
+      )}
       <form
         className="goal-create-form"
+        hidden={importing && blank}
         onSubmit={(event) => {
           event.preventDefault();
           if (valid)
@@ -502,6 +531,16 @@ export function CreateGoalDialog({
           {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
         </div>
         <footer>
+          {blank && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="portable-goal-open"
+              onPress={() => setImporting(true)}
+            >
+              {t('desktop.portable.open')}
+            </Button>
+          )}
           <Button type="button" variant="ghost" onPress={onClose} isDisabled={preparing && !error}>
             {t('desktop.action.cancel')}
           </Button>

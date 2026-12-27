@@ -10,6 +10,14 @@ In **Goals**, choose **New goal**, fill in the outcome and how the assistant can
 
 For a starting point, select a prompt in **Ideas**. You can close the preview without sending anything. **Start now** sends the displayed text to Main and keeps any existing draft. If Main is busy, try again after the current request finishes. If delivery is uncertain, check Main before sending again. A connection shortcut opens **Connections**.
 
+## Share a goal template on desktop
+
+1. Open **Edit goal** on an active or paused goal and choose **Prepare a template**. Select the name, description and any rules you want to share. This opens a separate copy of the text in the editor, including unsaved changes.
+2. Replace private details. For example, write `Check the [[project]] release` and `Report changes to [[project]] on [[day]]`. Use the same field twice to reuse one answer. Each name starts with a letter and can contain letters, numbers, underscores and hyphens. You can use up to eight distinct fields.
+3. Choose **Review template**. Read the exact text, then choose **Copy template**. Check for sensitive details yourself. The clipboard may sync to other devices. This copies only the selected text in a versioned format. Tasks, conversations, connection settings and schedules stay with the source goal.
+
+To use a template, open an empty **New goal** form in **Goals**. Choose **Paste template**, paste the entire text and fill in any fields. Treat the contents as instructions for your assistant. Only use trusted templates. Review the complete preview and check the box to enable **Fill draft**. You can edit the result and remove rules before choosing **Create goal**. Until then the template stays in the form.
+
 ## Inspect or add a task
 
 In **Goals**, open a goal and select **Tasks**. Expand a task to check its description and completion criteria, or click **Add task**. Use **Conversation**, **Tracking rules**, and **Schedules** in the same view. **Progress** appears on the right or in a tab when the window is narrow.

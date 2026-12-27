@@ -66,6 +66,7 @@ onunhandledrejection = e => { document.querySelector('#result').textContent = St
     ['preview', 'main'],
     ['references', 'main'],
     ['references', 'history'],
+    ['portable-goal', 'transfer'],
     ['skills', 'skills'],
     ['skills', 'search'],
   ]) {

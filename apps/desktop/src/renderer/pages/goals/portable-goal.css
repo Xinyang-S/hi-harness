@@ -1,0 +1,51 @@
+.goal-edit-dialog .goal-create-form[hidden] {
+  display: none;
+}
+.goal-edit-dialog .portable-goal-entry {
+  justify-self: start;
+}
+.goal-new-dialog .goal-create-form footer .portable-goal-open {
+  margin-inline-end: auto;
+  padding-inline: var(--hh-space-2);
+}
+.portable-goal h3,
+.portable-goal p {
+  margin: 0;
+  font-size: var(--hh-font-size-base);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.portable-goal .goal-edit-fields > p,
+.portable-goal-row p {
+  color: var(--muted);
+}
+.portable-goal .goal-edit-fields > p[role='alert'] {
+  color: var(--danger);
+}
+.portable-goal-row,
+.portable-goal-preview {
+  display: grid;
+  gap: var(--hh-space-2);
+  min-width: 0;
+}
+.portable-goal-row p {
+  padding-inline-start: var(--hh-space-6);
+}
+.portable-goal-preview {
+  gap: var(--hh-space-4);
+}
+.portable-goal-preview strong {
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+}
+.goal-edit-dialog .portable-goal .portable-goal-check {
+  display: flex;
+  align-items: center;
+  gap: var(--hh-space-2);
+  overflow-wrap: anywhere;
+}
+.portable-goal .goal-edit-fields {
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: 0;
+}
