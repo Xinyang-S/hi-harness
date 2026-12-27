@@ -1,0 +1,70 @@
+.preview-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-block: 0 16px;
+  color: var(--ink);
+  font-size: var(--hh-font-size-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.preview-comparison p {
+  color: var(--muted);
+  margin: 0;
+}
+.preview-compare-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.preview-compare-actions:empty {
+  display: none;
+}
+.preview-changes {
+  max-height: 46dvh;
+  overflow: auto;
+  border: var(--hh-divider-width) solid var(--line);
+  border-radius: var(--hh-control-radius);
+}
+.preview-changes > div {
+  display: grid;
+  grid-template-columns: 4.5ch 4.5ch 1.5ch minmax(0, 1fr);
+  gap: 5px;
+  padding: 4px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.preview-changes :is(span, b) {
+  color: var(--muted);
+  text-align: end;
+  user-select: none;
+}
+.preview-changes .preview-change-key {
+  position: sticky;
+  top: 0;
+  background: var(--surface-secondary);
+}
+.preview-changes .preview-change-key span:last-child {
+  text-align: start;
+}
+.preview-changes code {
+  font-size: inherit;
+  white-space: pre-wrap;
+  user-select: text;
+  tab-size: 2;
+}
+.preview-changes i {
+  color: var(--muted);
+}
+.preview-changes [data-change='added'] {
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+}
+.preview-changes [data-change='removed'] {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+.preview-changes [data-change='added'] b {
+  color: var(--success);
+}
+.preview-changes [data-change='removed'] b {
+  color: var(--danger);
+}

@@ -1,3 +1,4 @@
+import { ComparePreview, type PreviewComparison } from './preview-comparison.js';
 import { FeedbackToast } from '../../../ui/result-toast.js';
 import { desktopBridge, windowsHost } from '../../../host/desktop-bridge.js';
 import { t } from '../../../i18n/locale.js';
@@ -179,8 +180,10 @@ export function chatPreviewKey(item: ChatPreview) {
 export function ArtifactPreviewPanel({
   conversationId,
   artifact,
+  comparison,
 }: {
   conversationId: string;
+  comparison?: PreviewComparison;
   artifact: ChatPreview;
 }) {
   const path = 'path' in artifact ? artifact.path : undefined;
@@ -269,6 +272,9 @@ export function ArtifactPreviewPanel({
         </div>
       ) : (
         <div className="artifact-preview-body">
+          {comparison && preview && (
+            <ComparePreview comparison={comparison} title={artifact.title} preview={preview} />
+          )}
           {'summary' in artifact && artifact.summary && (
             <p className="artifact-summary">{artifact.summary}</p>
           )}

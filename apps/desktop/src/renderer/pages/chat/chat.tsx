@@ -61,6 +61,7 @@ import {
   type ChatPreview,
 } from './cards/artifact-cards.js';
 import type { PreparedSessionReference } from '@hi-harness/contracts';
+import { usePreviewComparison } from './cards/preview-comparison.js';
 import './cards/artifacts.css';
 import './chat-layout.css';
 import {
@@ -1924,6 +1925,7 @@ export function ChatView({
     !messagesHidden && previewSelection && previewSelection.conversationId === conversationId
       ? previewSelection.artifact
       : undefined;
+  const comparison = usePreviewComparison(messagesHidden ? undefined : conversationId);
   const artifactOpener = useRef<HTMLElement | null>(null);
   const artifactClose = useRef<HTMLButtonElement>(null);
   const stopRequested = useRef(false);
@@ -4237,6 +4239,7 @@ export function ChatView({
             key={chat.conversationId + ':' + chatPreviewKey(selectedArtifact)}
             conversationId={chat.conversationId}
             artifact={selectedArtifact}
+            comparison={comparison}
           />
         </aside>
       )}

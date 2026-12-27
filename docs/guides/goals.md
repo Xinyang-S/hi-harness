@@ -61,3 +61,9 @@ Before the assistant marks a goal achieved, it checks for open, in-progress and 
 Open the goal’s **…** menu and choose **Pause tracking** to suspend future follow-ups. A running task may still finish. Choose **End goal** to stop tracking the goal. To review saved updates, open **Progress**. See [your first goal](first-goal.md).
 
 When the assistant marks a goal achieved, the host reopens local files attached to its latest report, including the cover, and compares their contents with the published versions. If a file is missing, has changed or was published without a fingerprint, restore the original or publish a new update. This check does not fetch external links or evaluate the quality of the work.
+
+## Compare two versions of a report
+
+Open a text, Markdown or HTML file preview in desktop chat. Choose **Keep for comparison** before asking the assistant for revisions. Refresh the preview after the file changes, or open another file in the same conversation. Choose **Compare with this preview** to see added and removed lines with nearby context. Page through changes to review a long revision. Markup appears as source text in the comparison.
+
+Closing the preview keeps one copy in memory. **Clear copy** discards it, as does leaving the conversation or switching accounts. Each file must fit within 120,000 characters and 2,000 lines. Line ending styles are treated alike. A final line break still counts.
