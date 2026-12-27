@@ -53,6 +53,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 
+## Read a wide reply table
+
+When a Markdown table in an assistant reply is wider than the conversation, choose **Read by row** above the table. Desktop, web and mobile show the selected row with its column headings. Use the arrows to move between rows. A blank heading uses its column number, and **Empty** identifies a missing value.
+
+On desktop and web, focus a reader control and use the left and right arrow keys. Home and End jump to the first and last rows. Choose **Back to table** to compare rows again.
+
 ## Connection help
 
 - **Can’t scan?** Click **Copy pairing link** on your computer and tap **Paste link** on your phone. Each code works once. Clicking the refresh icon replaces the current code.

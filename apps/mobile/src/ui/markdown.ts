@@ -207,6 +207,21 @@ export function tableColumns(headers: string[], rows: string[][], width: number)
   return minimums.map((min) => min + extra / headers.length);
 }
 
+// Rows can arrive or disappear while the assistant streams a reply. Keep
+// showing the user's selection when possible, even after a rotation.
+export function tableReaderState(
+  rows: string[][],
+  widths: readonly number[],
+  width: number,
+  index: number,
+  reading: boolean,
+) {
+  const count = rows.length;
+  const current = Math.max(0, Math.min(index, count - 1));
+  const overflow = width > 0 && widths.reduce((sum, n) => sum + n, 0) > width + 1;
+  return { current, count, row: rows[current], showControls: count > 0 && (overflow || reading) };
+}
+
 // The last streamed block can change as its closing delimiter arrives.
 export function sameBlock(a: MarkdownBlock, b: MarkdownBlock) {
   if (a === b) return true;

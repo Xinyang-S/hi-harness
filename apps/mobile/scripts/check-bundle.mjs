@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,14 +9,16 @@ const mobileRoot = fileURLToPath(new URL('..', import.meta.url));
 const monorepoRoot = path.resolve(mobileRoot, '../..');
 const entryFile = path.relative(monorepoRoot, path.join(mobileRoot, 'index.js'));
 const scratch = mkdtempSync(path.join(tmpdir(), 'hh-mobile-bundle-'));
-const expoBin = path.join(mobileRoot, 'node_modules', '.bin', 'expo');
+// Invoke Expo's JS entry directly so Windows does not need to launch a .cmd shim.
+const expoBin = createRequire(import.meta.url).resolve('expo/bin/cli');
 
 try {
   for (const platform of ['ios', 'android']) {
     const outFile = path.join(scratch, `${platform}.bundle`);
     execFileSync(
-      expoBin,
+      process.execPath,
       [
+        expoBin,
         'export:embed',
         '--entry-file',
         entryFile,

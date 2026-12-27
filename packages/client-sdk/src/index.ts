@@ -40,7 +40,12 @@ export {
   type PairWithTicketOptions,
   type ParsedPairingTicket,
 } from './device.js';
-export { numberFootnoteIdentifiers } from './markdown.js';
+export {
+  numberFootnoteIdentifiers,
+  observeMarkdownTable,
+  readMarkdownTable,
+  markdownRowKey,
+} from './markdown.js';
 export {
   chatInlineImagePath,
   isChatInlineImagePath,

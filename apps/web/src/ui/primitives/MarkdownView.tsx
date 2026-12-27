@@ -12,6 +12,7 @@ import {
 import { View } from '../rn.js';
 import { useCopy, useTheme } from '../theme/index.js';
 import { Label } from './base.js';
+import { MarkdownTable } from './MarkdownTable.js';
 
 export function CodeBlock({ text }: { text: string }) {
   const { colors: c } = useTheme();
@@ -76,11 +77,7 @@ function componentsFor(prefix: string): Components {
         </a>
       );
     },
-    table: ({ children }) => (
-      <div className="chat-table">
-        <table>{children}</table>
-      </div>
-    ),
+    table: MarkdownTable,
   };
 }
 

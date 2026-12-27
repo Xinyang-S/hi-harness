@@ -700,6 +700,38 @@ dd {
 .chat-markdown :is(pre, .chat-table) {
   overflow-x: auto;
 }
+.chat-row-controls,
+.chat-row-controls > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--inkMuted);
+  font-size: 13px;
+}
+.chat-row-controls > div {
+  flex-wrap: nowrap;
+}
+.chat-row-controls button {
+  color: var(--accent);
+}
+.chat-read-row {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.chat-read-row > div {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+.chat-read-row dt {
+  font-size: 13px;
+  color: var(--inkMuted);
+}
+.chat-read-row dd {
+  margin: 0;
+}
 .chat-markdown table {
   width: 100%;
   border-collapse: collapse;

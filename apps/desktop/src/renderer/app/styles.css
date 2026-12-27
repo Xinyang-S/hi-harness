@@ -983,7 +983,7 @@ button .hh-loading {
 .chat-view .bubble.assistant {
   max-width: min(760px, 100%);
 }
-.chat-view .bubble.assistant:has(.markdown-table, .mermaid-diagram img) {
+.chat-view .bubble.assistant:has(.markdown-table, .markdown-read-row, .mermaid-diagram img) {
   width: 100%;
   max-width: 100%;
 }

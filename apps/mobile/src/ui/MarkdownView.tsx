@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../theme/theme';
@@ -8,13 +8,20 @@ import {
   parseMarkdownDocument,
   sameBlock,
   tableColumns,
+  tableReaderState,
   tokenizeInline,
   type MarkdownBlock,
 } from './markdown';
 
 export { parseMarkdownBlocks } from './markdown';
 
-function HorizontalContent({ children }: { children: ReactNode }) {
+function HorizontalContent({
+  children,
+  offset,
+}: {
+  children: ReactNode;
+  offset?: { current: number };
+}) {
   const { theme } = useTheme();
   const [width, setWidth] = useState(0);
   const [content, setContent] = useState(0);
@@ -25,6 +32,7 @@ function HorizontalContent({ children }: { children: ReactNode }) {
     <View style={styles.viewport}>
       <ScrollView
         horizontal
+        {...(offset && { contentOffset: { x: offset.current, y: 0 } })}
         directionalLockEnabled
         alwaysBounceHorizontal={false}
         nestedScrollEnabled
@@ -33,7 +41,11 @@ function HorizontalContent({ children }: { children: ReactNode }) {
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         onContentSizeChange={(w) => setContent(w)}
         scrollEventThrottle={64}
-        onScroll={(e) => setAtEnd(e.nativeEvent.contentOffset.x + width >= content - 2)}
+        onScroll={(e) => {
+          const x = e.nativeEvent.contentOffset.x;
+          if (offset) offset.current = Math.max(0, x);
+          setAtEnd(x + width >= content - 2);
+        }}
       >
         {children}
       </ScrollView>
@@ -133,51 +145,127 @@ function TableBlock({
   const { theme } = useTheme();
   const [width, setWidth] = useState(0);
   const widths = useMemo(() => tableColumns(block.headers, block.rows, width), [block, width]);
+  const { t } = useLocale();
+  const [reading, setReading] = useState(false);
+  const [index, setIndex] = useState(0);
+  const offset = useRef(0);
+  const { current, count, row, showControls } = tableReaderState(
+    block.rows,
+    widths,
+    width,
+    index,
+    reading,
+  );
+  const step = (next: boolean) => {
+    const disabled = next ? current + 1 === count : current === 0;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(next ? 'chat.table.next' : 'chat.table.previous')}
+        disabled={disabled}
+        accessibilityState={{ disabled }}
+        style={styles.tableArrow}
+        onPress={() => setIndex(current + (next ? 1 : -1))}
+      >
+        <MobileIcon
+          name={next ? 'chevron-right' : 'chevron-left'}
+          size={17}
+          color={disabled ? theme.colors.border : theme.colors.ink}
+        />
+      </Pressable>
+    );
+  };
   return (
     <View
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       style={[styles.table, { borderColor: theme.colors.border }]}
     >
-      <HorizontalContent>
-        <View>
-          {[block.headers, ...block.rows].map((row, i) => (
-            <View
-              key={i}
-              style={[
-                styles.tableRow,
-                i === 0 && { backgroundColor: theme.colors.surfaceSubtle },
-                i > 0 && {
-                  borderTopWidth: StyleSheet.hairlineWidth,
-                  borderTopColor: theme.colors.border,
-                },
-              ]}
-            >
-              {row.map((cell, j) => (
-                <View
-                  key={j}
-                  style={[
-                    styles.cell,
-                    { width: widths[j] },
-                    j > 0 && {
-                      borderLeftColor: theme.colors.border,
-                      borderLeftWidth: StyleSheet.hairlineWidth,
-                    },
-                  ]}
-                >
-                  {renderInline(
-                    cell,
-                    i === 0 ? theme.colors.inkStrong : theme.colors.ink,
-                    14,
-                    21,
-                    i === 0,
-                    block.align[j] ?? undefined,
-                  )}
-                </View>
-              ))}
+      {showControls && (
+        <View style={[styles.tableBar, { backgroundColor: theme.colors.surfaceSubtle }]}>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.tableMode}
+            onPress={() => setReading(!reading)}
+          >
+            <Text style={{ color: theme.colors.inkStrong, fontSize: 13, fontWeight: '600' }}>
+              {t(reading ? 'chat.table.back' : 'chat.table.rows')}
+            </Text>
+          </Pressable>
+          {reading && (
+            <View style={styles.tableNavigation}>
+              {step(false)}
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ color: theme.colors.inkMuted, fontSize: 12, flexShrink: 1 }}
+              >
+                {t('chat.table.position', { row: String(current + 1), count: String(count) })}
+              </Text>
+              {step(true)}
             </View>
-          ))}
+          )}
         </View>
-      </HorizontalContent>
+      )}
+      {reading && row ? (
+        block.headers.map((header, column) => (
+          <View
+            key={column}
+            style={[
+              styles.cell,
+              { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border },
+            ]}
+          >
+            {renderInline(
+              header || t('chat.table.column', { number: String(column + 1) }),
+              theme.colors.inkMuted,
+              12,
+              18,
+              true,
+            )}
+            {renderInline(row[column] || t('chat.table.empty'), theme.colors.ink, 14, 21)}
+          </View>
+        ))
+      ) : (
+        <HorizontalContent offset={offset}>
+          <View>
+            {[block.headers, ...block.rows].map((row, i) => (
+              <View
+                key={i}
+                style={[
+                  styles.tableRow,
+                  i === 0 && { backgroundColor: theme.colors.surfaceSubtle },
+                  i > 0 && {
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: theme.colors.border,
+                  },
+                ]}
+              >
+                {row.map((cell, j) => (
+                  <View
+                    key={j}
+                    style={[
+                      styles.cell,
+                      { width: widths[j] },
+                      j > 0 && {
+                        borderLeftColor: theme.colors.border,
+                        borderLeftWidth: StyleSheet.hairlineWidth,
+                      },
+                    ]}
+                  >
+                    {renderInline(
+                      cell,
+                      i === 0 ? theme.colors.inkStrong : theme.colors.ink,
+                      14,
+                      21,
+                      i === 0,
+                      block.align[j] ?? undefined,
+                    )}
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </HorizontalContent>
+      )}
     </View>
   );
 }
@@ -466,6 +554,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tableRow: { flexDirection: 'row' },
+  tableBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+  },
+  tableNavigation: { flexDirection: 'row', alignItems: 'center' },
+  tableMode: { paddingHorizontal: 11, minHeight: 44, justifyContent: 'center' },
+  tableArrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   cell: { paddingHorizontal: 11, paddingVertical: 10, justifyContent: 'center' },
   hr: {
     height: StyleSheet.hairlineWidth,

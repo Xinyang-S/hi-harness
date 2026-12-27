@@ -6,8 +6,28 @@ import {
   parseMarkdownDocument,
   tokenizeInline,
   tableColumns,
+  tableReaderState,
   sameBlock,
 } from '../dist/ui/markdown.js';
+
+test('a wide table keeps its row when rotated and clamps the selection as the reply changes', () => {
+  const rows = [
+    ['one', '**active**', ''],
+    ['two', 'done', 'later'],
+  ];
+  const widths = [104, 104, 104];
+  assert.equal(tableReaderState(rows, widths, 0, 0, false).showControls, false);
+  assert.equal(tableReaderState(rows, widths, 280, 0, false).showControls, true);
+  assert.equal(tableReaderState([], widths, 280, 0, false).showControls, false);
+  assert.equal(tableReaderState(rows, widths, 620, 1, false).showControls, false);
+  assert.deepEqual(tableReaderState(rows, widths, 620, 1, true), {
+    current: 1,
+    count: 2,
+    row: rows[1],
+    showControls: true,
+  });
+  assert.deepEqual(tableReaderState(rows.slice(0, 1), widths, 280, 1, true).row, rows[0]);
+});
 
 test('tables interrupt prose, keep escaped and inline pipes, and align missing cells', () => {
   const [text, table] = parseMarkdownBlocks(

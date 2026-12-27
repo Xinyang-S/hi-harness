@@ -1,0 +1,42 @@
+.markdown-row-controls,
+.markdown-row-controls > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hh-space-1);
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.markdown-row-controls > div {
+  flex-wrap: nowrap;
+}
+.markdown-row-controls button {
+  color: var(--accent);
+  min-height: 32px;
+  padding: var(--hh-space-1) var(--hh-space-2);
+  border-radius: var(--hh-control-radius);
+}
+.markdown-row-controls button:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+}
+.markdown-row-controls button:enabled:hover {
+  background: var(--subtle);
+}
+.markdown-read-row {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.markdown-read-row > div {
+  border-top: var(--hh-divider-width) solid var(--line);
+  padding: var(--hh-space-2);
+}
+.markdown-read-row dt {
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+.markdown-read-row dd {
+  margin: 0;
+}

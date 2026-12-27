@@ -1,4 +1,5 @@
 import { useResultToast } from '../../../ui/result-toast.js';
+import { MarkdownTable } from './markdown-table.js';
 import { chatInlineImagePath, numberFootnoteIdentifiers } from '@hi-harness/client-sdk';
 import type { ChatMessage } from '@hi-harness/contracts';
 import type { FileScope } from '../../../host/native-channels.js';
@@ -266,20 +267,6 @@ export function FileReference({
   );
 }
 
-function observeTableWidth(viewport: HTMLDivElement | null) {
-  if (!viewport) return;
-  const table = viewport.firstElementChild!;
-  const observer = new ResizeObserver(() => {
-    // WebKit can retain the scroll offset when an overflowing table starts to fit.
-    // Keep the overflow style stable so measuring the table cannot resize its container.
-    if (viewport.scrollLeft !== 0 && viewport.scrollWidth <= viewport.clientWidth)
-      viewport.scrollLeft = 0;
-  });
-  observer.observe(viewport);
-  observer.observe(table);
-  return () => observer.disconnect();
-}
-
 function MermaidDiagram({ source, children }: { source: string; children: ReactNode }) {
   const [image, setImage] = useState<string>();
   useEffect(() => {
@@ -510,11 +497,7 @@ function componentsFor(
         <>{alt}</>
       );
     },
-    table: ({ children }) => (
-      <div className="markdown-table" ref={observeTableWidth}>
-        <table>{children}</table>
-      </div>
-    ),
+    table: MarkdownTable,
     pre: CodeBlockPre,
   };
   return components;
