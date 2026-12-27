@@ -16,6 +16,12 @@ In the main chat, the three bouncing dots disappear as soon as the first reply a
 
 In **Goals**, select **Friday release**. Under **Tasks**, look for **Verify the installer checksum**. The task should still be open.
 
+## Attach an edited screenshot
+
+To show the installer result on desktop, open the attachment menu in the goal conversation and choose **Crop or cover an image**. Choose or paste a PNG or JPEG inside the editor. Pasting directly into the message uses the ordinary attachment flow.
+
+Drag over private details and choose **Cover in black**, or select the part to keep and choose **Crop**. For keyboard selection, choose **Select area**, move with the arrow keys and resize with Shift and the arrows. Review the whole preview before choosing **Attach copy**. Only the edited PNG is added to your draft. You can remove it or send it with your message.
+
 ## Ask for a progress update
 
 Select **Conversation** in **Friday release**. Use this conversation when you have more information about the release.

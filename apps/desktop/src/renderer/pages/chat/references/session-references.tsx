@@ -54,7 +54,7 @@ export function useSessionReferences(
   input: RefObject<ReferenceComposerHandle | null>,
   prefix: string,
   disabled: boolean,
-  onChooseFiles: () => void,
+  onChooseFiles: (prepareImage?: boolean) => void,
   onPrepare: () => void,
   openHarnessSettings: () => void,
 ) {
@@ -131,7 +131,8 @@ export function useSessionReferences(
       } as const);
     return { group, groupId, sessions, groupAction, busy, failures, needsSetup };
   });
-  const options = [
+  const imageOption = { id: listId + '-image', key: 'image', kind: 'image' as const };
+  const sourceOptions = [
     ...(canChooseFiles ? [fileOption] : []),
     ...(disabled || preparing
       ? []
@@ -140,6 +141,7 @@ export function useSessionReferences(
           ...(groupAction ? [groupAction] : []),
         ])),
   ];
+  const options = canChooseFiles && !hasQuery ? [...sourceOptions, imageOption] : sourceOptions;
   const activeOption =
     options.find((option) => option.key === selected) ??
     (hasQuery ? options.find((option) => option.kind === 'session') : undefined);
@@ -335,7 +337,7 @@ export function useSessionReferences(
     if (!menu || !canChooseFiles) return;
     replaceDraft(draft.slice(0, menu.start) + draft.slice(menu.end), menu.start);
     setMenu(undefined);
-    onChooseFiles();
+    onChooseFiles(option.kind === 'image');
   }
   function clearQuery() {
     if (!menu || !canClearQuery) return;
@@ -633,6 +635,23 @@ export function useSessionReferences(
                       )}
                     </>
                   )}
+                </div>
+              )}
+              {!hasQuery && (
+                <div className="chat-reference-options chat-reference-file-row">
+                  <button
+                    type="button"
+                    role="option"
+                    id={imageOption.id}
+                    aria-selected={activeId === imageOption.id}
+                    disabled={!canChooseFiles}
+                    aria-haspopup="dialog"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => activate(imageOption)}
+                  >
+                    <Icon name="edit" />
+                    <span>{t('desktop.imageEditor.title')}</span>
+                  </button>
                 </div>
               )}
             </div>

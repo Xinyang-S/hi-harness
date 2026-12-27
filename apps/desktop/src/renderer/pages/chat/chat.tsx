@@ -70,6 +70,7 @@ import {
 import { referenceDraftText } from './references/reference-draft.js';
 import { UserMessage } from './messages/message-reference-chips.js';
 import { UserMessageText } from './messages/user-message-text.js';
+import { ImageEditor } from './image-editor.js';
 import { useSessionReferences } from './references/session-references.js';
 import { QuoteBlock, QuotableMessage } from './messages/message-quote.js';
 import { RecalledMemories } from './recalled-memories.js';
@@ -1209,7 +1210,7 @@ export function ChatView({
     composerInput,
     controlPrefix,
     !chat || !chat.canSend,
-    () => void chooseFilesFromMention(),
+    (prepareImage) => void chooseFilesFromMention(prepareImage),
     invalidatePendingSubmit,
     () => onOpenSettings('runtime'),
   );
@@ -2094,10 +2095,18 @@ export function ChatView({
     if (!files.length) return;
     setAttachments((previous) => [...previous, ...files]);
   }
-  async function chooseFilesFromMention() {
+  const [editingImage, setEditingImage] = useState(false);
+  useLayoutEffect(() => {
+    setEditingImage(false);
+  }, [draftKey, identity, hidden]);
+  async function chooseFilesFromMention(prepareImage = false) {
     if (attachmentBusy || !chat?.canSend || cardInputLocked) return;
     const conversation = chat.conversationId;
     invalidatePendingSubmit();
+    if (prepareImage) {
+      setEditingImage(true);
+      return;
+    }
     setAttachmentBusy(true);
     try {
       const files = await chooseChatFiles();
@@ -3957,6 +3966,22 @@ export function ChatView({
         )}
         <div className="composer-row">
           {sessionRefs.panel}
+          {editingImage && !hidden && chat && (
+            <ImageEditor
+              disabled={composerDisabled || attachmentBusy}
+              onClose={() => {
+                setEditingImage(false);
+                composerInput.current?.focus();
+              }}
+              onAttach={(file) => {
+                if (identity !== desktopIdentity() || composerDisabled || attachmentBusy) return;
+                setEditingImage(false);
+                // Always save the generated PNG. Clipboard fallback could restore the original.
+                void pasteFiles([file]);
+                composerInput.current?.focus();
+              }}
+            />
+          )}
           <form
             className="composer"
             onMouseDown={(event) => {

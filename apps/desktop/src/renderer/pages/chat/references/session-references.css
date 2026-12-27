@@ -60,7 +60,7 @@
   overflow: hidden;
 }
 .chat-reference-menu[data-upload-only] {
-  width: min(100%, 168px);
+  width: min(100%, 234px);
 }
 .chat-reference-menu header {
   display: flex;
