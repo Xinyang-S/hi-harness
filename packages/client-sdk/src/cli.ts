@@ -29,6 +29,9 @@ const usage = `Usage
   hh update [package] [--check] [--allow=permission,...]     Grant new permissions only for a named update
   ${uninstallUsage}           Uninstall by plugin ID or package name
                                                             Keep plugin-owned local data unless --purge is set
+  hh review preview --base REF --task ID --scope TEXT --role NAME --profile ID
+  hh review send --base REF --task ID --scope TEXT --role NAME --profile ID --confirm PREVIEW_TOKEN
+  hh review status --base REF --task ID --scope TEXT --chat ID [--chat ID]...
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
@@ -454,6 +457,11 @@ async function pluginCommand(command: string | undefined, args: string[]) {
 async function main([group, command, ...args]: string[]) {
   if (group === undefined || [group, command, ...args].includes('--help')) {
     console.log(usage);
+    return;
+  }
+  if (group === 'review') {
+    const { reviewCommand } = await import('./review-cli.js');
+    console.log(JSON.stringify(await reviewCommand(command, args, () => clients().chat)));
     return;
   }
   if (group === 'account') {

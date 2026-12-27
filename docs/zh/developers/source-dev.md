@@ -204,6 +204,23 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 在 macOS 上，Runtime Service 启动本地 Codex、Pi、OpenCode 和 OpenClaw 时，会从服务用户的交互式登录 zsh 读取 `PATH`，把其中的绝对目录追加到执行器原有的搜索路径后面。这样从桌面启动服务时，任务也能找到在 `~/.zshrc` 中配置的 `pnpm` 等工具。服务只读取 `PATH`，成功后缓存到服务重启。若 shell 出错或超时，执行器会使用原有环境启动。
 
+## 评审已提交的差异
+
+在装有 Git 的可信工作区中使用已安装的 `hh`。配置 `HH_URL`、`HH_API_TOKEN`，可用 `HH_AGENT_ID` 选择助手。先提交本地改动，选择本地分支、标签或提交作为基准。评审范围是从该基准到 HEAD 的全部改动，包括删除的行。
+
+```sh
+hh review preview --base main --task chat-ui --scope "Check draft recovery" --role ui --profile codex
+hh review send --base main --task chat-ui --scope "Check draft recovery" --role ui --profile codex --confirm CONFIRMATION
+hh review status --base main --task chat-ui --scope "Check draft recovery" --chat UI_CHAT --chat ENGINEERING_CHAT
+```
+
+1. 预览在本地完成。请核对 `text` 全文，特别是可能包含隐私的路径、注释和删除行。仅支持非空、最大 24 KiB 的 UTF-8 文本差异。包含二进制或子模块变更时会停止。
+2. 将 `CONFIRMATION` 换成返回的 `confirm`。发送时会新建一个已命名的询问模式旁聊，把差异保存为首条消息。选定的服务和模型会按常规旁聊的上下文和记忆策略处理消息。询问模式仍需你核对工具请求，此命令不会创建沙箱。
+3. 保存每次返回的 `conversationId`。回执丢失时，使用原账号和相同输入重复发送命令。若要单独请工程角色评审，把角色改为 `--role engineering` 后重新预览并发送。提交新版本后，可以只让需要复查的角色再评一次。
+4. 将状态查询中的占位符换成此工作区中最多八个旁聊的编号，包括旧评审。对给出的每个角色，按请求提交时间取最新一轮。旧回复即使晚到也只记为 `historical`。基准、提交、差异或范围变化时需要复查。有本地改动、缺少回复或记录不完整时不会给出匹配结论。打开对应旁聊可阅读原答复。
+
+`same_patch` 表示产生这条回复的成功运行所对应的请求与本次差异一致。它不能证明评审同意合并或执行器工作区的状态。每个旁聊最多读取 30 条消息，查询只返回标识和状态，省略差异、答复和工作区路径。
+
 ## 使用命令行客户端
 
 启动 Runtime Service 后，将 `HH_URL` 设为服务的 HTTP(S) 地址，将 `HH_API_TOKEN` 设为账号令牌。可通过 `HH_AGENT_ID` 选择 Agent。在 Runtime 产物目录中运行 macOS 的 `./hh` 或 Windows 的 `hh.cmd`。从源码运行时，在仓库根目录先执行一次 `pnpm exec tsc --build packages/client-sdk`，再用 `pnpm hh` 代替 `./hh`。

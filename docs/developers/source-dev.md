@@ -204,6 +204,23 @@ Configure account credentials and Harness profiles on the service host. From the
 
 On macOS, the Runtime Service appends absolute tool directories from its user’s interactive login zsh to the `PATH` of local Codex, Pi, OpenCode, and OpenClaw processes. This lets tasks find tools configured in `~/.zshrc`, such as `pnpm`, when the service starts from the desktop. Existing search paths take precedence. The service reads only `PATH` and caches a successful lookup until it restarts. If the shell fails or times out, the harness starts with its existing environment.
 
+## Review a committed patch
+
+Run the installed `hh` command from a trusted Git worktree with local Git available. Set `HH_URL`, `HH_API_TOKEN` and optionally `HH_AGENT_ID` for the intended assistant. Commit your changes first. Choose a local base branch, tag or commit. The comparison covers the entire change from that object to HEAD, including deleted lines.
+
+```sh
+hh review preview --base main --task chat-ui --scope "Check draft recovery" --role ui --profile codex
+hh review send --base main --task chat-ui --scope "Check draft recovery" --role ui --profile codex --confirm CONFIRMATION
+hh review status --base main --task chat-ui --scope "Check draft recovery" --chat UI_CHAT --chat ENGINEERING_CHAT
+```
+
+1. Preview runs locally. Read the full `text` before sending, including paths, comments and removed lines that may contain private data. Only nonempty UTF-8 text patches up to 24 KiB are supported. Binary changes and submodules are excluded.
+2. Replace `CONFIRMATION` with the returned `confirm` value. Send opens a named side chat in Ask mode and stores the patch as its first message. The selected Runtime and model receive the message under normal side chat context and memory policies. Ask mode still requires you to review tool requests. The command does not create a sandbox.
+3. Save each returned `conversationId`. To recover a lost receipt, repeat the same send command with unchanged inputs and account. For an independent engineering review, repeat preview and send with `--role engineering`. After a commit, preview and send again for just the role you want to revisit.
+4. Replace the chat placeholders in status with up to eight IDs from this worktree, including previous attempts. The newest submission for each role takes precedence among the supplied chats. Older attempts are `historical` even when their replies arrive later. A changed base, head, patch or scope needs a recheck. Local edits, missing results and incomplete history withhold a match. Open the linked chat to read the reply.
+
+`same_patch` means the successful turn with that reply received the same saved request for this patch. It establishes neither reviewer approval nor the state of the worker's checkout. Status reads up to 30 messages per chat. It prints identifiers and states without the diff, answers or local checkout path.
+
 ## Use the command-line client
 
 With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TOKEN` to an account token. Set `HH_AGENT_ID` to select an Agent. Run `./hh` from the Runtime product directory on macOS or `hh.cmd` on Windows. From the repository root, run `pnpm exec tsc --build packages/client-sdk` once and use `pnpm hh` in place of `./hh`.
