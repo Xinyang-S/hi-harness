@@ -30,6 +30,7 @@ import type { SeenMessage } from '../pages/chat/chat-timeline.js';
 import { ChatSubmissions } from '../pages/chat/chat-submissions.js';
 import { Sidechats } from '../pages/chat/sidechats.js';
 import { NewSidechatPage } from '../pages/chat/new-sidechat-page.js';
+import { AttentionInbox } from '../pages/chat/attention-inbox-dialog.js';
 import { ConversationSearchPalette } from '../pages/chat/conversation-search-palette.js';
 import { createNavigationIntentGuard } from '../pages/chat/conversation-search.js';
 import { UiTooltip } from '../ui/ui-tooltip.js';
@@ -1740,11 +1741,13 @@ function PersonalAgentApp({
     if (page !== 'chat' && chatTarget.kind === 'history' && chatTarget.unreadId)
       setChatTarget({ kind: 'history', snapshot: chatTarget.snapshot });
   }, [page, chatTarget]);
+  const [inboxScope, setInboxScope] = useState<string>();
   const [searchPaletteOpen, setSearchPaletteOpen] = useState(false);
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
+        setInboxScope(undefined);
         setSearchPaletteOpen((open) => !open);
       }
     };
@@ -1753,6 +1756,8 @@ function PersonalAgentApp({
   }, []);
   const [sessionQuery, setSessionQuery] = useState('');
   const scopeKey = dataScopeKey(scope);
+  const inboxOpen = inboxScope === scopeKey;
+  useEffect(() => setInboxScope(undefined), [scopeKey]);
   const taskDrafts = useMemo(() => new Map<string, WorkspaceDrafts>(), [scopeKey]);
   function draftsForGoal(key: string) {
     if (!taskDrafts.has(key)) taskDrafts.set(key, new Map());
@@ -1776,7 +1781,7 @@ function PersonalAgentApp({
     readsPaused,
     companionDeliveryId,
   } = useCompanionNavigation(
-    !petPageReady || Boolean(settingsPage) || searchPaletteOpen,
+    !petPageReady || Boolean(settingsPage) || searchPaletteOpen || inboxOpen,
     navigationGuard,
   );
   const attentionProps = {
@@ -1854,6 +1859,7 @@ function PersonalAgentApp({
     setMainChatOpened(true);
   }
   function show(next: Page, destination: 'conversation' | 'other' = 'other') {
+    setInboxScope(undefined);
     setSearchPaletteOpen(false);
     if (next !== 'chat') {
       finishNavigation(destination);
@@ -1879,6 +1885,7 @@ function PersonalAgentApp({
       return;
     }
     if (isSettingsPage(next)) {
+      setInboxScope(undefined);
       setSearchPaletteOpen(false);
       finishNavigation('settings');
       setAttentionOpenError('');
@@ -2932,6 +2939,18 @@ function PersonalAgentApp({
             })}
         </nav>
         <div className="rail-actions">
+          <button
+            type="button"
+            className="nav-button"
+            aria-haspopup="dialog"
+            aria-label={t('desktop.inbox.title')}
+            onClick={() => setInboxScope(scopeKey)}
+          >
+            <Icon name="bell" />
+            <UiTooltip className="hh-inline-tooltip" aria-hidden="true">
+              {t('desktop.inbox.title')}
+            </UiTooltip>
+          </button>
           <DesktopUpdateButton />
           <AccountMenu account={account} onConfigure={() => navigate('about')} />
         </div>
@@ -3048,6 +3067,22 @@ function PersonalAgentApp({
         {mainChat}
         {corePage}
       </main>
+      {inboxOpen && (
+        <AttentionInbox
+          key={scopeKey}
+          client={client}
+          guard={navigationGuard}
+          onClose={() => setInboxScope(undefined)}
+          onOpen={(item, destination) => {
+            if (destination.kind === 'history') {
+              navigateChatTarget(destination);
+              show('chat');
+            } else if (destination.kind === 'goal') openGoalChat(destination.goal);
+            else navigate('chat');
+            focusAttention(item);
+          }}
+        />
+      )}
       <OverlayPresence>
         {settingsPage && (
           <SettingsDetailContext.Provider value={settingsNavigationFrame}>

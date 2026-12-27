@@ -16,6 +16,12 @@ Choose **Confirm and continue** to approve the proposed next step, or give feedb
 
 Review the provider account and the requested scopes when connecting a source. Disconnecting collection for one assistant and revoking the provider’s credentials have different effects. The [Feishu walkthrough](sources.md) shows both.
 
+## Find requests across conversations
+
+Select the bell in the desktop sidebar to open **Attention inbox** for the current assistant. Pending approvals come first, followed by failed runs and recent results. Filter by type or search the conversation names and previews. Use **Refresh inbox** to check for changes.
+
+Open an item to review it in the conversation where it was delivered. Browsing the list does not approve a request, retry a run or mark a reply as read. **Unread results** covers recent replies with a message ID and no read receipt. Older items without a message ID appear under **Other results**.
+
 ## Review a runtime request
 
 Read the tool, command or file target before approving. Pi’s ask mode can request approval for commands and file writes. A task confirmation answers a workflow question; the runtime can still ask separately for permission to perform the underlying operation.

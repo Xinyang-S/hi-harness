@@ -409,6 +409,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ['POST', '/v1/runtime-profiles/codex/default-connection'],
     ['GET', '/v1/sidechat-title/settings'],
     ['POST', '/v1/sidechat-title/settings'],
+    ['GET', '/v1/notifications'],
     ['GET', '/v1/chat/conversations/side-1/approvals?runId=run_1'],
     ['POST', '/v1/chat/conversations/side-1/approvals'],
     ['GET', '/v1/schedules/plan-1/runs?cursor=schedule%3Aplan-1%3A2026-01-02T09%3A00%3A00.000Z'],
@@ -444,6 +445,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
   );
   for (const route of [
     '/v1/runtime-profiles?profileId=pi',
+    '/v1/notifications?extra=1',
     '/v1/tasks?limit=20&section=unknown',
     '/v1/tasks?limit=20&view=needs_me&worker=agent',
     '/v1/goals/goal-id/attention',
