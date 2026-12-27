@@ -36,6 +36,7 @@ import { MessageMarkdown } from '../chat/messages/message-markdown.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
+import { SourceImpactPreview } from './source-impact-preview.js';
 
 type ActivityClient = Pick<
   IngestionClient,
@@ -612,6 +613,13 @@ export function IngestionPanel({
               {sourceName(selected)}　{formatTime(selected.received.event.timestamp)}
             </p>
             {content.sender && <p>{content.sender}</p>}
+            <SourceImpactPreview
+              key={selected.eventId}
+              selected={selected}
+              records={records}
+              verification={Boolean(desktop?.verification)}
+              goalNames={goalNames}
+            />
             {content.webhook ? (
               <>
                 {content.text && <p className="event-content">{content.text}</p>}

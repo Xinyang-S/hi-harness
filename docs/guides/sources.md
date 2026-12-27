@@ -24,6 +24,14 @@ Keep **Friday release** active and make a relevant edit. After the next review, 
 
 To use Gemini, select **Use a dedicated model** under **Event handling** in Settings or during setup. Choose **Gemini Decisions** and enter a [Gemini API key](https://aistudio.google.com/apikey). This key is separate from the one used for chat. Keep the default model and endpoint unless you use a trusted proxy. **Test connection** sends a sample and uses a small amount of API quota. After you save, the service can send event context to that endpoint for routing and memory decisions.
 
+## Preview chat filtering
+
+In desktop Activity, open the details of a message from a source chat and choose **Preview chat filtering**. Compare **Skip Main Chat only** with **Skip Main Chat and goals**. The preview appears only for events that identify the connection, app and original chat. If you want to include older events, scroll through Activity to load them first.
+
+The count at the top is for distinct events. The session rows count handoffs and waits separately, so the same event can appear under multiple sessions. A confirmed receipt tells you a session received the handoff. Execution may still be pending. Use **Show affected events only** and expand an original event body to check the exact message.
+
+This is a historical estimate from the latest saved decisions. It keeps explicitly addressed events and excludes expired waits. Incomplete decisions may have no result yet. The preview changes no filters or delivery settings.
+
 ## Stop following
 
 Remove a single document to narrow collection. Disconnect the connector to stop collection for this assistant. To remove the account authorization as well, use the separate revoke action. Other assistants sharing that authorization may need to reconnect.
