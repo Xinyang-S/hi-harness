@@ -19,6 +19,7 @@ import {
   needsLegacyReviewExcerpts,
 } from '../../apps/runtime-service/dist/bootstrap/schedules/default-schedules.js';
 import { createScheduledConversationRouting } from '../../apps/runtime-service/dist/bootstrap/events/event-processing.js';
+import { startHubLoopbackGateway } from '../../packages/gateway/dist/index.js';
 
 const context = {
   scope: { tenantId: 'goal-defaults', accountId: 'owner', agentId: 'pa' },
@@ -474,6 +475,51 @@ test('goal schedule history is scoped, immutable, paged by trigger and excludes 
   assert.match(older.items[1].input, /Check 0$/);
   assert.equal(older.nextCursor, undefined);
   assert.equal((await goalScheduleRuns(f.storage, context, second)).items.length, 1);
+});
+
+test('device history is scoped to the schedule owner and never enables schedule edits', async (t) => {
+  const f = await fixture(t);
+  const goal = (await f.create()).output;
+  const [plan] = (await f.schedules(goal.goalId)).items;
+  const plannedAt = '2026-04-01T11:00:00.000Z';
+  await createScheduledConversationRouting(f.storage, f.conversations).dispatch(context, {
+    ...plan,
+    requestId: 'schedule:' + plan.scheduleId + ':' + plannedAt,
+    plannedAt,
+    scheduleVersion: plan.version,
+    instruction: 'Review progress',
+  });
+  const gateway = await startHubLoopbackGateway({
+    status: { protocolVersion: 1, persistence: 'sqlite', execution: 'debug_echo' },
+    authenticate: async (token) =>
+      token === 'owner' ? context : { ...context, principalId: 'other' },
+    services: {
+      scheduleRuns: async (ctx, id, cursor) =>
+        goalScheduleRuns(f.storage, ctx, await f.scheduler.get(ctx, id), cursor),
+    },
+  });
+  try {
+    const base = gateway.url + '/v1/schedules/' + plan.scheduleId;
+    const response = await fetch(base + '/runs', { headers: { authorization: 'Bearer owner' } });
+    assert.equal(response.status, 200);
+    const page = await response.json();
+    assert.deepEqual(
+      page.items.map((item) => item.plannedAt),
+      [plannedAt],
+    );
+    assert.match(page.items[0].input, /Review progress$/);
+    assert.equal(
+      (await fetch(base + '/runs', { headers: { authorization: 'Bearer other' } })).status,
+      404,
+    );
+    assert.equal(
+      (await fetch(base + '/edit', { method: 'POST', headers: { authorization: 'Bearer owner' } }))
+        .status,
+      404,
+    );
+  } finally {
+    await gateway.close();
+  }
 });
 
 test('timezone edits re-render only intact check-in templates', async (t) => {

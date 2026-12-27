@@ -42,6 +42,7 @@ export const directRootPath = '/v1/direct-access/root-ca.cer';
 export function isDirectAccessRouteAllowed(method: string, pathname: string): boolean {
   if (method === 'GET') {
     if (isChatInlineImagePath(pathname)) return true;
+    if (/^\/v1\/schedules\/[a-zA-Z0-9_-]{1,128}\/runs$/.test(pathname)) return true;
     if (/^\/v1\/goal-updates\/v2\/items\/[^/]+$/.test(pathname)) return true;
     return /^\/v1\/(?:status|me(?:\/reply-style)?|agents|auth\/session|notifications(?:\/voice-call\/(?:providers|settings|records(?:\/[^/]+)?))?|schedules|goal-updates|goals-tasks\/version|sync\/(?:snapshot|changes)|conversations(?:\/main|\/[^/]+(?:\/(?:messages|artifacts(?:\/[^/]+\/preview)?))?)?|runs\/[^/]+|outputs\/(?:channels|review-models|settings|[^/]+)|goals(?:\/[^/]+(?:\/(?:tasks(?:\/counts)?|progress|conversation|edit-draft))?)?|tasks(?:\/(?:counts|[^/]+))?|events(?:\/(?:batches\/[^/]+|[^/]+(?:\/request)?))?|chat\/(?:sidechats|attachments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/content|references(?:\/[^/]+)?|conversations(?:\/[^/]+(?:\/runs\/[^/]+)?)?)|runtime-profiles(?:\/[^/]+\/(?:models|sidechat-permission))?)$/i.test(
       pathname,

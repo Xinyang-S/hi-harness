@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Schedule } from '@hi-harness/contracts';
 import { useSchedulePages } from './schedule-pages';
+import { ScheduleRunHistory } from './ScheduleRunHistory';
+import { hasGoalTarget } from './schedule-runs';
 import { useTheme } from '../../theme/theme';
 import { useLocale } from '../../i18n/locale';
 import { useChatCoordinator } from '../../session/chat-coordinator';
@@ -149,6 +151,9 @@ export function SchedulesScreen({
             </View>
           </View>
 
+          {hasGoalTarget(selected) ? (
+            <ScheduleRunHistory key={selected.scheduleId} schedule={selected} />
+          ) : null}
           {goalId ? (
             <>
               <SectionHeader label={t('work.relatedGoal')} />

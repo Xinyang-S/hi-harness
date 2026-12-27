@@ -53,6 +53,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 
+## Review scheduled goal runs on your phone
+
+Open **Schedules**, choose a schedule that runs in a specific goal and tap **Run history**. The list uses your phone’s time zone. Open a record to compare the planned time in both time zones with the actual start and end. Expand **Recorded input** to read the instruction from that occurrence when available.
+
+Choose **Load earlier runs** to go back or **Show latest runs** to return to the newest page and check the status again. An unconfirmed result can still have taken effect. Check the goal chat before repeating the work. This read-only history requires a Runtime with device access to schedule history.
+
 ## Connection help
 
 - **Can’t scan?** Click **Copy pairing link** on your computer and tap **Paste link** on your phone. Each code works once. Clicking the refresh icon replaces the current code.

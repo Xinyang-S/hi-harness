@@ -90,6 +90,8 @@ GET /v1/chat/references/:referenceId 返回当前主体作用域内的引用快�
 
 `GET /v1/schedules?goalId=...` 可按计划创建来源的 Goal 筛选，并保留当前主体隔离、全部状态与分页；不把指令正文当作绑定关系。
 
+已配对设备可通过 `GET /v1/schedules/:id/runs` 分页读取固定目标的定时运行记录。Runtime 校验当前主体、定时安排和目标的归属，非固定目标的安排不可用。此入口仅供读取，不开放定时规则的修改权限。
+
 POST /v1/chat/conversations/:id/messages 和 steer 支持可选 quote；入口校验整条／选区结构，实际消息归属与资格由会话层检查。正文必须非空，即使携带引用也不例外，未知交付仍按原幂等语义核对。
 
 POST /v1/goals/:goalId/rules 接受 number（从 1 开始）、text 和 expectedRevision，通过 goals_edit 替换单条规则；删除时以 remove: true 代替 text，二者不可同时提供；沿用主体归属、参数及版本校验，冲突返回 409，不创建模型执行。
