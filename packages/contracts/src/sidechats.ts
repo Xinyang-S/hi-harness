@@ -69,6 +69,12 @@ export interface SidechatSummary {
   repo?: string;
   branch?: string;
   status?: 'running' | 'attention' | 'review' | 'done';
+  /** Exact in-flight turn. Waiting inputs and terminal results are never targets. */
+  activeTurn?: {
+    turnId: string;
+    state: 'starting' | 'running' | 'awaiting_approval';
+    queued: number;
+  };
   toolCount?: number;
   patchedFileCount?: number;
   summaryLine?: string;

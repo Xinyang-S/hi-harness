@@ -800,6 +800,9 @@ export function desktopAccounts(
               )) ||
             (request.method === 'POST' &&
               target === '/v1/runtime-profiles/codex/default-connection');
+          const singleSidechatRoute =
+            request.method === 'GET' &&
+            /^\/v1\/chat\/sidechats\?limit=1&id=[a-zA-Z0-9_-]{1,160}$/.test(target);
           const cancelTurnRoute =
             request.method === 'POST' &&
             /^\/v1\/conversations\/[a-zA-Z0-9_-]+\/turns\/[a-f0-9-]{36}\/cancel$/.test(target);
@@ -841,6 +844,7 @@ export function desktopAccounts(
             !goalUpdatesV2Route &&
             !memoryRoute &&
             !activityRoute &&
+            !singleSidechatRoute &&
             !cancelTurnRoute &&
             !modelUsageRoute &&
             !runtimeProfileRoute &&

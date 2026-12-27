@@ -646,7 +646,9 @@ for (const [outcome, expected] of [
     start.resolve();
     if (outcome === 'succeeded') {
       await waitFor('awaiting_approval');
-      assert.equal((await row()).status, 'attention');
+      const approval = await row();
+      assert.equal(approval.status, 'attention');
+      assert.equal(approval.activeTurn.state, 'awaiting_approval');
     } else {
       await waitFor('running');
       assert.equal((await row('?limit=50')).status, 'running');
@@ -656,6 +658,7 @@ for (const [outcome, expected] of [
     const completed = await row();
     assert.equal(completed.title, input.title);
     assert.equal(completed.status, expected);
+    assert.equal(completed.activeTurn, undefined);
     const updates = await bundle.conversations.changes(owner, initial.cursor);
     assert.ok(
       updates.changes.some(
@@ -1588,6 +1591,51 @@ async function titleFixture(t, { runtimes = fakeRuntimes(), sessionModel, ...opt
       (await bundle.chat.sidechats(owner)).sessions.find((s) => s.conversationId === id).title,
   };
 }
+
+test('the sidechat list identifies the exact work to stop and preserves the next reply', async (t) => {
+  const runtimes = fakeRuntimes({ shutdown: 'cancelled' });
+  const adapter = await runtimes.acquire();
+  const observe = adapter.observe;
+  const next = Promise.withResolvers();
+  adapter.observe = async function* (handle) {
+    if (runtimes.calls.length === 1) {
+      yield* observe(handle);
+      return;
+    }
+    yield { nativeRunId: handle.nativeRunId, sequence: 1, type: 'started' };
+    await next.promise;
+    yield { nativeRunId: handle.nativeRunId, sequence: 2, type: 'terminal', state: 'succeeded' };
+  };
+  const side = await titleFixture(t, { runtimes });
+  const conversationId = side.conversationId;
+  const active = async () =>
+    (await side.chat.sidechats(owner, { onlyId: conversationId, limit: 1 })).sessions[0]
+      ?.activeTurn;
+  try {
+    assert.equal(await active(), undefined);
+    const first = await side.send('First request');
+    await side.waitForTurn(first, 'running');
+    const second = await side.send('Preserve this request');
+    await side.waitForTurn(second, 'queued');
+    assert.deepEqual(await active(), { turnId: first, state: 'running', queued: 1 });
+    await side.conversations.cancelTurn(owner, conversationId, first);
+    await side.waitForTurn(first, 'cancelled');
+    await side.waitForTurn(second, 'running');
+    assert.deepEqual(await active(), { turnId: second, state: 'running', queued: 0 });
+    // A delayed duplicate for the first turn must leave its successor alone.
+    assert.equal(
+      (await side.conversations.cancelTurn(owner, conversationId, first)).state,
+      'cancelled',
+    );
+    assert.equal((await active()).turnId, second);
+    next.resolve();
+    await side.waitForTurn(second, 'succeeded');
+    assert.equal(await active(), undefined);
+  } finally {
+    runtimes.approval.resolve();
+    next.resolve();
+  }
+});
 
 test('a timed-out sidechat retries the same input before a queued follow-up and ignores late compilation', async (t) => {
   const runtimes = fakeRuntimes();

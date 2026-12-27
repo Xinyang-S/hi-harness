@@ -1,6 +1,7 @@
 import * as Popover from '@radix-ui/react-popover';
 import type { NavigationIntentGuard } from './conversation-search.js';
 import { useSidechatFork } from './sidechat-fork.js';
+import { ActiveSidechats } from './active-sidechats.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Input } from '@heroui/react/input';
@@ -1278,6 +1279,15 @@ export function Sidechats({
           >
             {visibleError.message}
           </FeedbackToast>
+        )}
+        {workspace && visible && !showArchived && (
+          <ActiveSidechats
+            key={scopeKey}
+            client={client}
+            workspace={workspace}
+            refresh={() => void refresh(true)}
+            visit={(id) => void open(id)}
+          />
         )}
         {showPendingOrigins && (
           <FeedbackToast

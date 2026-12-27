@@ -1,0 +1,80 @@
+.active-sidechats-launch {
+  margin: 4px 10px;
+  padding: 5px 8px;
+  font-size: var(--hh-font-size-sm);
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  text-align: start;
+  background: var(--default);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+dialog.drawer.content-dialog.active-sidechats-dialog[open] {
+  width: min(560px, var(--hh-dialog-available-width));
+  height: fit-content;
+}
+.active-sidechats-dialog > .detail-panel {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  max-height: min(720px, var(--hh-dialog-available-height));
+}
+.active-sidechats-body {
+  padding: 0 2px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: var(--hh-font-size-base);
+}
+.active-sidechats-body > p {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 8px 0 12px;
+}
+.active-sidechats-body ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.active-sidechats-body li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.active-sidechats-body input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.active-sidechat-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.active-sidechat-info strong {
+  color: var(--ink);
+  font-weight: 550;
+  line-height: 1.4;
+}
+.active-sidechat-info span {
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+}
+.active-sidechats-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 12px 0 0;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+}
+.active-sidechats-actions span {
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+  margin-inline-end: auto;
+}

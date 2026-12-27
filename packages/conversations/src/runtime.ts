@@ -176,7 +176,7 @@ const sidechatReviewWindowMs = 24 * 60 * 60_000;
 async function sidechatActivity(
   tx: StorageTransaction,
   session: SidechatSummary,
-): Promise<Pick<SidechatSummary, 'status' | 'updatedAt'> & { turnId?: string }> {
+): Promise<Pick<SidechatSummary, 'status' | 'updatedAt' | 'activeTurn'> & { turnId?: string }> {
   const { conversationId } = session;
   // The empty message window selects just nonterminal turns and the latest turn by index.
   // A native session may stay open between turns, or not exist yet for an accepted message.
@@ -218,6 +218,17 @@ async function sidechatActivity(
       limit: 1,
     });
     if (last?.value.role !== 'assistant' || last.value.userInputRequest) delete session.canCopy;
+  }
+  if (current && (state === 'starting' || state === 'running' || state === 'awaiting_approval')) {
+    return {
+      status: state === 'awaiting_approval' ? 'attention' : 'running',
+      updatedAt,
+      activeTurn: {
+        turnId: current.turnId,
+        state,
+        queued: turns.filter((t) => t.state === 'queued').length,
+      },
+    };
   }
   switch (state) {
     case 'awaiting_approval':

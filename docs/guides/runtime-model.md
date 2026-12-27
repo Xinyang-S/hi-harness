@@ -47,6 +47,14 @@ Start a side chat in the desktop app and ask Codex to analyze a problem. When th
 
 Some conversations opened from another app do not support switching. To share one with a different harness, type `@` in a new chat and select the conversation.
 
+## Stop current turns across side chats
+
+In the desktop sidebar, open **Active side chats** when work is running. This includes unarchived side chats across all projects, including turns waiting for approval. Search by chat, profile or project. Use **Open chat** to check a conversation first.
+
+Select up to eight turns, choose **Review selection**, then confirm. The service receives a stop request for each selected turn that still matches the review. The desktop skips changed selections. Closing the dialog skips requests that have not been sent. Open the chat to check pending or uncertain results.
+
+Queued messages can start as soon as the current turn ends. Stopping cannot undo actions already taken. The control only appears when the connected service identifies active turns.
+
 ## Verify the selection
 
 Claude Code and Antigravity list the models reported by their CLIs on the Runtime host. Claude Code uses its local permissions unless you select a session permission mode. Antigravity shows the available reasoning levels and keeps each model’s original execution ID.

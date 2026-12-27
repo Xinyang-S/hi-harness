@@ -298,7 +298,17 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     route: cancelRoute,
     method: 'POST',
   });
+  const selectedChat = '/v1/chat/sidechats?limit=1&id=side-1';
+  assert.deepEqual(await client.sidechats({ limit: 1, onlyId: 'side-1' }), {
+    route: selectedChat,
+    method: 'GET',
+  });
   for (const [method, route] of [
+    ['POST', selectedChat],
+    ['GET', selectedChat + '&archived=1'],
+    ['GET', selectedChat + '&id=other'],
+    ['GET', selectedChat.replace('limit=1', 'limit=2')],
+    ['GET', selectedChat + '%2Fextra'],
     ['GET', cancelRoute],
     ['POST', cancelRoute + '?extra=1'],
     ['POST', cancelRoute + '/extra'],
