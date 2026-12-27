@@ -218,6 +218,20 @@ Generation opens a sidechat and waits for background extraction to produce a rec
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
 
+### Manage assistants from a terminal
+
+Run `./hh agent list` to see `selectedAgentId` and the assistants in the connected account. Each entry includes its ID, name and creation time. If an old `HH_AGENT_ID` prevents the request, unset it to reconnect with the default assistant.
+
+```sh
+./hh agent create --name "Release review" --request-id review-team-01
+./hh agent list
+./hh agent rename AGENT_ID --name "Release checks"
+```
+
+Replace `AGENT_ID` with the returned `agentId`. Names can repeat. A rename always targets the explicit ID. Neither operation switches the current assistant. Set `HH_AGENT_ID` in your shell to select the assistant for later commands.
+
+Use a different request ID for each new assistant. If creation is unconfirmed, retry with the same account, original name and request ID. Omitting `--request-id` generates a key that appears in the success or unconfirmed response. A retry returns the current name even after a rename. After an unconfirmed rename, check the list before changing the name again.
+
 ## Package a macOS disk image
 
 On Apple silicon, use the official standalone Node.js 22.x distribution (22.22.3 or later), Xcode Command Line Tools, and Swift 6.2 or later on your path. Run `pnpm package:mac:unsigned` for a local build. The DMG and SHA-256 checksum are written to `.runtime/macos-dist/unsigned/`. This package includes the desktop client, Runtime Service, local launcher, and Node.js. Local and Developer ID builds both bundle JavaScript dependencies and plugins before signing to reduce the DMG size.

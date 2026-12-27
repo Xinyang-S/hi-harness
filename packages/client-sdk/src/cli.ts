@@ -15,6 +15,7 @@ import {
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
+import { agentCommand } from './agent-cli.js';
 import { createMemoryClient } from './memory.js';
 
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
@@ -34,6 +35,9 @@ const usage = `Usage
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
+  hh agent list                                            List assistants and the selected ID
+  hh agent create --name NAME [--request-id ID]             Create an assistant without switching
+  hh agent rename <agentId> --name NAME                     Rename this assistant in the account
   hh device status
   hh device enable [--host IP] [--port PORT] [--endpoint HTTPS_ORIGIN]...
   hh device disable
@@ -466,6 +470,12 @@ async function main([group, command, ...args]: string[]) {
       return;
     }
     throw new Error('Unknown account command. Run hh --help for usage.');
+  }
+  if (group === 'agent') {
+    console.log(
+      await agentCommand(command, args, () => clients().chat, process.env.HH_AGENT_ID || 'default'),
+    );
+    return;
   }
   if (group === 'device') {
     console.log(JSON.stringify(await deviceCommand(command, args)));

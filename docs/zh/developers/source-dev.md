@@ -218,6 +218,20 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
 
+### 在终端管理助手
+
+运行 `./hh agent list` 查看当前选中的 `selectedAgentId` 和已连接账号的助手列表。每条记录包含助手 ID、名称和创建时间。若之前设置的 `HH_AGENT_ID` 已失效，清除这个环境变量后可使用默认助手重新连接。
+
+```sh
+./hh agent create --name "发布复核" --request-id review-team-01
+./hh agent list
+./hh agent rename AGENT_ID --name "发布检查"
+```
+
+将 `AGENT_ID` 替换成返回的 `agentId`。助手可以重名，改名只作用于明确指定的 ID。创建和改名都不会自动切换当前助手。可在终端设置 `HH_AGENT_ID`，为后续命令选择助手。
+
+每次新建助手时请使用新的请求 ID。若无法确认是否创建成功，请用同一账号、原始名称和相同的请求 ID 重试。省略 `--request-id` 时会自动生成，成功或结果未确认时均会显示。如果助手已改名，重试创建会返回当前名称。若改名结果未确认，请先查询列表再决定是否重试。
+
 ## 制作 macOS 安装包
 
 在 Apple 芯片的 Mac 上准备官方独立版 Node.js 22.x（22.22.3 或更高版本）、Xcode Command Line Tools，以及 PATH 中的 Swift 6.2 或更高版本。运行 `pnpm package:mac:unsigned` 构建本地验证包。DMG 和 SHA-256 校验文件位于 `.runtime/macos-dist/unsigned/`。安装包包含桌面端、运行服务、本地启动器和 Node.js。本地验证包和 Developer ID 签名包都在签名前合并 JavaScript 依赖和插件，以缩小 DMG 体积。
