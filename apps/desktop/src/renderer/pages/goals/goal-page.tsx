@@ -23,6 +23,7 @@ import { TopicIcon } from '../../ui/topic-icon.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import './goal-page.css';
 
+import { GoalBrief } from './goal-brief.js';
 import { WideGoalLayout } from './goal-heading.js';
 
 const goalSidebarResizeQuery = '(width > 680px)';
@@ -49,6 +50,8 @@ export function GoalActions({
   onEnd(): void;
 }) {
   const [open, setOpen] = useState(false);
+  const [briefGoal, setBriefGoal] = useState<string>();
+  useEffect(() => setBriefGoal(undefined), [goal.goalId]);
   const actionsId = useId();
   const actions = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -127,6 +130,11 @@ export function GoalActions({
             {t('desktop.goal.openConversation')}
           </button>
         )}
+        {inDetail && (
+          <button type="button" onClick={() => runAction(() => setBriefGoal(goal.goalId))}>
+            {t('desktop.brief.open')}
+          </button>
+        )}
         {onHistory && (
           <button type="button" disabled={historyOpen} onClick={() => runAction(onHistory)}>
             {t('desktop.chat.runHistory')}
@@ -158,6 +166,9 @@ export function GoalActions({
           </>
         )}
       </div>
+      {briefGoal === goal.goalId && (
+        <GoalBrief key={goal.goalId} goalId={goal.goalId} onClose={() => setBriefGoal(undefined)} />
+      )}
     </div>
   );
 }

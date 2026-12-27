@@ -50,6 +50,14 @@ To continue a goal conversation, open **Goals**, select the goal and choose **Co
 
 In the goal conversation, say what changed and what you want recorded. For example: “I verified the checksum against the release record. Mark that task complete and publish an update listing any remaining checks.” Read the task state and the update separately. Completing one task can still leave the goal open.
 
+## Prepare a status brief
+
+Open a goal on desktop. In its options menu, choose **Prepare status brief**. Pick a period for updates and select the entries you want. Turn on **Include update excerpts** to add short summaries. Select current tasks separately to include their owner, status, due date and number of unresolved prerequisites.
+
+The period includes today on this device. It applies to updates only. The picker uses the first page of up to 100 updates and 100 tasks. Reopen it to read a fresh snapshot.
+
+Choose **Preview** and edit the plain text. Check for private information, then choose **Copy brief**. Only the preview text goes to the clipboard. Preparing a brief runs locally and leaves your goal unchanged.
+
 ## Let a goal prepare the next step
 
 For an active message follow-up goal, a new message from a connected source can unblock work you asked the assistant to track. If you were waiting for someone to sign a report before replying, the goal can verify the update, check your earlier request, and save a reply draft with the report link in the goal's updates. It checks that the earlier evidence applies to the current matter and follows your existing reminder preferences. You can review and send the draft yourself.

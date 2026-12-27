@@ -1,0 +1,71 @@
+.goal-report-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  text-align: start;
+  font-size: var(--hh-font-size-base);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.goal-report-content :is(h3, p) {
+  margin: 0;
+}
+.goal-report-content h3 {
+  font-size: inherit;
+  font-weight: 550;
+}
+.goal-report-content :is(p, small) {
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+  line-height: 1.5;
+}
+.goal-report-bar,
+.goal-report-dates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.goal-report-bar {
+  justify-content: space-between;
+}
+.goal-report-items {
+  max-height: min(42dvh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border-block: 1px solid var(--line);
+}
+.goal-report-items section {
+  display: grid;
+  gap: 6px;
+  padding-block: 6px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.goal-report-items .checkbox {
+  max-width: 100%;
+  padding: 4px 0;
+}
+.goal-report-items .checkbox__content {
+  align-items: flex-start;
+  white-space: normal;
+}
+.goal-report-items .checkbox__control {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.goal-report-row {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  line-height: 1.45;
+}
+.goal-report-content textarea {
+  width: 100%;
+  min-height: min(40dvh, 320px);
+  max-height: 55dvh;
+  resize: vertical;
+  line-height: 1.55;
+  font-size: var(--hh-font-size-base);
+}
