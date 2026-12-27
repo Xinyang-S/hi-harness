@@ -116,7 +116,10 @@ export interface ConversationService {
   ): Promise<import('@hi-harness/contracts').SidechatFolder[]>;
   saveSidechatFork(
     context: RequestContext,
-    input: import('@hi-harness/contracts').ForkSidechatInput & { messageId: string },
+    input: import('@hi-harness/contracts').ForkSidechatInput & {
+      messageId: string;
+      whole: boolean;
+    },
     creationKey: string,
     nativeSessionId: string,
   ): Promise<string>;

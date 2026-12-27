@@ -16,6 +16,7 @@ import {
   CHAT_ATTACHMENT_MAX_PER_MESSAGE,
   SidechatCommandSchema,
   ForkSidechatSchema,
+  SidechatBranchesSchema,
   SidechatTitleSettingsSchema,
   MessageQuoteInputSchema,
   MessageEventReferenceSchema,
@@ -1331,6 +1332,12 @@ export async function routeRuntime(
   }
   if (url.pathname === '/v1/sidechats' && request.method === 'POST') {
     const body = await input();
+    if (body.action === 'branches') {
+      const branches = SidechatBranchesSchema.safeParse(body);
+      if (!branches.success) throw new ChannelError('invalid_input');
+      send(await conversations.sidechatBranches(context, branches.data));
+      return true;
+    }
     if (body.action === 'fork') {
       const fork = ForkSidechatSchema.safeParse(body);
       if (!fork.success) throw new ChannelError('invalid_input');

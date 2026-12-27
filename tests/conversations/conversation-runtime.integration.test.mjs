@@ -1802,6 +1802,166 @@ test('forking a finished reply skips later queued inputs and cannot cross accoun
   assert.deepEqual((await chat.get(owner, conversationId)).messages, source.messages);
 });
 
+test('the branch browser follows immediate parents across restart and hides inaccessible sources', async (t) => {
+  const runtimes = fakeRuntimes({
+    answer: '<system-reminder>internal</system-reminder>Verified answer',
+  });
+  runtimes.sidechatForkCapabilities = () => ({ whole: true, throughTurn: true });
+  runtimes.forkSidechat = async (_context, _session, _turn, reserve) => {
+    await reserve();
+    return randomUUID();
+  };
+  const side = await titleFixture(t, { runtimes });
+  const root = side.conversationId;
+  await side.finishTurn('Check this');
+  const source = await side.chat.get(owner, root);
+  const messageId = source.messages.at(-1).id;
+  const input = {
+    action: 'fork',
+    conversationId: root,
+    messageId,
+    requestId: randomUUID(),
+    title: 'Option A',
+  };
+  const first = await side.chat.forkSidechat(owner, input);
+  const nested = await side.chat.forkSidechat(owner, {
+    action: 'fork',
+    conversationId: first.conversationId,
+    messageId: first.messages.at(-1).id,
+    requestId: randomUUID(),
+    title: 'Option A.1',
+  });
+  const copy = await side.chat.forkSidechat(owner, {
+    action: 'fork',
+    conversationId: root,
+    requestId: randomUUID(),
+    title: 'Option B',
+  });
+  await side.restart();
+  assert.equal((await side.chat.forkSidechat(owner, input)).conversationId, first.conversationId);
+  await side.rename('New root title');
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      conversations: side.conversations,
+      services: { conversations: side.chat },
+      authenticate: async () => owner,
+      status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
+    },
+  );
+  t.after(() => gateway.close());
+  const transport = createGatewayClient({ baseUrl: gateway.url, token: 'local-branch-test' });
+  const client = createChatClient({
+    request: (path, method = 'GET', body) => transport.request(method, path, body),
+  });
+  const read = (conversationId) => client.sidechatBranches({ conversationId });
+  let nativeReads = 0;
+  const unexpected = () => {
+    nativeReads++;
+    throw new Error('Branch navigation must stay local');
+  };
+  runtimes.readHistorySession = unexpected;
+  runtimes.listHistorySessions = unexpected;
+  runtimes.workspace = unexpected;
+  assert.ok((await client.sidechats()).sessions.every((item) => item.hasBranches));
+  const rootPage = await read(root);
+  assert.equal(rootPage.parent, undefined);
+  assert.deepEqual(
+    rootPage.children.map((item) => [
+      item.conversationId,
+      item.sourceMessageId,
+      item.whole,
+      item.excerpt,
+    ]),
+    [
+      [copy.conversationId, messageId, true, 'Verified answer'],
+      [first.conversationId, messageId, false, 'Verified answer'],
+    ],
+  );
+  const middle = await read(first.conversationId);
+  assert.equal(middle.parent.conversationId, root);
+  assert.equal(middle.parent.title, 'New root title');
+  assert.equal(middle.children[0].conversationId, nested.conversationId);
+  const last = await read(nested.conversationId);
+  assert.equal(last.parent.sourceMessageId, first.messages.at(-1).id);
+  assert.equal(last.parent.conversationId, first.conversationId);
+  assert.equal(last.parent.title, 'Option A');
+  assert.doesNotMatch(
+    JSON.stringify(last),
+    /New root title|internal|nativeSessionId|principalId|delegationRef/,
+  );
+  for (const other of [
+    { ...owner, principalId: 'other' },
+    { ...owner, delegationRef: 'other' },
+    { ...owner, scope: { ...owner.scope, accountId: 'other' } },
+    { ...owner, scope: { ...owner.scope, agentId: 'other' } },
+  ]) {
+    await assert.rejects(
+      side.chat.sidechatBranches(other, { action: 'branches', conversationId: root }),
+      { code: 'not_found' },
+    );
+  }
+  await assert.rejects(client.sidechatBranches({ conversationId: root, before: 0 }), {
+    status: 400,
+  });
+  await assert.rejects(client.sidechatBranches({ conversationId: root, accountId: 'other' }), {
+    status: 400,
+  });
+  const authorized = runtimes.historySources;
+  runtimes.historySources = () => [];
+  await assert.rejects(read(root), { status: 404 });
+  runtimes.historySources = authorized;
+  await client.manageSidechats({
+    action: 'archive',
+    conversationId: first.conversationId,
+    archived: true,
+  });
+  const unavailable = await read(nested.conversationId);
+  assert.equal(unavailable.parentUnavailable, true);
+  assert.equal(unavailable.parent, undefined);
+  assert.ok(!JSON.stringify(unavailable).includes(first.conversationId));
+  assert.deepEqual(
+    (await read(root)).children.map((row) => row.conversationId),
+    [copy.conversationId],
+  );
+  await assert.rejects(read(first.conversationId), { status: 404 });
+  await client.manageSidechats({
+    action: 'archive',
+    conversationId: first.conversationId,
+    archived: false,
+  });
+  assert.equal((await read(nested.conversationId)).parent.conversationId, first.conversationId);
+  assert.equal(nativeReads, 0);
+});
+
+test('branch pages retain their original boundary when a newer fork is added', async (t) => {
+  const runtimes = fakeRuntimes();
+  runtimes.sidechatForkCapabilities = () => ({ whole: true, throughTurn: true });
+  runtimes.forkSidechat = async (_context, _session, _turn, reserve) => {
+    await reserve();
+    return randomUUID();
+  };
+  const side = await titleFixture(t, { runtimes });
+  const conversationId = side.conversationId;
+  await side.finishTurn('Choose a branch');
+  const fork = async () =>
+    side.chat.forkSidechat(owner, { action: 'fork', conversationId, requestId: randomUUID() });
+  const browse = (before) =>
+    side.chat.sidechatBranches(owner, { action: 'branches', conversationId, before });
+  const ids = [];
+  for (let i = 0; i < 14; i++) ids.unshift((await fork()).conversationId);
+  const initial = await browse();
+  assert.equal(initial.children.length, 12);
+  assert.ok(initial.nextBefore);
+  await fork();
+  const older = await browse(initial.nextBefore);
+  assert.equal(older.nextBefore, undefined);
+  assert.deepEqual(
+    [...initial.children, ...older.children].map((item) => item.conversationId),
+    ids,
+  );
+});
+
 test('inherited inline images stay bound to the original reply across forks and restarts', async (t) => {
   const image = '![chart](chart.png)';
   const runtimes = fakeRuntimes({ answer: image });

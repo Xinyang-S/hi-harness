@@ -15,6 +15,34 @@ export const ForkSidechatSchema = z.strictObject({
 });
 export type ForkSidechatInput = z.infer<typeof ForkSidechatSchema>;
 
+export const SidechatBranchesSchema = z.strictObject({
+  action: z.literal('branches'),
+  conversationId: id,
+  before: z.int().positive().optional(),
+});
+export type SidechatBranchesInput = z.infer<typeof SidechatBranchesSchema>;
+
+export interface SidechatBranch {
+  conversationId: string;
+  title: string;
+  runtimeKind: RuntimeKind;
+  profileId: string;
+  createdAt: string;
+}
+export interface SidechatBranchLink extends SidechatBranch {
+  /** The source reply belongs to the parent, including when it was itself inherited. */
+  sourceMessageId: string;
+  excerpt?: string;
+  whole: boolean;
+}
+export interface SidechatBranchPage {
+  current: SidechatBranch;
+  parent?: SidechatBranchLink;
+  parentUnavailable?: true;
+  children: SidechatBranchLink[];
+  nextBefore?: number;
+}
+
 export const SidechatTitleSettingsSchema = z.strictObject({
   model: OutputReviewModelSchema.nullable(),
 });
@@ -55,6 +83,7 @@ export type SidechatHandoff =
 export interface SidechatSummary {
   conversationId: string;
   canCopy?: true;
+  hasBranches?: true;
   title: string;
   profileId: string;
   folderId: string | null;

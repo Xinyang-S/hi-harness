@@ -170,6 +170,17 @@ test(
       app = await open();
       assert.equal((await app.client.forkSidechat(input)).conversationId, fork.conversationId);
       assert.equal((await app.client.sidechats()).sessions.length, 2);
+      const branches = await app.client.sidechatBranches({ conversationId });
+      assert.deepEqual(
+        branches.children.map((child) => [
+          child.conversationId,
+          child.sourceMessageId,
+          child.excerpt,
+          child.whole,
+        ]),
+        [[fork.conversationId, answer.id, 'answer-1', false]],
+      );
+      assert.equal(requests.length, 2);
       const next = await turn(fork.conversationId, 'branch-only');
       assert.deepEqual(
         next.messages.map((m) => m.text),
@@ -195,6 +206,11 @@ test(
       );
       assert.equal(nested.title, 'Original (3)');
       assert.equal(nested.messages.at(-1).forkedFromConversationId, fork.conversationId);
+      const nestedPage = await app.client.sidechatBranches({
+        conversationId: nested.conversationId,
+      });
+      assert.equal(nestedPage.parent.conversationId, fork.conversationId);
+      assert.equal(nestedPage.parent.sourceMessageId, inherited.id);
       assert.equal(next.messages[1].forkedFromConversationId, conversationId);
       assert.equal(next.messages.at(-1).forkedFromConversationId, undefined);
       await app.client.manageSidechats({
@@ -211,6 +227,16 @@ test(
         requestId: randomUUID(),
       });
       assert.equal(latest.title, '另一个方案（2）');
+      const related = await app.client.sidechatBranches({ conversationId: fork.conversationId });
+      assert.deepEqual(
+        related.children.map((child) => [child.conversationId, child.whole]),
+        [
+          [latest.conversationId, true],
+          [nested.conversationId, false],
+        ],
+      );
+      assert.equal(related.parent.conversationId, conversationId);
+      assert.equal(related.current.title, '另一个方案');
       assert.equal(latest.canSend, true);
       assert.notEqual(latest.nativeSessionId, renamed.nativeSessionId);
       assert.deepEqual(

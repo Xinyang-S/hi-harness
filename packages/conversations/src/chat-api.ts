@@ -52,6 +52,10 @@ export interface ChatService {
     context: RequestContext,
   ): Promise<readonly { profileId: string; kind: import('@hi-harness/contracts').RuntimeKind }[]>;
   /** Saved initial permission for a new sidechat of this profile. */
+  sidechatBranches(
+    context: RequestContext,
+    input: import('@hi-harness/contracts').SidechatBranchesInput,
+  ): Promise<import('@hi-harness/contracts').SidechatBranchPage>;
   sidechatPermission(
     context: RequestContext,
     profileId: string,

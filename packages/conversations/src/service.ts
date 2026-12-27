@@ -1,6 +1,7 @@
 import { withModelUsageSource } from '@hi-harness/model-usage';
 import { extractAttachmentLinks } from '@hi-harness/contracts/chat-attachment';
 import { forkTranscript, requireSidechatOwner } from './sidechat-fork.js';
+import { recordSidechatBranch } from './sidechat-branches.js';
 import { indexTranscriptMessage } from './session-transcript.js';
 import { rowOutputMessages } from './output-context.js';
 import { conversationMessageKey } from '@hi-harness/storage';
@@ -2074,6 +2075,7 @@ export function createManagedConversationService(
           conversationId,
         );
         await copyForkTranscript(state, context, conversationId, end);
+        await recordSidechatBranch(state.tx, context, end, conversationId, input.whole);
         await change(state, { type: 'conversation.created', conversation: fork });
         return conversationId;
       });

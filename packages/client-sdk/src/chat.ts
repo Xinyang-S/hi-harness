@@ -509,6 +509,16 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         input,
       ),
+    sidechatBranches: (
+      input: Omit<import('@hi-harness/contracts').SidechatBranchesInput, 'action'>,
+      signal?: AbortSignal,
+    ) =>
+      request<import('@hi-harness/contracts').SidechatBranchPage>(
+        '/v1/chat/sidechats',
+        'POST',
+        { ...input, action: 'branches' },
+        signal ? { signal } : undefined,
+      ),
     sidechats: (page?: { limit: number; before?: string; onlyId?: string; archived?: boolean }) => {
       const query = new URLSearchParams();
       if (page) {

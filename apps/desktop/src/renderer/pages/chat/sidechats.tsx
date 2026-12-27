@@ -1,6 +1,7 @@
 import * as Popover from '@radix-ui/react-popover';
 import type { NavigationIntentGuard } from './conversation-search.js';
 import { useSidechatFork } from './sidechat-fork.js';
+import { SidechatBranches } from './sidechat-branches.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Input } from '@heroui/react/input';
@@ -174,6 +175,11 @@ export function Sidechats({
   >(undefined);
   const createVersion = useRef(0);
   const [edit, setEdit] = useState<Edit>();
+  const [branches, setBranches] = useState<{
+    id: string;
+    anchor: HTMLButtonElement;
+    scope: string | undefined;
+  }>();
   const [menu, setMenu] = useState<{
     session: SidechatSummary;
     anchor: HTMLButtonElement;
@@ -190,7 +196,10 @@ export function Sidechats({
     navigationGuard,
   );
   useEffect(() => {
-    if (!visible) setMenu(undefined);
+    if (!visible) {
+      setMenu(undefined);
+      setBranches(undefined);
+    }
   }, [visible]);
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [showArchived, setShowArchived] = useState(false);
@@ -1346,6 +1355,24 @@ export function Sidechats({
         )}
       </section>
       {fork.feedback}
+      {visible && branches && branches.scope === scopeKey && (
+        <SidechatBranches
+          initialId={branches.id}
+          navigation={navigationGuard}
+          client={client}
+          onClose={() => {
+            setBranches(undefined);
+            branches.anchor.focus({ preventScroll: true });
+          }}
+          onOpen={(view, anchor) => {
+            setBranches(undefined);
+            markSeen(view.conversationId);
+            onQueryChange('');
+            setShowArchived(false);
+            onOpen(view, anchor);
+          }}
+        />
+      )}
       {menu && visible && (
         <SidechatMenu
           key={menu.session.conversationId}
@@ -1355,6 +1382,9 @@ export function Sidechats({
           close={() => setMenu(undefined)}
           manage={() => setEdit({ kind: 'session', session: menu.session, anchor: menu.anchor })}
           copy={() => void fork.create(menu.session.conversationId)}
+          browse={() =>
+            setBranches({ id: menu.session.conversationId, anchor: menu.anchor, scope: scopeKey })
+          }
         />
       )}
       {edit && (
@@ -1405,6 +1435,7 @@ function SidechatMenu({
   close,
   manage,
   copy,
+  browse,
 }: {
   session: SidechatSummary;
   anchor: HTMLButtonElement;
@@ -1412,6 +1443,7 @@ function SidechatMenu({
   close(): void;
   manage(): void;
   copy(): void;
+  browse(): void;
 }) {
   return (
     <Popover.Root
@@ -1437,10 +1469,18 @@ function SidechatMenu({
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
             const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
-            const last =
-              event.key === 'End' ||
-              (event.key.startsWith('Arrow') && document.activeElement === buttons[0]);
-            buttons.at(last ? -1 : 0)?.focus();
+            const at = buttons.findIndex((button) => button === document.activeElement);
+            const next =
+              event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? buttons.length - 1
+                  : event.key === 'ArrowUp'
+                    ? at <= 0
+                      ? buttons.length - 1
+                      : at - 1
+                    : (at + 1) % buttons.length;
+            buttons[next]?.focus();
           }}
         >
           <button
@@ -1454,6 +1494,19 @@ function SidechatMenu({
             <Icon name="edit" />
             {t('desktop.sidechats.editChat')}
           </button>
+          {session.hasBranches && !session.archived && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                close();
+                browse();
+              }}
+            >
+              <Icon name="sidechats" />
+              {t('desktop.branches.title')}
+            </button>
+          )}
           {session.canCopy && (
             <>
               <button

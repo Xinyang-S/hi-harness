@@ -201,6 +201,14 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 
 预览返回 `upcoming`，包含最多三个 UTC 时间，不写入任务或会话。保存时将 `preview` 改成 `patch`。二者不能同时提交。`additionalExpressions` 可选，最多 59 条，与主表达式合并，同一时刻只触发一次。
 
+## 浏览旁聊分支
+
+在桌面端侧栏打开旁聊菜单，选择 **旁聊分支**。窗口显示直接来源、分叉处的回复摘要，以及从当前会话创建的直接分支。完整副本和从指定回复创建的分支会分别标注。选择某一行可继续浏览该会话的分支。要查看同源的另一分支，先进入来源会话的分支列表，再选择其他分支。通过 **返回** 或 **Esc** 回到上一级。
+
+选择 **打开** 可进入关联会话。打开来源会话时，如果原回复在最近 200 条本地消息中，会定位到这条回复。更早的分叉点仍可在窗口中查看摘要。来源会话已归档或不可用时，窗口不显示来源链接和摘要。只有新建的副本和分支会记录这些关系，旧会话中已有的返回来源链接仍然有效。
+
+`GET /v1/chat/sidechats` 中的 `hasBranches` 表示已记录分支关系。向 `POST /v1/chat/sidechats` 发送 `{"action":"branches","conversationId":"<chat-id>"}` 可读取一层关系。Runtime 核对账号、助手、调用者、委托关系和可用的运行时配置。每页最多读取 12 个子分支，最新的在前。选择 **查看更早的分支** 时，将 `nextBefore` 作为 `before` 传回，即使当前页为空也可以继续。浏览时只读取已保存的关系和可见的回复摘要，不枚举原生会话，也不向模型发送提示词。
+
 ## 切换旁聊 Runtime
 
 旁聊空闲时，从 `ChatSnapshot.sidechatRuntimeIds` 选择配置，向 `POST /v1/chat/conversations/{conversationId}/runtime` 发送请求，例如 `{"profileId":"pi","model":{"id":"example"}}`。没有该列表时请保留当前配置。有未结束的轮次时无法切换。

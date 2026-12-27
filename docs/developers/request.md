@@ -201,6 +201,14 @@ To preview daily runs at 11:30 and 18:15 in Shanghai, send the following body to
 
 The response contains `upcoming` with up to three UTC timestamps. A preview changes neither the schedule nor its conversations. Replace `preview` with `patch` to save. The two fields are mutually exclusive. The optional `additionalExpressions` array accepts up to 59 more cron expressions. Matching instants trigger only once.
 
+## Browse branches of a side chat
+
+Open the side chat's menu in the desktop sidebar and choose **Chat branches**. The browser shows the immediate parent, the reply where the branch began and the direct branches created from the selected chat. A full copy and a fork from a specific reply have different labels. Choose a row to explore that chat's branches. To reach a sibling, browse the parent and select another branch. Use **Back** or **Esc** to return.
+
+Choose **Open** to enter a related chat. Opening the parent positions the conversation at the originating reply when it is in the latest 200 local messages. An older fork point still has an excerpt in the browser. A parent that was archived or is no longer available has no link or preview. Only new copies and forks record these relationships. Existing links back to a parent continue to work.
+
+In `GET /v1/chat/sidechats`, `hasBranches` indicates a saved relationship. Send `POST /v1/chat/sidechats` with `{"action":"branches","conversationId":"<chat-id>"}` to read one level. Runtime checks the account, assistant, principal, delegation and available profiles. It reads at most 12 child links per page, newest first. For **Older branches**, pass `nextBefore` as `before` even if the current page is empty. Browsing reads saved links and visible reply excerpts without enumerating native sessions or sending a prompt.
+
 ## Switch a sidechat Runtime
 
 For an idle sidechat, choose a profile from `ChatSnapshot.sidechatRuntimeIds` and send `POST /v1/chat/conversations/{conversationId}/runtime` with a body such as `{"profileId":"pi","model":{"id":"example"}}`. If the list is absent, keep the current profile. A pending turn blocks a switch.

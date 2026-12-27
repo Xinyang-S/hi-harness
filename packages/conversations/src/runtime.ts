@@ -1,4 +1,5 @@
 import { forkOnce, requireSidechatOwner, verifyForkHistory } from './sidechat-fork.js';
+import { markSidechatBranches, sidechatBranches } from './sidechat-branches.js';
 import { sidechatHandoff } from './sidechat-handoff.js';
 import { sidechatTitleGenerator } from './sidechat-title.js';
 import { extractAttachmentViews } from '@hi-harness/contracts/chat-attachment';
@@ -2957,7 +2958,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         ? result.conversationId
         : await conversations.saveSidechatFork(
             context,
-            { ...input, messageId: result.messageId },
+            { ...input, messageId: result.messageId, whole: input.messageId === undefined },
             key,
             result.nativeId,
           );
@@ -3068,6 +3069,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       }
       if (sessions.length) {
         await options.storage.transaction(context, async (tx) => {
+          await markSidechatBranches(tx, context, sessions);
           const handoffs = await readSidechatHandoffs(
             tx,
             sessions.map((session) => session.conversationId),
@@ -3108,6 +3110,12 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
     },
     async historySources(context) {
       return sidechatSources(context);
+    },
+    async sidechatBranches(context, input) {
+      const sources = sidechatSources(context);
+      return options.storage.transaction(context, (tx) =>
+        sidechatBranches(tx, context, [...sources], input),
+      );
     },
     async sidechatPermission(context, profileId) {
       profile(context, profileId);
