@@ -4,6 +4,7 @@ import { UiTooltip } from '../../ui/ui-tooltip.js';
 import type { NavigationIntentGuard } from './conversation-search.js';
 import { ForkIcon, useSidechatFork } from './sidechat-fork.js';
 import { SpeechInput } from './speech-input.js';
+import { FollowUpQueue } from './follow-up-queue.js';
 import { selectRuntimeModel } from '@hi-harness/contracts/model';
 import type { MessageKey } from '../../i18n/locale-messages.js';
 import { failureMessages } from '../../i18n/runtime-failures.js';
@@ -122,6 +123,7 @@ import {
   sidechatDisplayTitle,
   latestAssistantReply,
   sidechatDisplayMessages,
+  separateFollowUps,
 } from './chat-timeline.js';
 import { ChatSubmissions } from './chat-submissions.js';
 import type { ChatSubscription, SyncState } from '@hi-harness/client-sdk';
@@ -1679,7 +1681,7 @@ export function ChatView({
     kind: 'speak',
     conversationId: chat?.conversationId,
   });
-  const { messages: displayMessages, remaining } = useMemo(() => {
+  const { messages: submittedTimeline, remaining } = useMemo(() => {
     const { messages, remaining } = mergeSubmissions(
       chat?.messages ?? [],
       chat?.conversationId,
@@ -1690,6 +1692,10 @@ export function ChatView({
   useEffect(() => {
     submissions.reconcile(key, submittedMessages, remaining);
   }, [submissions, key, remaining, submittedMessages]);
+  const { timeline: displayMessages, queued: followUps } = useMemo(
+    () => separateFollowUps(submittedTimeline, chat?.queuedFollowUpIds),
+    [submittedTimeline, chat?.queuedFollowUpIds],
+  );
   const { rows, mergedRuns } = useMemo(
     () => chatTimeline(displayMessages, chat?.runs ?? [], purpose),
     [displayMessages, chat?.runs, purpose],
@@ -2221,8 +2227,7 @@ export function ChatView({
       selectionPending.current ||
       !chat.canSend ||
       cardInputLocked ||
-      chat.status === 'starting' ||
-      (active(chat) && !chat.runId)
+      (packageCommand && (chat.status === 'starting' || (active(chat) && !chat.runId)))
     )
       return;
     if (clientMessageId && submittedDraft.current === clientMessageId) return;
@@ -2280,6 +2285,11 @@ export function ChatView({
         ...(references ? { references } : {}),
         createdAt: new Date().toISOString(),
       };
+      const queue =
+        active(chat) ||
+        chat.status === 'queued' ||
+        active(chatRef.current) ||
+        chatRef.current.status === 'queued';
       const status: SubmittedMessage['status'] = packageCommand
         ? {
             pluginProgress: updateDraft?.checkOnly
@@ -2290,7 +2300,7 @@ export function ChatView({
                   ? 'plugins.working'
                   : 'plugins.installing',
           }
-        : active(chat)
+        : queue
           ? 'desktop.chat.appending'
           : 'desktop.chat.sending';
       const afterId = chatRef.current.messages.at(-1)?.id;
@@ -2320,7 +2330,9 @@ export function ChatView({
           : uninstallDraft
             ? await client.uninstallPluginFromChat(conversationId, submission.text, submittedId)
             : await client.installPluginFromChat(conversationId, submission.text, submittedId)
-        : await client.send(
+        : // Always ask for a separate turn. The snapshot may still look idle
+          // while an earlier submission is starting on the service.
+          await client.queueFollowUp(
             conversationId,
             submission.text,
             submittedId,
@@ -3948,6 +3960,22 @@ export function ChatView({
         ))}
         {composerAccessory}
         <div className="chat-composer-actions" ref={setComposerActions} />
+        {chat && (
+          <FollowUpQueue
+            key={JSON.stringify([scopeKey, chat.conversationId, chat.runId])}
+            items={followUps}
+            runId={
+              active(chat) && chat.status !== 'starting' && !stopping && !ended
+                ? chat.runId
+                : undefined
+            }
+            steer={(runId, messageId) =>
+              client.steerFollowUp(chat.conversationId, runId, messageId)
+            }
+            refresh={() => subscription.current?.refresh()}
+            report={setError}
+          />
+        )}
         {runtimeFailure === missingAssistant && !editingRuntime && !error && !hidden && (
           <NoAssistantToast
             key={unavailableKey}
@@ -4019,7 +4047,11 @@ export function ChatView({
                 aria-describedby={chat?.writerBlocked ? writerStatusId : undefined}
                 placeholder={
                   composerPlaceholder() ??
-                  (embedded ? t('desktop.goal.chatPrompt', { name: agentName }) : undefined)
+                  (active(chat)
+                    ? t('desktop.followUp.placeholder')
+                    : embedded
+                      ? t('desktop.goal.chatPrompt', { name: agentName })
+                      : undefined)
                 }
                 onPaste={(event) => {
                   const files = Array.from(event.clipboardData.files);
@@ -4164,10 +4196,18 @@ export function ChatView({
                   <button
                     type="submit"
                     className="send icon-button"
-                    aria-label={t('desktop.chat.send')}
+                    aria-label={t(
+                      !packageDraft && (active(chat) || chat?.status === 'queued')
+                        ? 'desktop.followUp.queue'
+                        : 'desktop.chat.send',
+                    )}
                     data-ui-tooltip={
                       canUseModel || packageDraft
-                        ? t('desktop.chat.sendEnter')
+                        ? t(
+                            !packageDraft && (active(chat) || chat?.status === 'queued')
+                              ? 'desktop.followUp.hint'
+                              : 'desktop.chat.sendEnter',
+                          )
                         : t('desktop.chat.selectModelFirst')
                     }
                     disabled={
@@ -4177,7 +4217,7 @@ export function ChatView({
                       cardInputLocked ||
                       sendPending ||
                       switching ||
-                      chat.status === 'starting' ||
+                      (packageDraft && chat.status === 'starting') ||
                       !chat.canSend ||
                       sessionRefs.preparing ||
                       attachmentBusy ||
