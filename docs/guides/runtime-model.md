@@ -99,6 +99,8 @@ Each time you open Usage, the panel requests the remaining percentages and reset
 
 Open **Model usage → Background quota** in Settings to see the current cycle's usage, quota, and next reset. Use the refresh button to check immediately, or expand the usage breakdown for the remaining tokens and source totals. Save changes to the daily quota or reset time with **Save budget**. Changes to **Background savings prompts** take effect immediately. The quota applies to automatic background work across assistants on the same local account.
 
+To leave room for schedules, events and Goals, enable **Reserve 10% for other automatic work** and select **Save budget**. When reported background usage reaches 90% of the daily quota, new automatic memory processing and indexing wait. Running jobs continue and can still spend the remaining tokens. Existing memories remain available. Queued work can retry on the next check after reset, a quota increase or turning off the reserve. A manual pause or exhausted quota still takes precedence. The reserve is off by default and has no effect with an unlimited quota.
+
 ## Harness setup by provider
 
 For Gemini CLI, open **Settings → Runtime → Gemini CLI**. Use the existing CLI sign-in or [configure a Gemini API key](../reference/runtimes.md#antigravity-and-gemini-cli-credentials).

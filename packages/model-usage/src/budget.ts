@@ -40,6 +40,7 @@ const limit = z.union([
 const resetTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const updateSchema = z
   .strictObject({
+    memoryReserve: z.boolean().optional(),
     limit: limit.optional(),
     timezone: timezone.optional(),
     remindersEnabled: z.boolean().optional(),
@@ -77,6 +78,8 @@ type UnlimitedBudgetPolicy = Pick<
 };
 const collection = 'background-budget';
 const id = 'account';
+// Keep this optional policy outside the strictly validated cycle record so older hosts can read it.
+const memoryPolicyId = 'memory-reserve';
 const windows: Record<BackgroundBudgetMergeLevel, number> = {
   normal: 60_000,
   restrained: 120_000,
@@ -133,6 +136,17 @@ function policy(state: State, used: number, progress: number, now: number): Stat
     : { ...state, recovery };
 }
 
+function availableAdmission(
+  observation: BackgroundBudgetSnapshot | UnlimitedBudgetPolicy,
+  work?: 'memory',
+): BackgroundAdmission {
+  if (work === 'memory' && observation.limit !== null) {
+    if (observation.pausedByUser) return { allowed: false, reason: 'background_paused_by_user' };
+    if (observation.memoryDeferred) return { allowed: false, reason: 'background_memory_deferred' };
+  }
+  return { allowed: true };
+}
+
 /** Soft-budget observations only. Callers choose admission; running work is never interrupted here. */
 export function createBackgroundBudgetService(options: {
   storage: Pick<StorageService, 'accountTransaction'>;
@@ -140,7 +154,7 @@ export function createBackgroundBudgetService(options: {
   now?: () => number;
   defaultTimezone?: string;
 }): BackgroundBudgetService & {
-  checkAdmission(context: RequestContext): Promise<BackgroundAdmission>;
+  checkAdmission(context: RequestContext, work?: 'memory'): Promise<BackgroundAdmission>;
   executionPolicy(
     context: RequestContext,
   ): Promise<BackgroundBudgetSnapshot | UnlimitedBudgetPolicy>;
@@ -151,6 +165,15 @@ export function createBackgroundBudgetService(options: {
   async function read(context: RequestContext, at: number, update?: z.infer<typeof updateSchema>) {
     return options.storage.accountTransaction(context, async (tx) => {
       const row = await tx.get<State>(collection, id);
+      if (update?.memoryReserve !== undefined) {
+        const policy = await tx.get<{ enabled: boolean }>(collection, memoryPolicyId);
+        if (policy?.value.enabled !== update.memoryReserve)
+          await tx.put(collection, {
+            id: memoryPolicyId,
+            expectedRevision: policy?.revision ?? null,
+            value: { enabled: update.memoryReserve },
+          });
+      }
       let value = row ? advance(stateSchema.parse(row.value), at) : initial(at, defaultTimezone);
       if (update)
         value = {
@@ -226,7 +249,18 @@ export function createBackgroundBudgetService(options: {
         const usedTokens = usage.background.calls === 0 ? 0 : usage.background.totalTokens;
         const ratio = value.limit === null || usedTokens === null ? null : usedTokens / value.limit;
         const exhausted = ratio !== null && ratio >= 1;
+        // Read the preference beside the validated usage observation. Most admission checks
+        // never reach the reserve and need no additional record or second ledger query.
+        const nearLimit = ratio !== null && ratio >= 0.9 && !exhausted && !value.pausedByUser;
+        const memoryReserve =
+          includeUnlimitedUsage || nearLimit
+            ? (await tx.get<{ enabled: boolean }>(collection, memoryPolicyId))?.value.enabled ===
+              true
+            : undefined;
         return {
+          ...(memoryReserve !== undefined
+            ? { memoryReserve, memoryDeferred: memoryReserve && nearLimit }
+            : {}),
           limit: value.limit,
           timezone: value.timezone,
           pendingTimezone: value.pendingTimezone,
@@ -276,7 +310,10 @@ export function createBackgroundBudgetService(options: {
   }
   const snapshot = (context: RequestContext) => observe(context, true);
   const executionPolicy = (context: RequestContext) => observe(context, false);
-  async function checkAdmission(context: RequestContext): Promise<BackgroundAdmission> {
+  async function checkAdmission(
+    context: RequestContext,
+    work?: 'memory',
+  ): Promise<BackgroundAdmission> {
     assertDataScope(context.scope);
     // A user pause needs no usage query, so it holds even when usage cannot be read.
     if ((await read(context, now())).value.pausedByUser)
@@ -284,7 +321,7 @@ export function createBackgroundBudgetService(options: {
     for (;;) {
       const observed = await executionPolicy(context);
       if (observed.limit === null || observed.allowed || observed.usedTokens === null)
-        return { allowed: true };
+        return availableAdmission(observed, work);
       const { cycleStart, cycleEnd, limit, usedTokens, timezone, observedAt } = observed;
       const recorded = await options.storage.accountTransaction(context, async (tx) => {
         const row = await tx.get<State>(collection, id);

@@ -296,3 +296,89 @@ test('rescheduling the reset recalculates progress without moving the cycle star
   assert.equal(next.timeProgress, 0);
   assert.equal(next.mergeLevel, 'normal');
 });
+
+test('a reserve edit from another Agent takes effect during a pending usage read', async (t) => {
+  const f = await fixture(t);
+  const second = { ...context, scope: { ...context.scope, agentId: 'other' } };
+  await f.record(95_000_000);
+  const service = createBackgroundBudgetService({
+    storage: f.storage,
+    now: () => Date.parse('2026-11-25T00:00:00Z'),
+    defaultTimezone: 'Asia/Shanghai',
+    usage: {
+      accountTotals: async (...args) => {
+        const result = await f.storage.stats.usage.accountTotals(...args);
+        await f.budget.update(second, { memoryReserve: true });
+        return result;
+      },
+    },
+  });
+  assert.deepEqual(await service.checkAdmission(context, 'memory'), {
+    allowed: false,
+    reason: 'background_memory_deferred',
+  });
+  assert.deepEqual(await service.checkAdmission(context), { allowed: true });
+});
+
+test('the optional memory reserve holds only automatic memory at the exact 90% boundary', async (t) => {
+  const f = await fixture(t);
+  const other = { ...context, scope: { ...context.scope, agentId: 'second' } };
+  const unrelated = { ...context, scope: { ...context.scope, accountId: 'different' } };
+  const check = () => f.budget.checkAdmission(other, 'memory');
+  const allowed = { allowed: true };
+  const held = { allowed: false, reason: 'background_memory_deferred' };
+  await f.record(89_999_998);
+  await f.record(300_000_000, { source: 'user' });
+  await f.record(300_000_000, { source: 'unknown' });
+  assert.equal((await f.budget.update(context, { memoryReserve: true })).memoryDeferred, false);
+  assert.deepEqual(await check(), allowed);
+  await f.record(2);
+  assert.deepEqual(await check(), held);
+  const state = await f.budget.snapshot(context);
+  assert.equal(state.memoryDeferred, true);
+  assert.equal(state.allowed, true);
+  assert.equal(state.pausedThisCycle, false);
+  assert.equal(state.remainingTokens, 10_000_000);
+  assert.equal(await f.budget.claimPauseNotification(other, state.cycleStart), false);
+  assert.equal(await f.budget.canStart(other), true);
+  assert.equal((await f.budget.snapshot(unrelated)).memoryReserve, false);
+  await f.restart();
+  assert.deepEqual(await check(), held);
+  await f.budget.update(context, { paused: true });
+  assert.deepEqual(await check(), { allowed: false, reason: 'background_paused_by_user' });
+  assert.equal((await f.budget.snapshot(other)).memoryDeferred, false);
+  await f.budget.update(context, { paused: false, limit: 200_000_000 });
+  assert.deepEqual(await check(), allowed);
+  await f.budget.update(context, { limit: 100_000_000 });
+  assert.deepEqual(await check(), held);
+  await f.record(10_000_000);
+  assert.equal((await check()).reason, 'background_budget_exhausted');
+  assert.equal(await f.budget.claimPauseNotification(other, state.cycleStart), true);
+  assert.equal(await f.budget.claimPauseNotification(context, state.cycleStart), false);
+  f.setTime(state.cycleEnd);
+  assert.deepEqual(await check(), allowed);
+  const reset = await f.budget.snapshot(other);
+  assert.equal(reset.memoryReserve, true);
+  assert.equal(reset.usedTokens, 0);
+});
+
+test('default, unlimited and missing usage stay eligible and disabling the reserve resumes work', async (t) => {
+  const f = await fixture(t);
+  const check = () => f.budget.checkAdmission(context, 'memory');
+  await f.record(null);
+  assert.equal((await f.budget.update(context, { memoryReserve: true })).usedTokens, null);
+  assert.equal((await check()).allowed, true);
+  await f.budget.update(context, { memoryReserve: false });
+  await f.record(99_999_999);
+  assert.equal((await check()).allowed, true);
+  await f.budget.update(context, { memoryReserve: true, limit: null });
+  assert.equal((await check()).allowed, true);
+  assert.equal((await f.budget.snapshot(context)).memoryDeferred, false);
+  await f.budget.update(context, { limit: 100_000_000 });
+  assert.equal((await check()).allowed, false);
+  await f.budget.update(context, { memoryReserve: false });
+  assert.equal((await check()).allowed, true);
+  await assert.rejects(f.budget.update(context, { memoryReserve: 'yes' }), {
+    code: 'invalid_request',
+  });
+});

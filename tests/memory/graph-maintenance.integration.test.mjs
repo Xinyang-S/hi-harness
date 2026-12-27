@@ -131,3 +131,52 @@ test('new facts start one background graph maintenance per Agent a day', async (
   const manual = await store.maintain(ctx);
   assert.equal(manual.trigger, 'manual');
 });
+
+test('the memory reserve keeps a readable note pending and indexes it once after restart', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hh-graph-reserve-'));
+  const storage = await openMemorySqlite({ dataRoot: root });
+  let held = true;
+  let calls = 0;
+  const start = () =>
+    createMemoryService({
+      storage: storage.memory,
+      config: parseMemoryConfiguration({ graph: { llm: { provider: 'model-settings' } } }, root),
+      canStartBackground: async () =>
+        held ? { allowed: false, reason: 'background_memory_deferred' } : { allowed: true },
+      graph: {
+        profile: 'fixture-reserve',
+        async extract() {
+          calls++;
+          return [];
+        },
+        async close() {},
+      },
+    });
+  let store = await start();
+  t.after(async () => {
+    await store.close();
+    await storage.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const memoryId = 'held';
+  await store.upsert(ctx, {
+    memoryId,
+    operationId: memoryId,
+    expectedRevision: null,
+    title: memoryId,
+    content: quote,
+    format: 'markdown',
+    source: { kind: 'note', id: memoryId },
+  });
+  const read = () => store.get(ctx, memoryId);
+  const waiting = await until(read, (m) => m?.index.graph.reason === 'background_memory_deferred');
+  assert.equal(waiting.index.graph.state, 'pending');
+  assert.equal(waiting.content, quote);
+  assert.equal(calls, 0);
+  await store.close();
+  held = false;
+  store = await start();
+  const ready = await until(read, (m) => m?.index.graph.state === 'ready');
+  assert.equal(ready.index.graph.reason, undefined);
+  assert.equal(calls, 1);
+});

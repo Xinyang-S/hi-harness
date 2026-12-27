@@ -39,6 +39,12 @@ export function BackgroundBudgetNotice({
   onOpen?: () => void;
   pause: BackgroundPause;
 }) {
+  if (pause.reason === 'background_memory_deferred')
+    return (
+      <p className="background-budget-notice" role="status">
+        {t('budget.memoryDeferred')}
+      </p>
+    );
   if (pause.reason === 'background_paused_by_user')
     return (
       <p className="background-budget-notice" role="status">
@@ -100,6 +106,7 @@ export function BackgroundBudgetCard({
   const [pendingSwitch, setPendingSwitch] =
     useState<Pick<BackgroundBudgetUpdate, 'remindersEnabled' | 'paused'>>();
   const [draftResetTime, setDraftResetTime] = useState<string>();
+  const [draftMemoryReserve, setDraftMemoryReserve] = useState<boolean>();
   const [error, setError] = useState<'' | 'load' | 'save' | 'switch'>('');
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -140,7 +147,10 @@ export function BackgroundBudgetCard({
     snapshot && limit !== (snapshot.limit === null ? 'unlimited' : String(snapshot.limit));
   const resetTime = draftResetTime ?? snapshot?.resetTime ?? '08:00';
   const resetTimeChanged = snapshot && resetTime !== snapshot.resetTime;
-  const changed = limitChanged || resetTimeChanged;
+  const memoryReserve = draftMemoryReserve ?? snapshot?.memoryReserve;
+  const reserveChanged =
+    snapshot?.memoryReserve !== undefined && memoryReserve !== snapshot.memoryReserve;
+  const changed = limitChanged || resetTimeChanged || reserveChanged;
   const language = desktopLanguage();
   const budgetReset = snapshot && formatBudgetReset(snapshot.cycleEnd, snapshot.timezone, true);
   const format = (value: number | null) => (value === null ? '—' : value.toLocaleString(language));
@@ -186,8 +196,10 @@ export function BackgroundBudgetCard({
             }
           : {}),
         ...(resetTimeChanged ? { resetTime } : {}),
+        ...(reserveChanged && memoryReserve !== undefined ? { memoryReserve } : {}),
       });
       setSnapshot(value);
+      setDraftMemoryReserve((current) => (current === draftMemoryReserve ? undefined : current));
       setDraftLimit((current) => (current === draftLimit ? undefined : current));
       setDraftResetTime((current) => (current === draftResetTime ? undefined : current));
       setSaved(true);
@@ -294,6 +306,11 @@ export function BackgroundBudgetCard({
               {t('budget.pendingTimezone', { timezone: snapshot.pendingTimezone })}
             </p>
           )}
+          {snapshot.memoryDeferred && (
+            <p className="usage-note" role="status">
+              {t('budget.memoryDeferred')}
+            </p>
+          )}
           <p className="usage-note budget-scope">{t('budget.scope')}</p>
           <SettingsFormRow
             className="budget-setting-row"
@@ -389,6 +406,32 @@ export function BackgroundBudgetCard({
                 </I18nProvider>
               }
             />
+            {snapshot.memoryReserve !== undefined && (
+              <SettingsFormRow
+                className="budget-setting-row"
+                label={t('budget.memoryReserve')}
+                labelId="budget-reserve-label"
+                description={
+                  <span id="budget-reserve-help">
+                    {t(limit === 'unlimited' ? 'budget.reserveUnlimited' : 'budget.reserveHelp')}
+                  </span>
+                }
+                action={
+                  <UiSwitch
+                    as="input"
+                    id="budget-reserve"
+                    aria-labelledby="budget-reserve-label"
+                    aria-describedby="budget-reserve-help"
+                    checked={memoryReserve === true}
+                    disabled={saving || pendingSwitch !== undefined}
+                    onChange={(event) => {
+                      setDraftMemoryReserve(event.target.checked);
+                      setSaved(false);
+                    }}
+                  />
+                }
+              />
+            )}
             {changed && (
               <div className="budget-form-actions">
                 <p className="usage-note">{t('budget.editHelp')}</p>

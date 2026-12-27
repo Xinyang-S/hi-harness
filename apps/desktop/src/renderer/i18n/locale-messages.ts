@@ -1955,6 +1955,12 @@ export const zhCN = {
   'budget.resetTimezone': '（{timezone}）',
   'budget.localTime': '当地时间',
   'budget.settings': '额度设置',
+  'budget.memoryReserve': '为其他自动工作预留 10% 额度',
+  'budget.reserveHelp':
+    '已记录的后台用量达到 90% 时，暂缓新的记忆整理和索引，给计划和目标留出额度。已开始的工作会继续。',
+  'budget.reserveUnlimited': '不限额时预留设置不生效。恢复每日上限后会使用保存的设置。',
+  'budget.memoryDeferred':
+    '自动记忆整理已暂缓。用量低于每日额度的 90% 或关闭预留后，会在下次检查时重试。',
   'budget.remindersEnabled': '后台节省提示',
   'budget.remindersOff': '提醒已关闭',
   'budget.resetTime': '每日重置',
@@ -6185,6 +6191,13 @@ export const en = {
   'budget.resetTimezone': '({timezone})',
   'budget.localTime': 'local time',
   'budget.settings': 'Quota settings',
+  'budget.memoryReserve': 'Reserve 10% for other automatic work',
+  'budget.reserveHelp':
+    'When reported usage reaches 90% of the quota, defer new memory processing and indexing to leave room for schedules and Goals. Running work continues.',
+  'budget.reserveUnlimited':
+    'The reserve is inactive with unlimited usage. Your saved choice applies when you set a daily limit.',
+  'budget.memoryDeferred':
+    'Automatic memory processing is deferred. It can retry on the next check once usage falls below 90% or you turn off the reserve.',
   'budget.remindersEnabled': 'Budget reminders for the model',
   'budget.remindersOff': 'Reminders off',
   'budget.resetTime': 'Daily reset',

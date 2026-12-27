@@ -116,3 +116,16 @@ test('a user pause notice links back to the switch in both languages', () => {
   assert.match(chinese, /自动工作已暂停/);
   assert.match(chinese, />前往恢复</);
 });
+
+test('a deferred memory notice distinguishes reserved capacity from exhaustion', () => {
+  for (const locale of ['en', 'zh-CN']) {
+    language = locale;
+    initializeLanguage();
+    const html = renderToStaticMarkup(
+      <BackgroundBudgetNotice pause={{ reason: 'background_memory_deferred' }} />,
+    );
+    assert.match(html, /90%/);
+    assert.match(html, locale === 'en' ? /memory processing is deferred/ : /自动记忆整理已暂缓/);
+    assert.doesNotMatch(html, /后台预算已用尽|budget used up|unavailable/);
+  }
+});

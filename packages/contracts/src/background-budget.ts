@@ -15,6 +15,8 @@ export interface BackgroundBudgetUsage {
   totalTokens: number | null;
 }
 export interface BackgroundBudgetUpdate {
+  /** Hold new automatic memory work at 90% of a finite background budget. */
+  memoryReserve?: boolean;
   limit?: BackgroundBudgetLimit;
   /** IANA zone. Takes effect at the current cycle's end. */
   timezone?: string;
@@ -25,6 +27,10 @@ export interface BackgroundBudgetUpdate {
   paused?: boolean;
 }
 export interface BackgroundBudgetSnapshot {
+  /** Absent on older hosts. Applies across the account, independently of reminders. */
+  memoryReserve?: boolean;
+  /** True only when memory work is waiting on the reserve and general starts are allowed. */
+  memoryDeferred?: boolean;
   limit: BackgroundBudgetLimit;
   timezone: string;
   pendingTimezone: string | null;
@@ -60,6 +66,7 @@ export type BackgroundBudgetDenialSnapshot = Pick<
 };
 
 export type BackgroundPause =
+  | { reason: 'background_memory_deferred'; budget?: never }
   | { reason: 'background_paused_by_user'; budget?: never }
   | { reason: 'background_budget_unavailable'; budget?: never }
   | { reason: 'background_budget_exhausted'; budget?: BackgroundBudgetDenialSnapshot };
@@ -95,6 +102,7 @@ export function backgroundPauseChanged(
 
 export function isBackgroundPauseReason(reason: unknown): reason is BackgroundPauseReason {
   return (
+    reason === 'background_memory_deferred' ||
     reason === 'background_paused_by_user' ||
     reason === 'background_budget_unavailable' ||
     reason === 'background_budget_exhausted'

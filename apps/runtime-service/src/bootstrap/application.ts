@@ -897,9 +897,12 @@ async function startWithProvider(
     storage,
     usage: modelUsageStore,
   });
-  const canStartBackground = async (context: RequestContext): Promise<BackgroundAdmission> => {
+  const canStartBackground = async (
+    context: RequestContext,
+    work?: 'memory',
+  ): Promise<BackgroundAdmission> => {
     try {
-      return await backgroundBudget.checkAdmission(context);
+      return await backgroundBudget.checkAdmission(context, work);
     } catch {
       return { allowed: false, reason: 'background_budget_unavailable' };
     }
@@ -2304,7 +2307,7 @@ async function startWithProvider(
             : async () => ({ modelSource: 'deployment', model: graphLlm.model });
       try {
         memoryStore = await createMemoryService({
-          canStartBackground,
+          canStartBackground: (context) => canStartBackground(context, 'memory'),
           storage: memoryStorage.memory,
           config: config.memory,
           ...(recentMemory ? { recentMemory } : {}),
@@ -2717,7 +2720,7 @@ async function startWithProvider(
     memoryProcessing = createMemoryProcessing({
       flushProfileProjections: async (context, allowed) =>
         (await memoryWikiService(context)).flushProfileProjections(context, allowed),
-      canStartBackground,
+      canStartBackground: (context) => canStartBackground(context, 'memory'),
       storage: hookedStorage,
       conversations,
       model: memoryModel,
