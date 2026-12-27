@@ -8,6 +8,7 @@ import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createRuntimeConversationService } from '../../packages/conversations/dist/index.js';
 import { compileConversationContext } from '../../packages/context/dist/index.js';
 import { assembleRuntime } from '../../apps/runtime-service/dist/bootstrap/runtime.js';
+import { createSidechatResultTool } from '../../apps/runtime-service/dist/bootstrap/conversations/sidechat-result-tool.js';
 import { createUnifiedOutput } from '../../apps/runtime-service/dist/bootstrap/conversations/unified-output.js';
 import {
   createSidechatDispatchToolService,
@@ -89,7 +90,7 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
           ),
         );
         await state.main(handle.runId);
-      }
+      } else if (state.workerGate) await state.workerGate;
       yield {
         nativeRunId: handle.nativeRunId,
         sequence: 2,
@@ -102,7 +103,7 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
         nativeRunId: handle.nativeRunId,
         sequence: 3,
         type: 'terminal',
-        state: 'succeeded',
+        state: !state.mainRuns.has(handle.runId) && state.failWorker ? 'failed' : 'succeeded',
       };
     },
     reconcile: async () => ({ state: 'succeeded' }),
@@ -112,7 +113,7 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
   };
   const runtimes = {
     list: () => [profile],
-    historySources: () => [profile],
+    historySources: () => (state.hideSource ? [] : [profile]),
     acquire: async () => adapter,
     capabilities: adapter.capabilities,
     release: async () => {},
@@ -176,6 +177,8 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
   const handoff = (id) => conversations.sidechatHandoff(owner, id);
   return {
     state,
+    storage,
+    resultTool: createSidechatResultTool(conversations.readSidechatResult),
     chat,
     conversations,
     output,
@@ -527,4 +530,179 @@ test('only the dispatched turn may commit a receipt and only in Main Chat', asyn
       (m) => m.text === 'wrong result',
     ),
   );
+});
+
+const resultCall = (mainId, input) => ({
+  name: 'sidechat_result',
+  callId: 'read',
+  runId: 'main-run',
+  origin: { conversationId: mainId, runId: 'main-run', permission: 'ask' },
+  input,
+});
+
+test('Main Chat can page a dispatched answer past its delivery excerpt without reading private follow-ups', async (t) => {
+  const f = await fixture(t);
+  const gate = Promise.withResolvers();
+  t.after(() => gate.resolve());
+  f.state.beforePoll = gate.promise;
+  const original = 'x'.repeat(3999) + '🌳' + 'y'.repeat(4001) + ' last sentence.';
+  f.state.workerText = original;
+  const id = await f.dispatch('Long review');
+  await f.idle(id);
+  const turn = (await f.conversations.snapshot(owner, id)).turns[0];
+  const resultRef = ref(turn);
+  const read = async (input) =>
+    (await f.resultTool.invoke(owner, resultCall(f.mainId, { resultRef, ...input }))).output;
+  await assert.rejects(read(), { code: 'not_found' });
+  f.state.workerText = 'PRIVATE FOLLOW-UP';
+  await f.ask(id, 'Question after dispatch');
+  await f.idle(id);
+  const later = (await f.conversations.snapshot(owner, id)).turns.at(-1);
+  gate.resolve();
+  const received = await f.status(id, 'received');
+  await f.idle(f.mainId);
+  assert.equal((await f.listed(id)).resultRef, resultRef);
+  assert.doesNotMatch((await f.results())[0].text, /last sentence|PRIVATE FOLLOW-UP/);
+  const first = await read();
+  assert.deepEqual(first, {
+    resultRef,
+    conversationId: id,
+    status: 'succeeded',
+    handoff: received,
+    offset: 0,
+    replyText: 'x'.repeat(3999),
+    totalLength: original.length,
+    nextOffset: 3999,
+  });
+  const second = await read({ offset: first.nextOffset });
+  const third = await read({ offset: second.nextOffset });
+  assert.equal(second.replyText.length, 4000);
+  assert.equal(third.nextOffset, undefined);
+  assert.equal(first.replyText + second.replyText + third.replyText, original);
+  for (const offset of [4000, original.length, original.length + 1])
+    await assert.rejects(read({ offset }), { code: 'invalid_request' });
+  await assert.rejects(read({ resultRef: ref(later) }), { code: 'not_found' });
+  assert.deepEqual(await f.handoff(id), received);
+  assert.equal((await f.results()).length, 1);
+
+  f.state.main = (runId) => f.output(runId, 'Here are the findings.', [resultRef]);
+  await f.ask(f.mainId, 'Report the findings');
+  const reported = await f.status(id, 'reported');
+  assert.deepEqual(await read(), { ...first, handoff: reported });
+  assert.equal((await f.results()).length, 1);
+});
+
+test('worker results require the exact active source, receiving Main Chat and original authority', async (t) => {
+  const f = await fixture(t);
+  const id = await f.dispatch('Review');
+  const resultRef = ref(await f.status(id, 'received'));
+  const call = resultCall(f.mainId, { resultRef });
+  const denied = (context = owner, request = call) =>
+    assert.rejects(f.resultTool.invoke(context, request), {
+      code: 'not_found',
+      message: 'Worker result unavailable',
+    });
+  for (const other of [
+    { ...owner, principalId: 'another' },
+    { ...owner, delegationRef: 'someone' },
+    { ...owner, scope: { ...owner.scope, agentId: 'other' } },
+    { ...owner, scope: { ...owner.scope, accountId: 'other' } },
+  ])
+    await denied(other);
+  await denied(owner, resultCall(id, { resultRef }));
+  await denied(owner, resultCall(randomUUID(), { resultRef }));
+  await denied(owner, resultCall(f.mainId, { resultRef: ref({ turnId: randomUUID() }) }));
+  const archive = (archived) =>
+    f.chat.manageSidechats(owner, { action: 'archive', conversationId: id, archived });
+  await archive(true);
+  await denied();
+  await archive(false);
+  assert.equal((await f.resultTool.invoke(owner, call)).output.replyText, 'Two findings.');
+  f.state.hideSource = true;
+  await denied();
+  f.state.hideSource = false;
+  await f.idle(f.mainId);
+  // Simulate an incomplete restore that kept the handoff but lost its Main Chat delivery.
+  const [receipt] = await f.results();
+  await f.storage.transaction(owner, async (tx) => {
+    const [delivery] = await tx.conversationRows({
+      kind: 'deliveries',
+      messageIds: [receipt.messageId],
+      limit: 1,
+    });
+    await tx.delete('conversation-deliveries', delivery.id);
+  });
+  await denied();
+});
+
+test('an answer influenced by a question steered into the worker run cannot be expanded', async (t) => {
+  const f = await fixture(t);
+  const gate = Promise.withResolvers();
+  t.after(() => gate.resolve());
+  f.state.workerGate = gate.promise;
+  f.state.workerText = 'x'.repeat(4100) + 'private conclusion';
+  const id = await f.dispatch('Long task');
+  await until(
+    async () => (await f.conversations.snapshot(owner, id)).turns[0]?.state === 'running',
+  );
+  await f.conversations.deliver(owner, {
+    conversationId: id,
+    clientMessageId: randomUUID(),
+    text: 'Private follow-up',
+    wake: 'now',
+    steer: true,
+  });
+  const snapshot = await f.conversations.snapshot(owner, id);
+  assert.equal(snapshot.turns.length, 1);
+  assert.equal(snapshot.messages.at(-1).steering.receipt.status, 'accepted');
+  gate.resolve();
+  const resultRef = ref(await f.status(id, 'received'));
+  await assert.rejects(f.resultTool.invoke(owner, resultCall(f.mainId, { resultRef })), {
+    code: 'not_found',
+  });
+  assert.doesNotMatch((await f.results())[0].text, /private conclusion/);
+});
+
+test('a worker failure can be reviewed without synthesizing a successful answer', async (t) => {
+  const f = await fixture(t);
+  f.state.failWorker = true;
+  const id = await f.dispatch('Failure');
+  const resultRef = ref(await f.status(id, 'received'));
+  const { output } = await f.resultTool.invoke(owner, resultCall(f.mainId, { resultRef }));
+  assert.equal(output.status, 'failed');
+  assert.equal(output.replyText, '');
+  assert.equal(output.totalLength, 0);
+  assert.equal(output.nextOffset, undefined);
+});
+
+test('invalid worker references or unverified calls never look up results', async () => {
+  let reads = 0;
+  const tool = createSidechatResultTool(async () => {
+    reads++;
+    return null;
+  });
+  const resultRef = ref({ turnId: randomUUID() });
+  const call = resultCall('main', { resultRef });
+  const [definition] = await tool.list(owner);
+  assert.equal(definition.name, call.name);
+  assert.equal(definition.inputSchema.additionalProperties, false);
+  for (const origin of [
+    undefined,
+    { ...call.origin, permission: undefined },
+    { ...call.origin, runId: 'wrong' },
+    { ...call.origin, freshBackground: true },
+  ])
+    await assert.rejects(tool.invoke(owner, { ...call, origin }), { code: 'unavailable' });
+  for (const input of [
+    {},
+    { resultRef: 'sidechat-result:invalid' },
+    { resultRef: randomUUID() },
+    { resultRef, conversationId: 'another' },
+    { resultRef, offset: -1 },
+    { resultRef, offset: 0.1 },
+    { resultRef, offset: '4000' },
+    { resultRef, mainConversationId: 'main' },
+  ])
+    await assert.rejects(tool.invoke(owner, { ...call, input }), { code: 'invalid_request' });
+  assert.equal(reads, 0);
 });

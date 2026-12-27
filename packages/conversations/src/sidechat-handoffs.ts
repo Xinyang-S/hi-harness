@@ -86,3 +86,49 @@ export async function readSidechatHandoffs(tx: StorageTransaction, conversationI
   const rows = await tx.getMany<SidechatHandoffRecord>(sidechatHandoffCollection, conversationIds);
   return new Map(rows.map((row) => [row.id, sidechatHandoffView(row.value)]));
 }
+
+/** Read a visible answer without expanding private input added within the same worker run. */
+export async function readDispatchedAnswerPage(
+  state: ConversationRows,
+  conversationId: string,
+  runId: string | undefined,
+  offset: number,
+) {
+  if (!runId) return sidechatResultPage('', offset);
+  for (const filter of [
+    { steeringRunId: runId },
+    { replyRunId: runId },
+    { cardResponses: true, cardResponseRunIds: [runId] },
+  ]) {
+    const [input] = await state.messages({ conversationId, ...filter, limit: 1 });
+    if (input) return null;
+  }
+  const [reply] = await state.messages({
+    conversationId,
+    originRunId: runId,
+    latest: true,
+    limit: 1,
+  });
+  const text = reply?.role === 'assistant' ? (reply.displayText ?? reply.text) : '';
+  return sidechatResultPage(text, offset);
+}
+
+// Use JS string offsets so the caller can resume without counting or re-encoding the answer.
+function sidechatResultPage(text: string, offset: number) {
+  const splitsPair = (i: number) => i > 0 && (text.codePointAt(i - 1) ?? 0) > 0xffff;
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    (offset > 0 && offset >= text.length) ||
+    splitsPair(offset)
+  )
+    throw new ApplicationError('invalid_request', 'Invalid worker result offset');
+  let end = Math.min(text.length, offset + 4000);
+  if (splitsPair(end)) end--;
+  return {
+    offset,
+    replyText: text.slice(offset, end),
+    totalLength: text.length,
+    ...(end < text.length && { nextOffset: end }),
+  };
+}

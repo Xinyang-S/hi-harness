@@ -160,6 +160,19 @@ export interface ConversationService {
     status: string;
     replyText: string;
   } | null>;
+  /** Read only an already received worker answer, scoped to the original Main Chat. */
+  readSidechatResult(
+    context: RequestContext,
+    query: { mainConversationId: string; turnId: string; offset: number },
+  ): Promise<{
+    conversationId: string;
+    status: TurnView['state'];
+    handoff: import('@hi-harness/contracts').SidechatHandoff;
+    offset: number;
+    replyText: string;
+    totalLength: number;
+    nextOffset?: number;
+  } | null>;
   /** Undefined when the sidechat was not dispatched from Main Chat. */
   sidechatHandoff(
     context: RequestContext,

@@ -81,6 +81,7 @@ import {
   sidechatHandoffView,
   sidechatResultRef,
   dispatchedSidechatResult,
+  readDispatchedAnswerPage,
 } from './sidechat-handoffs.js';
 import { deleteWorkRequest, getWorkRequest, putWorkRequest } from './work-requests.js';
 
@@ -3705,6 +3706,50 @@ export function createManagedConversationService(
     },
     dispatchedSidechatResult: (context, conversationId) =>
       read(context, (state) => dispatchedSidechatResult(state, conversationId)),
+    readSidechatResult: (context, { mainConversationId, turnId, offset }) =>
+      read(context, async (state) => {
+        // Resolve both ends in the same snapshot. A reference is a locator, never authority.
+        const [main] = await state.views({ main: true, limit: 1 });
+        if (!main || main.conversationId !== mainConversationId) return null;
+        const work = await state.get('conversation-work', turnId);
+        if (
+          !work ||
+          !sameAuthority(work.origin, context) ||
+          work.phase !== 'settled' ||
+          work.view.turnId !== turnId ||
+          !terminal(work.view.state)
+        )
+          return null;
+        const { conversationId, runId, state: status } = work.view;
+        const record = await state.get(sidechatHandoffCollection, conversationId);
+        if (record?.turnId !== turnId || record.received?.mainConversationId !== mainConversationId)
+          return null;
+        const worker = await state.get('conversation-views', conversationId);
+        if (
+          worker?.purpose !== 'history' ||
+          worker.sidechatOrigin !== 'hh' ||
+          worker.sidechatArchived ||
+          !worker.runtimeProfileId ||
+          !runtime?.sidechatRuntimeIds(context, worker)?.includes(worker.runtimeProfileId)
+        )
+          return null;
+        const ref = sidechatResultRef(turnId);
+        const delivery = await state.get(
+          'conversation-deliveries',
+          digest([mainConversationId, ref]),
+        );
+        if (
+          !delivery ||
+          !sameAuthority(delivery.origin, context) ||
+          delivery.messageId !== record.received.messageId
+        )
+          return null;
+        const receipt = await state.message(mainConversationId, delivery.messageId);
+        if (receipt?.clientMessageId !== ref) return null;
+        const page = await readDispatchedAnswerPage(state, conversationId, runId, offset);
+        if (!page) return null;
+        return { conversationId, status, handoff: sidechatHandoffView(record), ...page };
+      }),
     sidechatHandoff: (context, conversationId) =>
       read(context, async (state) => {
         const record = await state.get(sidechatHandoffCollection, conversationId);

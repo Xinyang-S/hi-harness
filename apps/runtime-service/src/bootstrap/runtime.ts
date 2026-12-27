@@ -64,6 +64,7 @@ import {
   createSidechatResultDelivery,
   sidechatHandoffReminder,
 } from './conversations/sidechat-dispatch-tools.js';
+import { createSidechatResultTool } from './conversations/sidechat-result-tool.js';
 import { modelSettingsRoutes } from './conversations/inference-model-catalog.js';
 import { bindGoalTools } from './goals/goal-tool-binding.js';
 import { withGoalContext } from './goals/goal-context.js';
@@ -809,6 +810,7 @@ export async function assembleRuntime(
     voiceCallTools,
     artifactTools,
     sidechatDispatchTools,
+    createSidechatResultTool((ctx, query) => bundle.conversations.readSidechatResult(ctx, query)),
     createConversationHistoryToolService({
       history: (request, query, startedAt) => {
         const source = integration?.storage ?? storage;
