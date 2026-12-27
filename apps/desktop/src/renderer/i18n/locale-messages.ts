@@ -2602,6 +2602,24 @@ export const zhCN = {
   'settings.schedules.qualityHeading': '【Goal 与待办质量巡查】',
   'settings.schedules.reviewHeading': '【Goal 每日复盘】',
   'settings.schedules.checkinHeading': '【Goal 事件与待办巡检】',
+  'desktop.newSchedule.title': '新建定时任务',
+  'desktop.newSchedule.invalid': '请检查时间、时区和重复规则。首次执行时间必须晚于现在。',
+  'desktop.newSchedule.failed': '暂时无法预览，请重试。',
+  'desktop.newSchedule.stale': '目标已变更或暂不可用，请重新打开跟进中的目标并再次预览。',
+  'desktop.newSchedule.uncertain':
+    '未确认是否已保存。可在此重试同一请求，或在新建前核对此目标的定时任务列表。',
+  'desktop.newSchedule.saved': '定时任务已保存',
+  'desktop.newSchedule.next': '下次执行时间为 {time}（{zone}）',
+  'desktop.newSchedule.checkStatus': '请在定时任务列表核对当前状态。',
+  'desktop.newSchedule.destination': '在「{title}」的目标会话中执行',
+  'desktop.newSchedule.interval': '间隔从保存时开始计算，以上时间为估算。',
+  'desktop.newSchedule.notice':
+    '每次执行时，助手会在目标会话中收到这些指令，并可使用已启用的工具。错过多次执行时只补跑一次。可在定时任务详情中暂停。',
+  'desktop.newSchedule.back': '修改',
+  'desktop.newSchedule.wait': '请稍候…',
+  'desktop.newSchedule.retry': '重试同一请求',
+  'desktop.newSchedule.create': '确认创建',
+  'desktop.newSchedule.preview': '预览执行时间',
   'settings.scheduleEdit.repeat': '重复',
   'settings.scheduleEdit.invalid': '请检查执行时间和周期，一次性任务需设为未来的时间。',
   'settings.scheduleEdit.edit': '编辑定时任务',
@@ -6900,6 +6918,27 @@ export const en = {
   'settings.schedules.qualityHeading': 'Goal and task check',
   'settings.schedules.reviewHeading': 'Daily goal review',
   'settings.schedules.checkinHeading': 'Goal check-in',
+  'desktop.newSchedule.title': 'New schedule',
+  'desktop.newSchedule.invalid':
+    'Check the time, time zone and repeat rule. The first run must be in the future.',
+  'desktop.newSchedule.failed': 'Could not preview this schedule. Try again.',
+  'desktop.newSchedule.stale':
+    'The goal changed or is unavailable. Reopen the active goal and preview again.',
+  'desktop.newSchedule.uncertain':
+    'Save unconfirmed. Retry the same request here, or check this goal’s schedules before creating another.',
+  'desktop.newSchedule.saved': 'Schedule saved',
+  'desktop.newSchedule.next': 'Next run on {time} ({zone})',
+  'desktop.newSchedule.checkStatus': 'Check the saved schedule for its current status.',
+  'desktop.newSchedule.destination': 'Run in the goal conversation for “{title}”',
+  'desktop.newSchedule.interval':
+    'Intervals start when you save. These preview times are estimates.',
+  'desktop.newSchedule.notice':
+    'At each run, the assistant receives these instructions in the goal conversation and can use its available tools. Missed runs are combined into one catch-up. You can pause the schedule from its details.',
+  'desktop.newSchedule.back': 'Edit',
+  'desktop.newSchedule.wait': 'Please wait…',
+  'desktop.newSchedule.retry': 'Retry same request',
+  'desktop.newSchedule.create': 'Create schedule',
+  'desktop.newSchedule.preview': 'Preview run times',
   'settings.scheduleEdit.repeat': 'Repeat',
   'settings.scheduleEdit.invalid':
     'Check the time and frequency. A one-time schedule must be in the future.',

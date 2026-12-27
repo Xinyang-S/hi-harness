@@ -1058,6 +1058,28 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         text,
         expectedRevision,
       }),
+    previewNewGoalSchedule: (
+      goalId: string,
+      requestId: string,
+      preview: Pick<Schedule, 'rule' | 'timezone'>,
+    ) =>
+      request<{ upcoming: string[]; goalTitle: string; goalRevision: number }>(
+        '/v1/schedules/create',
+        'POST',
+        { goalId, requestId, preview },
+      ),
+    createGoalSchedule: (
+      goalId: string,
+      requestId: string,
+      expectedGoalRevision: number,
+      create: Pick<Schedule, 'rule' | 'timezone' | 'instruction'>,
+    ) =>
+      request<Schedule>('/v1/schedules/create', 'POST', {
+        goalId,
+        requestId,
+        expectedGoalRevision,
+        create,
+      }),
     goalScheduleRuns: (scheduleId: string, cursor?: string) =>
       request<Page<import('@hi-harness/contracts').GoalScheduleRun>>(
         '/v1/schedules/' +

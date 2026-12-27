@@ -71,10 +71,14 @@ export function previewSchedule(current: Schedule, draft: Timing, now = Date.now
     current.nextFireAt
       ? Date.parse(current.nextFireAt)
       : now;
+  return previewTiming(draft, current.scheduleId, now, anchor);
+}
+
+export function previewTiming(draft: Timing, scheduleId: string, now: number, anchor = now) {
   const upcoming: string[] = [];
   let cursor = now;
   while (upcoming.length < 3) {
-    const next = nextFire(draft, cursor, current.scheduleId, anchor);
+    const next = nextFire(draft, cursor, scheduleId, anchor);
     if (!next) break;
     upcoming.push(next);
     cursor = Date.parse(next);

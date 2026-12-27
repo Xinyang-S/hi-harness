@@ -21,7 +21,7 @@ import type {
 } from '@hi-harness/storage';
 import type { ScheduledDelivery, SchedulerService } from './api.js';
 import { createClock, clockScope } from './clock.js';
-import { latestFire, nextFire } from './time.js';
+import { latestFire, nextFire, previewTiming } from './time.js';
 
 interface Pending {
   delivery: ScheduledDelivery;
@@ -48,6 +48,18 @@ interface ScopeState {
 const collection = 'schedules';
 const backgroundWorkLog = createLogger('background-work');
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const creationId = (principalId: string, operationId: string) => hash([principalId, operationId]);
+
+/** Cron expressions with hashed fields must use the same seed for preview and creation. */
+export function previewNewSchedule(
+  context: RequestContext,
+  operationId: string,
+  timing: Pick<Schedule, 'rule' | 'timezone'>,
+  now = Date.now(),
+) {
+  return previewTiming(timing, creationId(context.principalId, operationId), now);
+}
+
 function clearBackgroundPause(schedule: Schedule) {
   delete schedule.pauseReason;
   delete schedule.backgroundPause;
@@ -234,7 +246,7 @@ export function createSchedulerService(deps: {
     async create(context, input) {
       const { operationId, source, ...fields } = input;
       assertExecutionFields(fields.target, fields.sessionPolicy, fields.startWindowSeconds);
-      const scheduleId = hash([context.principalId, operationId]);
+      const scheduleId = creationId(context.principalId, operationId);
       const oldHash = hash([
         fields.rule,
         fields.timezone,
@@ -313,7 +325,9 @@ export function createSchedulerService(deps: {
     findByOperationId(context, operationId) {
       return deps.storage.transaction(context, async (tx) => {
         try {
-          return view((await owned(tx, context, hash([context.principalId, operationId]))).value);
+          return view(
+            (await owned(tx, context, creationId(context.principalId, operationId))).value,
+          );
         } catch (error) {
           if (error instanceof ApplicationError && error.code === 'not_found') return undefined;
           throw error;

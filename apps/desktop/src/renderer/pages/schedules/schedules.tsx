@@ -1,5 +1,6 @@
 import { scheduleForm } from './schedule-form.js';
 import { scheduleZone, timing, frequency } from './schedule-calendar.js';
+import { NewGoalSchedule } from './new-goal-schedule.js';
 import { ScheduleEditor, type ScheduleDrafts } from './schedule-editor.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { ScrollLoader } from '../../ui/scroll-loader.js';
@@ -380,12 +381,14 @@ function ScheduleDetails({
 
 export function SchedulesPanel({
   active = true,
+  allowCreate = false,
   renderWorkspace,
   readOnly = false,
   goalId,
   conversationId,
 }: {
   active?: boolean;
+  allowCreate?: boolean;
   renderWorkspace?: (list: ReactNode, detail: ReactNode) => ReactNode;
   readOnly?: boolean;
   goalId?: string | undefined;
@@ -598,7 +601,16 @@ export function SchedulesPanel({
       }}
     >
       {goalOnly ? (
-        <div className="goal-schedules">{scheduleContent}</div>
+        <div className="goal-schedules">
+          {active && allowCreate && goalId && !readOnly && (
+            <NewGoalSchedule
+              key={goalId}
+              goalId={goalId}
+              refresh={() => setRefresh((n) => n + 1)}
+            />
+          )}
+          {scheduleContent}
+        </div>
       ) : (
         <Tabs
           className="hh-underline-tabs"

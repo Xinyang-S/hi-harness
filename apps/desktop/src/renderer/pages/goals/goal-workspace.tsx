@@ -287,6 +287,7 @@ export function GoalWorkspace({
       <SchedulesPanel
         active={tab === 'schedules'}
         readOnly={readOnly}
+        allowCreate={heading.goal.state === 'active'}
         goalId={heading.goal.goalId}
         renderWorkspace={layout}
       />

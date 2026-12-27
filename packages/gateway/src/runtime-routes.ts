@@ -931,6 +931,14 @@ export async function routeRuntime(
     send(await services.editGoalSchedule(context, parts[2]!, await input()));
     return true;
   }
+  if (
+    services.createGoalSchedule &&
+    url.pathname === '/v1/schedules/create' &&
+    request.method === 'POST'
+  ) {
+    send(await services.createGoalSchedule(context, await input()));
+    return true;
+  }
   if (services.scheduler && url.pathname === '/v1/schedules' && request.method === 'GET') {
     const cursor = url.searchParams.get('cursor');
     const goalId = url.searchParams.get('goalId');

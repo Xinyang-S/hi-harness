@@ -126,6 +126,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/tasks/:taskId/state',
     '/v1/schedules/:scheduleId/edit',
     '/v1/goals/:goalId/tasks',
+    '/v1/schedules/create',
     '/v1/tasks/:taskId/confirm',
     '/v1/runtime-hook',
     '/v1/computer-use/apps/:id/revoke',

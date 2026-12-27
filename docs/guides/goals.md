@@ -61,3 +61,13 @@ Before the assistant marks a goal achieved, it checks for open, in-progress and 
 Open the goal’s **…** menu and choose **Pause tracking** to suspend future follow-ups. A running task may still finish. Choose **End goal** to stop tracking the goal. To review saved updates, open **Progress**. See [your first goal](first-goal.md).
 
 When the assistant marks a goal achieved, the host reopens local files attached to its latest report, including the cover, and compares their contents with the published versions. If a file is missing, has changed or was published without a fingerprint, restore the original or publish a new update. This check does not fetch external links or evaluate the quality of the work.
+
+## Schedule a goal check-in
+
+On desktop, open an active goal and go to **Schedules → New schedule**. Write what the assistant should do, such as “Every Friday, list outstanding decisions for the launch review.” Choose when it should run. Use a single date, a repeating calendar rule, an interval or a custom expression.
+
+Select **Preview run times**. Check the goal name, instructions, time zone and up to three upcoming runs. No schedule has been created yet. Intervals begin when you save, so their previews are estimates.
+
+Select **Create schedule** to confirm. At each run the assistant uses the goal conversation and its available tools. Several missed runs are combined into one catch-up. Open the saved schedule to change its instructions or pause it.
+
+If saving is unconfirmed, use **Retry same request** in the open dialog. If you already closed it, check the goal’s schedules before creating another.

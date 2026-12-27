@@ -143,6 +143,13 @@ export interface GatewayServices {
   updates?: import('@hi-harness/notifications').GoalUpdateService;
   /** Authenticated desktop edits, including source-labelled conversation updates. */
   goalEdits?: Pick<import('@hi-harness/tools').ToolService, 'invoke'>;
+  createGoalSchedule?(
+    context: RequestContext,
+    body: unknown,
+  ): Promise<
+    | import('@hi-harness/contracts').Schedule
+    | { upcoming: string[]; goalTitle: string; goalRevision: number }
+  >;
   editGoalSchedule?(
     context: RequestContext,
     id: string,

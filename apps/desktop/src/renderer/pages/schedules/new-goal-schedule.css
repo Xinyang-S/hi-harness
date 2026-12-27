@@ -1,0 +1,47 @@
+dialog.drawer.content-dialog.new-goal-schedule[open] {
+  width: min(580px, var(--hh-dialog-available-width));
+  height: fit-content;
+}
+.new-goal-schedule > .detail-panel {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  max-height: min(730px, var(--hh-dialog-available-height));
+}
+.new-goal-schedule .calendar-form {
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+  font-size: var(--hh-font-size-base);
+  line-height: 1.55;
+}
+.new-goal-schedule .calendar-body {
+  flex: 0 1 auto;
+}
+.new-goal-schedule .calendar-body p {
+  margin: 8px 0;
+  color: var(--muted);
+}
+.new-goal-schedule .calendar-body ol {
+  margin: 6px 0 16px;
+  padding-left: 22px;
+}
+.new-goal-schedule .schedule-content-review {
+  white-space: pre-wrap;
+  margin: 12px 0;
+  padding: 12px;
+  background: var(--default);
+  border-radius: var(--radius-md);
+}
+.new-goal-schedule p[role='alert'] {
+  color: var(--danger);
+  margin: 10px 0 0;
+}
+.new-goal-schedule .schedule-create-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}

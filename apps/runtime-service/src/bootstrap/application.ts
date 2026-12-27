@@ -22,6 +22,7 @@ import { modelSettingsRoutes } from './conversations/inference-model-catalog.js'
 import { runtimeEnvironmentTool } from './conversations/runtime-environment.js';
 import { currentModelUsageSource, withModelUsageSource } from '@hi-harness/model-usage';
 import { createGoalTaskService } from '@hi-harness/goals';
+import { createGoalScheduleHandler } from './schedules/goal-schedule-create.js';
 import { goalScheduleEditor } from './schedules/goal-schedule-editor.js';
 import { createDesktopGoals } from './goals/desktop-goals.js';
 import { createGoalWorkspace, type GoalMutationHooks } from '@hi-harness/goals';
@@ -3170,6 +3171,11 @@ async function startWithProvider(
                     cursor,
                   ),
               }),
+              createGoalSchedule: createGoalScheduleHandler(
+                storage,
+                conversations,
+                processing.scheduler,
+              ),
               editGoalSchedule: goalScheduleEditor(
                 storage,
                 conversations,

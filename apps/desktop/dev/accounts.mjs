@@ -834,6 +834,7 @@ export function desktopAccounts(
             ) &&
             !receiptRoute &&
             !approvalLookup &&
+            !(request.method === 'POST' && target === '/v1/schedules/create') &&
             !isPagedChatRoute(request.method, target) &&
             !goalActionRoute &&
             !tasksRoute &&

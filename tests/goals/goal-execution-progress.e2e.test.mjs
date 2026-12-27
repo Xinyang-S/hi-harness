@@ -127,6 +127,100 @@ async function goalRuntime(t, respond) {
 }
 
 test(
+  'goal schedule preview is read-only and a confirmed creation survives concurrent requests and restart',
+  { timeout: 30000 },
+  async (t) => {
+    const start = await goalRuntime(t, () => ({ text: 'Ready.' }));
+    const { chat, gateway } = await start();
+    const goal = await chat.followGoal({
+      title: 'Launch',
+      description: 'Prepare release notes',
+      rules: [],
+    });
+    const other = await chat.followGoal({
+      title: 'Separate',
+      description: 'Plan the next cycle',
+      rules: [],
+    });
+    const id = randomUUID();
+    // An annual rule keeps the test clear of near-boundary execution.
+    const month = ((new Date().getUTCMonth() + 3) % 12) + 1;
+    const timing = { rule: { kind: 'cron', expression: 'H 8 1 ' + month + ' *' }, timezone: 'UTC' };
+    const before = await chat.schedules(undefined, goal.goalId);
+    const preview = await chat.previewNewGoalSchedule(goal.goalId, id, timing);
+    assert.equal(preview.goalTitle, goal.title);
+    assert.equal(preview.goalRevision, goal.revision);
+    assert.equal(preview.upcoming.length, 3);
+    assert.equal((await chat.schedules(undefined, goal.goalId)).items.length, before.items.length);
+    const input = { ...timing, instruction: 'Check the sign-off list.' };
+    const create = (client) =>
+      client.createGoalSchedule(goal.goalId, id, preview.goalRevision, input);
+    await assert.rejects(
+      chat.previewNewGoalSchedule(goal.goalId, id, { ...timing, timezone: 'Wrong/Zone' }),
+      { status: 400 },
+    );
+    await assert.rejects(
+      chat.previewNewGoalSchedule(goal.goalId, id, {
+        timezone: 'UTC',
+        rule: { kind: 'once', at: '2020-01-01T00:00:00Z' },
+      }),
+      { status: 400 },
+    );
+    await assert.rejects(chat.previewNewGoalSchedule('missing', id, timing), { status: 404 });
+    for (const extra of [
+      { target: { type: 'goal_session', id: other.goalSessionId } },
+      { sessionPolicy: 'fresh' },
+      { source: { goalId: other.goalId } },
+    ]) {
+      await assert.rejects(
+        gateway.request('POST', '/v1/schedules/create', {
+          goalId: goal.goalId,
+          requestId: id,
+          expectedGoalRevision: preview.goalRevision,
+          create: { ...input, ...extra },
+        }),
+        { status: 400 },
+      );
+    }
+    await assert.rejects(chat.createGoalSchedule(goal.goalId, id, goal.revision + 1, input), {
+      status: 409,
+    });
+    const [first, duplicate] = await Promise.all([create(chat), create(chat)]);
+    assert.equal(first.scheduleId, duplicate.scheduleId);
+    assert.equal(first.nextFireAt, preview.upcoming[0]);
+    assert.deepEqual(first.target, { type: 'goal_session', id: goal.goalSessionId });
+    assert.equal(first.source.goalId, goal.goalId);
+    assert.equal(first.sessionPolicy, 'reuse');
+    assert.equal(first.missedFirePolicy, 'once');
+    assert.ok(
+      !(await chat.schedules(undefined, other.goalId)).items.some(
+        (row) => row.scheduleId === first.scheduleId,
+      ),
+    );
+    await assert.rejects(
+      chat.createGoalSchedule(goal.goalId, id, preview.goalRevision, {
+        ...input,
+        instruction: 'Different task',
+      }),
+      { status: 409 },
+    );
+    const restarted = (await start()).chat;
+    assert.equal((await create(restarted)).scheduleId, first.scheduleId);
+    const saved = await restarted.schedules(undefined, goal.goalId);
+    assert.equal(saved.items.filter((row) => row.instruction === input.instruction).length, 1);
+    await restarted.setGoalState(goal.goalId, 'paused', goal.revision);
+    await assert.rejects(restarted.previewNewGoalSchedule(goal.goalId, randomUUID(), timing), {
+      status: 409,
+    });
+    await assert.rejects(
+      restarted.createGoalSchedule(goal.goalId, randomUUID(), goal.revision, input),
+      { status: 409 },
+    );
+    assert.equal((await create(restarted)).scheduleId, first.scheduleId);
+  },
+);
+
+test(
   'the Goal progress page shows the outstanding task reported by an executed Goal session',
   { timeout: 18000 },
   async (t) => {
