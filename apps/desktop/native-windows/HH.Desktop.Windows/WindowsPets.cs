@@ -37,13 +37,15 @@ internal sealed class WindowsPets : IDisposable
     internal double Scale => preferences.Scale;
     internal bool LabelAutoHide => preferences.LabelAutoHide;
     internal string? Identity => identity;
+    internal string? AgentName { get; private set; }
     internal bool IsMuted => preferences.MutedUntil > DateTimeOffset.UtcNow;
     internal bool PreviewReplies => preferences.PreviewReplies;
     internal void SetPreviewReplies(bool enabled) => Save(preferences with { PreviewReplies = enabled });
     internal PetChat Chat { get; private set; } = new();
-    internal Task<bool> SendChat(string expected) =>
+    internal Task<bool> SendChat(string expected) => SendChat(expected, Chat);
+    internal Task<bool> SendChat(string expected, PetChat composer) =>
         disposed || identity != expected ? Task.FromResult(false) :
-            Chat.Send(scope.Token, (path, token, body) => Request(path, expected, token, body));
+            composer.Send(scope.Token, (path, token, body) => Request(path, expected, token, body));
     internal void InterruptDelivery() => attention?.InterruptDelivery();
     internal async void ToastPreferenceChanged(bool enabled)
     {
@@ -218,7 +220,7 @@ internal sealed class WindowsPets : IDisposable
         scope.Cancel();
         scope.Dispose();
         scope = new();
-        identity = file = null;
+        identity = file = AgentName = null;
         Chat = new();
         catalog = null;
         preferences = new();
@@ -260,6 +262,8 @@ internal sealed class WindowsPets : IDisposable
             }
             file = path;
             var expected = result.GetProperty("revision").GetString() ?? throw new InvalidDataException("missing_revision");
+            var agent = session.GetProperty("agent");
+            AgentName = agent.TryGetProperty("name", out var name) ? name.GetString() : null;
             identity = expected;
             attention = new PetAttention((route, body, ct) => Request(route, expected, ct, body),
                 item => SelectOutput(expected, item), () => !IsMuted && !owner.IsMainForeground && !owner.PetReading,

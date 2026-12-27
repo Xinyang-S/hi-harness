@@ -28,6 +28,12 @@ When hi harness asks what to call you, enter a nickname and click **Next** to tr
 2. You can skip **Permissions and connections** for your first chat. In **Model setup**, select a **Main Chat model** and click **Finish setup**.
 3. In **Main Chat**, ask “What can you help me track?” Once you get a reply, [try tracking a goal](first-goal.md). If you [get no reply](../troubleshooting/no-reply.md), check that the model is available.
 
+### Ask about copied text on Windows
+
+Right-click the hi harness icon in the notification area and choose **Ask about copied text…**. Check the assistant’s name. Choose **Summarize**, **Translate** or **Next steps**, or edit the instruction yourself. Use **Paste** or type in the empty text box. Opening the window does not read the clipboard.
+
+Remove anything private before choosing **Send to Main Chat**. The instruction and passage share a 12,000-character limit. Sending can steer a running task. A confirmed send opens Main Chat and leaves your earlier drafts alone. If the receipt is missing, check Main Chat before retrying. Retrying unchanged text in the same window reuses the original message ID. Discarding the window or switching assistants clears the editor.
+
 ## Android
 
 The APK supports Android 7.0 or later on ARM64, ARMv7, and x86_64 devices.

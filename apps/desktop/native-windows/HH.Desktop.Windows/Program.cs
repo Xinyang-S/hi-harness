@@ -332,6 +332,13 @@ internal sealed class DesktopWindow : Window
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (_, _) => RestoreWindow();
         if (runtime != null) {
+            var copied = new Forms.ToolStripMenuItem();
+            menu.Items.Insert(menu.Items.IndexOf(togglePet), copied);
+            menu.Opening += (_, _) => {
+                copied.Text = PetText("clip.menu");
+                copied.Enabled = Pets?.Identity != null;
+            };
+            copied.Click += (_, _) => OpenTextReview();
             var toast = new Forms.ToolStripMenuItem();
             menu.Items.Insert(menu.Items.IndexOf(quit), toast);
             menu.Opening += (_, _) => {
@@ -417,6 +424,31 @@ internal sealed class DesktopWindow : Window
         placeWindow?.Invoke();
         if (IsLoaded) RestoreWindow();
     }
+    private TextReviewWindow? textReview;
+
+    private void OpenTextReview()
+    {
+        if (closed || exiting || Pets is not { Identity: { } identity } pets) return;
+        if (textReview != null) {
+            textReview.WindowState = WindowState.Normal;
+            textReview.Activate();
+            return;
+        }
+        bool Current() => !closed && !exiting && identity == pets.Identity;
+        var window = new TextReviewWindow(PetText, pets.AgentName, Current,
+            composer => pets.SendChat(identity, composer),
+            () => OpenPetAttention(null, identity)) { Icon = Icon };
+        textReview = window;
+        void CheckIdentity() { if (!Current()) window.Close(); }
+        pets.Changed += CheckIdentity;
+        window.Closed += (_, _) => {
+            pets.Changed -= CheckIdentity;
+            textReview = null;
+        };
+        window.Show();
+        window.Activate();
+    }
+
     internal void OnLaunchContentReady()
     {
         if (closed || !starting || web == null) return;
@@ -808,6 +840,7 @@ internal sealed class DesktopWindow : Window
         trayIcon.Dispose();
         menu.Dispose();
         releaseTimer.Stop();
+        textReview?.Close();
         if (runtime != null) runtime.ScopeChanged -= ClearHiddenDraft;
         hiddenDraft = null;
         notifications?.Dispose();
