@@ -5,8 +5,26 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { isDirectAccessRouteAllowed } from '../../packages/gateway/dist/index.js';
 import { readConfig, startRuntimeService } from '../../apps/runtime-service/dist/index.js';
 import { createChatClient, createGatewayClient } from '../../packages/client-sdk/dist/index.js';
+
+test('Direct permits the mobile call list, source reads and single-record cancellation', () => {
+  const records = '/v1/notifications/voice-call/records';
+  const cancel = records + '/vc_' + 'a'.repeat(32) + '/cancel';
+  for (const path of [
+    records,
+    '/v1/tasks/task-id',
+    '/v1/goals/goal-id',
+    '/v1/chat/conversations/chat-id',
+  ]) {
+    assert.equal(isDirectAccessRouteAllowed('GET', path), true);
+  }
+  assert.equal(isDirectAccessRouteAllowed('POST', cancel), true);
+  assert.equal(isDirectAccessRouteAllowed('GET', cancel), false);
+  assert.equal(isDirectAccessRouteAllowed('POST', cancel + '/other'), false);
+  assert.equal(isDirectAccessRouteAllowed('POST', records + '/bulk-cancel'), false);
+});
 
 test('voice call provider discovery, verification, test call, 503 unknown_outcome, persistence across restart, and account isolation over Gateway', async (t) => {
   const received = [];
@@ -125,4 +143,20 @@ test('voice call provider discovery, verification, test call, 503 unknown_outcom
   assert.equal(persisted.provider?.configuredSecrets.authToken, true);
   assert.ok(!JSON.stringify(persisted).includes(secretToken));
   assert.equal((await aliceAfterRestart.voiceCallRecords()).items.length, 2);
+
+  const beforeCancel = received.length;
+  await aliceAfterRestart.saveVoiceCallSettings({ quietHours: { mode: 'off' } });
+  const sender = createGatewayClient({ baseUrl: service.url, token: accounts[0].token });
+  const pending = await sender.request('POST', '/v1/notifications/voice-call/records', {
+    category: 'urgent_alert',
+    delayMinutes: 60,
+    dedupeKey: 'scheduled-reminder',
+  });
+  assert.equal(pending.state, 'scheduled');
+  const bobAfterRestart = makeChat(accounts[1]);
+  await assert.rejects(bobAfterRestart.cancelVoiceCall(pending.callId), { status: 404 });
+  const active = await aliceAfterRestart.voiceCallRecords({ state: 'active', limit: 10 });
+  assert.equal(active.items.find((item) => item.callId === pending.callId)?.state, 'scheduled');
+  assert.equal((await aliceAfterRestart.cancelVoiceCall(pending.callId)).state, 'cancelled');
+  assert.equal(received.length, beforeCancel);
 });

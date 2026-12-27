@@ -1,3 +1,4 @@
+import { VoiceReminders } from './VoiceReminders';
 import { useDetailBack } from '../../ui/NavigationPage';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -48,11 +49,13 @@ export function NotificationsScreen({
   onOpenDrawer,
   onOpenGoalChat,
   onOpenConversation,
+  onOpenTask,
   onOpenGoalDetails,
 }: {
   onOpenDrawer(): void;
   onOpenGoalChat(goalId: string, title?: string): void;
   onOpenConversation(conversationId: string, title?: string): void;
+  onOpenTask(taskId: string): void;
   onOpenGoalDetails(goalId: string): void;
 }) {
   const { theme } = useTheme();
@@ -61,6 +64,7 @@ export function NotificationsScreen({
   const { session } = useConnection();
   const { client, refreshWorkspaceLists } = useChatCoordinator();
 
+  const [calls, setCalls] = useState(false);
   const [tab, setTab] = useState<'all' | 'unread'>('all');
   const [items, setItems] = useState<AttentionItem[]>([]);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -180,7 +184,19 @@ export function NotificationsScreen({
     setMarkReadError(null);
     void loadNotifications(true);
   };
-  useDetailBack(selected ? closeDetail : null);
+  useDetailBack(calls ? () => setCalls(false) : selected ? closeDetail : null);
+  if (calls)
+    return (
+      <VoiceReminders
+        onBack={() => setCalls(false)}
+        onOpen={(source) => {
+          if (source.kind === 'task') onOpenTask(source.id);
+          else if (source.kind === 'goal') onOpenGoalDetails(source.id);
+          else onOpenConversation(source.id, source.title);
+        }}
+      />
+    );
+
   if (selected) {
     const isGoal = Boolean(selected.goalId);
     const ctaLabel = selected.requiresAction
@@ -279,6 +295,14 @@ export function NotificationsScreen({
   return (
     <Screen edges={['top', 'bottom']}>
       <AppBar
+        right={
+          <Button
+            size="pill-sm"
+            variant="secondary"
+            label={t('calls.short')}
+            onPress={() => setCalls(true)}
+          />
+        }
         title={t('notifications.title')}
         left={
           <IconButton icon="menu" onPress={onOpenDrawer} accessibilityLabel={t('common.menu')} />

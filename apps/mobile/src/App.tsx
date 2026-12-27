@@ -367,6 +367,7 @@ function AuthenticatedWorkspace({
     ) : route.kind === 'notifications' ? (
       <NotificationsScreen
         onOpenDrawer={drawer.open}
+        onOpenTask={(taskId) => push({ kind: 'work', tab: 'tasks', taskId })}
         onOpenGoalChat={goToGoalChat}
         onOpenConversation={goToConversation}
         onOpenGoalDetails={openGoalDetails}

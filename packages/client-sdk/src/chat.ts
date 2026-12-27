@@ -420,7 +420,9 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       if (query?.conversationId) params.set('conversationId', query.conversationId);
       if (query?.limit !== undefined) params.set('limit', String(query.limit));
       if (query?.cursor) params.set('cursor', query.cursor);
-      const suffix = params.size ? `?${params.toString()}` : '';
+      // Expo can serialize URLSearchParams without exposing its size.
+      const search = params.toString();
+      const suffix = search ? '?' + search : '';
       return request<
         import('@hi-harness/contracts').Page<import('@hi-harness/contracts').VoiceCallRecord>
       >(`/v1/notifications/voice-call/records${suffix}`);

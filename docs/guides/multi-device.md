@@ -65,3 +65,11 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 ## Advanced settings
 
 For [public Direct access](../developers/source-dev.md#pair-a-device-with-direct-or-hub), expose only the Direct port. Never forward the management port. If an iPhone reports an untrusted certificate, [check the fingerprint](../developers/source-dev.md#trust-an-automatic-direct-certificate-on-iphone). Stop if it differs or you cannot verify it.
+
+## Check a voice reminder on mobile
+
+In **Notifications → Calls**, choose **Recent** for call history or **Active** for reminders that are still scheduled or being processed. Times use the phone’s local clock. Select a row to check the source. The call status only describes delivery. A missed call may refer to an approval that you already handled elsewhere.
+
+Open the original task, goal or conversation to act on it. Approval status is checked against the matching run and request. When the app cannot verify the request, check the conversation directly. Some records, including test calls, have no source link. Refresh to check for changes.
+
+For a scheduled call, select **Cancel this reminder** and confirm. This leaves the underlying request and future reminders in place. A call that has begun dialing may still arrive. If the result is unclear, refresh before trying again. You need a live Runtime connection to view these records.
