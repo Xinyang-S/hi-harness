@@ -251,6 +251,7 @@ internal sealed class DesktopWindow : Window
     private readonly Forms.ContextMenuStrip menu = new();
     private readonly Forms.ToolStripItem open;
     private readonly Forms.ToolStripItem quit;
+    private readonly MainChatShortcut mainChatShortcut;
     private bool english;
     private bool exiting;
     private bool closed;
@@ -319,6 +320,9 @@ internal sealed class DesktopWindow : Window
         StateChanged += (_, _) => UpdateDeadline();
 
         open = menu.Items.Add("", null, (_, _) => RestoreWindow());
+        mainChatShortcut = new MainChatShortcut(menu, petData, () => {
+            if (!closed && !exiting) QueueLink(new WindowsLink(null, null));
+        }, PetText, message => MessageBox.Show(message, Title, MessageBoxButton.OK, MessageBoxImage.Warning));
         togglePet = menu.Items.Add("", null, (_, _) => SetPetVisibility(!PetVisible));
         quit = menu.Items.Add("", null, (_, _) => Exit(0));
         SetMenuLanguage(runtime?.Language == "en");
@@ -667,6 +671,7 @@ internal sealed class DesktopWindow : Window
             };
             core.Navigate(runtime == null ? entry.AbsoluteUri : new Uri(entry, "index.html").AbsoluteUri);
             tray.Visible = true;
+            if (PresentationSource.FromVisual(this) is HwndSource source) mainChatShortcut.Attach(source);
             UpdateDeadline();
         }
         catch (Exception error)
@@ -715,6 +720,7 @@ internal sealed class DesktopWindow : Window
     private void SetMenuLanguage(bool english)
     {
         this.english = english;
+        mainChatShortcut.Refresh();
         open.Text = english ? "Open hi harness" : "打开 hi harness";
         quit.Text = english ? "Quit hi harness" : "退出 hi harness";
         togglePet.Name = PetVisible ? "tray.hidePet" : "tray.showPet";
@@ -804,6 +810,7 @@ internal sealed class DesktopWindow : Window
     {
         CloseStartupPet();
         closed = true;
+        mainChatShortcut.Dispose();
         tray.Dispose();
         trayIcon.Dispose();
         menu.Dispose();

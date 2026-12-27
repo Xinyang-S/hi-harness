@@ -126,6 +126,12 @@ Open a goal with unread messages. Check that the goal row and the **Conversation
 
 In a side chat, delay the send request and switch to another chat. The pending message should appear only in the original chat when you return. After confirmation, check that the message appears once and the sending indicator clears. Repeat with a failed request and check that the original chat shows the error.
 
+### Open Main Chat from Windows
+
+Right-click the hi harness icon in the Windows notification area. Choose **Open Main Chat** to return to the current assistant, including when the pet is hidden. For keyboard access from another app, choose **Main Chat global shortcut** and select **Ctrl+Shift+Space** or **Ctrl+Shift+H**. The shortcut starts off. It opens the same chat as the tray command and leaves sending to you.
+
+The desktop remembers the choice in the local profile. Choose **Off** to release it. Quitting also releases the shortcut until the next launch. If another app already uses the new combination, the previous shortcut stays active. If the saved shortcut is unavailable after a restart, select it again to retry or choose another one.
+
 ### Desktop pet
 
 On a fresh public install, **Settings → Pets** should list only hi. Import another pet and select it. In the session list, hover over the Main Chat portrait and click it. The portrait stays still while the floating pet and the chat header can animate.

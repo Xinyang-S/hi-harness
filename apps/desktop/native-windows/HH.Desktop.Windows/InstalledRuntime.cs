@@ -156,6 +156,17 @@ internal sealed partial class InstalledRuntime : IDisposable
             "pet.resume" => english ? "Resume notifications" : "恢复提醒",
             "pet.manage" => english ? "Manage pets…" : "管理宠物…",
             "pet.preferenceSaveFailed" => english ? "Could not save the pet preference." : "无法保存桌宠偏好。",
+            "tray.mainChat" => english ? "Open Main Chat" : "打开主聊",
+            "tray.mainShortcut" => english ? "Main Chat global shortcut" : "主聊全局快捷键",
+            "tray.shortcutOff" => english ? "Off" : "关闭",
+            "tray.shortcutUnreadable" => english ? "Choose again" : "请重新选择",
+            "tray.shortcutUnavailable" => english ? "Unavailable, select to retry" : "不可用，请重新选择",
+            "tray.shortcutConflict" => english
+                ? "Windows couldn’t register this shortcut. Try a different combination."
+                : "Windows 无法注册此快捷键，请尝试其他组合。",
+            "tray.shortcutSaveFailed" => english
+                ? "Couldn’t save the shortcut. Your current shortcut setting is unchanged."
+                : "无法保存快捷键，当前设置未更改。",
             "tray.hidePet" => english ? "Hide desktop pet" : "隐藏桌宠",
             "tray.showPet" => english ? "Show desktop pet" : "显示桌宠",
             _ => throw new ArgumentOutOfRangeException(nameof(key))

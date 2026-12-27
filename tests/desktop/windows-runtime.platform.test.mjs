@@ -27,6 +27,34 @@ test('the native development service keeps its scope when its port changes', () 
 const gate = resolve('apps/desktop/dev/windows-worker-gate.mjs');
 
 test(
+  'Windows Main Chat shortcut preserves preferences, navigation and registration ownership',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-chat-shortcut-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    await copyFile('tests/desktop/windows-chat-shortcut.cs', join(dir, 'Program.cs'));
+    await copyFile(
+      'apps/desktop/native-windows/HH.Desktop.Windows/MainChatShortcut.cs',
+      join(dir, 'MainChatShortcut.cs'),
+    );
+    const project = join(dir, 'Check.csproj');
+    await writeFile(
+      project,
+      `<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+      <TargetFramework>net10.0-windows</TargetFramework>
+      <UseWPF>true</UseWPF>
+      <UseWindowsForms>true</UseWindowsForms>
+      <OutputType>Exe</OutputType>
+      <Nullable>enable</Nullable>
+    </PropertyGroup>
+  </Project>`,
+    );
+    execFileSync('dotnet', ['run', '--project', project, '--', dir], { stdio: 'inherit' });
+  },
+);
+
+test(
   'Windows notification sources include installed apps before their first toast',
   {
     skip: process.platform !== 'win32',
