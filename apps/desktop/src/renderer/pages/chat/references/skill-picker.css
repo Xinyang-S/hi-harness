@@ -1,0 +1,26 @@
+.skill-picker-description {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--ink);
+  font-size: var(--hh-font-size-base);
+  line-height: 1.45;
+}
+.skill-picker-description small,
+.skill-picker-description > span {
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+.skill-picker-description > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.skill-picker-preview {
+  max-height: 6em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

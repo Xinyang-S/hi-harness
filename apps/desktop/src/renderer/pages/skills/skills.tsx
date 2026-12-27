@@ -10,6 +10,7 @@ import { client } from '../../host/chat-client.js';
 import { Drawer } from '../../ui/components.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
+import { skillDescription } from './skill-description.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
 
 type SkillFile = { path: string; file: File };
@@ -18,15 +19,6 @@ function sourceLabel(id: string) {
   if (id === 'builtin') return t('settings.skills.builtIn');
   if (id === 'workspace') return t('settings.skills.mine');
   return synced?.id === id ? synced.label : id;
-}
-function skillDescription(skill: SkillSummary) {
-  if (skill.source === 'builtin' && skill.name === 'hh-goal')
-    return t('settings.skills.goalSkillDescription');
-  if (skill.source === 'builtin' && skill.name === 'hh-theme-builder')
-    return t('settings.skills.themeBuilderDescription');
-  if (skill.source === 'builtin' && skill.name === 'hh-troubleshoot')
-    return t('settings.skills.troubleshootSkillDescription');
-  return skill.description;
 }
 const maxSkillBytes = 1024 * 1024;
 

@@ -126,6 +126,12 @@ Open a goal with unread messages. Check that the goal row and the **Conversation
 
 In a side chat, delay the send request and switch to another chat. The pending message should appear only in the original chat when you return. After confirmation, check that the message appears once and the sending indicator clears. Repeat with a failed request and check that the original chat shows the error.
 
+### Try skills in a desktop chat draft
+
+In a chat, choose **Add context → Add skills** or type `@` on its own and choose **Add skills**. Search by name or description, select skills and inspect the wording in selection order. Choose **Insert in draft**. Only the editable request and skill names enter the composer. Review the draft before sending. The assistant decides how to handle your request.
+
+Check with a personal skill and a disabled skill. Only enabled skills from the current assistant's catalog appear, with the effective source shown for a shared name. Disable a selected skill on another client before inserting it and verify the picker asks for a new selection. Cancel and check that other text, attachments and chat references are intact.
+
 ### Desktop pet
 
 On a fresh public install, **Settings → Pets** should list only hi. Import another pet and select it. In the session list, hover over the Main Chat portrait and click it. The portrait stays still while the floating pet and the chat header can animate.

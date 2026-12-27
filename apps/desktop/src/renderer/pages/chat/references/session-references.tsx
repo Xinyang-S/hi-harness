@@ -21,6 +21,8 @@ import type {
 } from '@hi-harness/contracts';
 import { Icon } from '../../../ui/components.js';
 import { ReferencePreview } from './reference-preview.js';
+import { SkillPicker } from './skill-picker.js';
+import { insertSkillRequest } from './skill-choice.js';
 import { SessionReferenceLibrary } from './session-reference-library.js';
 import { client } from '../../../host/chat-client.js';
 import { desktopIdentity } from '../../../host/account-client.js';
@@ -38,7 +40,7 @@ import {
 } from './session-reference-pages.js';
 import './session-references.css';
 
-type Mention = { start: number; end: number; query: string };
+type Mention = { start: number; end: number; query: string; insertedAt?: number };
 type ReferenceRequest = Parameters<typeof client.prepareReference>[0];
 const referenceLimit = 4;
 
@@ -68,6 +70,12 @@ export function useSessionReferences(
   const hasQuery = Boolean(menu?.query.trim());
   const menuElement = useRef<HTMLElement>(null);
   const [library, setLibrary] = useState<{ label: string; position: Mention; draft: string }>();
+  const [skillPicker, setSkillPicker] = useState<{
+    draft: string;
+    start: number;
+    end: number;
+    identity: ReturnType<typeof desktopIdentity>;
+  }>();
   const [pages, setPages] = useState<ReferencePage[]>([]);
   const [pendingSources, setPendingSources] = useState<string[]>([]);
   const groups = referenceGroups(
@@ -112,6 +120,8 @@ export function useSessionReferences(
   currentDraft.current = draft;
   const listId = prefix + 'session-references';
   const fileOption = { id: listId + '-file', key: 'file', kind: 'file' as const };
+  const skillOption = { id: listId + '-skills', key: 'skills', kind: 'skills' as const };
+  const offerSkills = menu?.query === '';
   const groupOptions = groups.map((group, index) => {
     const groupId = listId + '-group-' + index;
     const sessions = group.items.slice(0, referenceMenuLimit).map((item, row) => ({
@@ -133,6 +143,7 @@ export function useSessionReferences(
   });
   const options = [
     ...(canChooseFiles ? [fileOption] : []),
+    ...(canChooseFiles && offerSkills ? [skillOption] : []),
     ...(disabled || preparing
       ? []
       : groupOptions.flatMap(({ sessions, groupAction }) => [
@@ -209,6 +220,7 @@ export function useSessionReferences(
     setPreparing(false);
     setMenu(undefined);
     setLibrary(undefined);
+    setSkillPicker(undefined);
     setPreview(undefined);
     setError('');
     return () => {
@@ -253,11 +265,18 @@ export function useSessionReferences(
       generation.current++;
     };
   }, [menu?.query, sources, menuOpen]);
-  function changed(text: string, caret: number) {
+  function changed(text: string, caret: number, insertedAt?: number) {
     setReferences((existing) => existing.filter((ref) => text.includes(referenceToken(ref.id))));
     const match = /(?:^|\s)@([^@\n]*)$/.exec(text.slice(0, caret));
     setMenu(
-      match ? { start: caret - match[1]!.length - 1, end: caret, query: match[1]! } : undefined,
+      match
+        ? {
+            start: caret - match[1]!.length - 1,
+            end: caret,
+            query: match[1]!,
+            ...(insertedAt !== undefined && { insertedAt }),
+          }
+        : undefined,
     );
   }
   async function prepareReferences(
@@ -316,6 +335,23 @@ export function useSessionReferences(
     requestAnimationFrame(() => input.current?.focus());
   }
   function activate(option: (typeof options)[number]) {
+    if (option.kind === 'skills') {
+      if (!menu || disabled || preparing || !offerSkills) return;
+      // The plus button inserts a temporary mention, including a possible space.
+      // Discard it on open. Keep an explicitly typed @ until the user confirms.
+      const start = menu.insertedAt ?? menu.start;
+      const original =
+        menu.insertedAt === undefined ? draft : draft.slice(0, start) + draft.slice(menu.end);
+      if (original !== draft) setDraft(original);
+      setSkillPicker({
+        draft: original,
+        start,
+        end: menu.insertedAt === undefined ? menu.end : start,
+        identity: desktopIdentity(),
+      });
+      setMenu(undefined);
+      return;
+    }
     if (option.kind === 'settings') {
       setMenu(undefined);
       openHarnessSettings();
@@ -415,6 +451,32 @@ export function useSessionReferences(
   const panel = (
     <>
       <OverlayPresence>
+        {skillPicker && (
+          <SkillPicker
+            disabled={
+              disabled || skillPicker.draft !== draft || skillPicker.identity !== desktopIdentity()
+            }
+            onClose={() => setSkillPicker(undefined)}
+            onInsert={(text) => {
+              if (
+                disabled ||
+                currentDraft.current !== skillPicker.draft ||
+                desktopIdentity() !== skillPicker.identity
+              )
+                return;
+              const next = insertSkillRequest(
+                skillPicker.draft,
+                skillPicker.start,
+                skillPicker.end,
+                text,
+              );
+              replaceDraft(next.draft, next.caret);
+              setSkillPicker(undefined);
+            }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence>
         {library && (
           <SessionReferenceLibrary
             sources={sources}
@@ -512,6 +574,21 @@ export function useSessionReferences(
                   <Icon name="paperclip" />
                   <span>{t('desktop.sessionReferences.upload')}</span>
                 </button>
+                {offerSkills && (
+                  <button
+                    type="button"
+                    role="option"
+                    id={skillOption.id}
+                    aria-selected={activeId === skillOption.id}
+                    aria-haspopup="dialog"
+                    disabled={disabled || preparing}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => activate(skillOption)}
+                  >
+                    <Icon name="wrench" />
+                    <span>{t('desktop.skillPicker.title')}</span>
+                  </button>
+                )}
               </div>
               {showSources && (
                 <div className="chat-reference-list" aria-busy={loading}>
@@ -665,12 +742,16 @@ export function useSessionReferences(
       pendingCaret.current = undefined;
       preparation.current++;
       setPreparing(false);
+      setSkillPicker(undefined);
       setReferences(() => []);
       setMenu(undefined);
       setLibrary(undefined);
       setError('');
     },
-    closePicker: () => setMenu(undefined),
+    closePicker: () => {
+      setMenu(undefined);
+      setSkillPicker(undefined);
+    },
     openPicker: () => {
       if (menu) {
         setMenu(undefined);
@@ -685,7 +766,7 @@ export function useSessionReferences(
       const token = (caret > 0 && !/\s/.test(draft[caret - 1]!) ? ' ' : '') + '@';
       const next = draft.slice(0, caret) + token + draft.slice(caret);
       replaceDraft(next, caret + token.length);
-      changed(next, caret + token.length);
+      changed(next, caret + token.length, caret);
     },
   };
 }
