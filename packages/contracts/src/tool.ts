@@ -62,6 +62,7 @@ export function allowsFreshBackgroundTool(name: string): boolean {
     'goals_publish_progress',
     'ask_user_input',
     'memory_modify',
+    'artifact_review',
     'voice_call_watch_approval',
     'voice_call_schedule_urgent',
     'voice_call_cancel',

@@ -7,6 +7,7 @@ import { testDirectory } from '../support/test-directory.mjs';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createRuntimeConversationService } from '../../packages/conversations/dist/index.js';
 import { compileConversationContext } from '../../packages/context/dist/index.js';
+import { createArtifactReviewTools } from '../../apps/runtime-service/dist/bootstrap/conversations/artifact-review.js';
 import { assembleRuntime } from '../../apps/runtime-service/dist/bootstrap/runtime.js';
 import { createUnifiedOutput } from '../../apps/runtime-service/dist/bootstrap/conversations/unified-output.js';
 import {
@@ -147,7 +148,7 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
   });
   let lose = loseFirstReceipt;
   state.attempts = 0;
-  const tools = createSidechatDispatchToolService({
+  const workers = {
     historySources: (ctx) => chat.historySources(ctx),
     createDraft: chat.createHistoryDraft,
     mainConversation: chat.mainConversation,
@@ -167,7 +168,8 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
       throw new Error('lost receipt');
     },
     pollIntervalMs: 10,
-  });
+  };
+  const tools = createSidechatDispatchToolService(workers);
   t.after(async () => {
     await outputs.close();
     await bundle.close();
@@ -175,6 +177,7 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
   });
   const handoff = (id) => conversations.sidechatHandoff(owner, id);
   return {
+    reviews: (preview) => createArtifactReviewTools(workers, preview),
     state,
     chat,
     conversations,
@@ -455,6 +458,83 @@ test('the assembled runtime tells a dispatched sidechat what is recorded about i
   assert.match(line, /The main chat received the result/);
   assert.match(line, /No report of that result by the main chat is recorded/);
   assert.doesNotMatch(line, /Private main chat text/);
+});
+
+test('two reviewers receive the same snapshot in separate Ask chats and a retry reuses the turn', async (t) => {
+  const f = await fixture(t);
+  const artifactId = randomUUID();
+  const content = 'First line\n\nA claim with “quotes” and a 🐈.\n';
+  let file = { kind: 'markdown', content };
+  const tools = f.reviews(async (context, conversation, id) => {
+    assert.deepEqual(context, owner);
+    assert.equal(conversation, f.mainId);
+    assert.equal(id, artifactId);
+    return file;
+  });
+  const runId = 'human-review';
+  const origin = {
+    runId,
+    conversationId: f.mainId,
+    permission: 'full',
+    trigger: { kind: 'human', messageId: 'original' },
+  };
+  const invoke = async (input, from = origin) =>
+    (
+      await tools.invoke(owner, {
+        name: 'artifact_review',
+        runId,
+        callId: randomUUID(),
+        origin: from,
+        input,
+      })
+    ).output;
+  const base = { action: 'prepare', artifactId, constraints: 'Verify the written claims.' };
+  const plan = await invoke(base);
+  assert.deepEqual(plan.profiles, [{ profileId: 'codex', kind: 'codex' }]);
+  assert.equal(plan.bytes, Buffer.byteLength(content));
+  assert.equal((await f.chat.sidechats(owner)).sessions.length, 0);
+  const assignment = {
+    ...base,
+    action: 'dispatch',
+    profileId: 'codex',
+    candidate: plan.candidate,
+    role: 'Editor',
+    focus: 'Check tone.',
+  };
+  const engineering = { ...assignment, role: 'Engineer', focus: 'Check assumptions.' };
+  const [one, two] = await Promise.all([invoke(assignment), invoke(engineering)]);
+  assert.equal(one.candidate, two.candidate);
+  const a = one.receipt.conversationId;
+  const b = two.receipt.conversationId;
+  assert.notEqual(a, b);
+  for (const [id, role, focus, absent] of [
+    [a, 'Editor', 'Check tone.', 'Check assumptions.'],
+    [b, 'Engineer', 'Check assumptions.', 'Check tone.'],
+  ]) {
+    const handoff = await f.status(id, 'received');
+    assert.ok(handoff.turnId);
+    const snapshot = await f.conversations.snapshot(owner, id);
+    const text = snapshot.messages[0].text;
+    assert.ok(text.includes(role) && text.includes(focus) && text.includes(base.constraints));
+    assert.equal(JSON.parse(text.split('\n\n').at(-1)), content);
+    assert.ok(!text.includes(absent));
+    assert.ok(text.includes(plan.candidate));
+  }
+  assert.equal(one.receipt.permission, 'ask');
+  const again = await invoke(assignment);
+  assert.equal(again.receipt.conversationId, a);
+  assert.equal((await f.conversations.snapshot(owner, a)).turns.length, 1);
+  await assert.rejects(invoke({ ...assignment, constraints: 'New scope' }), { code: 'conflict' });
+  file = { kind: 'markdown', content: content + 'Second version.' };
+  await assert.rejects(invoke(engineering), { code: 'conflict' });
+  assert.equal((await f.chat.sidechats(owner)).sessions.length, 2);
+  const next = await invoke(base);
+  assert.notEqual(next.candidate, one.candidate);
+  const revised = await invoke({ ...engineering, candidate: next.candidate });
+  assert.notEqual(revised.receipt.conversationId, b);
+  await f.status(revised.receipt.conversationId, 'received');
+  assert.equal((await f.chat.sidechats(owner)).sessions.length, 3);
+  await f.idle(f.mainId);
 });
 
 test('an unrelated output in the receiving turn is not a report', async (t) => {

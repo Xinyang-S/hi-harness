@@ -57,11 +57,13 @@ import {
   allowsFreshBackgroundTool,
   goalContactDenial,
 } from '@hi-harness/contracts';
+import { createArtifactReviewTools } from './conversations/artifact-review.js';
 import { createUnifiedOutput } from './conversations/unified-output.js';
 import { createRuntimeVoiceCalls } from './conversations/voice-calls.js';
 import {
   createSidechatDispatchToolService,
   createSidechatResultDelivery,
+  type SidechatDispatchDeps,
   sidechatHandoffReminder,
 } from './conversations/sidechat-dispatch-tools.js';
 import { modelSettingsRoutes } from './conversations/inference-model-catalog.js';
@@ -792,7 +794,7 @@ export async function assembleRuntime(
     ...(integration.onGoalCreated ? { onGoalCreated } : {}),
     ...(integration.onGoalChanged ? { onGoalChanged: integration.onGoalChanged } : {}),
   });
-  const sidechatDispatchTools = createSidechatDispatchToolService({
+  const workers: SidechatDispatchDeps = {
     historySources: (ctx) => bundle.chat.historySources(ctx),
     createDraft: (...args) => bundle.chat.createHistoryDraft(...args),
     mainConversation: (ctx) => bundle.chat.mainConversation(ctx),
@@ -802,11 +804,16 @@ export async function assembleRuntime(
       conversations: () => bundle.conversations,
     }),
     sidechats: (ctx, page) => bundle.chat.sidechats(ctx, page),
-  });
+  };
+  const sidechatDispatchTools = createSidechatDispatchToolService(workers);
+  const artifactReviews = createArtifactReviewTools(workers, (...args) =>
+    bundle.conversations.previewArtifact(...args),
+  );
   const combined = combineToolServices(() => [
     boundTools,
     conversationTools,
     voiceCallTools,
+    artifactReviews,
     artifactTools,
     sidechatDispatchTools,
     createConversationHistoryToolService({

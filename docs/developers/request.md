@@ -61,6 +61,16 @@ Use the Client SDK's `splitChatInlineImages` with the conversation and message I
 
 For an inherited reply in a copied or forked side chat, use the new chat and message IDs. The Runtime resolves the image using the original reply’s workspace and native session. The branch does not duplicate the image file.
 
+## Review one document from different perspectives
+
+Try asking Main Chat to have an editor check the wording of a release plan and an engineer check its assumptions independently. When the plan is a registered text or Markdown artifact in this chat, the Runtime offers `artifact_review` during a user turn.
+
+1. Use the ID from `request_output` in `{"action":"prepare","artifactId":"<artifact UUID>","constraints":"Cite the plan for each finding."}`. The result contains a candidate revision, preview size and up to 30 profile choices. Preparation starts no worker.
+2. Use `{"action":"dispatch","artifactId":"<artifact UUID>","constraints":"Cite the plan for each finding.","candidate":"<revision>","profileId":"<profile>","role":"Editor","focus":"Check the wording."}`. Repeat with a different role and focus for the second review. Keep the shared fields unchanged.
+3. Track each accepted `receipt.conversationId` with `sidechat_list`. The title includes the reviewer role and a short revision. Verify the complete revision in the receipt before combining results. If the document or criteria change, prepare again and choose which reviews to repeat.
+
+Each Ask-mode sidechat gets a separate assignment and the same document text. The tool includes no previous verdicts, transcript or source path. Keep peer conclusions out of the criteria and individual questions. Only authorized previews up to 20 KiB and complete encoded prompts up to 32,000 characters qualify. Repeating an identical assignment within the same user turn reuses its delivery. A later user turn starts a new attempt. Acceptance records a queued assignment. It gives no assurance about the reviewer's conclusion or the current Git checkout.
+
 ## Track a worker dispatched from Main Chat
 
 Main Chat can call `sidechat_dispatch` with a task such as `{"harness":"codex","title":"Check the build","prompt":"Run the release checks."}`. The Runtime saves the title and queues the prompt before returning `conversationId`, `title`, `harness` and `status`. If the requested harness is missing, the first configured sidechat profile handles the task. Compare `requestedHarness` with `harness` to detect that fallback.
