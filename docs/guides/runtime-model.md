@@ -23,6 +23,12 @@ If a managed Codex CLI download is interrupted, restart the Runtime and open **S
 
 In chat, type `@` to browse conversations from a reference source. If the Codex CLI is missing or its reader cannot start, select **Open runtime settings** in the Codex group to check the installation. After correcting the problem, reopen the menu to try again.
 
+## Reference another session on the web
+
+In a [paired browser](multi-device.md#web), choose **Reference session**. Pick an available source and find a session by browsing pages or searching where supported. Selecting a session saves a full snapshot on the paired host. The browser reads that snapshot to prepare an excerpt. The original session stays unchanged.
+
+Check the excerpt and choose **Add to draft**. You can review or remove each reference before sending. Type your question and send up to four references with it. The model receives the source label, title and up to the first 3,000 characters of each session. The review shows when the excerpt is shortened. Select a reference on a sent message to check the saved snapshot again.
+
 ## Add a custom model
 
 For Codex or Pi, open **Settings → Models**. Next to **Custom models**, click **Manage → Add model**. Enter the provider’s base URL, protocol, and exact model identifier. Use the credentials issued for that provider if required. Give the entry a recognizable display name. In the example below the display name is **Release assistant** and the model identifier is **release-assistant**. The example domain is illustrative.

@@ -1,4 +1,5 @@
 import type { Connection } from './browser.js';
+import { referenceMessage, type DraftReference } from './session-reference.js';
 import type {
   AgentView,
   ConversationView,
@@ -145,6 +146,31 @@ export function runtime(connection: Connection, agentId: string) {
   const chat = createChatClient(scoped);
   const ingestion = createIngestionClient(scoped);
   return {
+    references: {
+      sources: chat.referenceSources,
+      list: chat.referenceSessions,
+      prepare: chat.prepareReference,
+      preview: chat.previewReference,
+      send: async (
+        id: string,
+        text: string,
+        clientMessageId: string,
+        attachmentIds: string[],
+        references: readonly DraftReference[],
+      ) => {
+        const message = referenceMessage(text, references);
+        await chat.send(
+          id,
+          message.text,
+          clientMessageId,
+          message.displayText,
+          message.references,
+          undefined,
+          undefined,
+          attachmentIds,
+        );
+      },
+    },
     attachments: attachmentClient(scoped),
     async conversations(): Promise<Conversation[]> {
       return (await chat.conversations()).items

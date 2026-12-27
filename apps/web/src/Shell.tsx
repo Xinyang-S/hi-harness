@@ -22,6 +22,8 @@ import {
   type Permission,
   type Runtime,
 } from './runtime';
+import { ReferencePicker, SentReferences } from './SessionReferences';
+import { draftKey, referenceMessage, type DraftReference } from './session-reference';
 import { DeviceField, StatusPill } from './Connection';
 import { deviceProfile, syncProfile } from './device-info';
 import { AttachmentView, InlineImage } from './AttachmentView';
@@ -469,8 +471,9 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [references, setReferences] = useState<DraftReference[]>([]);
   const picker = useRef<HTMLInputElement>(null);
-  const pending = useRef<{ text: string; key: string } | null>(null);
+  const pending = useRef<{ signature: string; key: string } | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const chat = result.data;
   useEffect(() => {
@@ -490,6 +493,11 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
   }, [chat?.messages.length, chat?.status]);
   if (!chat) return <Feedback {...result} loading />;
   const { steps, approvals } = runDetails(chat);
+  const stale = references.some((ref) => ref.profileId !== chat.profileId);
+  const tooLong = references.length > 0 && referenceMessage(text, references).text.length > 32000;
+  const blocked =
+    references.length > 0 &&
+    (stale || tooLong || !text.trim() || !!result.error || chat.conversationId !== id);
   const running = ['queued', 'starting', 'running', 'awaiting_approval'].includes(chat.status);
   async function act(command: () => Promise<unknown>) {
     if (busy) return;
@@ -505,16 +513,21 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
     }
   }
   function send() {
-    if ((!text.trim() && !files.length) || busy || running || chat?.canSend === false) return;
-    if (pending.current?.text !== text) pending.current = { text, key: crypto.randomUUID() };
+    if (blocked || (!text.trim() && !files.length) || busy || running || chat?.canSend === false)
+      return;
+    const signature = draftKey(
+      text,
+      files.map((f) => f.id),
+      references,
+    );
+    if (pending.current?.signature !== signature)
+      pending.current = { signature, key: crypto.randomUUID() };
     const key = pending.current.key;
     void act(async () => {
-      await api.send(
-        id,
-        text,
-        key,
-        files.map((f) => f.id),
-      );
+      const attachments = files.map((f) => f.id);
+      if (references.length) await api.references.send(id, text, key, attachments, references);
+      else await api.send(id, text, key, attachments);
+      setReferences([]);
       setFiles([]);
       pending.current = null;
       setText('');
@@ -532,6 +545,11 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
             return (
               <MessageBubble
                 key={m.id}
+                references={
+                  m.references?.length && !result.error && chat.conversationId === id ? (
+                    <SentReferences refs={m.references} api={api.references} />
+                  ) : undefined
+                }
                 role={m.role}
                 text={media.text}
                 inlineImages={
@@ -598,6 +616,30 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
             {file.name} <Icon name="close" size={16} />
           </button>
         ))}
+        <ReferencePicker
+          key={chat.profileId}
+          profileId={chat.profileId}
+          api={api.references}
+          refs={references}
+          update={setReferences}
+          busy={busy}
+          unavailable={!!result.error || chat.conversationId !== id || stale}
+        />
+        {stale ? (
+          <p role="alert">
+            {t(
+              '运行配置已更改。请移除引用后重新选择。',
+              'The runtime profile changed. Remove the references and choose again.',
+            )}
+          </p>
+        ) : tooLong ? (
+          <p role="alert">
+            {t(
+              '消息和引用合计超长。请缩短消息或移除引用。',
+              'Message and references exceed the input limit. Shorten the message or remove a reference.',
+            )}
+          </p>
+        ) : null}
         <div className="editor">
           <textarea
             value={text}
@@ -679,7 +721,9 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
               className="primary send"
               aria-label={t('发送', 'Send')}
               title={t('发送', 'Send')}
-              disabled={busy || (!text.trim() && !files.length) || chat.canSend === false}
+              disabled={
+                blocked || busy || (!text.trim() && !files.length) || chat.canSend === false
+              }
               onClick={send}
             >
               <Icon name="send" size={17} />

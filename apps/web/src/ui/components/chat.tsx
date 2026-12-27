@@ -20,6 +20,7 @@ export interface MessageBubbleProps {
   inlineImages?: InlineImageSource | undefined;
   attachments?: ReactNode;
   quote?: string;
+  references?: ReactNode;
   timestamp?: string | undefined;
   actions?: readonly IconButtonProps[];
   author?: string;
@@ -29,6 +30,7 @@ export function MessageBubble({
   text,
   inlineImages,
   quote,
+  references,
   attachments,
   timestamp,
   actions,
@@ -86,6 +88,7 @@ export function MessageBubble({
             <MarkdownView source={text} inlineImages={inlineImages} />
           ))}
         {attachments}
+        {references}
       </View>
       {(actions || (user && timestamp)) && (
         <Row style={{ alignSelf: user ? 'flex-end' : 'flex-start', gap: 4 }}>
