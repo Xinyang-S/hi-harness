@@ -36,11 +36,14 @@ internal sealed partial class WindowsNotificationPicker : Window
     }
 
     private readonly Dictionary<App, CheckBox> checks = new();
+    private readonly Dictionary<App, Button> filterButtons = new();
+    private readonly Dictionary<App, NotificationFilter?> filters = new();
+    private App? editing;
     private readonly Func<string, string> text;
     private readonly bool allowed;
 
     private WindowsNotificationPicker(Window owner, Func<string, string> text, WindowsNotificationAppCatalog catalog,
-        IReadOnlySet<string> selected, bool allowed, bool dark)
+        IReadOnlyDictionary<string, WindowsNotificationSource> sources, bool allowed, bool dark)
     {
         this.text = text;
         this.allowed = allowed;
@@ -64,6 +67,29 @@ internal sealed partial class WindowsNotificationPicker : Window
         Selected.Content = text("notifications.selected");
         Cancel.Content = text("notifications.cancel");
 
+        TitleOnly.Content = text("notifications.titleOnly");
+        TitleHint.Text = text("notifications.titleHint");
+        IncludeLabel.Text = text("notifications.include");
+        ExcludeLabel.Text = text("notifications.exclude");
+        FilterHint.Text = text("notifications.filterHint");
+        FilterNote.Text = text("notifications.filterNote");
+        SampleLabel.Text = text("notifications.sample");
+        Reset.Content = text("notifications.resetFilter");
+        Back.Content = text("notifications.cancel");
+        Apply.Content = text("notifications.applyFilter");
+        TitleOnly.Checked += PreviewFilter;
+        TitleOnly.Unchecked += PreviewFilter;
+        Include.TextChanged += PreviewFilter;
+        Exclude.TextChanged += PreviewFilter;
+        Sample.TextChanged += PreviewFilter;
+        PreviewKeyDown += (_, args) =>
+        {
+            if (editing == null || args.Key != Key.Escape) return;
+            args.Handled = true;
+            CloseFilter();
+        };
+
+        var selected = sources.Keys.ToHashSet();
         var apps = catalog.Ordered(selected).ToArray();
         var names = apps.ToLookup(app => app.Name, StringComparer.CurrentCultureIgnoreCase);
         foreach (var app in apps)
@@ -73,7 +99,16 @@ internal sealed partial class WindowsNotificationPicker : Window
                 ToolTip = app.Id, IsChecked = selected.Contains(app.Id) };
             AutomationProperties.SetName(check, label);
             checks.Add(app, check);
-            Rows.Children.Add(check);
+            filters[app] = sources.GetValueOrDefault(app.Id)?.Filter;
+            var filter = new Button { TabIndex = 3, Padding = new Thickness(10, 0, 10, 0), FontSize = 13 };
+            AutomationProperties.SetName(filter, string.Format(text("notifications.editFilter"), label));
+            filter.Click += (_, _) => EditFilter(app, label);
+            filterButtons.Add(app, filter);
+            var row = new DockPanel();
+            DockPanel.SetDock(filter, Dock.Right);
+            row.Children.Add(filter);
+            row.Children.Add(check);
+            Rows.Children.Add(row);
         }
         // Filtering only changes visibility. Saving always reads the entire selection.
         Rows.AddHandler(CheckBox.CheckedEvent, new RoutedEventHandler(SelectionChanged));
@@ -125,7 +160,10 @@ internal sealed partial class WindowsNotificationPicker : Window
             var chosen = check.IsChecked == true;
             if (chosen) count++;
             var visible = (!onlySelected || chosen) && app.Matches(query);
-            check.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            ((DockPanel)check.Parent).Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            var filter = filterButtons[app];
+            filter.Visibility = chosen ? Visibility.Visible : Visibility.Collapsed;
+            filter.Content = text(filters[app] == null ? "notifications.filter" : "notifications.filtered");
             any |= visible;
         }
         Placeholder.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -137,6 +175,79 @@ internal sealed partial class WindowsNotificationPicker : Window
         Save.Content = text(!allowed && count > 0 ? "notifications.allow" : "notifications.saveSources");
     }
 
+    private void EditFilter(App app, string label)
+    {
+        editing = app;
+        var filter = filters[app];
+        FilterHeading.Text = string.Format(text("notifications.filterHeading"), label);
+        FilterHeading.ToolTip = app.Id;
+        TitleOnly.IsChecked = filter?.TitleOnly == true;
+        Include.Text = filter?.Include ?? "";
+        Exclude.Text = filter?.Exclude ?? "";
+        Sample.Clear();
+        SourceView.Visibility = Visibility.Collapsed;
+        Save.IsDefault = false;
+        Cancel.IsCancel = false;
+        FilterView.Visibility = Visibility.Visible;
+        Apply.IsDefault = true;
+        UpdateSample();
+        FilterScroll.ScrollToTop();
+        TitleOnly.Focus();
+    }
+
+    private bool ReadFilter(out NotificationFilter? rule) =>
+        NotificationFilter.TryBuild(TitleOnly.IsChecked == true, Include.Text, Exclude.Text, out rule);
+
+    private void PreviewFilter(object sender, RoutedEventArgs args) => UpdateSample();
+
+    private void UpdateSample()
+    {
+        Apply.IsEnabled = ReadFilter(out var filter);
+        Apply.Opacity = Apply.IsEnabled ? 1 : 0.55;
+        if (!Apply.IsEnabled) Outcome.Text = text("notifications.invalidFilter");
+        else if (string.IsNullOrWhiteSpace(Sample.Text)) Outcome.Text = "";
+        else
+        {
+            var sample = Sample.Text.ReplaceLineEndings("\n").Split('\n', 2);
+            var result = new WindowsNotificationSource("", default, filter).Project(sample[0],
+                () => sample.Length == 1 ? "" : sample[1]);
+            Outcome.Text = text(result == null ? "notifications.skip" :
+                filter?.TitleOnly == true ? "notifications.shareTitle" : "notifications.shareAll");
+        }
+    }
+
+    private void ApplyFilter(object sender, RoutedEventArgs args)
+    {
+        if (editing == null || !ReadFilter(out var filter)) return;
+        filters[editing] = filter;
+        CloseFilter();
+    }
+
+    private void ResetFilter(object sender, RoutedEventArgs args)
+    {
+        TitleOnly.IsChecked = false;
+        Include.Clear();
+        Exclude.Clear();
+        TitleOnly.Focus();
+    }
+
+    private void CancelFilter(object sender, RoutedEventArgs args) => CloseFilter();
+
+    private void CloseFilter()
+    {
+        if (editing == null) return;
+        var button = filterButtons[editing];
+        editing = null;
+        Sample.Clear();
+        FilterView.Visibility = Visibility.Collapsed;
+        Apply.IsDefault = false;
+        SourceView.Visibility = Visibility.Visible;
+        Save.IsDefault = true;
+        Cancel.IsCancel = true;
+        Refresh();
+        button.Focus();
+    }
+
     private void DragHeader(object sender, MouseButtonEventArgs args) => DragMove();
     private void DismissClick(object sender, RoutedEventArgs args) => DialogResult = false;
     private void SaveClick(object sender, RoutedEventArgs args) => DialogResult = true;
@@ -146,10 +257,11 @@ internal sealed partial class WindowsNotificationPicker : Window
         Search.Focus();
     }
 
-    internal static App[]? Choose(Window owner, Func<string, string> text, WindowsNotificationAppCatalog catalog,
-        IReadOnlySet<string> selected, bool allowed, bool dark, CancellationToken token)
+    internal static NotificationSelection[]? Choose(Window owner, Func<string, string> text,
+        WindowsNotificationAppCatalog catalog, IReadOnlyDictionary<string, WindowsNotificationSource> sources,
+        bool allowed, bool dark, CancellationToken token)
     {
-        var dialog = new WindowsNotificationPicker(owner, text, catalog, selected, allowed, dark);
+        var dialog = new WindowsNotificationPicker(owner, text, catalog, sources, allowed, dark);
         using var cancel = token.Register(() => dialog.Dispatcher.BeginInvoke(() => { if (dialog.IsVisible) dialog.Close(); }));
         using var iconsLifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         dialog.Loaded += (_, _) =>
@@ -160,7 +272,8 @@ internal sealed partial class WindowsNotificationPicker : Window
         try
         {
             if (dialog.ShowDialog() != true) return null;
-            return dialog.checks.Where(entry => entry.Value.IsChecked == true).Select(entry => entry.Key).ToArray();
+            return dialog.checks.Where(entry => entry.Value.IsChecked == true)
+                .Select(pair => new NotificationSelection(pair.Key.Id, pair.Key.Name, dialog.filters[pair.Key])).ToArray();
         }
         finally { iconsLifetime.Cancel(); }
     }

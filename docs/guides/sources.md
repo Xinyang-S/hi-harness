@@ -28,6 +28,16 @@ To use Gemini, select **Use a dedicated model** under **Event handling** in Sett
 
 Remove a single document to narrow collection. Disconnect the connector to stop collection for this assistant. To remove the account authorization as well, use the separate revoke action. Other assistants sharing that authorization may need to reconnect.
 
+## Filter Windows notifications before sharing
+
+In **Settings → Connections**, open **Windows notifications** and choose **Choose apps** or **Manage apps**. Select an app, then choose **Filter** beside it.
+
+- Choose **Share only the title** to leave out later text fields. Some apps put a full message in the first field. With this option only the first field is checked for phrases.
+- Add one phrase per line. For example, require `release` or `deployment` on separate lines and skip `draft`. A skip match wins. An empty required list allows any notification that passes the skip rules. Matching uses literal text and ignores case.
+- Type a sample title and optional body on separate lines in **Local test**. It stays in the editor. Choose **Apply**, then save the app list. To remove a filter, choose **Reset**, apply it and save again.
+
+Until you save, existing rules continue to run. A changed filter starts with new notifications and drops unsent previews for that app. Earlier events stay in the assistant. Rules are local to this Windows installation and assistant.
+
 ## Find information and follow up in Feishu
 
 After connecting, ask your assistant to find the project chat, check the latest release date and read a linked document. You can give it a Docx or Wiki document link without following the document first.

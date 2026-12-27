@@ -153,7 +153,7 @@
                 <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.16"/>
             </Border.Effect>
         </Border>
-        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
+        <Border x:Name="SourceView" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
                 BorderThickness="1" CornerRadius="22" Padding="22,17,22,18">
             <Grid>
                 <Grid.RowDefinitions>
@@ -233,6 +233,64 @@
                                    FontSize="13" AutomationProperties.LiveSetting="Polite"/>
                     </DockPanel>
                 </Border>
+            </Grid>
+        </Border>
+        <Border x:Name="FilterView" Visibility="Collapsed" Background="{DynamicResource Surface}"
+                BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="22" Padding="22,17,22,18">
+            <Grid>
+                <Grid.Resources>
+                    <Style TargetType="TextBox">
+                        <Setter Property="BorderThickness" Value="1"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+                        <Setter Property="Padding" Value="8,5"/>
+                        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                        <Setter Property="Background" Value="{DynamicResource Field}"/>
+                        <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
+                        <Setter Property="AcceptsReturn" Value="True"/>
+                        <Setter Property="TextWrapping" Value="Wrap"/>
+                        <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+                        <Setter Property="Height" Value="54"/>
+                        <Setter Property="Margin" Value="0,4,0,8"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource Focus}"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Resources>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="FilterHeading" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           Margin="0,0,0,10" MouseLeftButtonDown="DragHeader" Background="Transparent"/>
+                <ScrollViewer Grid.Row="1" x:Name="FilterScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel Margin="0,0,10,5">
+                        <CheckBox x:Name="TitleOnly" Style="{x:Null}" Foreground="{DynamicResource Ink}"
+                                  VerticalContentAlignment="Center" FontWeight="SemiBold" Padding="6,0"/>
+                        <TextBlock x:Name="TitleHint" TextWrapping="Wrap" Foreground="{DynamicResource Secondary}"
+                                   Margin="0,5,0,10" FontSize="13"/>
+                        <TextBlock x:Name="IncludeLabel"/>
+                        <TextBox x:Name="Include" AutomationProperties.LabeledBy="{Binding ElementName=IncludeLabel}"/>
+                        <TextBlock x:Name="ExcludeLabel"/>
+                        <TextBox x:Name="Exclude" AutomationProperties.LabeledBy="{Binding ElementName=ExcludeLabel}"/>
+                        <TextBlock x:Name="FilterHint" Foreground="{DynamicResource Secondary}" FontSize="13"
+                                   TextWrapping="Wrap" Margin="0,0,0,9"/>
+                        <TextBlock x:Name="SampleLabel" FontWeight="SemiBold"/>
+                        <TextBox x:Name="Sample" AutomationProperties.LabeledBy="{Binding ElementName=SampleLabel}"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="2">
+                    <TextBlock x:Name="Outcome" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="FilterNote" TextWrapping="Wrap" Foreground="{DynamicResource Secondary}"
+                               Margin="0,4,0,10" FontSize="13"/>
+                    <DockPanel>
+                        <Button x:Name="Apply" DockPanel.Dock="Right" Click="ApplyFilter" Foreground="{DynamicResource OnInk}"/>
+                        <Button x:Name="Back" DockPanel.Dock="Right" Click="CancelFilter" Margin="0,0,8,0"/>
+                        <Button x:Name="Reset" HorizontalAlignment="Left" Click="ResetFilter"/>
+                    </DockPanel>
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

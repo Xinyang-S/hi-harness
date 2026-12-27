@@ -103,6 +103,29 @@ internal sealed partial class InstalledRuntime : IDisposable
             "notifications.noneSelected" => english ? "No apps selected yet." : "还没有选择应用。",
             "notifications.noMatches" => english ? "No matching apps." : "没有匹配的应用。",
             "notifications.noApps" => english ? "No apps found. Reopen this list after installing an app." : "未找到应用。安装应用后，请重新打开列表。",
+            "notifications.filter" => english ? "Filter" : "筛选",
+            "notifications.filtered" => english ? "Filtered" : "已筛选",
+            "notifications.editFilter" => english ? "Edit filters for {0}" : "编辑 {0} 的筛选规则",
+            "notifications.filterHeading" => english ? "Filter · {0}" : "筛选 · {0}",
+            "notifications.titleOnly" => english ? "Share only the title" : "只分享标题",
+            "notifications.titleHint" => english
+                ? "This checks only the first text field. Some apps put the entire message there."
+                : "标题取通知的第一个文本字段，有些应用会把完整消息放在这里。开启后只筛选该字段。",
+            "notifications.include" => english ? "Require any phrase (optional)" : "至少包含一个词组（选填）",
+            "notifications.exclude" => english ? "Skip if any phrase matches (optional)" : "包含任一词组时跳过（选填）",
+            "notifications.filterHint" => english
+                ? "One per line, up to 8 per box and 80 characters each. Ignore case. Skip rules win."
+                : "每行一个词组，每栏最多 8 个，每个最多 80 个字符。不区分大小写，跳过规则优先。",
+            "notifications.sample" => english ? "Local test · title first, then body below" : "本地测试 · 首行填标题，换行填正文",
+            "notifications.invalidFilter" => english ? "Check the number and length of the phrases." : "请检查词组数量和长度。",
+            "notifications.skip" => english ? "This sample would be skipped." : "这条示例会被跳过。",
+            "notifications.shareTitle" => english ? "Only the title would be shared." : "只会分享示例标题。",
+            "notifications.shareAll" => english ? "The title and body would be shared." : "会分享示例标题和正文。",
+            "notifications.filterNote" => english
+                ? "Apply, then save the list. Changed filters discard unsent previews for this app."
+                : "点击应用后还需保存应用列表。更改规则会丢弃该应用尚未发送的预览，仅采集之后的新通知。",
+            "notifications.resetFilter" => english ? "Reset" : "重置",
+            "notifications.applyFilter" => english ? "Apply" : "应用",
             "notifications.unavailable" => english ? "Some apps could not be listed. Reopen to try again." : "部分应用加载失败，请重新打开列表重试。",
             "notifications.cancel" => english ? "Cancel" : "取消",
             "notifications.allow" => english ? "Save and request access" : "保存并申请权限",

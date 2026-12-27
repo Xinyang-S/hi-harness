@@ -39,6 +39,10 @@ test(
       'apps/desktop/native-windows/HH.Desktop.Windows/WindowsNotificationAppCatalog.cs',
       join(dir, 'WindowsNotificationAppCatalog.cs'),
     );
+    await copyFile(
+      'apps/desktop/native-windows/HH.Desktop.Windows/WindowsNotificationLedger.cs',
+      join(dir, 'WindowsNotificationLedger.cs'),
+    );
     const project = join(dir, 'Check.csproj');
     await writeFile(
       project,

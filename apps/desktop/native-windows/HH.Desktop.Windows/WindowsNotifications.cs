@@ -12,6 +12,7 @@ using System.Windows.Threading;
 using Windows.ApplicationModel;
 using Windows.UI.Notifications;
 using Windows.UI.Notifications.Management;
+using Ledger = HH.Desktop.Windows.WindowsNotificationLedger;
 
 namespace HH.Desktop.Windows;
 
@@ -19,9 +20,6 @@ namespace HH.Desktop.Windows;
 // deliver through the private pipe, which checks its revision again at the gateway.
 internal sealed class WindowsNotifications : IDisposable
 {
-    private sealed record Source(string Name, DateTimeOffset Since);
-    private sealed record Preview(string id, string appId, string appName, string timestamp, string title, string subtitle, string text);
-    private sealed record Ledger(Dictionary<string, Source> Apps, Dictionary<string, Preview> Pending, HashSet<string> Seen);
     private readonly InstalledRuntime runtime;
     private readonly Dispatcher dispatcher;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -259,8 +257,9 @@ internal sealed class WindowsNotifications : IDisposable
                     item.CreationTime < since || item.CreationTime < source.Since) continue;
                 var lines = item.Notification.Visual.GetBinding(KnownNotificationBindings.ToastGeneric)?.GetTextElements();
                 if (lines == null || lines.Count == 0) continue;
-                string title = Limit(lines[0].Text, 4096);
-                string body = Limit(string.Join("\n", lines.Skip(1).Select(l => l.Text)), 8192);
+                var content = source.Project(lines[0].Text, () => string.Join("\n", lines.Skip(1).Select(l => l.Text)));
+                if (content == null) continue;
+                var (title, body) = content.Value;
                 var date = item.CreationTime.UtcDateTime.ToString("O");
                 var id = Hash(new object[] { device, app, item.Id, date, title, body });
                 visible.Add(id);
@@ -289,7 +288,6 @@ internal sealed class WindowsNotifications : IDisposable
     }
     private static bool IsSelf(string app) => string.IsNullOrEmpty(app) ||
         app.StartsWith(Package.Current.Id.FamilyName + "!", StringComparison.OrdinalIgnoreCase);
-    private static string Limit(string? text, int max) => text == null ? "" : text[..Math.Min(text.Length, max)];
 
     private async Task RequireConnection(string expected, CancellationToken token)
     {
@@ -345,22 +343,19 @@ internal sealed class WindowsNotifications : IDisposable
             token.ThrowIfCancellationRequested();
             foreach (var (id, source) in ledger.Apps) apps.Add(id, source.Name);
             var selection = WindowsNotificationPicker.Choose(owner, runtime.Text, apps,
-                ledger.Apps.Keys.ToHashSet(), allowed, dark, token);
+                ledger.Apps, allowed, dark, token);
             if (selection == null) return;
             token.ThrowIfCancellationRequested();
 
             var access = Listener.GetAccessStatus();
             if (selection.Length > 0 && !allowed && access != UserNotificationListenerAccessStatus.Allowed)
                 access = await Listener.RequestAccessAsync();
-            var now = DateTimeOffset.UtcNow;
             await serial.WaitAsync(token);
             try
             {
                 await RequireConnection(expected, token);
-                var sources = selection.ToDictionary(app => app.Id, app => new Source(app.Name,
-                    ledger.Apps.TryGetValue(app.Id, out var previous) ? previous.Since : now));
-                var pending = ledger.Pending.Where(p => sources.ContainsKey(p.Value.appId)).ToDictionary();
-                Save(ledger with { Apps = sources, Pending = pending });
+                var now = DateTimeOffset.UtcNow;
+                Save(ledger.Configure(selection, now));
                 // A toast arriving between Save and the next catalog refresh belongs to this interval.
                 if (access == UserNotificationListenerAccessStatus.Allowed && !connected)
                 {
