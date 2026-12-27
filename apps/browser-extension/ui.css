@@ -808,6 +808,52 @@ button:disabled:not(.send-action) {
 #link .quiet:first-of-type {
   margin-inline-start: -8px;
 }
+#actionFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+  gap: 8px;
+  border-bottom: 0.5px solid var(--line);
+  padding: 3px;
+}
+#actionFilters input,
+#actionFilters select {
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 0.5px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  font-size: var(--control-type);
+}
+#actionFilters input {
+  grid-column: 1 / -1;
+  background: var(--soft);
+}
+.action-count-row {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  font-size: var(--caption-type);
+  color: var(--muted);
+}
+#resetActions {
+  flex: none;
+}
+#actionProblem {
+  color: var(--muted);
+  margin-bottom: 0;
+}
+.action-snippet {
+  grid-column: 1 / -1;
+  font-size: var(--caption-type);
+  color: var(--ink);
+}
+#actionRows details[open] .action-snippet {
+  display: none;
+}
 #actionRows details {
   padding-block: 8px;
   border-bottom: 0.5px solid var(--line);

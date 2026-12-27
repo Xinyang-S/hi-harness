@@ -172,7 +172,35 @@
     </main>
     <section id="actionsView" hidden>
       <h1 data-i18n="actionHistory"></h1>
+      <div id="actionFilters" role="search">
+        <input
+          id="actionQuery"
+          type="search"
+          data-label="searchActions"
+          data-placeholder="searchActions"
+          autocomplete="off"
+          spellcheck="false"
+          aria-controls="actionRows"
+        />
+        <select id="actionCommand" data-label="actionAllCommands" aria-controls="actionRows">
+          <option value="" data-i18n="actionAllCommands"></option>
+        </select>
+        <select id="actionSite" data-label="actionAllSites" aria-controls="actionRows">
+          <option value="" data-i18n="actionAllSites"></option>
+        </select>
+        <div class="action-count-row">
+          <span id="actionCount" role="status"></span>
+          <button
+            type="button"
+            class="quiet"
+            id="resetActions"
+            data-i18n="resetActions"
+            hidden
+          ></button>
+        </div>
+      </div>
       <div id="actionRows"></div>
+      <p id="actionProblem" role="alert" hidden></p>
       <button class="quiet" id="moreActions" data-i18n="moreActions" hidden></button>
     </section>
     <section id="settingsView" hidden>

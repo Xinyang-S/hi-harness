@@ -308,6 +308,30 @@
   "actionHistory": {
     "message": "Action history"
   },
+  "searchActions": {
+    "message": "Search passages, notes and sites"
+  },
+  "actionAllCommands": {
+    "message": "All commands"
+  },
+  "actionAllSites": {
+    "message": "All sites"
+  },
+  "actionLocal": {
+    "message": "Local files"
+  },
+  "actionNoSite": {
+    "message": "No site"
+  },
+  "resetActions": {
+    "message": "Clear filters"
+  },
+  "actionMatches": {
+    "message": "Showing {shown} of {total} loaded"
+  },
+  "actionMatchesEarlier": {
+    "message": "Showing {shown} of {total} loaded · Earlier actions available"
+  },
   "moreActions": {
     "message": "Earlier actions"
   },

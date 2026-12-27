@@ -308,6 +308,30 @@
   "actionHistory": {
     "message": "操作历史"
   },
+  "searchActions": {
+    "message": "搜索摘录、备注和网站"
+  },
+  "actionAllCommands": {
+    "message": "全部命令"
+  },
+  "actionAllSites": {
+    "message": "全部网站"
+  },
+  "actionLocal": {
+    "message": "本地文件"
+  },
+  "actionNoSite": {
+    "message": "无网站"
+  },
+  "resetActions": {
+    "message": "清除筛选"
+  },
+  "actionMatches": {
+    "message": "显示 {shown} 条，已加载 {total} 条"
+  },
+  "actionMatchesEarlier": {
+    "message": "显示 {shown} 条，已加载 {total} 条 · 还有更早的操作"
+  },
   "moreActions": {
     "message": "更早的操作"
   },

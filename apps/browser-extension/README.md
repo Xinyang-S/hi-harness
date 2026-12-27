@@ -23,6 +23,8 @@ Start with `/`, `\` or `@` in either composer. **Task for Agent** (`td`, `db`), 
 
 Expand the quote on a sent message to read the original passage and open the source. **Settings → Action history** shows submitted actions, newest first, including the page, selection, time, command and note. The paired local Runtime keeps this history across browser restarts.
 
+Search the loaded actions by passage, note, page title, heading or site name. Combine the command and site filters to narrow the list. Choose **Earlier actions** to search another page with the same filters. Open a match to read the original text or follow its source. Searches run in the panel and clear when you leave this view or switch instances.
+
 Both clients display the question you typed. The status under your message follows its turn from sending through execution. Emoji rotate while the agent works and stay still when reduced motion is enabled. Requests for approval or an answer point to the desktop app. The indicator clears on success, including after intermediate replies. Agent replies support Markdown. Viewing a reply in a foreground side panel marks its matching result as read on the Mac.
 
 A translucent frosted edge pulses around the submitted passage while the text stays sharp. Select the small rotating dot to see the status or stop its turn. The menu identifies shared turns before stopping them. Waiting and reduced-motion modes keep a static control. Marks clear when the corresponding turn ends, even with the sidebar closed.

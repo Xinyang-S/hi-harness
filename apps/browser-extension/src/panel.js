@@ -19,6 +19,7 @@ import { renderMarkdown } from './markdown.js';
 import { renderTaskReceipt } from './task-receipt.js';
 import { commandMenu, commandDestination, commandPayload, mainCommand } from './commands.js';
 import { modelPicker } from './model-picker.js';
+import { actionSearch } from './action-search.js';
 let settingsOpen = false,
   pairWaiting = false;
 let showingActions = false,
@@ -60,6 +61,7 @@ let scanTimer,
   draft,
   writing = Promise.resolve();
 const t = (k) => translate(prefs?.lang, k);
+const actionFilters = actionSearch($, t);
 function status(text, connectionLink = false) {
   const box = $('status');
   box.textContent = text || '';
@@ -152,6 +154,11 @@ async function updateTab() {
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.binding) {
+    // Drop the old instance's history before refreshing drafts or preferences.
+    showingActions = false;
+    historyRevision++;
+    actionFilters.clear();
+    $('actionsView').hidden = $('actionHistory').hidden = true;
     if (!changes.binding.newValue) {
       pairAttempt = null;
       pairWaiting = false;
@@ -996,13 +1003,14 @@ async function refresh() {
   if (owner !== previousOwner) {
     showingActions = false;
     historyRevision++;
-    $('actionRows').replaceChildren();
+    actionFilters.clear();
   }
   if (openConnection) {
     closeSessions();
     picker.close();
     showingActions = false;
     historyRevision++;
+    actionFilters.clear();
     settingsOpen = !!owner;
   }
   showControls();
@@ -1385,6 +1393,7 @@ async function settings(open) {
   picker.close();
   showingActions = false;
   historyRevision++;
+  actionFilters.clear();
   settingsOpen = open;
   showControls();
   if (open) {
@@ -1466,12 +1475,20 @@ async function showHistory(more = false) {
   $('thread').hidden = $('conversation').hidden = $('pairing').hidden = true;
   if (!more) {
     actionCursor = undefined;
-    $('actionRows').replaceChildren();
+    actionFilters.clear();
+    $('actionsView').scrollTop = 0;
   }
-  $('moreActions').hidden = true;
+  actionFilters.loading();
   showControls();
-  const page = await call('actions', { owner: bound, cursor: actionCursor });
-  if (!showingActions || token !== historyRevision || owner !== bound) return;
+  const current = () => showingActions && token === historyRevision && owner === bound;
+  let page;
+  try {
+    page = await call('actions', { owner: bound, cursor: actionCursor });
+  } catch (error) {
+    if (current()) actionFilters.failed(errorText(prefs.lang, error.message));
+    return;
+  }
+  if (!current()) return;
   for (const item of page.items) {
     const row = document.createElement('details'),
       label = document.createElement('summary'),
@@ -1523,7 +1540,9 @@ async function showHistory(more = false) {
       mainButton.onclick = async () => {
         try {
           await switchTo(main);
+          if (owner !== bound || !row.isConnected) return;
           await settings(false);
+          if (owner !== bound || dest.kind !== 'main') return;
           if (!draft.pending) {
             draft.taskReference = {
               id: item.id,
@@ -1552,11 +1571,11 @@ async function showHistory(more = false) {
       row.ontoggle = refresh;
       row.addEventListener('taskChanged', refresh);
     }
+    actionFilters.add(item, u, row, label);
     $('actionRows').append(row);
   }
-  if (!$('actionRows').children.length) $('actionRows').textContent = t('noActions');
   actionCursor = page.nextCursor;
-  $('moreActions').hidden = !actionCursor;
+  actionFilters.finish(!!actionCursor);
 }
 $('actionHistory').onclick = () => (showingActions ? settings(false) : showHistory()).catch(err);
 $('moreActions').onclick = () => showHistory(true).catch(err);
