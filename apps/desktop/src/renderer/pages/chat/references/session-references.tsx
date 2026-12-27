@@ -421,6 +421,7 @@ export function useSessionReferences(
             initialLabel={library.label}
             initialQuery={library.position.query}
             readSessions={readSessions}
+            readTimeline={client.referenceSessions}
             readProjects={client.referenceProjects}
             limit={Math.max(0, referenceLimit - references.length)}
             busy={preparing}

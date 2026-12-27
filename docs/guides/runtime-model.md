@@ -23,6 +23,10 @@ If a managed Codex CLI download is interrupted, restart the Runtime and open **S
 
 In chat, type `@` to browse conversations from a reference source. If the Codex CLI is missing or its reader cannot start, select **Open runtime settings** in the Codex group to check the installation. After correcting the problem, reopen the menu to try again.
 
+In Desktop, type `@` and select **More chats** under a source. In **Reference past chats**, open **Chat timeline**. Select up to eight available sources to see a single list by update time. Filter the loaded titles and projects by text and local dates. A plus sign next to a count means the list may be incomplete. Load another page as needed. Each source is limited to 150 chats or 20 pages. Chats without a known date appear only when the date fields are empty.
+
+Review your choices below the list, including choices hidden by filters. Select **Add references to draft** to place the references in your draft in selection order. Removing a source clears its choices. The timeline uses the current Runtime and keeps no history index.
+
 ## Add a custom model
 
 For Codex or Pi, open **Settings → Models**. Next to **Custom models**, click **Manage → Add model**. Enter the provider’s base URL, protocol, and exact model identifier. Use the credentials issued for that provider if required. Give the entry a recognizable display name. In the example below the display name is **Release assistant** and the model identifier is **release-assistant**. The example domain is illustrative.

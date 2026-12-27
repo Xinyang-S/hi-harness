@@ -1,0 +1,78 @@
+.reference-timeline.drawer {
+  width: min(640px, calc(100vw - 32px));
+}
+.timeline-body {
+  min-height: 0;
+  max-height: min(560px, 65dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+.timeline-body p,
+.timeline-body small,
+.timeline-date-fields > div {
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+.timeline-body p {
+  margin: 0 0 10px;
+}
+.timeline-body .reference-library-tabs button {
+  overflow-wrap: anywhere;
+}
+.timeline-body .reference-library-row-title small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  margin-top: 3px;
+}
+.timeline-date-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.timeline-date-fields > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.timeline-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 6px;
+  max-height: 86px;
+  overflow-y: auto;
+  margin-top: 10px;
+  padding: 2px;
+}
+.timeline-chosen button,
+.reference-timeline .reference-library-footer > button:first-child {
+  background: var(--default);
+  color: var(--default-foreground);
+  padding: 6px 10px;
+  font-size: var(--hh-font-size-sm);
+  border-radius: var(--hh-button-radius);
+}
+.timeline-chosen button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.timeline-chosen button:hover:not(:disabled),
+.reference-timeline .reference-library-footer > button:first-child:hover:not(:disabled) {
+  background: var(--default-hover);
+}
+.timeline-chosen button:focus-visible,
+.reference-timeline .reference-library-footer > button:focus-visible {
+  outline: none;
+  box-shadow: var(--hh-focus-ring);
+}
+.reference-timeline .reference-library-footer {
+  flex-wrap: wrap;
+}

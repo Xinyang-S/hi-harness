@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Checkbox } from '@heroui/react/checkbox';
 import type { SessionReferenceSource } from '@hi-harness/contracts';
 import { Drawer, Icon } from '../../../ui/components.js';
+import { ReferenceTimeline } from './reference-timeline.js';
 import { UiSearchField } from '../../../ui/ui-search-field.js';
 import {
   expandReferenceProject,
@@ -25,6 +26,7 @@ export function SessionReferenceLibrary({
   initialLabel,
   initialQuery,
   readSessions,
+  readTimeline,
   readProjects,
   limit,
   busy,
@@ -36,6 +38,7 @@ export function SessionReferenceLibrary({
   initialLabel: string;
   initialQuery: string;
   readSessions: ReadSessions;
+  readTimeline: ReadSessions;
   readProjects: ReadProjects;
   limit: number;
   busy: boolean;
@@ -46,6 +49,7 @@ export function SessionReferenceLibrary({
   const [label, setLabel] = useState(initialLabel);
   const [query, setQuery] = useState(initialQuery);
   const [sections, setSections] = useState<LibrarySection[]>([]);
+  const [timeline, setTimeline] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [sectionRequests, setSectionRequests] = useState<Record<string, 'loading' | 'failed'>>({});
   const loadingSections = useRef(new Set<string>());
@@ -92,6 +96,22 @@ export function SessionReferenceLibrary({
       generation.current++;
     };
   }, [sources, label, searchQuery, readSessions, readProjects]);
+
+  if (timeline)
+    return (
+      <ReferenceTimeline
+        key={JSON.stringify(available)}
+        sources={available}
+        initialQuery={searchQuery}
+        readSessions={readTimeline}
+        limit={limit}
+        busy={busy}
+        error={error}
+        onBack={() => setTimeline(false)}
+        onClose={onClose}
+        onInsert={onInsert}
+      />
+    );
 
   async function loadMore(section: LibrarySection) {
     if (busy || loadingSections.current.has(section.key)) return;
@@ -146,6 +166,16 @@ export function SessionReferenceLibrary({
         role="group"
         aria-label={t('desktop.referenceLibrary.sources')}
       >
+        {available.length > 0 && (
+          <button
+            type="button"
+            disabled={busy || selected.length > 0}
+            data-ui-tooltip={selected.length ? t('desktop.timeline.clear') : undefined}
+            onClick={() => setTimeline(true)}
+          >
+            {t('desktop.timeline.title')}
+          </button>
+        )}
         {tabs.map((source) => (
           <button
             key={source.label}
