@@ -44,6 +44,10 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+On desktop, open **Mobile notifications → Preview devices**. Expand a reminder type to see which devices have their bell on and an address registered for this assistant. Open **Configure** to preview different delays or turn a type off before saving. Previewing never sends a notification.
+
+An offline iPhone can still be a target. The host submits to selected, registered devices. The push service checks the device’s current preferences, so a device marked as muted may still appear among the targets. **Unknown** means no preference was reported. The preview describes settings for future reminders. It cannot confirm delivery.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.

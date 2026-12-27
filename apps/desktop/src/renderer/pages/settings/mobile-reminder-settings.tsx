@@ -18,6 +18,7 @@ import { ChannelActions } from './multi-device-forms.js';
 import { IconButton } from '../../ui/components.js';
 import { SettingsFormDialog } from './settings-form-dialog.js';
 import { SettingsFormGroup, SettingsFormRow } from './settings-form-row.js';
+import { previewMobileReminders } from './mobile-reminder-preview.js';
 import './mobile-reminder-settings.css';
 
 const revealAt = 20;
@@ -111,6 +112,7 @@ export function useMobileReminders(
   devices: DeviceGrantView[],
   showError: (message: string) => void,
   showNotice: (message: string) => void,
+  refreshFailed = false,
 ) {
   const [view, setView] = useState<MobileReminderView>();
   const [failed, setFailed] = useState(false);
@@ -193,6 +195,8 @@ export function useMobileReminders(
   }
   return {
     settings,
+    phones,
+    refreshFailed,
     deliveryEnabled: view?.deliveryEnabled,
     failed,
     busy,
@@ -258,6 +262,72 @@ export function DeviceReminderActions({
   );
 }
 
+function ReminderPreview({
+  reminders,
+  settings,
+}: {
+  reminders: Reminders;
+  settings: MobileReminderSettings;
+}) {
+  const preview = previewMobileReminders(
+    settings,
+    reminders.phones,
+    reminders.deliveryEnabled,
+    reminders.refreshFailed,
+  );
+  if (preview.state !== 'ready')
+    return (
+      <p className="settings-form-description mobile-reminder-note">
+        {t(`settings.mobilePush.preview.${preview.state}`)}
+      </p>
+    );
+  return (
+    <div className="mobile-reminder-preview">
+      <p className="settings-form-description">{t('settings.mobilePush.preview.hint')}</p>
+      {preview.categories.map((category) => {
+        const name = t(`settings.mobilePush.${category.kind}`);
+        if (category.timing === 'off')
+          return (
+            <div className="mobile-reminder-preview-off" key={category.kind}>
+              <span>{name}</span>
+              <span>{t('settings.devices.off')}</span>
+            </div>
+          );
+        const { rows, targets, allowed, muted, unknown, waitSeconds } = category;
+        const timing =
+          category.timing === 'normal'
+            ? t('settings.mobilePush.preview.wait', { count: waitSeconds })
+            : t('settings.mobilePush.urgent');
+        return (
+          <details key={category.kind} className="mobile-reminder-preview-kind">
+            <summary>
+              <span className="mobile-reminder-preview-timing">
+                <strong>{name}</strong>
+                <span>{timing}</span>
+              </span>
+              <span className="settings-form-description" aria-live="polite">
+                {targets === 0
+                  ? t('settings.mobilePush.preview.none')
+                  : t('settings.mobilePush.preview.counts', { targets, allowed, muted, unknown })}
+              </span>
+            </summary>
+            <ul>
+              {rows.map((row) => (
+                <li key={row.id}>
+                  <bdi>{row.label}</bdi>
+                  <span className="settings-form-description">
+                    {t(`settings.mobilePush.preview.${row.preference}`)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
 export function MobileReminderSettingsPanel({ reminders }: { reminders: Reminders }) {
   const { settings, deliveryEnabled, failed, busy, change } = reminders;
   const [editing, setEditing] = useState(false);
@@ -298,6 +368,12 @@ export function MobileReminderSettingsPanel({ reminders }: { reminders: Reminder
             )
           }
         />
+        {settings && (
+          <details className="mobile-reminder-disclosure">
+            <summary>{t('settings.mobilePush.preview.title')}</summary>
+            <ReminderPreview reminders={reminders} settings={settings} />
+          </details>
+        )}
       </SettingsFormGroup>
       {editing && enabled && settings && (
         <ReminderDialog settings={settings} reminders={reminders} close={() => setEditing(false)} />
@@ -400,6 +476,10 @@ function ReminderDialog({
           </p>
         )}
       </SettingsFormGroup>
+      <section className="mobile-reminder-draft">
+        <h3 className="settings-form-label">{t('settings.mobilePush.preview.draft')}</h3>
+        <ReminderPreview reminders={reminders} settings={{ ...settings, ...draft }} />
+      </section>
     </SettingsFormDialog>
   );
 }

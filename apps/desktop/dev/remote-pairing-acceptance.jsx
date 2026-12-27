@@ -477,6 +477,47 @@ try {
       )
         throw Error('Missing device status indicator or tooltip');
     }
+    // Preview the host's targets separately from the choices reported by each
+    // device. Toggling a draft only changes the dialog until it is saved.
+    const preview = find('.mobile-reminder-disclosure');
+    preview.querySelector('summary').click();
+    const kinds = preview.querySelectorAll('.mobile-reminder-preview-kind');
+    kinds[1].querySelector('summary').click();
+    const expectedSummary = t('settings.mobilePush.preview.counts', {
+      targets: 1,
+      allowed: 0,
+      muted: 1,
+      unknown: 0,
+    });
+    if (
+      !kinds[1].textContent.includes(expectedSummary) ||
+      !kinds[1].textContent.includes('Work · iPhone 18 Pro') ||
+      !['muted', 'bellOff', 'waiting'].every((key) =>
+        kinds[1].textContent.includes(t('settings.mobilePush.preview.' + key)),
+      )
+    ) {
+      throw Error(
+        'The progress preview did not distinguish device selection, registration and phone muting',
+      );
+    }
+    config(() => find('.mobile-reminder-card')).click();
+    await wait('notification draft', () => find('dialog .mobile-reminder-draft'));
+    toggle(() => find('.mobile-reminder-options')).click();
+    await wait('disabled draft category', () =>
+      find('dialog .mobile-reminder-preview-off')?.textContent.includes(
+        t('settings.mobilePush.speak'),
+      ),
+    );
+    await closeDialog();
+    if (
+      preview.querySelectorAll('.mobile-reminder-preview-kind').length !== 3 ||
+      !preview.textContent.includes(expectedSummary) ||
+      find('.mobile-reminder-test')
+    ) {
+      throw Error('Preview must preserve saved settings and leave test notifications hidden');
+    }
+    preview.querySelector('summary').click();
+
     if (names[2].querySelector('[role=img]')) throw Error('Unknown device status displayed');
 
     for (const [index, row] of document.querySelectorAll('.multi-device-row').entries()) {

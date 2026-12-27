@@ -135,6 +135,7 @@ function AccountDeviceSettings({ session }: MultiDeviceAccessSettingsProps) {
     devices,
     showError,
     showNotice,
+    refreshFailed,
   );
 
   useEffect(() => {

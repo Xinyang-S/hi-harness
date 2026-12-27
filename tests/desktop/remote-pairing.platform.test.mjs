@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { basename, resolve, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { desktopAccounts } from '../../apps/desktop/dev/accounts.mjs';
 import { readConfig, startRuntimeService } from '../../apps/runtime-service/dist/index.js';
@@ -101,7 +101,7 @@ async function acceptance() {
           );
         } else if (path === '/app.js' || path === '/app.css') {
           res.setHeader('Content-Type', path.endsWith('js') ? 'text/javascript' : 'text/css');
-          res.end(out.outputFiles.find((f) => f.path.endsWith(path))?.contents);
+          res.end(out.outputFiles.find((f) => basename(f.path) === path.slice(1))?.contents);
         } else if (path === '/done') {
           res.end();
           done.resolve();

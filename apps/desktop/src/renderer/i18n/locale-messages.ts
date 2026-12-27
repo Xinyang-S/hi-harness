@@ -834,6 +834,24 @@ export const zhCN = {
   'settings.devices.rename': '重命名',
   'settings.devices.renameFailed': '设备重命名失败，请检查名称后重试。',
   'settings.devices.online': '在线',
+  'settings.mobilePush.preview.title': '预览接收设备',
+  'settings.mobilePush.preview.draft': '保存后的提醒设置',
+  'settings.mobilePush.preview.hint':
+    '仅预览，不发送通知。主机会尝试向已开启铃铛并登记地址的设备发送提醒。下方显示设备上次报告的偏好，实际提醒取决于发送时的设置和已读状态。',
+  'settings.mobilePush.preview.disabled': '移动端通知提醒已关闭。打开总开关后再查看各类提醒。',
+  'settings.mobilePush.preview.unavailable':
+    '此运行服务未启用自动推送。即使开启设备铃铛，也不会自动发送提醒。',
+  'settings.mobilePush.preview.stale': '设备列表刷新失败。请等待重新连接后再查看。',
+  'settings.mobilePush.preview.unpaired': '请先配对 iPhone 或 iPad，并在系统设置中允许通知。',
+  'settings.mobilePush.preview.none': '没有同时开启铃铛并登记地址的设备',
+  'settings.mobilePush.preview.counts':
+    '计划发送 {targets} 台 · 允许 {allowed} · 静音 {muted} · 未知 {unknown}',
+  'settings.mobilePush.preview.wait': '延迟 {count} 秒',
+  'settings.mobilePush.preview.bellOff': '铃铛已关闭，可在“已连接设备”中开启。',
+  'settings.mobilePush.preview.waiting': '等待登记地址，请打开设备上的应用并允许通知。',
+  'settings.mobilePush.preview.allowed': '已登记，设备允许这类提醒。',
+  'settings.mobilePush.preview.muted': '已登记，设备已将这类提醒静音。可在设备的通知管理中更改。',
+  'settings.mobilePush.preview.unreported': '已登记，设备尚未报告这类提醒的偏好。',
   'settings.mobilePush.title': '移动端通知提醒',
   'settings.mobilePush.delayedSummary': '{types} · 延迟 {count} 秒',
   'settings.mobilePush.immediateSummary': '{types} · 立即提醒',
@@ -5060,6 +5078,29 @@ export const en = {
   'settings.appearance.saveFailed': 'Could not save the color. Try again.',
   'settings.general.memoryDescription':
     'This profile and these memories belong to {agent} and are specific to this agent.',
+  'settings.mobilePush.preview.title': 'Preview devices',
+  'settings.mobilePush.preview.draft': 'If you save these changes',
+  'settings.mobilePush.preview.hint':
+    'This preview sends nothing. The host targets devices with the bell on and a registered address. The last reported choices appear below. Current settings and read status affect delivery.',
+  'settings.mobilePush.preview.disabled':
+    'Mobile notifications are off. Turn them on to review individual reminder types.',
+  'settings.mobilePush.preview.unavailable':
+    'Automatic delivery is unavailable on this runtime. Turning on a device bell alone won’t send reminders.',
+  'settings.mobilePush.preview.stale': 'Could not refresh devices. Check again after reconnecting.',
+  'settings.mobilePush.preview.unpaired':
+    'Pair an iPhone or iPad and allow notifications in iOS first.',
+  'settings.mobilePush.preview.none': 'No selected device has a registered address',
+  'settings.mobilePush.preview.counts':
+    'Targeted {targets} · Allowed {allowed} · Muted {muted} · Unknown {unknown}',
+  'settings.mobilePush.preview.wait': 'After {count}s',
+  'settings.mobilePush.preview.bellOff': 'Bell off. Turn it on in Connected devices.',
+  'settings.mobilePush.preview.waiting':
+    'Waiting for an address. Open the app on this device and allow notifications.',
+  'settings.mobilePush.preview.allowed': 'Registered. The device allows this type.',
+  'settings.mobilePush.preview.muted':
+    'Registered but muted. Change this type in Notifications on the device.',
+  'settings.mobilePush.preview.unreported':
+    'Registered. The device has not reported its preference.',
   'settings.mobilePush.title': 'Mobile notifications',
   'settings.mobilePush.delayedSummary': '{types} · after {count}s',
   'settings.mobilePush.immediateSummary': '{types} · immediately',
