@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Create a goal on your phone
+
+In **Work → Goals**, tap **+**. Name the goal, describe what your assistant should track, and optionally add one rule per line. Tap **Review goal** to check the assistant and the complete instructions. **Create goal** starts an active, ongoing goal. Your runtime may add recurring checks. Open the goal details to review its schedules or pause it.
+
+If the connection drops after you confirm, keep the review open. Reconnect and tap **Retry same request**. A compatible runtime returns the existing goal or creates it once. Nothing is sent automatically. Leaving the review or switching assistants clears the request on your phone. Check the goal list before starting another draft. If your runtime rejects the request, check that it is up to date.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.

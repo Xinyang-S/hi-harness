@@ -25,8 +25,10 @@ export interface GoalContextSnapshot {
     Partial<Pick<GoalProgress, 'kind' | 'taskId' | 'evidenceRefs'>>)[];
 }
 
-/** Explicit desktop request to start an ongoing Goal; ownership and home chat are host-bound. */
+/** Explicit request to start an ongoing Goal; ownership and home chat are host-bound. */
 export interface FollowGoalInput {
+  /** Reuse only for a manual retry of the same reviewed definition. */
+  clientRequestId?: string;
   title: string;
   description: string;
   rules: readonly string[];

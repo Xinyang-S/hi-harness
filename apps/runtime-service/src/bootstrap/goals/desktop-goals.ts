@@ -21,6 +21,12 @@ import type { ConversationService } from '@hi-harness/conversations';
 import { goalToolInputs } from '@hi-harness/tools';
 
 const desktopCreateInput = goalToolInputs.goals_create.omit({ homeConversationId: true });
+const followInput = desktopCreateInput.extend({
+  clientRequestId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,128}$/)
+    .optional(),
+});
 
 const detailsPatch = desktopCreateInput.pick({ title: true, description: true }).extend({
   rules: z.strictObject({ set: desktopCreateInput.shape.rules.unwrap() }),
@@ -82,7 +88,11 @@ export function createDesktopGoals(
   // Reserve the order before the write. A slow workspace hook must not let a
   // later revision reach the same session first. Independent goals stay parallel.
   const pending = new Map<string, Promise<void>>();
-  function ordered<T>(context: RequestContext, owner: TaskOwner, work: () => Promise<T>) {
+  function ordered<T>(
+    context: RequestContext,
+    owner: TaskOwner | { clientRequestId: string },
+    work: () => Promise<T>,
+  ) {
     const { tenantId, accountId, agentId } = context.scope;
     const key = JSON.stringify([tenantId, accountId, agentId, context.principalId, owner]);
     const result = (pending.get(key) ?? Promise.resolve()).then(work);
@@ -96,17 +106,43 @@ export function createDesktopGoals(
   return (context: RequestContext) => ({
     taskCounts: (goalId?: string) => ops.taskCounts(context, goalId),
     versions: () => ops.versions(context),
-    createGoal: checked(desktopCreateInput, async (data) => {
-      const main = await conversations.main(context);
-      const goal = await ops.createGoal(context, {
-        ...defined(data),
-        homeConversationId: main.conversationId,
-      });
-      const effects = await creationEffects(hooks, context, goal.goalId);
-      await observeGoalEffect(context, goal.goalId, 'workspace', () =>
-        workspace.ensure(context.scope, goal.goalId),
-      );
-      return ok({ ...goal, ...effects });
+    createGoal: checked(followInput, async ({ clientRequestId, ...data }) => {
+      async function create(operationId?: string) {
+        if (operationId) {
+          const prior = await storage.goals.getByOperation(
+            context.scope,
+            context.principalId,
+            operationId,
+          );
+          if (prior) {
+            // A retry must never overwrite later edits, re-enable a Goal or reinstall its schedules.
+            if (
+              prior.title !== data.title ||
+              prior.description !== data.description ||
+              prior.kind !== data.kind ||
+              prior.domain !== (data.domain ?? null) ||
+              JSON.stringify(prior.doneWhen) !== JSON.stringify(data.doneWhen ?? []) ||
+              JSON.stringify(prior.rules) !== JSON.stringify(data.rules ?? [])
+            )
+              return fail('conflict');
+            return ok({ ...prior, replayed: true });
+          }
+        }
+        const main = await conversations.main(context);
+        const goal = await ops.createGoal(context, {
+          ...defined(data),
+          ...(operationId ? { operationId } : {}),
+          homeConversationId: main.conversationId,
+        });
+        const effects = await creationEffects(hooks, context, goal.goalId);
+        await observeGoalEffect(context, goal.goalId, 'workspace', () =>
+          workspace.ensure(context.scope, goal.goalId),
+        );
+        return ok({ ...goal, ...effects });
+      }
+      if (!clientRequestId) return create();
+      // Serialize the lookup and the creation-only hooks across concurrent retries.
+      return ordered(context, { clientRequestId }, () => create('follow-goal:' + clientRequestId));
     }),
     getGoal: checked(goalToolInputs.goals_get, async ({ goalId }) => {
       const goal = await ops.getGoal(context, goalId);

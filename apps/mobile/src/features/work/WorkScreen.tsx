@@ -40,6 +40,7 @@ import {
   UnderlineTabs,
 } from '../../ui';
 import { MarkdownView } from '../../ui/MarkdownView';
+import { NewGoalScreen } from './NewGoalScreen';
 
 export type WorkTab = 'goals' | 'tasks' | 'progress';
 type TaskFilter = 'needs_me' | 'all' | 'human' | 'agent';
@@ -134,6 +135,7 @@ export function WorkScreen({
   const { client, refreshWorkspaceLists } = useChatCoordinator();
 
   const [tab, setTab] = useState<WorkTab>(initialTab);
+  const [newGoalEpoch, setNewGoalEpoch] = useState<number | null>(null);
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
@@ -391,6 +393,20 @@ export function WorkScreen({
   useDetailBack(
     selectedProgress || selectedTask || (selectedGoalId && !initialGoalId) ? closeDetail : null,
   );
+
+  if (session && newGoalEpoch === session.epoch) {
+    return (
+      <NewGoalScreen
+        onCancel={() => setNewGoalEpoch(null)}
+        onCreated={(goalId) => {
+          setNewGoalEpoch(null);
+          setSelectedGoalId(goalId);
+          void loadAll(true);
+          void refreshWorkspaceLists();
+        }}
+      />
+    );
+  }
 
   if (selectedProgress) {
     const linkedTitle =
@@ -807,6 +823,15 @@ export function WorkScreen({
         title={t('work.title')}
         left={
           <IconButton icon="menu" onPress={onOpenDrawer} accessibilityLabel={t('common.menu')} />
+        }
+        right={
+          tab === 'goals' && session && !isOfflineBrowsing ? (
+            <IconButton
+              icon="plus"
+              onPress={() => setNewGoalEpoch(session.epoch)}
+              accessibilityLabel={t('work.newGoal')}
+            />
+          ) : null
         }
       />
 

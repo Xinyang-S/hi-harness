@@ -1125,16 +1125,23 @@ export async function routeRuntime(
     }
     if (url.pathname === '/v1/goals' && request.method === 'POST') {
       const v = await input();
-      if (Object.keys(v).some((key) => !['title', 'description', 'rules'].includes(key)))
+      if (
+        Object.keys(v).some(
+          (key) => !['title', 'description', 'rules', 'clientRequestId'].includes(key),
+        )
+      )
         throw new ChannelError('invalid_input');
+      if (v.clientRequestId !== undefined && !services.desktopGoals)
+        throw new ChannelError('unavailable');
       const result = await goals.createGoal({
+        ...(v.clientRequestId !== undefined ? { clientRequestId: text(v.clientRequestId) } : {}),
         title: text(v.title),
         description: text(v.description),
         kind: 'ongoing',
         rules: v.rules === undefined ? [] : v.rules,
       });
       if (result.isError) {
-        response.writeHead(400);
+        response.writeHead((result.output as { error?: string }).error === 'conflict' ? 409 : 400);
         response.end(JSON.stringify(result.output));
       } else send(result.output);
       return true;

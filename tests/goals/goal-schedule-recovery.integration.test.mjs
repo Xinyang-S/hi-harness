@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
+import { startGateway, startHubLoopbackGateway } from '../../packages/gateway/dist/index.js';
+import { createChatClient } from '../../packages/client-sdk/dist/index.js';
 import {
   createConversationService,
   goalScheduleRuns,
@@ -109,6 +111,7 @@ async function fixture(t, hooks = {}) {
     get defaults() {
       return defaults;
     },
+    desktopGoals: (ctx) => desktopGoals(ctx),
     invoke: (name, input, ctx = context) =>
       tools.invoke(ctx, {
         name,
@@ -132,6 +135,95 @@ async function fixture(t, hooks = {}) {
     },
   };
 }
+
+test('a phone can recover the same Goal through Direct or Hub without repeating creation effects', async (t) => {
+  const f = await fixture(t);
+  const deps = {
+    status: { protocolVersion: 1, persistence: 'sqlite', execution: 'debug_echo' },
+    authenticate: async () => context,
+    sessionDevice: async () => ({
+      deviceId: 'mobile',
+      platform: 'android',
+      deviceName: 'Mobile',
+      grantSource: 'pairing',
+      createdAt: new Date().toISOString(),
+      lastSeenAt: new Date().toISOString(),
+    }),
+    services: { desktopGoals: f.desktopGoals },
+  };
+  const phone = (gateway) =>
+    createChatClient({
+      request: async (path, method, body) => {
+        const response = await fetch(gateway.url + path, {
+          method,
+          headers: { authorization: 'Bearer owner', 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(7000),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(response.status + ' ' + result.error);
+        return result;
+      },
+    });
+  const direct = await startGateway({ surface: 'default', host: '127.0.0.1', port: 0 }, deps);
+  t.after(() => direct.close());
+  const hub = await startHubLoopbackGateway(deps);
+  t.after(() => hub.close());
+  const input = {
+    clientRequestId: 'phone-42',
+    title: 'Release',
+    description: 'Report changes',
+    rules: ['Ask before sending'],
+  };
+  const results = await Promise.all([
+    phone(direct).followGoal(input),
+    phone(hub).followGoal(input),
+  ]);
+  const created = results.find((r) => !r.replayed);
+  assert.ok(created);
+  assert.equal(results.filter((r) => r.replayed).length, 1);
+  assert.ok(
+    results.every((g) => g.goalId === created.goalId && g.goalSessionId === created.goalSessionId),
+  );
+  assert.equal(created.kind, 'ongoing');
+  assert.deepEqual(created.rules, input.rules);
+  assert.equal(created.homeConversationId, (await f.conversations.main(context)).conversationId);
+  const plans = async () =>
+    (await f.schedules(created.goalId)).items.map((s) => s.scheduleId).sort();
+  const before = await plans();
+  assert.ok(before.length > 0);
+  await f.restart();
+  const replay = await phone(hub).followGoal(input);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.goalId, created.goalId);
+  assert.deepEqual(await plans(), before);
+  await assert.rejects(phone(direct).followGoal({ ...input, rules: [] }), /409 conflict/);
+  await assert.rejects(phone(hub).followGoal({ ...input, clientRequestId: 'bad id' }), /400/);
+  await assert.rejects(phone(hub).followGoal({ ...input, operationId: 'other' }), /400/);
+  assert.equal(
+    (
+      await f.updateGoal({
+        goalId: created.goalId,
+        expectedRevision: 1,
+        patch: { title: 'Updated on desktop' },
+      })
+    ).isError,
+    false,
+  );
+  await assert.rejects(phone(hub).followGoal(input), /409 conflict/);
+  assert.equal(
+    (await f.storage.goals.get(context.scope, created.goalId)).title,
+    'Updated on desktop',
+  );
+  const other = await f
+    .desktopGoals({ ...context, scope: { ...context.scope, agentId: 'other' } })
+    .createGoal({ ...input, kind: 'ongoing' });
+  assert.equal(other.isError, false);
+  assert.notEqual(other.output.goalId, created.goalId);
+  const { title, description, rules } = input;
+  const legacy = await phone(direct).followGoal({ title, description, rules });
+  assert.notEqual(legacy.goalId, created.goalId);
+});
 
 test('retargeting a schedule rejects invalid destinations without losing the previous plan', async (t) => {
   const f = await fixture(t);

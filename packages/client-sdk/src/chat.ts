@@ -990,7 +990,8 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<Page<GoalSummary> & { version?: string }>(
         '/v1/goals?limit=' + limit + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
       ),
-    followGoal: (input: FollowGoalInput) => request<Goal>('/v1/goals', 'POST', input),
+    followGoal: (input: FollowGoalInput) =>
+      request<Goal & { replayed?: true; warnings?: readonly string[] }>('/v1/goals', 'POST', input),
     editGoal: (
       goalId: string,
       details: Pick<Goal, 'title' | 'description' | 'rules'>,
