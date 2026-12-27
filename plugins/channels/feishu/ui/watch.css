@@ -244,3 +244,62 @@ small {
 .choice:focus-visible {
   background: var(--request-surface);
 }
+.rule-preview {
+  border-top: 0.5px solid var(--line);
+  padding: 12px 0;
+}
+.rule-preview summary {
+  cursor: pointer;
+  color: var(--blue);
+  padding: 4px 0;
+}
+.rule-preview :is(summary, select):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.rule-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(154px, calc(50% - 5px))), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.rule-fields label {
+  font-size: 12px;
+  min-width: 0;
+}
+.rule-fields select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  border: 1px solid var(--request-border);
+  border-radius: 6px;
+  padding: 6px;
+  margin-top: 4px;
+  background: var(--request-surface);
+}
+.rule-preview table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.rule-preview :is(th, td) {
+  padding: 8px 4px;
+  border-bottom: 0.5px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.rule-preview th {
+  font-weight: 500;
+}
+.rule-preview td.changed {
+  font-weight: 600;
+  background: var(--request-surface);
+}
+.rule-preview td small {
+  color: var(--muted);
+  font-weight: 400;
+}

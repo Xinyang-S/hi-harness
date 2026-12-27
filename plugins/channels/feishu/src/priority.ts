@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { ChannelError, type ChannelAdapter } from '@hi-harness/contracts';
 import type { ChannelPluginContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
+import { changePriority, previewPriority } from './priority-decision.js';
 import type { FeishuIdentity } from './cli.js';
 
 const entry = z
@@ -49,15 +50,13 @@ export function createMessagePriority(
       }
       return { body: { items } };
     }
+    if (method === 'POST' && path === '/message-priority/preview')
+      return { body: previewPriority(await read(), request.body) };
     if (method !== 'POST' || path !== '/message-priority/set') throw new ChannelError('not_found');
     const input = change.safeParse(request.body);
     if (!input.success) throw new ChannelError('invalid_input');
     const { list, entry: item } = input.data;
-    const current = await read();
-    const keep = (existing: PriorityEntry) =>
-      existing.type !== item.type || existing.id !== item.id;
-    const next = { attention: current.attention.filter(keep), muted: current.muted.filter(keep) };
-    if (list) next[list].push(item);
+    const next = changePriority(await read(), item, list);
     await host.saveCheckpoint(connectionId, next, key, host.signal);
     return { body: next };
   };

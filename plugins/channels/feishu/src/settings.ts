@@ -33,6 +33,7 @@ export const settingsPlugin: PluginDefinition = {
       '/message-priority': 'GET',
       '/message-priority/candidates': 'GET',
       '/message-priority/set': 'POST',
+      '/message-priority/preview': 'POST',
     } as const;
     for (const [path, method] of Object.entries(routes)) {
       api.http.register({

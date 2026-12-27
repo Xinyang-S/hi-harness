@@ -1,4 +1,5 @@
 import { button, element, showFeedback } from './dom.js';
+import { priorityPreview } from './priority-preview.js';
 
 const messages = {
   attention: ['特别关注', 'Priority'],
@@ -85,9 +86,11 @@ export function mountMessagePriority(root, context, request) {
       page.append(section);
       if (focusList === list) add.focus();
     }
+    page.append(priorityPreview(context, request, policy, load));
   }
   async function change(list, entry, focusList) {
     picker?.close();
+    page.querySelector('.rule-preview')?.remove();
     page.querySelectorAll('input,button').forEach((control) => {
       control.disabled = true;
     });

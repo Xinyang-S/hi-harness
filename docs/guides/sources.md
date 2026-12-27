@@ -28,6 +28,12 @@ To use Gemini, select **Use a dedicated model** under **Event handling** in Sett
 
 Remove a single document to narrow collection. Disconnect the connector to stop collection for this assistant. To remove the account authorization as well, use the separate revoke action. Other assistants sharing that authorization may need to reconnect.
 
+## Preview Feishu message rules
+
+Under **My connections → Feishu → Message rules**, expand **Preview message rules**. Choose a sender and group listed in your rules or use the unlisted examples. Check how the connector handles an ordinary message, @me, @everyone and both mentions together. Each result shows the deciding rule. **Batch** means the message normally waits up to 15 seconds for others from that chat.
+
+For example, choose a muted group and a priority sender. Messages without a mention are muted. A priority @me still gets through. Under **Try changing one rule**, choose **Group chat** and set **Change to** to **Normal (remove rule)**. Compare the two columns to see what would change. The preview uses examples, reads no message content and leaves your saved rules untouched.
+
 ## Find information and follow up in Feishu
 
 After connecting, ask your assistant to find the project chat, check the latest release date and read a linked document. You can give it a Docx or Wiki document link without following the document first.

@@ -3,7 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ChannelError, EventSchema, type Event } from '@hi-harness/contracts';
 import type { ChannelWorkerContext } from '@hi-harness/plugin-sdk';
 import { z } from 'zod';
-import type { MessagePriority, PriorityEntry } from './priority.js';
+import type { MessagePriority } from './priority.js';
+import { decidePriority } from './priority-decision.js';
 
 export const inaccessibleResource = Symbol('inaccessible Feishu resource');
 
@@ -30,14 +31,7 @@ export function messageLane(
   mentions: unknown,
   self: string,
 ) {
-  function matches(entry: PriorityEntry) {
-    if (entry.type === 'chat') return entry.id === chat;
-    if (entry.type === 'person') return entry.id === sender;
-    return Array.isArray(mentions) && mentions.includes(entry.id === 'mention-me' ? self : 'all');
-  }
-  if (policy.attention.some((entry) => entry.type === 'rule' && matches(entry))) return 'attention';
-  if (policy.muted.some(matches)) return 'muted';
-  return policy.attention.some(matches) ? 'attention' : 'normal';
+  return decidePriority(policy, chat, sender, mentions, self).lane;
 }
 
 function excerpt(text: string, limit: number) {
