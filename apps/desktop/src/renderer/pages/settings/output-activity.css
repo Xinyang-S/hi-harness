@@ -1,0 +1,42 @@
+.output-activity {
+  display: grid;
+  gap: var(--hh-space-2);
+  padding-block-start: var(--hh-space-2);
+}
+
+.output-activity-period {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--hh-space-2);
+}
+
+.output-activity table {
+  width: 100%;
+  margin-block: var(--hh-space-2);
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: var(--hh-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.output-activity :is(th, td) {
+  padding: 5px 3px;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.output-activity th {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.output-activity th[scope='row'] {
+  text-align: start;
+  padding-inline-start: 0;
+}
+
+.output-activity tbody tr {
+  border-block-start: var(--hh-divider-width) solid var(--border);
+}

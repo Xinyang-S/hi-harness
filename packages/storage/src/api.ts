@@ -12,6 +12,7 @@ import type {
   JsonValue,
   Goal,
   GoalSession,
+  OutputActivityRow,
   Page,
   PageQuery,
   Task,
@@ -279,6 +280,7 @@ export interface StorageTransaction {
     collection: DiagnosticCollection,
     range: DiagnosticRange,
   ): AsyncIterable<StoredRecord<T>>;
+  outputActivity(principal: string, since: string, asOf: string): Promise<OutputActivityRow[]>;
   outputReservations(principal: string, since: string, except: string): Promise<string[]>;
   outputIds(principal: string, query: OutputIndexQuery): Promise<string[]>;
   activeFollowups<T>(principal: string, conversationId: string): Promise<StoredRecord<T>[]>;

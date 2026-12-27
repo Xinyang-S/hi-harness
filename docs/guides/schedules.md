@@ -31,3 +31,9 @@ If you move a recurring check-in you created from a goal to Main, a delivery alr
 If a one-time reminder misses its start window, its history entry and details show **Missed (did not run)**. **Triggered** means the queue accepted the reminder. It does not confirm that the assistant completed the task.
 
 Keep the local service available. After the scheduled time, open the goal conversation and its activity to see what happened. A scheduled run and a task deadline are separate: setting a deadline records when work is due. A scheduled instruction tells the assistant what to do. If no update appeared, check the goal’s state, the schedule and the selected runtime.
+
+## Review activity after proactive reminders
+
+In desktop **Settings → Output rules → Proactive reminders**, choose **Show report**. Select the last 7 or 30 days by reminder creation time. Compare immediate, in-app and digest reminders before adjusting the minimum reminder interval or quiet hours.
+
+The report includes proactive text reminders written to chats. Each digest item counts once. For the next 24 hours, the service records whether you sent a message in that chat, were active in the chat or its linked task without sending a message, or had no recorded activity. For each method, **With activity** is the percentage of completed reminders followed by either kind of activity. Pending reminders stay out of the calculation. A single visit or message can count for several reminders. These figures cannot tell you which reminders you read or replied to.

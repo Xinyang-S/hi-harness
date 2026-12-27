@@ -841,6 +841,10 @@ export function desktopAccounts(
             !goalUpdatesV2Route &&
             !memoryRoute &&
             !activityRoute &&
+            !(
+              request.method === 'GET' &&
+              ['/v1/outputs/activity?days=7', '/v1/outputs/activity?days=30'].includes(target)
+            ) &&
             !cancelTurnRoute &&
             !modelUsageRoute &&
             !runtimeProfileRoute &&

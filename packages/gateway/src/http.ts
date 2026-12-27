@@ -839,6 +839,13 @@ export class ConversationController {
   @Get('outputs/review-models') outputReviewModels(@Req() request: GatewayRequest) {
     return this.outputs().reviewModels(request.context);
   }
+  @Get('outputs/activity') outputActivity(@Req() request: GatewayRequest) {
+    const search = new URL(request.url!, 'http://localhost').searchParams;
+    const days = search.get('days') ?? '7';
+    if (search.getAll('days').length > 1 || (days !== '7' && days !== '30'))
+      throw new ApplicationError('invalid_request', 'Expected a 7 or 30 day activity period');
+    return this.outputs().activity(request.context, days === '7' ? 7 : 30);
+  }
   @Get('outputs/settings') outputSettings(@Req() request: GatewayRequest) {
     return this.outputs().settings(request.context);
   }

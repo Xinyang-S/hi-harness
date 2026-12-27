@@ -1,4 +1,8 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { createPluginHost } from '../../packages/plugin-sdk/dist/index.js';
+import { startGateway } from '../../packages/gateway/dist/index.js';
+import { createChatClient, createGatewayClient } from '../../packages/client-sdk/dist/index.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -722,6 +726,15 @@ test('restart restores digest engagement beyond the 100-row attention page', asy
   restarted.observeUserMessage(context, 'main');
   await settled(restarted, rows[0].requestId);
   await e.closeWindows();
+  assert.deepEqual((await restarted.activity(context, 7)).byDecision, [
+    {
+      decision: 'digest',
+      conversationMessage: 101,
+      conversationViewedOnly: 0,
+      noConversationActivity: 0,
+      pending: 0,
+    },
+  ]);
   assert.deepEqual(
     e
       .outcomes()
@@ -1927,6 +1940,129 @@ function engagementFixture(f) {
   return e;
 }
 
+test('the chat client reads activity through the Gateway with the authenticated scope and a bounded period', async (t) => {
+  const f = await fixture(t);
+  const e = engagementFixture(f);
+  await settled(f.service, (await f.request('Private reminder')).requestId);
+  await e.closeWindows();
+  e.later(7 * day);
+  const token = randomUUID();
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      status: { ready: true },
+      outputs: f.service,
+      conversations: {},
+      authenticate: async (value) => {
+        assert.equal(value, token);
+        return context;
+      },
+    },
+  );
+  t.after(() => gateway.close());
+  const api = createGatewayClient({ baseUrl: gateway.url, token });
+  const chat = createChatClient({
+    request: (path, method, body) => api.request(method, path, body),
+  });
+  assert.deepEqual((await chat.outputActivity()).byDecision, []);
+  assert.deepEqual(await chat.outputActivity(30), await f.service.activity(context, 30));
+  assert.deepEqual((await api.request('GET', '/v1/outputs/activity')).byDecision, []);
+  for (const days of ['0', '7days', '90', '7&days=30']) {
+    await assert.rejects(api.request('GET', '/v1/outputs/activity?days=' + days), {
+      code: 'invalid_request',
+    });
+  }
+});
+
+test('a plugin that filters output records also restricts aggregate activity', async (t) => {
+  const f = await fixture(t);
+  const plugins = createPluginHost({ storage: f.storage });
+  t.after(() => plugins.close());
+  f.deps.storage = plugins.wrapStorage(f.storage);
+  const collections = ['output-requests'];
+  plugins.register({
+    definition: {
+      manifest: {
+        id: 'activity-filter',
+        kind: 'extension',
+        version: '1.0.0',
+        contractVersion: 1,
+        implementation: 'experimental',
+        capabilities: ['storage:intercept'],
+      },
+      async create(api) {
+        api.storage.intercept({
+          collections,
+          async afterRead() {
+            return null;
+          },
+        });
+        return { async stop() {} };
+      },
+    },
+    grants: ['storage:intercept'],
+    storageCollections: collections,
+  });
+  await settled(f.service, (await f.request('Private reminder')).requestId);
+  assert.equal((await f.service.activity(context, 7)).byDecision[0].pending, 1);
+  await plugins.enable(context, 'activity-filter');
+  await assert.rejects(f.service.activity(context, 7), { code: 'forbidden' });
+});
+
+test('activity reports count only completed chat signals and never change output receipts', async (t) => {
+  const f = await fixture(t);
+  const e = engagementFixture(f);
+  assert.deepEqual((await f.service.activity(context, 7)).byDecision, []);
+  await assert.rejects(f.service.activity(context, 31), { code: 'invalid_request' });
+  const a = await settled(f.service, (await f.request('Private A', 'a')).requestId);
+  const b = await settled(f.service, (await f.request('Private B', 'b')).requestId);
+  e.view('main');
+  f.service.observeUserMessage(context, 'main');
+  await settled(f.service, b.requestId);
+  const empty = {
+    conversationMessage: 0,
+    conversationViewedOnly: 0,
+    noConversationActivity: 0,
+    pending: 0,
+  };
+  assert.deepEqual((await f.service.activity(context, 7)).byDecision, [
+    { decision: 'inapp', ...empty, pending: 2 },
+  ]);
+  assert.deepEqual(e.events, []);
+  await e.closeWindows();
+  await settled(f.service, (await f.request('Private C', 'c')).requestId);
+  e.view('main');
+  await settled(f.service, a.requestId);
+  await e.closeWindows();
+  f.state.decision = 'now';
+  await settled(f.service, (await f.request('Private D', 'd')).requestId);
+  await e.closeWindows();
+  await settled(f.service, (await f.request('Private E', 'e')).requestId);
+  const before = await f.service.get(context, a.requestId);
+  const timers = e.windows();
+  const report = await f.service.activity(context, 7);
+  assert.deepEqual(report, {
+    since: new Date(+f.state.time - 7 * day).toISOString(),
+    asOf: f.state.time.toISOString(),
+    byDecision: [
+      { decision: 'now', ...empty, noConversationActivity: 1, pending: 1 },
+      { decision: 'inapp', ...empty, conversationMessage: 2, conversationViewedOnly: 1 },
+    ],
+  });
+  assert.deepEqual(await f.service.get(context, a.requestId), before);
+  assert.deepEqual(e.windows(), timers);
+  assert.equal(e.events.length, 4);
+  assert.deepEqual(
+    (await f.service.activity({ ...context, principalId: 'other' }, 7)).byDecision,
+    [],
+  );
+  const otherAgent = { ...context, scope: { ...context.scope, agentId: 'other' } };
+  assert.deepEqual((await f.service.activity(otherAgent, 7)).byDecision, []);
+  e.later(8 * day);
+  assert.deepEqual((await f.service.activity(context, 7)).byDecision, []);
+  assert.deepEqual((await f.service.activity(context, 30)).byDecision, report.byDecision);
+});
+
 test('a background output records conversation views for a day; direct replies are not observed', async (t) => {
   const f = await fixture(t);
   const e = engagementFixture(f);
@@ -1958,6 +2094,15 @@ test('a background output records conversation views for a day; direct replies a
   assert.deepEqual(e.outcomes(), []);
   await e.closeWindows();
   assert.deepEqual(e.outcomes(), [[r.requestId, 'conversation_viewed', viewedAt, undefined]]);
+  assert.deepEqual((await f.service.activity(context, 7)).byDecision, [
+    {
+      decision: 'inapp',
+      conversationMessage: 0,
+      conversationViewedOnly: 1,
+      noConversationActivity: 0,
+      pending: 0,
+    },
+  ]);
   assert.equal(e.events[0].decision, 'inapp');
   assert.equal(e.events[0].written_at, r.writtenAt);
 });

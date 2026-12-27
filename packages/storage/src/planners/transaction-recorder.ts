@@ -1029,6 +1029,16 @@ export class TransactionRecorder implements StorageService {
             yield row;
           }
         },
+        outputActivity: (principal, since, asOf) => {
+          check();
+          recordStreamReadVersion('output-requests');
+          return this.readGateway.reader.records.outputActivity(
+            recordScope,
+            principal,
+            since,
+            asOf,
+          );
+        },
         outputReservations: (principal, since, except) => {
           check();
           recordStreamReadVersion('output-requests');

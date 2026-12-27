@@ -258,6 +258,22 @@ export const defaultOutputQuietHours = {
   'quietStart' | 'quietStartMinute' | 'quietEnd' | 'quietEndMinute'
 >;
 
+/** One row per delivery decision. Each tracked request contributes to exactly one count. */
+export interface OutputActivityRow {
+  decision: 'now' | 'inapp' | 'digest';
+  conversationMessage: number;
+  conversationViewedOnly: number;
+  noConversationActivity: number;
+  pending: number;
+}
+
+/** Written proactive text requests grouped by request date. Activity says nothing about message exposure. */
+export interface OutputActivity {
+  since: string;
+  asOf: string;
+  byDecision: OutputActivityRow[];
+}
+
 export interface OutputService {
   request(
     context: RequestContext,
@@ -271,6 +287,7 @@ export interface OutputService {
   /** A human sent a message in this conversation. This is conversation activity, not a reply to any output. */
   observeUserMessage(context: RequestContext, conversationId: string): void;
   register(channel: OutputChannel): () => void;
+  activity(context: RequestContext, days: 7 | 30): Promise<OutputActivity>;
   settings(context: RequestContext, update?: Partial<OutputSettings>): Promise<OutputSettings>;
   attention(context: RequestContext, snapshot: AttentionSnapshot): Promise<AttentionSnapshot>;
   claim(

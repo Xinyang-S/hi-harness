@@ -22,6 +22,7 @@ import type {
   ModelUsageSource,
   ModelUsageStage,
   ModelUsageTotals,
+  OutputActivityRow,
   Page,
   PageQuery,
   PromptCaptureSource,
@@ -133,6 +134,12 @@ export interface RecordBackendReader {
     collection: DiagnosticCollection,
     range: DiagnosticRange,
   ): AsyncIterable<StoredRecord<T>>;
+  outputActivity(
+    scope: RecordScope,
+    principal: string,
+    since: string,
+    asOf: string,
+  ): Promise<OutputActivityRow[]>;
   outputReservations(
     scope: RecordScope,
     principal: string,

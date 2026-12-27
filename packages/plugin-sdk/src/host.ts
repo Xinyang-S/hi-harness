@@ -1297,6 +1297,14 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
                     },
                     eventDeliveryPage: (query) => tx.eventDeliveryPage(query),
                     eventOutstanding: (id) => tx.eventOutstanding(id),
+                    outputActivity: (principal, since, asOf) => {
+                      if (principal !== context.principalId || hasReadHook('output-requests'))
+                        throw new ApplicationError(
+                          'forbidden',
+                          'Output activity is restricted by the active storage read policy.',
+                        );
+                      return tx.outputActivity(principal, since, asOf);
+                    },
                     outputReservations: (principal, since, except) =>
                       tx.outputReservations(principal, since, except),
                     outputIds: (principal, query) => tx.outputIds(principal, query),

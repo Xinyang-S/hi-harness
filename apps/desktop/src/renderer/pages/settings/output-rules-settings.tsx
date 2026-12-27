@@ -10,6 +10,7 @@ import {
 import { desktopIdentity } from '../../host/account-client.js';
 import { client } from '../../host/chat-client.js';
 import { Button } from '@heroui/react/button';
+import { OutputActivitySettings } from './output-activity-settings.js';
 import { SettingsChoice } from './settings-choice.js';
 import { SettingsFieldGroup } from './settings-field-group.js';
 import { Switch } from '@heroui/react/switch';
@@ -314,6 +315,7 @@ export function OutputRulesSettings() {
                 </FeedbackToast>
               )}
             </SettingsFormRow>
+            <OutputActivitySettings />
           </SettingsFieldGroup>
           {saveUnconfirmed && (
             <FeedbackToast tone="danger">{t('settings.output.changeUnconfirmed')}</FeedbackToast>

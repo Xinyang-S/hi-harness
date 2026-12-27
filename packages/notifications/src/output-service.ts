@@ -2340,6 +2340,17 @@ export function createOutputService(deps: OutputDependencies): OutputService {
       const record = await read(context, id);
       return { ...result(record), candidate: record.input };
     },
+    async activity(context, days) {
+      if (days !== 7 && days !== 30)
+        throw new ApplicationError('invalid_request', 'Expected a 7 or 30 day activity period');
+      const current = now();
+      const since = new Date(+current - days * 86_400_000).toISOString();
+      const asOf = current.toISOString();
+      const byDecision = await tx(context, (t) =>
+        t.outputActivity(context.principalId, since, asOf),
+      );
+      return { since, asOf, byDecision };
+    },
     async settings(context, update) {
       if (update?.reviewModel) {
         requireInferenceModel(

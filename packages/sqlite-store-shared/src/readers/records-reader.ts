@@ -867,6 +867,47 @@ export function createSqliteRecordsReader(
       }
     },
 
+    async outputActivity(scope, principal, since, asOf) {
+      const db = resolveDb(scope, 'main');
+      if (!db) return [];
+      const scopeVals = scopeTuple(scope);
+      ensureOutputIndex(db, scopeVals);
+      // Use the attention index for its creation-time range, without the 100-row UI limit.
+      // A digest can contain multiple tracked requests sharing one conversation message.
+      const rows = prepareCached(
+        db,
+        `SELECT decision,
+                count(*) FILTER (WHERE outcome = 'message') AS messaged,
+                count(*) FILTER (WHERE outcome = 'view') AS viewed,
+                count(*) FILTER (WHERE outcome = 'none') AS inactive,
+                count(*) FILTER (WHERE outcome = 'pending') AS pending
+         FROM (
+           SELECT json_extract(r.value, '$.decision') AS decision,
+                  CASE
+                    WHEN json_extract(r.value, '$.engagement.closed') IS NOT 1 THEN 'pending'
+                    WHEN json_extract(r.value, '$.engagement.messagedAt') IS NOT NULL THEN 'message'
+                    WHEN json_extract(r.value, '$.engagement.viewedAt') IS NOT NULL THEN 'view'
+                    ELSE 'none'
+                  END AS outcome
+           FROM output_index AS o INDEXED BY output_attention
+           JOIN ${table} AS r ON r.tenant=o.tenant AND r.account=o.account AND r.agent=o.agent
+             AND r.collection='output-requests' AND r.id=o.id
+           WHERE o.tenant=? AND o.account=? AND o.agent=? AND o.principal=?
+             AND o.created BETWEEN ? AND ? AND o.status='written' AND o.text=1 AND o.merged IS NULL
+             AND json_extract(r.value, '$.direct')=0
+             AND json_extract(r.value, '$.engagement.until') IS NOT NULL
+         ) WHERE decision IN ('now', 'inapp', 'digest')
+         GROUP BY decision ORDER BY decision DESC`,
+      ).all(...scopeVals, principal, since, asOf);
+      return rows.map((row) => ({
+        decision: row['decision'] as 'now' | 'inapp' | 'digest',
+        conversationMessage: Number(row['messaged']),
+        conversationViewedOnly: Number(row['viewed']),
+        noConversationActivity: Number(row['inactive']),
+        pending: Number(row['pending']),
+      }));
+    },
+
     async outputReservations(
       scope: RecordScope,
       principal: string,

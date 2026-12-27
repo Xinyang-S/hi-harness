@@ -374,6 +374,8 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         input,
       ),
+    outputActivity: (days: 7 | 30 = 7) =>
+      request<import('@hi-harness/contracts').OutputActivity>(`/v1/outputs/activity?days=${days}`),
     outputSettings: () =>
       request<import('@hi-harness/contracts').OutputSettings>('/v1/outputs/settings'),
     saveOutputSettings: (input: Partial<import('@hi-harness/contracts').OutputSettings>) =>
