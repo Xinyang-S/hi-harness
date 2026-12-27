@@ -146,6 +146,8 @@ export function runtime(connection: Connection, agentId: string) {
   const ingestion = createIngestionClient(scoped);
   return {
     attachments: attachmentClient(scoped),
+    replyStyle: chat.replyStyle,
+    changeReplyStyle: chat.changeReplyStyle,
     async conversations(): Promise<Conversation[]> {
       return (await chat.conversations()).items
         .filter((c) => !c.sidechatArchived)

@@ -1,5 +1,7 @@
 import { decisions, type Runtime, type Snapshot, type Conversation } from './runtime';
+import type { ReplyStyle } from '@hi-harness/contracts';
 export function demo(t: (zh: string, en: string) => string): Runtime {
+  let style: ReplyStyle = {};
   const conversations: Conversation[] = [
     { conversationId: 'main', purpose: 'main', title: t('主聊', 'Main chat') },
     { conversationId: 'notes', purpose: 'history', title: t('访谈笔记', 'Interview notes') },
@@ -72,6 +74,18 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
   const save = (id: string, patch: Partial<Snapshot>) =>
     chats.set(id, { ...chats.get(id)!, ...patch });
   return {
+    async replyStyle() {
+      return style;
+    },
+    async changeReplyStyle(input) {
+      const next = { ...style };
+      for (const { key, value } of 'changes' in input ? input.changes : [input]) {
+        if (value === null || value === 'default') delete next[key];
+        else Object.assign(next, { [key]: value });
+      }
+      style = next;
+      return style;
+    },
     async conversations() {
       return conversations;
     },

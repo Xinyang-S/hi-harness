@@ -141,18 +141,31 @@ export function createAgentDirectory(
         await storage.readRecordValue(context, styleCollection, styleId, signal),
       );
     },
-    changeReplyStyle(context, { key, value }) {
+    changeReplyStyle(context, input) {
       return storage.transaction(context, async (tx) => {
         const record = await tx.get<JsonValue>(styleCollection, styleId);
         const raw = record?.value ?? {};
         if (typeof raw !== 'object' || Array.isArray(raw))
           throw new ApplicationError('conflict', 'Cannot update a malformed reply style record.');
-        // Only touch the requested field; preserve keys written by a newer version.
-        const next: Record<string, JsonValue> = {
-          ...(raw as Readonly<Record<string, JsonValue>>),
-          [key]: value,
-        };
-        if (value === null || (key === 'voice' && value === 'default')) delete next[key];
+        // Preserve unrelated keys, including values written by a newer version.
+        const next: Record<string, JsonValue> = { ...(raw as Readonly<Record<string, JsonValue>>) };
+        let changed = false;
+        for (const { key, value } of 'changes' in input ? input.changes : [input]) {
+          const reset = value === null || (key === 'voice' && value === 'default');
+          if (reset ? !Object.hasOwn(next, key) : next[key] === value) continue;
+          if ('expected' in input) {
+            const expected = input.expected[key];
+            if (
+              next[key] !== expected &&
+              !(key === 'voice' && (next[key] ?? 'default') === (expected ?? 'default'))
+            )
+              throw new ApplicationError('conflict', 'Reply style changed since the preview.');
+          }
+          changed = true;
+          if (reset) delete next[key];
+          else next[key] = value;
+        }
+        if (!changed) return storedReplyStyle(next);
         if (Object.keys(next).length)
           await tx.put(styleCollection, {
             id: styleId,

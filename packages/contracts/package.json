@@ -32,6 +32,10 @@
       "types": "./dist/channel.d.ts",
       "import": "./dist/channel.js"
     },
+    "./reply-style": {
+      "types": "./dist/reply-style.d.ts",
+      "import": "./dist/reply-style.js"
+    },
     "./decision": {
       "types": "./dist/decision.d.ts",
       "import": "./dist/decision.js"

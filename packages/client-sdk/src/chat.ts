@@ -1193,7 +1193,7 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
     /** 主聊记忆文件：agent 为 AGENT.md（关于小嗨），user 为 USER.md（小嗨眼中的我）。 */
     memory: (file: 'agent' | 'user') => request<MemoryDocument>('/v1/chat/memory/' + file),
     replyStyle: () => request<import('@hi-harness/contracts').ReplyStyle>('/v1/me/reply-style'),
-    changeReplyStyle: (change: import('@hi-harness/contracts').ReplyStyleChange) =>
+    changeReplyStyle: (change: import('@hi-harness/contracts').ReplyStyleWrite) =>
       request<import('@hi-harness/contracts').ReplyStyle>('/v1/me/reply-style', 'POST', change),
     saveMemory: (file: 'agent' | 'user', text: string, expectedText?: string) =>
       request<MemoryDocument>('/v1/chat/memory/' + file, 'POST', { text, expectedText }),

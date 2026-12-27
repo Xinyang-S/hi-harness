@@ -24,6 +24,7 @@ import {
 } from './runtime';
 import { DeviceField, StatusPill } from './Connection';
 import { deviceProfile, syncProfile } from './device-info';
+import { ReplyStyleSettings } from './ReplyStyleSettings';
 import { AttachmentView, InlineImage } from './AttachmentView';
 import { demo } from './demo';
 
@@ -298,7 +299,12 @@ function Workspace(
               ) : page === 'feed' ? (
                 <Feed api={api} version={version} open={open} />
               ) : (
-                <Settings {...props} />
+                <Settings
+                  {...props}
+                  api={api}
+                  nameOfAgent={agents.find((a) => a.agentId === id)?.name ?? id}
+                  state={state}
+                />
               )}
             </div>
           </section>
@@ -307,7 +313,16 @@ function Workspace(
     </div>
   );
 }
-function Settings({ mode, toggleTheme, toggleLanguage, session, leave }: Props) {
+function Settings({
+  mode,
+  toggleTheme,
+  toggleLanguage,
+  session,
+  leave,
+  api,
+  nameOfAgent,
+  state,
+}: Props & { api: Runtime; nameOfAgent: string; state: ConnectionState }) {
   const t = useCopy();
   const [name, setName] = useState(() => deviceProfile().deviceName);
   const [saving, setSaving] = useState(false);
@@ -339,6 +354,7 @@ function Settings({ mode, toggleTheme, toggleLanguage, session, leave }: Props) 
         {t('语言', 'Language')}
         <button onClick={toggleLanguage}>{t('English', '简体中文')}</button>
       </div>
+      <ReplyStyleSettings api={api} agent={nameOfAgent} state={state} demo={session === 'demo'} />
       <h2>{session === 'demo' ? t('离线演示', 'Demo Mode') : session.host.hostName}</h2>
       {session !== 'demo' && (
         <>

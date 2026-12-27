@@ -2,7 +2,7 @@ import {
   pluginCommandSchemas,
   MobileReminderSettingsSchema,
   PushRegistrationSchema,
-  ReplyStyleChangeSchema,
+  ReplyStyleWriteSchema,
   OutputSettingsUpdateSchema,
   OutputPresenceSchema,
   OutputReceiptSchema,
@@ -557,7 +557,7 @@ export class ConversationController {
   async changeReplyStyle(@Req() request: GatewayRequest) {
     if (!this.deps.agents)
       throw new ApplicationError('not_implemented', 'Agent directory is not configured');
-    const result = ReplyStyleChangeSchema.safeParse(await body(request));
+    const result = ReplyStyleWriteSchema.safeParse(await body(request));
     if (!result.success)
       throw new ApplicationError('invalid_request', 'Invalid reply style setting');
     return this.deps.agents.changeReplyStyle(request.context, result.data);

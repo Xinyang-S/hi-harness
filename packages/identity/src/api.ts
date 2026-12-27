@@ -124,7 +124,7 @@ export interface AgentDirectory {
   ): Promise<import('@hi-harness/contracts').ReplyStyle>;
   changeReplyStyle(
     context: RequestContext,
-    change: import('@hi-harness/contracts').ReplyStyleChange,
+    change: import('@hi-harness/contracts').ReplyStyleWrite,
   ): Promise<import('@hi-harness/contracts').ReplyStyle>;
   ensureDefault(context: AccountRequestContext): Promise<AgentView>;
   list(context: AccountRequestContext): Promise<readonly AgentView[]>;

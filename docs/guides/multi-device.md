@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Choose a reply style on the web
+
+In [Web](#web), select the assistant and open **Settings → Main chat reply style → Preview & edit**. Adjust the voice and any of the five traits. The local examples compare your draft with the saved style without sending a message. **Use voice preset** clears one override. **Preview defaults** clears all changes to the style in the preview.
+
+Choose **Save edits** to apply the group to future Main chat replies across paired devices. If a save is interrupted or another device edits the same setting, choose **Check saved style**. Compare the latest values with any remaining edits before saving again. An older host may need an update to accept grouped edits.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.
