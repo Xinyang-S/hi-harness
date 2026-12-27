@@ -344,6 +344,14 @@ export function createApplicationHandler(
         send(200, await services.events.list(context, { limit, ...(cursor ? { cursor } : {}) }));
         return;
       }
+      if (services.events && request.method === 'GET' && template === '/v1/events/:eventId') {
+        const event = await services.events.get(context, parts[2]!);
+        if (!event) send(404, { error: 'not_found' });
+        else if (url.searchParams.get('includeGoals') === '1' && services.activityGoals)
+          send(200, { ...event, goals: await services.activityGoals(context, event) });
+        else send(200, event);
+        return;
+      }
       if (!services.channels || !services.events) {
         send(404, { error: 'not_found' });
         return;
@@ -554,11 +562,6 @@ export function createApplicationHandler(
             return;
           }
           send(200, await services.events.deliver(context, parts[2]));
-          return;
-        }
-        if (parts.length === 3 && request.method === 'GET') {
-          const event = await services.events.get(context, parts[2]);
-          send(event ? 200 : 404, event ?? { error: 'not_found' });
           return;
         }
         if (parts.length === 4 && parts[3] === 'retry' && request.method === 'POST') {

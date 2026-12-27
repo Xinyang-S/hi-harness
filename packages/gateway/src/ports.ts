@@ -136,6 +136,10 @@ export interface GatewayServices {
   /** Scoped native credentials are accepted only by Runtime extension/tool/hook endpoints. */
   authenticateNative?(token: string, agentId?: string): Promise<RequestContext>;
   events?: EventService;
+  activityGoals?(
+    context: RequestContext,
+    event: import('@hi-harness/contracts').EventRecord,
+  ): Promise<NonNullable<import('@hi-harness/contracts').ActivityEventDetails['goals']>>;
   channels?: ChannelHost;
   authorization?: GatewayAuthorization;
   conversations?: import('@hi-harness/conversations').ChatService;

@@ -17,6 +17,7 @@ hh plugin validate example-hello-harness-0.1.0.tgz
 `hh plugin validate [directory|file.tgz]` 在 CLI 所在机器上离线检查编译目录或 npm 压缩包。省略路径时检查当前目录，无需 Gateway 凭据。成功输出 JSON，失败返回非零退出码。详见[插件开发指南](../../docs/zh/developers/plugin.md)。
 
 `createIngestionClient` 支持本机 Gateway 连接参数，也可使用桌面宿主已有的请求通道，在当前账号和 PA 范围内查询活动记录及投递状态。
+`event(eventId, { includeGoals: true })` 读取单条动态及各目标的交接回执。支持此选项的 Runtime 会为当前用户可查看、且判定为执行或等待的目标附上 `goals`，通过 `goalSessionId` 匹配并用 `goalId` 打开详情。旧版 Runtime 可省略关联目标。
 `backgroundBudget()` 与 `saveBackgroundBudget({limit?, timezone?})` 读取/修改当前账号后台预算；快照包含全部助理的本周期来源用量，与 `modelUsage` 历史查询独立。
 
 `createChatClient().send` 的可选 displayText 用于简短消息展示，text 保留完整模型输入。

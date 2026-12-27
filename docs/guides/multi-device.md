@@ -36,6 +36,12 @@ If your home computer only has a local address, the Hub can forward encrypted me
 
 _Enter the Host Token only on your computer. Keep the token, pairing codes, and pairing links private._
 
+## Review incoming events on your phone
+
+Open **Settings → Activity**. Choose an app and a status to narrow the list. **Needs review** includes unconfirmed receipts, failed decisions and expired decision windows. The counts cover only the events loaded on this phone for the current assistant. Choose **Load older events** to include another page, or pull down to refresh the latest events.
+
+Open an event to check each target separately. A goal can be waiting for more information while Main chat has already received the event. A receipt confirms delivery to a session. Check the goal itself to see whether work has finished. Tap a linked goal to open its details. If a receipt is unavailable, pull down to check again. Refreshing this view never retries delivery.
+
 ## iPhone notifications
 
 After [installing the beta](install.md#ios), pair your iPhone over an encrypted Direct or Relay Hub connection. Allow notifications in iOS. On your iPhone, open **Settings → Notifications** to choose which alerts to receive. On a Mac, check **Settings → Multi-device → Mobile notifications** and the bell next to your iPhone.

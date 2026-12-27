@@ -134,6 +134,7 @@ import { assembleIngestion } from './events/ingestion.js';
 import { withGoalContext } from './goals/goal-context.js';
 import {
   createConversationEventReceiver,
+  activityGoals,
   queryEventDetails,
   liveDecisionSnapshot,
   withEventContext,
@@ -3160,6 +3161,7 @@ async function startWithProvider(
                   }
                 : {}),
               events: processing.events,
+              activityGoals: (context, event) => activityGoals(storage, context, event),
               scheduler: processing.scheduler,
               ...(scheduleService && {
                 scheduleRuns: async (context, id, cursor) =>

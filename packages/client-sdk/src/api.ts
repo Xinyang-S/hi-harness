@@ -5,6 +5,7 @@ import type {
   ChannelConnection,
   EventReceipt,
   EventRecord,
+  ActivityEventDetails,
   AuthorizationFlow,
   AuthorizationStatus,
   DecisionRequest,
@@ -35,7 +36,7 @@ export interface IngestionClient {
   sync(connectionId: string): Promise<void>;
   ingest(connectionId: string, input: JsonValue): Promise<readonly EventReceipt[]>;
   events(query: PageQuery): Promise<Page<EventRecord>>;
-  event(eventId: string): Promise<EventRecord>;
+  event(eventId: string, options?: { includeGoals?: boolean }): Promise<ActivityEventDetails>;
   eventRequest(eventId: string): Promise<DecisionRequest | null>;
   retry(eventId: string): Promise<EventRecord>;
   deliver(eventId: string): Promise<EventRecord>;

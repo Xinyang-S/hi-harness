@@ -11,6 +11,8 @@ Native iOS and Android client for hi harness built with React Native and Expo (C
 
 Markdown definitions belong to one reply. Link labels retain nested inline formatting. Escaped pipes in table code spans display as literal pipes. Nested lists, quotes and tables use the same reference links, and loose task lists render each checkbox once. Ordered tasks retain their numbers. Inline code preserves its spacing without adding spaces around the text. Local Windows file URLs match the drive paths of conversation artifacts.
 
+Activity uses the existing paged event feed. Source and status counts cover the loaded rows, with per-target receipts and optional goal links fetched only when opening an event. Refreshing the detail is read-only. Switching assistants resets the feed.
+
 ## Commands
 
 ```sh

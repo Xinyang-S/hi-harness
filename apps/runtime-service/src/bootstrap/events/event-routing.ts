@@ -5,6 +5,7 @@ import {
   DecidedEventsBatchSchema,
   type DecisionSnapshot,
   type Goal,
+  type EventRecord,
   type ReceivedEvent,
   type RequestContext,
 } from '@hi-harness/contracts';
@@ -15,6 +16,26 @@ import { createPromptService } from '@hi-harness/prompts';
 import type { SqliteStorageHandle } from '@hi-harness/storage';
 import { relatedMainInputs, type ReadFollowupSources } from './main-followups.js';
 import type { defaultScheduleIds } from '../schedules/default-schedules.js';
+
+/** Resolve only persisted targets in this scope. An Activity read must never
+ * create a conversation or route work to a goal. */
+export async function activityGoals(
+  storage: SqliteStorageHandle,
+  context: RequestContext,
+  event: EventRecord,
+) {
+  const sessions = new Set<string>();
+  for (const { target, tag } of event.evaluation?.decisions ?? []) {
+    if (target.type === 'goal_session' && (tag === 'do' || tag === 'wait')) sessions.add(target.id);
+  }
+  const goals: Pick<Goal, 'goalId' | 'goalSessionId' | 'title'>[] = [];
+  for (const id of sessions) {
+    const goal = await storage.goals.getBySession(context.scope, id);
+    if (goal?.ownerPrincipalId === context.principalId)
+      goals.push({ goalId: goal.goalId, goalSessionId: id, title: goal.title });
+  }
+  return goals;
+}
 
 /** 按实际触发执行的事件分类，不让同批暂存材料改变 query 来源。 */
 export async function queryEventDetails(

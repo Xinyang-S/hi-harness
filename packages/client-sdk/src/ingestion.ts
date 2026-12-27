@@ -59,7 +59,10 @@ export function createIngestionClient(
       });
       return request(`/v1/events?${search}`);
     },
-    event: (id) => request(`/v1/events/${encodeURIComponent(id)}`),
+    event: (id, options) =>
+      request(
+        `/v1/events/${encodeURIComponent(id)}${options?.includeGoals ? '?includeGoals=1' : ''}`,
+      ),
     eventRequest: (id) => request(`/v1/events/${encodeURIComponent(id)}/request`),
     retry: (id) => request(`/v1/events/${encodeURIComponent(id)}/retry`, 'POST', {}),
     deliver: (id) => request(`/v1/events/${encodeURIComponent(id)}/deliver`, 'POST', {}),

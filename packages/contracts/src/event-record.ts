@@ -1,5 +1,11 @@
 import type { ReceivedEvent, BatchReceipt } from './event.js';
 import type { DecidedEventsBatch, DecisionFailureReason, DecisionInput } from './decision.js';
+import type { Goal } from './goal.js';
+
+/** Current links for a single Activity detail read. Never persisted with the source event. */
+export type ActivityEventDetails = EventRecord & {
+  goals?: readonly Pick<Goal, 'goalId' | 'goalSessionId' | 'title'>[];
+};
 
 export type DecisionSnapshot = Omit<DecisionInput, 'batch_id' | 'events' | 'last_advancement'>;
 export type EventRecord = {
