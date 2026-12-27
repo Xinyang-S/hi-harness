@@ -17,6 +17,12 @@ Authenticate HTTP requests with a bearer token. Use `X-Agent-Id` when selecting 
 
 For live updates, the WebSocket transport authenticates in its first frame. Save the cursor after an event has been applied. If a cursor expires, read a fresh snapshot before resuming. See `packages/client-sdk/src/client.ts`, `chat.ts` and `sync.ts`.
 
+### Review mobile notifications
+
+`GET /v1/notifications` returns a recent snapshot for the current assistant. Mobile **Notifications → Organize** searches that snapshot. Only unread result messages without required actions can be selected. Multiple cards for the same message share a read receipt, so the review shows them together, including cards hidden by the current filters.
+
+`markNotificationsRead(conversationId, messageIds)` sends up to 100 explicit message IDs to `POST /v1/notifications/read` for one conversation. The receipt applies across devices for this principal and may prevent pending reminders about these messages. It leaves earlier messages and approvals alone. A successful response can omit ineligible IDs. The app checks the snapshot before sending and reads it again to confirm `seen` on each selected card. It reports disappeared cards as unconfirmed and keeps unchanged unread selections for manual retry. If verification fails, refresh before choosing again.
+
 ## Channel events
 
 An `Event` describes a source fact. The host supplies identity and permissions. In this example, `body` contains the source’s new information and `client.detail` identifies the source document.

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AttentionItem, AttentionSnapshot } from '@hi-harness/contracts';
 import { useTheme } from '../../theme/theme';
+import { NotificationReview } from './NotificationReview';
 import { useLocale } from '../../i18n/locale';
 import { useConnection } from '../../session/connection-manager';
 import { useChatCoordinator } from '../../session/chat-coordinator';
@@ -64,6 +65,7 @@ export function NotificationsScreen({
   const [tab, setTab] = useState<'all' | 'unread'>('all');
   const [items, setItems] = useState<AttentionItem[]>([]);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [organize, setOrganize] = useState<number>();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -273,6 +275,26 @@ export function NotificationsScreen({
     );
   }
 
+  if (session && organize === session.epoch)
+    return (
+      <NotificationReview
+        key={session.epoch}
+        initialItems={items}
+        initialUnread={tab === 'unread'}
+        displaySource={displaySourceLabel}
+        displayTitle={displayTitle}
+        displayTime={(item) => formatNotifTime(item.createdAt, isZh)}
+        onBack={() => {
+          setOrganize(undefined);
+          void loadNotifications(true);
+        }}
+        onOpen={(item) => {
+          setOrganize(undefined);
+          openDetail(item);
+        }}
+      />
+    );
+
   const visible =
     tab === 'unread' ? items.filter((item) => !item.seen && !locallySeen[item.key]) : items;
 
@@ -285,14 +307,27 @@ export function NotificationsScreen({
         }
       />
 
-      <UnderlineTabs<'all' | 'unread'>
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'all', label: t('notifications.all') },
-          { id: 'unread', label: t('notifications.unread') },
-        ]}
-      />
+      <View style={styles.tabs}>
+        <View style={{ flex: 1 }}>
+          <UnderlineTabs<'all' | 'unread'>
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'all', label: t('notifications.all') },
+              { id: 'unread', label: t('notifications.unread') },
+            ]}
+          />
+        </View>
+        {session && client && items.length > 0 && (
+          <Button
+            size="pill-sm"
+            variant="ghost"
+            label={t('organize.start')}
+            disabled={loading || refreshing || !!loadError}
+            onPress={() => setOrganize(session.epoch)}
+          />
+        )}
+      </View>
 
       {loadError && hasLoaded && items.length > 0 ? (
         <View
@@ -390,6 +425,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  tabs: { flexDirection: 'row', alignItems: 'center', paddingRight: 12 },
   listScroll: { paddingBottom: 32 },
   notifRow: { paddingHorizontal: 20, paddingVertical: 16, gap: 4 },
   notifHeader: {

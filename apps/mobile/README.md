@@ -20,6 +20,10 @@ pnpm --filter @hi-harness/mobile ios
 pnpm --filter @hi-harness/mobile android
 ```
 
+## Review notifications
+
+Open **Notifications → Organize** to search the current snapshot by title, summary or chat and filter by source, event type or unread state. Only unread results with a message receipt target and no pending action have checkboxes. Selections survive filtering. Use **Review** to see every linked notification before marking the selected messages as read. Opening individual details still follows the usual read behavior.
+
 ## Pairing / 配对
 
 Runtime issues one-use invitations from Settings → Multi-device. Hub and Direct E2EE share the same encrypted connection and device grant. The mobile adapter supplies native TLS, cryptography and file access.
