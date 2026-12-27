@@ -81,6 +81,7 @@ import {
 import { GoalTaskDetailPanel, TaskHistory } from '../pages/goals/task-progress-timeline.js';
 import { dataScopeKey } from '@hi-harness/contracts';
 import { GoalWorkspace, type GoalConversation } from '../pages/goals/goal-workspace.js';
+import { GoalNoteEditor } from '../pages/goals/goal-note.js';
 import { WorkspaceTaskSheet, type WorkspaceDrafts } from '../pages/goals/workspace-task-sheet.js';
 import { TaskConfirmationPanel } from '../pages/chat/cards/task-confirmation.js';
 import { CompleteItems } from '../pages/goals/complete-items.js';
@@ -299,6 +300,7 @@ function progressToFeedItem(item: GoalProgress, goalTitle: string): GoalUpdateV2
   ).trim();
   return {
     updateId: item.progressId,
+    ...(item.actor?.type === 'user' && { authoredByUser: true }),
     seq: 0,
     goalId: item.subject.id,
     goalTitle: item.subjectTitle ?? goalTitle,
@@ -340,7 +342,7 @@ function feedDeltaToGoalProgress(item: GoalUpdateV2FeedItem): TimelineEntry {
     kind: item.kind,
     emoji: item.emoji,
     evidenceRefs: [],
-    actor: { type: 'agent', id: '' },
+    actor: { type: item.authoredByUser ? 'user' : 'agent', id: '' },
     recordedAt: item.publishedAt,
   };
 }
@@ -434,6 +436,7 @@ export function GoalRuntimeDetail({
   const [completing, setCompleting] = useState<Task>();
   const [completionWarning, setCompletionWarning] = useState('');
   const [deletedNotice, setDeletedNotice] = useState(false);
+  const [noteState, setNoteState] = useState<'idle' | 'open' | 'saved'>('idle');
 
   // The inline workspace includes task reports. External goal dialogs keep the goal-only timeline.
   const [progressItems, setProgressItems] = useState<TimelineEntry[]>([]);
@@ -904,6 +907,14 @@ export function GoalRuntimeDetail({
           <GoalStatusChip state={state} />
         )}
       </div>
+      {inline && editable && goal && (
+        <div className="goal-note">
+          <button type="button" className="goal-add-task" onClick={() => setNoteState('open')}>
+            <Icon name="plus" />
+            {t('desktop.goal.addNote')}
+          </button>
+        </div>
+      )}
       {scopeUnsupported && (
         <p className="goal-scope-notice" role="status">
           {t('desktop.goal.scopeUnsupportedNotice')}
@@ -964,6 +975,9 @@ export function GoalRuntimeDetail({
                 <time dateTime={item.recordedAt}>{goalTimelineTime(item.recordedAt)}</time>
                 <button type="button" onClick={() => openGoalProgressDetail(item)}>
                   <strong>
+                    {item.actor?.type === 'user' && (
+                      <span className="goal-legacy-badge">{t('desktop.goal.myNote')}</span>
+                    )}
                     {item.summary}
                     {item.legacy && (
                       <span className="goal-legacy-badge">
@@ -1068,6 +1082,23 @@ export function GoalRuntimeDetail({
   );
   return (
     <>
+      {inline && noteState === 'open' && (
+        <GoalNoteEditor
+          goal={goal}
+          onClose={() => setNoteState('idle')}
+          onSaved={() => {
+            setNoteState('saved');
+            setProgressReloadTick((n) => n + 1);
+          }}
+        />
+      )}
+      {noteState === 'saved' && (
+        <FeedbackToast
+          onDismiss={() => setNoteState((state) => (state === 'saved' ? 'idle' : state))}
+        >
+          {t('desktop.goal.noteSaved')}
+        </FeedbackToast>
+      )}
       {editable && completing && (
         <CompleteItems
           agentName={agentName}
@@ -2514,7 +2545,7 @@ function PersonalAgentApp({
             : undefined
         }
         agentName={agentName}
-        key={selectedGoal.goalId}
+        key={JSON.stringify([connectionScope, selectedGoal.goalId])}
         goalId={selectedGoal.goalId}
         goalTitle={selectedGoal.title}
         state={selectedGoal.state}

@@ -483,8 +483,18 @@ export function kindLabel(kind: ProgressKind) {
   return t('desktop.goal.kindUpdate');
 }
 
-export function ProgressKindLabel({ kind }: { kind: ProgressKind }) {
-  return <span className={'progress-kind is-' + kind}>{kindLabel(kind)}</span>;
+export function ProgressKindLabel({
+  kind,
+  authoredByUser,
+}: {
+  kind: ProgressKind;
+  authoredByUser?: true | undefined;
+}) {
+  return (
+    <span className={'progress-kind is-' + kind}>
+      {authoredByUser ? t('desktop.goal.myNote') : kindLabel(kind)}
+    </span>
+  );
 }
 
 function readUpdateIds(key: string): Set<string> {
@@ -502,6 +512,7 @@ function legacyToFeedItem(legacy: GoalUpdate): GoalUpdateV2FeedItem {
   const preview = trimmed && trimmed !== legacy.title.trim() ? trimmed.slice(0, 180) : '';
   return {
     updateId: legacy.updateId,
+    ...(legacy.authoredByUser && { authoredByUser: true }),
     seq: 0,
     goalId: legacy.goalId,
     goalTitle: legacy.goalTitle,
@@ -519,6 +530,7 @@ function legacyToDetail(legacy: GoalUpdate): GoalUpdateV2Detail {
   const trimmed = legacy.content.trim();
   return {
     updateId: legacy.updateId,
+    ...(legacy.authoredByUser && { authoredByUser: true }),
     seq: 0,
     goalId: legacy.goalId,
     goalTitle: legacy.goalTitle,
@@ -1079,7 +1091,9 @@ export function ProgressUpdateCard({
           {isTask && formatDayDividerLabel(new Date(item.publishedAt)) + ' '}
           {formatUpdateClock(item.publishedAt)}
         </time>
-        {(variant === 'feed' || item.kind !== 'update') && <ProgressKindLabel kind={item.kind} />}
+        {(item.authoredByUser || variant === 'feed' || item.kind !== 'update') && (
+          <ProgressKindLabel kind={item.kind} authoredByUser={item.authoredByUser} />
+        )}
       </div>
       {variant === 'workspace' && (
         <WorkspaceSource
@@ -1362,7 +1376,10 @@ export function useProgressOverlays({
                     open={undefined}
                   />
                 )}
-                <ProgressKindLabel kind={selectedItem.kind} />
+                <ProgressKindLabel
+                  kind={selectedItem.kind}
+                  authoredByUser={detail?.authoredByUser ?? selectedItem.authoredByUser}
+                />
                 <time dateTime={selectedItem.publishedAt}>
                   {formatUpdateTime(selectedItem.publishedAt)}
                 </time>

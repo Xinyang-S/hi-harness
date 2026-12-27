@@ -48,6 +48,10 @@ To continue a goal conversation, open **Goals**, select the goal and choose **Co
 
 ## Give the assistant an update
 
+To record something you already know, open an active or paused goal. In **Progress**, choose **Add note**. Enter a short decision such as “Draft approved at the meeting” and choose **Save**. **My note** identifies your entry in both the goal and the Progress feed. You can do this before connecting a harness.
+
+Saving leaves the tasks and goal state unchanged. It does not send a message or start a run. The assistant can see recent notes the next time it works on this goal. If the connection drops, choose **Retry save** in the same window. If you already closed it, check Progress before adding the note again.
+
 In the goal conversation, say what changed and what you want recorded. For example: “I verified the checksum against the release record. Mark that task complete and publish an update listing any remaining checks.” Read the task state and the update separately. Completing one task can still leave the goal open.
 
 ## Let a goal prepare the next step

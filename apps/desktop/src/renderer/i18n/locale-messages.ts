@@ -2873,6 +2873,18 @@ export const zhCN = {
   'desktop.goal.today': '今天',
   'desktop.goal.yesterday': '昨天',
   'desktop.goal.kindUpdate': '进展',
+  'desktop.goal.myNote': '我的笔记',
+  'desktop.goal.addNote': '记录进展',
+  'desktop.goal.noteHint':
+    '笔记会显示在目标和进展页中，助手下次跟进时可以参考。保存笔记不会唤醒助手。',
+  'desktop.goal.noteExample': '例如：会上已确认初稿。',
+  'desktop.goal.noteSaved': '笔记已保存',
+  'desktop.goal.noteRetry': '重试保存',
+  'desktop.goal.noteSingleLine': '请使用一行纯文字，不含控制字符。',
+  'desktop.goal.noteUnavailable':
+    '无法将笔记添加到此目标。请复制笔记，然后重新打开目标确认跟进状态。',
+  'desktop.goal.noteUncertain':
+    '无法确认是否已保存。重试不会重复记录。若关闭窗口，请先查看进展再添加。',
   'desktop.goal.kindRisk': '风险',
   'desktop.goal.kindInsight': '洞察',
   'desktop.goal.loadOlder': '加载更早进展',
@@ -7198,6 +7210,18 @@ export const en = {
   'desktop.goal.today': 'Today',
   'desktop.goal.yesterday': 'Yesterday',
   'desktop.goal.kindUpdate': 'Update',
+  'desktop.goal.myNote': 'My note',
+  'desktop.goal.addNote': 'Add note',
+  'desktop.goal.noteHint':
+    'This note appears in the goal and in Progress. The assistant can use it next time. Saving won’t start a run.',
+  'desktop.goal.noteExample': 'Draft approved at the meeting.',
+  'desktop.goal.noteSaved': 'Note saved',
+  'desktop.goal.noteRetry': 'Retry save',
+  'desktop.goal.noteSingleLine': 'Use one line of text without control characters.',
+  'desktop.goal.noteUnavailable':
+    'This goal can’t accept the note. Copy the text and reopen the goal to check its status.',
+  'desktop.goal.noteUncertain':
+    'Couldn’t confirm the save. Retry here without creating a duplicate. If you close this window, check Progress before adding it again.',
   'desktop.goal.kindRisk': 'Risk',
   'desktop.goal.kindInsight': 'Insight',
   'desktop.goal.loadOlder': 'Load older updates',

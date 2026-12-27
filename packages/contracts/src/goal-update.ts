@@ -1,8 +1,17 @@
 import type { ProgressCard, ProgressKind } from './goal.js';
 export type { ProgressCard, ProgressKind };
 
+/** A user-entered, single-line update uses the same summary bound as a report. */
+export const goalNoteLimit = 200;
+export interface GoalNoteReceipt {
+  goalId: string;
+  progressId: string;
+  recordedAt: string;
+}
+
 /** Progress projection for older desktop clients. */
 export interface GoalUpdate {
+  authoredByUser?: true;
   title: string;
   content: string;
   evidenceRefs: string[];
@@ -118,6 +127,7 @@ export interface ProgressInlineImageRef {
 }
 
 export interface GoalUpdateV2FeedItem {
+  authoredByUser?: true;
   updateId: string;
   seq: number;
   goalId: string;
@@ -145,6 +155,7 @@ export interface GoalUpdateV2FeedPage {
 }
 
 export interface GoalUpdateV2Detail {
+  authoredByUser?: true;
   updateId: string;
   seq: number;
   goalId: string;

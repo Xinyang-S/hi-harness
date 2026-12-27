@@ -44,7 +44,8 @@ function toUpdate(progress: GoalProgress): GoalUpdate {
     title: progress.summary,
     content: progress.content,
     evidenceRefs: [...progress.evidenceRefs],
-    notifyMain: true,
+    notifyMain: progress.actor.type !== 'user',
+    ...(progress.actor.type === 'user' ? { authoredByUser: true } : {}),
     ...(progress.card ? { card: { ...progress.card, metrics: [...progress.card.metrics] } } : {}),
     conversationId: '',
     runId: progress.runId ?? '',
@@ -101,6 +102,7 @@ function toV2FeedItem(entry: ProgressRecordWithMeta, preview: string): GoalUpdat
   return {
     updateId: progress.progressId,
     seq,
+    ...(progress.actor.type === 'user' ? { authoredByUser: true } : {}),
     goalId: progress.subject.id,
     goalTitle: progress.subjectTitle ?? '',
     ...(meta?.taskId ? { taskId: meta.taskId } : {}),
@@ -296,6 +298,7 @@ export function createGoalUpdateService(deps: GoalUpdateServiceDeps) {
       return {
         updateId: progress.progressId,
         seq,
+        ...(progress.actor.type === 'user' ? { authoredByUser: true } : {}),
         goalId: progress.subject.id,
         goalTitle: progress.subjectTitle ?? '',
         ...(meta?.taskId ? { taskId: meta.taskId } : {}),

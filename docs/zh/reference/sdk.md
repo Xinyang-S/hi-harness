@@ -12,6 +12,7 @@ HTTP 请求通过 Bearer 令牌认证。选择特定助手时使用 `X-Agent-Id`
 | 目标列表       | `GET /v1/goals?limit=20`                                                                            | `items` 包含目标摘要，`nextCursor` 是可选的不透明游标。                    |
 | 创建持续目标   | `POST /v1/goals`，包含 `title`、`description` 和 `rules`。                                          | 完整的 `Goal`，见[请求示例](../developers/request.md)。                    |
 | 读取任务或进展 | `GET /v1/goals/{goalId}/tasks` 或 `/v1/goals/{goalId}/progress`。                                   | 分页的任务或进展记录。                                                     |
+| 记录用户笔记   | `client.addGoalNote(goalId, note, requestId)` 调用 `POST /v1/goals/{goalId}/progress`。             | 含 `progressId` 的回执。[重试](../developers/request.md)时沿用请求 UUID。  |
 | 编辑任务       | `POST /v1/goals/{goalId}/tasks`，包含 `action: "update"`、`taskId`、`patch` 和 `expectedRevision`。 | 更新后的任务及可能的通知警告。遇到冲突时，先读取当前任务，再决定修改内容。 |
 | 调用已启用插件 | `GET` 或 `POST /v1/plugins/{id}/http/{route}`。                                                     | 已注册处理函数的 JSON 结果，受宿主授权约束。                               |
 

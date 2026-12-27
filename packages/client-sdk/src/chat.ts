@@ -1156,6 +1156,15 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         },
       ),
     goal: (goalId: string) => request<Goal>(goalPath(goalId)),
+    addGoalNote: (goalId: string, note: string, requestId: string) =>
+      request<import('@hi-harness/contracts').GoalNoteReceipt>(
+        goalPath(goalId) + '/progress',
+        'POST',
+        {
+          note,
+          requestId,
+        },
+      ),
     tasks: (goalId: string, cursor?: string, limit = 100) =>
       request<Page<Task> & { version?: string }>(
         goalPath(goalId) +

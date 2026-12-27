@@ -29,6 +29,7 @@ import { runHarnessInference } from '@hi-harness/execution';
 import {
   createAttentionReader,
   createAttentionReadReceipts,
+  createGoalUpdateService,
   createMobileReminders,
 } from '@hi-harness/notifications';
 import {
@@ -1485,6 +1486,9 @@ async function startWithProvider(
               text: JSON.stringify({ goalId, eventId }) + '\n\n' + displayText,
             };
           },
+          // A user can record and read notes without a configured harness.
+          // Local report media still requires a trusted Runtime resolver.
+          ...(!nativeRuntime && { updates: createGoalUpdateService({ storage }) }),
           desktopGoals:
             nativeRuntime?.desktopGoals ??
             createDesktopGoals(storage, conversations, goalWorkspace, goalHooks, goalTasks),

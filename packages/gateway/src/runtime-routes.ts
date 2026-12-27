@@ -1144,6 +1144,24 @@ export async function routeRuntime(
       parts.length === 4 &&
       parts[0] === 'v1' &&
       parts[1] === 'goals' &&
+      parts[3] === 'progress'
+    ) {
+      if (!goals.addGoalNote) throw new ChannelError('unavailable');
+      const fields = await input();
+      if ('goalId' in fields) throw new ChannelError('invalid_input');
+      const result = await goals.addGoalNote({ ...fields, goalId: parts[2]! });
+      if (result.isError) {
+        const { error } = result.output as { error?: string };
+        response.writeHead(error === 'not_found' ? 404 : error === 'conflict' ? 409 : 400);
+        response.end(JSON.stringify(result.output));
+      } else send(result.output);
+      return true;
+    }
+    if (
+      request.method === 'POST' &&
+      parts.length === 4 &&
+      parts[0] === 'v1' &&
+      parts[1] === 'goals' &&
       (parts[3] === 'state' || parts[3] === 'rules' || parts[3] === 'edit')
     ) {
       const v = await input();

@@ -85,7 +85,12 @@ export function renderGoalMarkdown(
     '## 最近进展',
     ...(progress.length
       ? progress.map((p) => {
-          const kindTag = p.kind && p.kind !== 'update' ? ` [${p.kind}]` : '';
+          const kindTag =
+            p.actor?.type === 'user'
+              ? ' [用户笔记]'
+              : p.kind && p.kind !== 'update'
+                ? ` [${p.kind}]`
+                : '';
           const body = p.content.trim();
           const hasDetails = Boolean(body && body !== p.summary.trim());
           const hints: string[] = [];

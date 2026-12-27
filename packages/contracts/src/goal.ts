@@ -22,7 +22,7 @@ export interface GoalContextSnapshot {
     /** Snapshots frozen before worker/checkAt/dueAt existed omit them; those tasks were Agent-driven and untimed. */
     Partial<Pick<Task, 'worker' | 'checkAt' | 'dueAt' | 'state' | 'confirmation'>>)[];
   progress: readonly (Pick<GoalProgress, 'progressId' | 'recordedAt' | 'summary' | 'content'> &
-    Partial<Pick<GoalProgress, 'kind' | 'taskId' | 'evidenceRefs'>>)[];
+    Partial<Pick<GoalProgress, 'kind' | 'taskId' | 'evidenceRefs'>> & { authoredByUser?: true })[];
 }
 
 /** Explicit desktop request to start an ongoing Goal; ownership and home chat are host-bound. */

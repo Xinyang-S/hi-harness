@@ -422,6 +422,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ['POST', '/v1/schedules/plan-1/edit'],
     ['GET', '/v1/goals/goal-id/edit-draft'],
     ['POST', '/v1/goals/goal-id/edit'],
+    ['POST', '/v1/goals/goal-id/progress'],
     ['POST', '/v1/goals/goal-id/attention'],
   ]) {
     const response = await fetch(origin + '/hh-api' + route, {

@@ -122,6 +122,21 @@ A changed form advances the revision once. On HTTP 409, keep the draft and fetch
 
 The service delivers the changes as platform context to Main and the owning goal conversation with `wake: next`. Saving does not start a run. A successful response with a nonempty `notificationUnconfirmed` lists the destinations whose delivery is uncertain. Keep the saved revision and avoid resubmitting the edit.
 
+## Record a user note
+
+Use `POST /v1/goals/{goalId}/progress` for a note on an active or paused goal. The authenticated owner supplies a single line of text up to 200 UTF-16 code units and a fresh UUID for this save.
+
+```json
+{
+  "requestId": "b122af78-904f-41d8-80ea-8d86f329b721",
+  "note": "Draft approved at the meeting."
+}
+```
+
+The receipt contains `goalId`, `progressId` and `recordedAt`. If delivery is uncertain, repeat the identical request, even after a restart. Reusing that ID with a different note or goal returns HTTP 409. Closing a goal blocks new notes and still allows retries of saved ones.
+
+The server assigns the user as author. V2 feed items and details carry `authoredByUser: true` for these entries. Notes use no assistant report quota, start no run and cannot serve as completion evidence. Publish a new report before the assistant marks the goal achieved if a note is the latest entry.
+
 ## Know which record to read
 
 | Record   | Fields that identify it                                               | What a client can conclude                                                             |

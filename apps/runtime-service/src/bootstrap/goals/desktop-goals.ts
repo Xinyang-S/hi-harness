@@ -1,6 +1,8 @@
 import { z, type ZodType } from 'zod';
 import {
   ApplicationError,
+  goalNoteLimit,
+  type GoalNoteReceipt,
   type JsonValue,
   type RequestContext,
   type TaskOwner,
@@ -21,6 +23,15 @@ import type { ConversationService } from '@hi-harness/conversations';
 import { goalToolInputs } from '@hi-harness/tools';
 
 const desktopCreateInput = goalToolInputs.goals_create.omit({ homeConversationId: true });
+const desktopGoalNote = goalToolInputs.goals_get.extend({
+  requestId: z.uuid(),
+  note: z
+    .string()
+    .trim()
+    .min(1)
+    .max(goalNoteLimit)
+    .refine((text) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(text)),
+});
 
 const detailsPatch = desktopCreateInput.pick({ title: true, description: true }).extend({
   rules: z.strictObject({ set: desktopCreateInput.shape.rules.unwrap() }),
@@ -120,6 +131,22 @@ export function createDesktopGoals(
         version,
         items: goals.items.map((g) => ({ ...g, workspace: workspace.directory(g.goalId) })),
       });
+    }),
+    addGoalNote: checked(desktopGoalNote, async ({ goalId, note, requestId }) => {
+      if (!(await ops.getGoal(context, goalId))) return fail('not_found');
+      // A direct note does not invoke an assistant, publish media or create a
+      // report revision for automatic goal completion.
+      const result = await storage.goalProgress.append(context.scope, {
+        subject: { type: 'goal', id: goalId },
+        actor: { type: 'user', id: context.principalId },
+        operationId: JSON.stringify(['goal-note', context.principalId, requestId]),
+        summary: note,
+        content: '',
+      });
+      if (result.status !== 'created' && result.status !== 'duplicate') return fail(result.status);
+      if (result.status === 'created') void workspace.refresh(context.scope, goalId);
+      const { progressId, recordedAt } = result.progress;
+      return ok({ goalId, progressId, recordedAt } satisfies GoalNoteReceipt);
     }),
     listProgress(raw: unknown) {
       let scope: 'all' | 'goal_only' | 'legacy_only' | undefined;

@@ -470,6 +470,7 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
             return { status: 'conflict' };
           if (
             !latest ||
+            latest.actor.type === 'user' ||
             latest.kind !== 'update' ||
             latest.recordedAt < current.updatedAt ||
             (tasks.lastChange !== null && latest.recordedAt < tasks.lastChange)
@@ -1152,6 +1153,11 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
     if (existing.subject.type !== input.subject.type || existing.subject.id !== input.subject.id) {
       return false;
     }
+    if (
+      (existing.actor.type === 'user' || input.actor.type === 'user') &&
+      (existing.actor.type !== input.actor.type || existing.actor.id !== input.actor.id)
+    )
+      return false;
     if (input.allowChangedPayloadOnDuplicate) return true;
     if (existingMeta?.requestDigest && input.meta?.requestDigest) {
       return existingMeta.requestDigest === input.meta.requestDigest;
@@ -1276,6 +1282,8 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         const reader = readGateway.reader.planning;
         const goal = await reader.getGoal(scope, input.subject.id);
         if (!goal) return { status: 'not_found' };
+        const userNote = input.actor.type === 'user';
+        if (userNote && input.actor.id !== goal.ownerPrincipalId) return { status: 'not_found' };
 
         const existingWithMeta = reader.getProgressWithMetaByOperation
           ? await reader.getProgressWithMetaByOperation(scope, input.operationId)
@@ -1290,6 +1298,12 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
             return { status: 'conflict' };
           }
           return { status: 'duplicate', progress: existing, meta: existingMeta, used };
+        }
+
+        // Check under the same lock as goal edits, after returning a prior
+        // receipt. A note saved before the goal closed can still be retried.
+        if (userNote && goal.state !== 'active' && goal.state !== 'paused') {
+          return { status: 'conflict' };
         }
 
         if (input.meta?.taskId) {
@@ -1424,7 +1438,7 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
           status: 'created',
           progress,
           meta: normalizedMeta ?? null,
-          used: used + 1,
+          used: userNote ? used : used + 1,
         };
       });
     },

@@ -1421,7 +1421,7 @@ export function createSqlitePlanningReader(
       const row = prepareCached(
         db,
         `SELECT COUNT(*) AS count FROM progress p WHERE ${PROGRESS_SCOPE_WHERE} AND ${PROGRESS_SUBJECT_WHERE}
-           AND p.recorded_at >= ?`,
+           AND p.actor_type != 'user' AND p.recorded_at >= ?`,
       ).get(...scopeValues(scope), subject.type, subject.id, since);
       return Number(row?.['count'] ?? 0);
     },

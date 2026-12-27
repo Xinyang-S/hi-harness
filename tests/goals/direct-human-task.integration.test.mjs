@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { testDirectory } from '../support/test-directory.mjs';
 import { join } from 'node:path';
 import { computeAgentDirName, openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import {
@@ -22,6 +22,7 @@ import { createSchedulerService } from '../../packages/scheduler/dist/index.js';
 import { createUnifiedOutput } from '../../apps/runtime-service/dist/bootstrap/conversations/unified-output.js';
 import { createGoalDefaultSchedules } from '../../apps/runtime-service/dist/bootstrap/goals/goal-default-schedules.js';
 import { createHumanTaskNoticeSync } from '../../apps/runtime-service/dist/bootstrap/goals/human-task-notice.js';
+import { createDesktopGoals } from '../../apps/runtime-service/dist/bootstrap/goals/desktop-goals.js';
 
 const context = {
   scope: { tenantId: 'direct-human-task', accountId: 'alice', agentId: 'pa' },
@@ -124,7 +125,7 @@ async function openInstance(root, options = {}) {
 }
 
 async function setup(t, locale = 'zh-CN') {
-  const root = await mkdtemp(join(tmpdir(), 'hh-direct-human-task-'));
+  const root = await testDirectory('hh-direct-human-task-');
   const instance = await openInstance(root, { locale });
   let closed = false;
   const closeCurrent = async () => {
@@ -132,10 +133,7 @@ async function setup(t, locale = 'zh-CN') {
     closed = true;
     await instance.close();
   };
-  t.after(async () => {
-    await closeCurrent();
-    await rm(root, { recursive: true, force: true });
-  });
+  t.after(closeCurrent);
   const main = await instance.conversations.main(context);
   const goal = await instance.storage.goals.create(context.scope, {
     ownerPrincipalId: context.principalId,
@@ -157,6 +155,56 @@ async function setup(t, locale = 'zh-CN') {
     close: closeCurrent,
   };
 }
+
+test('saving a decision leaves Main and the goal idle and identifies the author in the next goal context', async (t) => {
+  const f = await setup(t);
+  const desktop = createDesktopGoals(f.storage, f.conversations, { refresh: async () => {} }, {});
+  const input = {
+    goalId: f.goal.goalId,
+    requestId: randomUUID(),
+    note: 'Release approved at the meeting.',
+  };
+  const before = await f.conversations.snapshot(context);
+  const denied = await desktop({ ...context, principalId: 'someone-else' }).addGoalNote(input);
+  assert.equal(denied.output.error, 'not_found');
+  const saved = await desktop(context).addGoalNote(input);
+  assert.equal(saved.isError, false);
+  const after = await f.conversations.snapshot(context);
+  assert.deepEqual(after.turns, before.turns);
+  assert.deepEqual(after.messages, before.messages);
+
+  const trigger = {
+    messageId: 'next',
+    conversationId: f.goalConversation.conversationId,
+    seq: 1,
+    role: 'user',
+    text: 'What changed?',
+    createdAt: new Date().toISOString(),
+  };
+  const progress = await f.storage.goalProgress.list(
+    context.scope,
+    { type: 'goal', id: f.goal.goalId },
+    { limit: 5 },
+  );
+  const pack = await compileConversationContext(context, {
+    conversation: f.goalConversation,
+    trigger,
+    messages: [trigger],
+    goalContext: { goal: f.goal, tasks: [], progress: progress.items },
+    previousGoalContextSnapshot: {
+      goalId: f.goal.goalId,
+      revision: f.goal.revision,
+      definition: f.goal,
+      rules: [],
+      doneWhen: [],
+      tasks: [],
+      progress: [],
+    },
+    binding: { acceptedThroughSeq: 0 },
+  });
+  assert.equal(pack.goalContextSnapshot.progress[0].authoredByUser, true);
+  assert.match(pack.continuation, /\[user note\] Release approved at the meeting\./);
+});
 
 test('Goal background human task creation syncs one concise idempotent notice to Main without waking Main or entering queued context', async (t) => {
   const f = await setup(t, 'zh-CN');

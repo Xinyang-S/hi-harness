@@ -12,6 +12,7 @@ Authenticate HTTP requests with a bearer token. Use `X-Agent-Id` when selecting 
 | List goals             | `GET /v1/goals?limit=20`                                                                        | `items` of goal summaries and an optional opaque `nextCursor`.                                                   |
 | Create ongoing goal    | `POST /v1/goals` with `title`, `description` and `rules`.                                       | Full `Goal`. See the [request example](../developers/request.md).                                                |
 | Read tasks or progress | `GET /v1/goals/{goalId}/tasks` or `/v1/goals/{goalId}/progress`.                                | Page of tasks or progress records.                                                                               |
+| Add a note             | `client.addGoalNote(goalId, note, requestId)` sends `POST /v1/goals/{goalId}/progress`.         | Receipt with `progressId`. Keep the same request UUID on [retry](../developers/request.md).                      |
 | Edit task              | `POST /v1/goals/{goalId}/tasks` with `action: "update"`, `taskId`, `patch`, `expectedRevision`. | Updated task, with any notification warnings. On conflict, read the current task before deciding what to change. |
 | Call an enabled plugin | `GET` or `POST /v1/plugins/{id}/http/{route}`.                                                  | The registered handler’s JSON result, subject to host authorization.                                             |
 

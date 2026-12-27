@@ -16,6 +16,7 @@ export interface DesktopGoals {
   updateGoal(input: Record<string, JsonValue>): GoalReply;
   listGoals(input: Record<string, JsonValue>): GoalReply;
   listProgress(input: Record<string, JsonValue>): GoalReply;
+  addGoalNote?(input: Record<string, JsonValue>): GoalReply;
   listTasks(
     input: Record<string, JsonValue>,
     owner: import('@hi-harness/contracts').TaskOwner | null,

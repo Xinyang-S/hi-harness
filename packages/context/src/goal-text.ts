@@ -65,8 +65,9 @@ export function goalContextSnapshot({ goal, tasks, progress }: GoalContext): Goa
       }),
     ),
     progress: progress.map(
-      ({ progressId, recordedAt, summary, content, kind, taskId, evidenceRefs }) => ({
+      ({ progressId, recordedAt, summary, content, kind, taskId, evidenceRefs, actor }) => ({
         progressId,
+        ...(actor?.type === 'user' ? { authoredByUser: true as const } : {}),
         recordedAt,
         summary,
         content,
@@ -119,7 +120,11 @@ function renderTasks(tasks: GoalContextSnapshot['tasks'], now: number, timezone:
 }
 
 function progressLine(entry: GoalContextSnapshot['progress'][number]) {
-  const kindTag = entry.kind && entry.kind !== 'update' ? ` [${entry.kind}]` : '';
+  const kindTag = entry.authoredByUser
+    ? ' [user note]'
+    : entry.kind && entry.kind !== 'update'
+      ? ` [${entry.kind}]`
+      : '';
   const body = entry.content.trim();
   const hasDetails = Boolean(body && body !== entry.summary.trim());
   const hints: string[] = [];
@@ -279,6 +284,7 @@ export function renderGoalChanges(
     if (!prior) progressChanges.push(`Added ${progressLine(entry)}`);
     else if (
       entry.recordedAt !== prior.recordedAt ||
+      entry.authoredByUser !== prior.authoredByUser ||
       entry.summary !== prior.summary ||
       entry.content !== prior.content ||
       (entry.kind ?? 'update') !== (prior.kind ?? 'update') ||

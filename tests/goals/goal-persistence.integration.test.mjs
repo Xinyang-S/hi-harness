@@ -253,6 +253,50 @@ test('deleting a standalone task invalidates earlier completion progress even af
   assert.equal((await finish()).status, 'updated');
 });
 
+test('owner notes neither spend report quota nor qualify as an agent completion report', async (t) => {
+  const db = await openSqliteStorage({ dataRoot: await fixture(t) });
+  t.after(() => db.close());
+  const goal = await db.goals.create(scope, input);
+  const subject = { type: 'goal', id: goal.goalId };
+  const note = {
+    subject,
+    operationId: 'owner-note',
+    summary: 'Checked the draft',
+    content: '',
+    actor: { type: 'user', id: input.ownerPrincipalId },
+  };
+  const another = { ...note, actor: { type: 'user', id: 'other' } };
+  assert.equal((await db.goalProgress.append(scope, another)).status, 'not_found');
+  assert.equal((await db.goalProgress.append(otherScope, note)).status, 'not_found');
+  assert.equal((await db.goalProgress.append(scope, note)).status, 'created');
+  assert.equal((await db.goalProgress.append(scope, another)).status, 'not_found');
+  assert.equal(await db.goalProgress.countSince(scope, subject, ''), 0);
+  const finish = () =>
+    db.goals.update(scope, {
+      ...edit(goal, { state: 'achieved' }),
+      requireCompletionEvidence: true,
+    });
+  assert.equal((await finish()).reason, 'update_required');
+  const report = {
+    ...note,
+    actor: { type: 'agent', id: input.ownerPrincipalId },
+    meta: { version: 1, kind: 'update' },
+  };
+  assert.equal((await db.goalProgress.append(scope, report)).status, 'conflict');
+  assert.equal(
+    (
+      await db.goalProgress.append(
+        scope,
+        { ...report, operationId: 'report' },
+        { since: '', limit: 1 },
+      )
+    ).status,
+    'created',
+  );
+  assert.equal(await db.goalProgress.countSince(scope, subject, ''), 1);
+  assert.equal((await finish()).status, 'updated');
+});
+
 test('independent task creates in two connections can share a goal', async (t) => {
   const dataRoot = await fixture(t);
   const a = await openSqliteStorage({ dataRoot }),

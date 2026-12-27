@@ -24,7 +24,7 @@ test('desktop Tasks, Runtime, and Skills resolve product copy in the active app 
     format: 'esm',
     outfile: join(dir, 'check.js'),
     jsx: 'automatic',
-    loader: { '.svg': 'dataurl' },
+    loader: { '.svg': 'dataurl', '.md': 'text' },
     define: {
       'process.env.NODE_ENV': '"development"',
       __HH_DEFAULT_PET__: await readFile('apps/desktop/public/hh-default-pet/pet.json', 'utf8'),
@@ -68,6 +68,7 @@ onunhandledrejection = e => { document.querySelector('#result').textContent = St
     ['references', 'history'],
     ['skills', 'skills'],
     ['skills', 'search'],
+    ['goal-note', 'retry'],
   ]) {
     await t.test(`${screen} (${mode})`, async (scenario) => {
       try {

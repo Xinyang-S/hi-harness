@@ -1,0 +1,28 @@
+.goal-note-hint {
+  display: flex;
+  align-items: flex-start;
+  line-height: 1.5;
+  justify-content: space-between;
+  gap: var(--hh-space-3);
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+}
+.goal-note {
+  margin-block-end: var(--hh-space-3);
+}
+.goal-note .goal-add-task {
+  margin: 0;
+}
+.goal-note-hint span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.goal-note-dialog .goal-edit-fields {
+  gap: var(--hh-space-3);
+  overflow-wrap: anywhere;
+}
+.goal-note-dialog [role='alert'] {
+  margin: 0;
+  font-size: var(--hh-font-size-sm);
+  color: var(--danger);
+}

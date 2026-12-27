@@ -119,6 +119,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/model-configurations/import-gpt',
     '/v1/model-configurations/:configurationId/delete',
     '/v1/goals/:goalId/edit',
+    '/v1/goals/:goalId/progress',
     '/v1/goals/:goalId/state',
     '/v1/goals/:goalId/rules',
     '/v1/goals/:goalId/attention',

@@ -13,6 +13,11 @@ import { saveDesktopLanguage, useDesktopLanguage } from '../src/renderer/i18n/lo
 import { DesktopToastLayer } from '../src/renderer/ui/result-toast.js';
 import { ItemsPage } from '../src/renderer/pages/goals/items-page.js';
 import { SkillsPanel } from '../src/renderer/pages/skills/skills.js';
+import {
+  configureGoalNotes,
+  GoalNoteAcceptance,
+  verifyGoalNotes,
+} from './goal-note-acceptance.jsx';
 import { HarnessSettingsPanel } from '../src/renderer/pages/harnesses/harness-settings.js';
 import { OnboardingGate } from '../src/renderer/pages/onboarding/onboarding.js';
 import { onboardingKey } from '../src/renderer/pages/onboarding/onboarding-state.js';
@@ -339,6 +344,7 @@ client.goalScheduleRuns = async (_id, cursor) => {
   };
 };
 
+if (screen === 'goal-note') configureGoalNotes();
 function App() {
   const [hidden, setHidden] = useState(false);
   const language = useDesktopLanguage();
@@ -381,6 +387,8 @@ function App() {
         />
       ) : screen === 'skills' ? (
         <SkillsPanel />
+      ) : screen === 'goal-note' ? (
+        <GoalNoteAcceptance />
       ) : screen === 'onboarding' ? (
         <OnboardingGate session={onboardingSession} onUpdated={() => {}} />
       ) : (
@@ -970,6 +978,7 @@ async function verify() {
   if (mode === 'antigravity') return verifyAntigravity(screen, waitFor, changeLanguage);
   if (screen === 'opencode-chat') return verifyOpenCodeModelPicker(waitFor, changeLanguage);
   if (screen === 'references') return verifyDshReferences(waitFor, changeLanguage, mode);
+  if (screen === 'goal-note') return verifyGoalNotes(waitFor, changeLanguage);
   await waitFor(() =>
     screen === 'tasks'
       ? item('button', mode === 'empty' ? '需我处理' : '用户写的任务')
