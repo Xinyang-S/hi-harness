@@ -115,8 +115,13 @@ struct DesktopLocation {
     static func allowsPagedChat(verb: String, path: String) -> Bool {
         // A UTF-16 code unit can need three percent-encoded UTF-8 bytes.
         let maxCursorLength = 4096
-        guard verb == "GET", path.utf8.count <= 300 + 9 * maxCursorLength,
-              path.range(of: #"\A/v1/chat/conversations/[A-Za-z0-9_-]{1,200}\?limit=200&"#, options: .regularExpression) != nil else { return false }
+        guard verb == "GET", path.utf8.count <= 300 + 9 * maxCursorLength else { return false }
+        // An exact source lookup must never fall back to native history.
+        if path.range(of: #"\A/v1/chat/conversations/[A-Za-z0-9_-]{1,200}\?limit=1&beforeSeq=[1-9][0-9]{0,15}&paged=1&source=conversation\z"#, options: .regularExpression) != nil,
+           let sequence = UInt64(path.split(separator: "&")[1].dropFirst("beforeSeq=".count)) {
+            return sequence <= 9_007_199_254_740_991
+        }
+        guard path.range(of: #"\A/v1/chat/conversations/[A-Za-z0-9_-]{1,200}\?limit=200&"#, options: .regularExpression) != nil else { return false }
         let fields = path.split(separator: "&", maxSplits: 2, omittingEmptySubsequences: false)
         if fields.count == 2 { return fields[1] == "paged=1" }
         guard fields.count == 3 else { return false }

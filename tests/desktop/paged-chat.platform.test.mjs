@@ -20,7 +20,12 @@ async function pages({ pagedOnly = false } = {}) {
   });
   const page = (cursor = {}) => client.get('side-1', 200, { paged: true, ...cursor });
   const first = await page();
+  const lookup = (beforeSeq) =>
+    client.get('side-1', 1, { beforeSeq, paged: true, source: 'conversation' });
+  const source = await lookup(17);
   const valid = [
+    source,
+    await lookup(Number.MAX_SAFE_INTEGER),
     first,
     await page({ beforeSeq: 201 }),
     await page({ beforeSeq: 1 }),
@@ -29,6 +34,16 @@ async function pages({ pagedOnly = false } = {}) {
     await page({ beforeSeq: Number.MAX_SAFE_INTEGER }),
   ];
   const invalid = [
+    await lookup(0),
+    await lookup(1.5),
+    await lookup(Number.MAX_SAFE_INTEGER + 1),
+    source.replace('beforeSeq=17', 'beforeSeq=017'),
+    source.replace('limit=1', 'limit=2'),
+    source.replace('source=conversation', 'source=native'),
+    source.replace('&paged=1', ''),
+    source.replace('&beforeSeq=17', ''),
+    source + '&nativeCursor=text',
+    source + '&source=conversation',
     await page({ beforeSeq: Number.MAX_SAFE_INTEGER + 1 }),
     await page({ beforeSeq: 0 }),
     await page({ beforeSeq: 1.5 }),

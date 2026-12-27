@@ -24,6 +24,12 @@ function isPagedChatRoute(method, target) {
     target.length > 300 + 9 * 4096
   )
     return false;
+  // An exact source lookup must never fall back to native history.
+  const source =
+    /^\/v1\/chat\/conversations\/[A-Za-z0-9_-]{1,200}\?limit=1&beforeSeq=([1-9][0-9]{0,15})&paged=1&source=conversation$/.exec(
+      target,
+    );
+  if (source) return Number.isSafeInteger(Number(source[1]));
   const [page, second, third, extra] = target.split('&', 4);
   if (
     extra !== undefined ||
