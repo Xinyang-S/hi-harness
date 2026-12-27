@@ -208,6 +208,23 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 启动 Runtime Service 后，将 `HH_URL` 设为服务的 HTTP(S) 地址，将 `HH_API_TOKEN` 设为账号令牌。可通过 `HH_AGENT_ID` 选择 Agent。在 Runtime 产物目录中运行 macOS 的 `./hh` 或 Windows 的 `hh.cmd`。从源码运行时，在仓库根目录先执行一次 `pnpm exec tsc --build packages/client-sdk`，再用 `pnpm hh` 代替 `./hh`。
 
+### 查看语音提醒
+
+使用 `voice status` 查看哪些事件会触发呼叫、等待审批多久后提醒、是否已选择服务商以及号码是否已验证。免打扰模式为 `inherit` 时遵循输出规则。命令行不显示电话号码、服务商配置或服务商消息。
+
+```sh
+./hh voice status
+./hh voice list --limit 10
+./hh voice list --state all --conversation "$CONVERSATION_ID"
+./hh voice info "$CALL_ID"
+```
+
+将 `CONVERSATION_ID` 设为要查看的会话 ID。列表默认只显示活跃的呼叫。使用 `--state scheduled` 查看待拨提醒，使用 `--state all` 查看近期历史。翻页时保持筛选条件不变，将返回的 `nextCursor` 传给 `--cursor`。呼叫记录中的时间均为 UTC。
+
+将 `CALL_ID` 设为列表中一条记录的 `callId`，用 `voice info` 核对类别、会话和计划拨号时间 `scheduledFor`。运行 `./hh voice cancel "$CALL_ID"` 只取消这一次待拨提醒，后续提醒仍按原设置生效。退出码为零表示该条记录已处于 `cancelled` 状态。若已开始拨号或结果未知，命令返回非零退出码。未收到回执时，重试前先用 `voice info` 查询。上述命令均不会发起呼叫。
+
+### 生成和召回记忆
+
 ```sh
 ./hh memory generate --profile codex --text "Cedarviolet 项目每次发布使用 R17 检查清单。"
 ./hh memory recall --query "Cedarviolet 检查清单" --mode keyword

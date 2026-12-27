@@ -16,6 +16,7 @@ import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
+import { voiceCommand, voiceUsage } from './voice-cli.js';
 
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
 const usage = `Usage
@@ -41,6 +42,7 @@ const usage = `Usage
   hh device clear-pairing
   hh device list
   hh device revoke <deviceId>
+  ${voiceUsage}
 
 Set HH_URL and HH_API_TOKEN to connect. Set HH_AGENT_ID to select an Agent.
 For multi-device commands, set HH_ACCOUNT_TOKEN for the formal account session and HH_API_TOKEN for the host credential.
@@ -469,6 +471,12 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'device') {
     console.log(JSON.stringify(await deviceCommand(command, args)));
+    return;
+  }
+  if (group === 'voice') {
+    const { result, ok } = await voiceCommand(command, args, () => clients().chat);
+    console.log(JSON.stringify(result));
+    if (!ok) process.exitCode = 1;
     return;
   }
   if (group === 'plugin') {

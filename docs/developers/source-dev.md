@@ -208,6 +208,23 @@ On macOS, the Runtime Service appends absolute tool directories from its user’
 
 With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TOKEN` to an account token. Set `HH_AGENT_ID` to select an Agent. Run `./hh` from the Runtime product directory on macOS or `hh.cmd` on Windows. From the repository root, run `pnpm exec tsc --build packages/client-sdk` once and use `pnpm hh` in place of `./hh`.
 
+### Review voice reminders
+
+Use `voice status` to check which events can trigger a call, how long approval reminders wait, and whether a provider is selected and a number verified. Quiet hours in `inherit` mode follow the output rules. The CLI omits phone numbers, provider configuration and provider messages.
+
+```sh
+./hh voice status
+./hh voice list --limit 10
+./hh voice list --state all --conversation "$CONVERSATION_ID"
+./hh voice info "$CALL_ID"
+```
+
+Set `CONVERSATION_ID` to a conversation you want to inspect. The list defaults to active calls. Use `--state scheduled` for pending calls or `--state all` for recent history. Repeat the same filters with `--cursor` and the returned `nextCursor` to continue. Times on call records are UTC.
+
+Set `CALL_ID` to one `callId` from the list and check its category, conversation and `scheduledFor` with `voice info`. To cancel that one scheduled call, run `./hh voice cancel "$CALL_ID"`. This leaves future reminders enabled. A zero exit code confirms the call is in the `cancelled` state. If dialing has already started or the outcome is unknown, the command exits with a nonzero code. Check `voice info` before retrying a lost response. None of these commands initiates a call.
+
+### Generate and recall memory
+
 ```sh
 ./hh memory generate --profile codex --text "Project Cedarviolet uses checklist R17 for each release."
 ./hh memory recall --query "Cedarviolet checklist" --mode keyword

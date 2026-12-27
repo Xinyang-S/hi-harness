@@ -425,6 +425,10 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         import('@hi-harness/contracts').Page<import('@hi-harness/contracts').VoiceCallRecord>
       >(`/v1/notifications/voice-call/records${suffix}`);
     },
+    voiceCallRecord: (callId: string) =>
+      request<import('@hi-harness/contracts').VoiceCallRecord>(
+        '/v1/notifications/voice-call/records/' + encodeURIComponent(callId),
+      ),
     cancelVoiceCall: (callId: string) =>
       request<import('@hi-harness/contracts').VoiceCallRecord>(
         `/v1/notifications/voice-call/records/${encodeURIComponent(callId)}/cancel`,
