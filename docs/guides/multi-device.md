@@ -44,6 +44,14 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Track results from side chats on your phone
+
+Open the drawer and choose **Side chats → Side chat results**. The list follows the selected project and includes loaded archived chats. Search by title, folder, harness or turn ID. Tap a status to filter and tap again to clear it. Use the load buttons below the list for older chats or refresh to return to recent chats. Offline results come from the device cache.
+
+**Pending** means Main has no result recorded for the assigned turn. **Received** means Main saved it. **Reported** means Main posted a report citing the result. A report does not confirm notification delivery or that you read it.
+
+Open an entry to check its recorded times and turn ID when available. The current side chat status and summary may describe later work. Open that side chat or return to Main to read the conversations.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.

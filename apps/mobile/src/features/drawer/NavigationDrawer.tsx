@@ -12,6 +12,7 @@ import type {
 import { useLocale } from '../../i18n/locale';
 import { useTheme } from '../../theme/theme';
 import { FolderSheet } from './FolderSheet';
+import { HandoffSheet } from './HandoffSheet';
 import { RuntimeIcon } from '../chat/RuntimeIcon';
 import {
   folderPaths,
@@ -84,6 +85,16 @@ export function NavigationDrawer({
   const { syncState, refreshWorkspaceLists, client, loadMoreSidechats, sidechatPaging } =
     useChatCoordinator();
   const profile = session?.profile ?? activeProfile;
+  const [handoffScope, setHandoffScope] = useState<string>();
+  const scopeKey = JSON.stringify([
+    profile?.runtimeId,
+    profile?.accountId,
+    session?.agentId ?? profile?.activeAgentId,
+    session?.epoch,
+  ]);
+  useEffect(() => {
+    if (!visible || scopeKey !== handoffScope) setHandoffScope(undefined);
+  }, [visible, scopeKey, handoffScope]);
   const account = profile?.accountName || profile?.accountEmail || t('connect.account');
   const [goalsCollapsed, setGoalsCollapsed] = useState(false);
   const [sideChatsCollapsed, setSideChatsCollapsed] = useState(false);
@@ -400,6 +411,15 @@ export function NavigationDrawer({
                       onPress={() => setFolderSheet(null)}
                     />
                   )}
+                  {(sidechats || client) && (
+                    <ListRow
+                      compact
+                      icon="activity"
+                      title={t('handoff.title')}
+                      showChevron
+                      onPress={() => setHandoffScope(scopeKey)}
+                    />
+                  )}
                   {sidechats?.pendingOrigins ? (
                     <ListRow
                       compact
@@ -527,6 +547,21 @@ export function NavigationDrawer({
             </Pressable>
           </View>
         </Animated.View>
+        {handoffScope === scopeKey && (
+          <HandoffSheet
+            workspace={sidechats}
+            project={project}
+            onClose={() => setHandoffScope(undefined)}
+            onOpen={(item) => {
+              setHandoffScope(undefined);
+              onSelectSidechat(item);
+            }}
+            onMain={() => {
+              setHandoffScope(undefined);
+              onSelectDestination('main-chat');
+            }}
+          />
+        )}
         {folderSheet !== undefined && (
           <FolderSheet
             folder={folderSheet}
