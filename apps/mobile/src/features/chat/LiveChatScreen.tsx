@@ -32,6 +32,8 @@ import { SwitchLoginButton } from '../connection/SwitchLoginButton';
 import { RemoteStatusDot } from '../connection/RemoteStatusDot';
 import { ImageVisibilityContext } from './ChatImage';
 import { Composer, type PendingAttachmentChip } from './Composer';
+import { MessageActionsSheet } from './MessageActionsSheet';
+import { copyMessageText, currentMessageAction, type MessageAction } from './passage';
 import { MessageList, type MessageListHandle } from './MessageList';
 import { PermissionPickerSheet } from './PermissionPickerSheet';
 import { RunStepsBottomSheet } from './RunStepsTimeline';
@@ -113,11 +115,18 @@ export function LiveChatScreen({
   } = useChatCoordinator();
 
   const messageListRef = useRef<MessageListHandle>(null);
-  const [actionMessage, setActionMessage] = useState<ChatMessage | null>(null);
-  const [activeQuote, setActiveQuote] = useState<{
+  const [action, setAction] = useState<MessageAction | null>(null);
+  const actionMessage = useMemo(() => currentMessageAction(snapshot, action), [snapshot, action]);
+  const [storedQuote, setActiveQuote] = useState<{
+    conversationId: string;
     input: MessageQuoteInput;
     previewText: string;
   } | null>(null);
+  const activeQuote = storedQuote?.conversationId === snapshot?.conversationId ? storedQuote : null;
+  useEffect(() => {
+    if (action && (!actionMessage || readOnly)) setAction(null);
+    if (storedQuote && !activeQuote) setActiveQuote(null);
+  }, [action, actionMessage, activeQuote, storedQuote, readOnly]);
   const [references, setReferences] = useState<MessageReference[]>([]);
 
   const [imageOpen, setImageOpen] = useState(false);
@@ -225,6 +234,12 @@ export function LiveChatScreen({
   }, [loadingRunDetail, stepsRunId, stepsConversationId, fetchRunDetail]);
 
   const conversationId = snapshot?.conversationId;
+  const showMessageActions = useCallback(
+    (message: ChatMessage) => {
+      if (conversationId) setAction({ conversationId, message });
+    },
+    [conversationId],
+  );
   const showArtifact = useCallback(
     (artifact: ConversationArtifact) => {
       if (conversationId) onOpenArtifact?.(conversationId, artifact);
@@ -278,7 +293,7 @@ export function LiveChatScreen({
     if (submittingComposer) return;
     const trimmed = draft.trim();
     const attachmentIds = pendingAttachments.map((a) => a.attachmentId);
-    if (!trimmed && attachmentIds.length === 0) return;
+    if (!trimmed && (activeQuote || attachmentIds.length === 0)) return;
 
     const prevQuote = activeQuote;
     const prevRefs = references;
@@ -497,10 +512,11 @@ export function LiveChatScreen({
                   .catch(() => showToast(t('connect.failedGeneric')))
                   .finally(() => setSubmittingInput(false));
               }}
-              onLongPressMessage={readOnly ? undefined : setActionMessage}
+              onLongPressMessage={readOnly ? undefined : showMessageActions}
               onCopyMessage={(msg) => {
-                void Clipboard.setStringAsync(msg.text);
-                showToast(t('chat.copied'));
+                void copyMessageText(msg.text, Clipboard.setStringAsync).then((ok) =>
+                  showToast(t(ok ? 'chat.copied' : 'chat.copyFailed')),
+                );
               }}
               onOpenArtifact={showArtifact}
               onViewSteps={openRunSteps}
@@ -562,38 +578,23 @@ export function LiveChatScreen({
         />
       )}
 
-      {/* Message Long-press Sheet */}
-      <AppBottomSheet
-        visible={Boolean(actionMessage)}
-        title={t('chat.sheet.messageActions')}
-        onClose={() => setActionMessage(null)}
-      >
-        <ListRow
-          title={t('chat.sheet.quoteMessage')}
-          icon="quote"
-          showDivider
-          onPress={() => {
-            if (actionMessage) {
-              setActiveQuote({
-                input: { mode: 'message', messageId: actionMessage.id },
-                previewText: actionMessage.text.slice(0, 120),
-              });
-            }
-            setActionMessage(null);
+      {actionMessage && conversationId && !readOnly ? (
+        <MessageActionsSheet
+          key={actionMessage.message.id}
+          message={actionMessage.message}
+          quotable={actionMessage.quotable}
+          replacing={!!activeQuote}
+          onQuote={(input, text) => {
+            setActiveQuote({ conversationId, input, previewText: text.slice(0, 120) });
+            setAction(null);
+          }}
+          onClose={() => setAction(null)}
+          onCopied={() => {
+            setAction(null);
+            showToast(t('chat.copied'));
           }}
         />
-        <ListRow
-          title={t('chat.sheet.copyText')}
-          icon="copy"
-          onPress={() => {
-            if (actionMessage) {
-              void Clipboard.setStringAsync(actionMessage.text);
-              showToast(t('chat.copied'));
-            }
-            setActionMessage(null);
-          }}
-        />
-      </AppBottomSheet>
+      ) : null}
 
       {/* Composer + Add Sheet */}
       <AppBottomSheet

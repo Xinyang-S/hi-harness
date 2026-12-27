@@ -84,6 +84,17 @@ export function resolveComposerAction(input: ComposerActionInput): ComposerActio
     };
   }
 
+  // The Runtime needs a written reply alongside any quote, even with attachments.
+  if (input.hasQuote && !hasText) {
+    return {
+      kind: 'disabled',
+      disabled: true,
+      icon: 'arrow-up',
+      labelKey: 'chat.action.send',
+      blockedReasonKey: 'passage.reply',
+    };
+  }
+
   if (hasText || input.hasAttachments) {
     return {
       kind: 'send',

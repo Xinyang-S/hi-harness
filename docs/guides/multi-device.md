@@ -53,6 +53,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 
 ![The Web client shows Scan QR code, a Pairing link field, and Pair & Connect.](../assets/multi-device/web-en.png)
 
+## Quote part of a message on your phone
+
+Long-press a message and tap **Select passage**. Tap one line, or tap the first and last lines you want. Search to find lines in a long message. Review includes all lines between your choices, even those hidden by the search.
+
+Review the original text, then copy it or tap **Quote passage** to attach it to your draft. If the draft already has a quote, confirm **Replace draft quote** to change it. Your message stays unsent until you send it.
+
 ## Connection help
 
 - **Can’t scan?** Click **Copy pairing link** on your computer and tap **Paste link** on your phone. Each code works once. Clicking the refresh icon replaces the current code.
