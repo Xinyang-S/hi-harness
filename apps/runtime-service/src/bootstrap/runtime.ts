@@ -66,6 +66,7 @@ import {
 } from './conversations/sidechat-dispatch-tools.js';
 import { modelSettingsRoutes } from './conversations/inference-model-catalog.js';
 import { bindGoalTools } from './goals/goal-tool-binding.js';
+import { goalReferenceSource } from './goals/goal-references.js';
 import { withGoalContext } from './goals/goal-context.js';
 import { createHumanTaskNoticeSync } from './goals/human-task-notice.js';
 import { withGoalWorkspace } from './goals/goal-workspace.js';
@@ -1355,7 +1356,10 @@ export async function assembleRuntime(
     runtimes,
     conversations,
     referenceProviders(context: RequestContext, allowHostHistory: boolean) {
-      const sources = bundle.referenceProviders(context);
+      const sources = [
+        ...bundle.referenceProviders(context),
+        goalReferenceSource(storage, context),
+      ];
       return allowHostHistory
         ? sources
         : sources.filter((source) => !source.profileId || !hostFiles.has(source.profileId));

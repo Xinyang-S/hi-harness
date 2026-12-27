@@ -1,3 +1,4 @@
+import { goalReferenceSourceId } from '@hi-harness/contracts';
 import { FeedbackToast } from '../../../ui/result-toast.js';
 import { referenceDisplayTitle } from '../messages/message-references.js';
 import { desktopBridge } from '../../../host/desktop-bridge.js';
@@ -59,7 +60,9 @@ export function ReferencePreview({
         {reference.iconUrl && (
           <img className="chat-reference-icon" src={reference.iconUrl} alt="" />
         )}
-        {reference.sourceLabel}
+        {reference.sourceId === goalReferenceSourceId
+          ? t('desktop.goalReferences.title')
+          : reference.sourceLabel}
         {reference.sourceUrl && (
           <button type="button" className="reference-preview-copy" onClick={() => void copyLink()}>
             {copyState}

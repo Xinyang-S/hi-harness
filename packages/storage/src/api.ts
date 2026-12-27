@@ -415,6 +415,8 @@ export interface ListStoredGoalsQuery {
   visibleToPrincipal?: string;
   limit: number;
   cursor?: string;
+  /** Literal match within title, description or ID, applied before pagination. */
+  searchText?: string;
   filter?: { states?: readonly Goal['state'][] | 'all' };
 }
 

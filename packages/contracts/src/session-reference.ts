@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Page, RequestContext } from './common.js';
 
+export const goalReferenceSourceId = 'hh:goals';
+
 export interface SessionReferenceSource {
   id: string;
   label: string;

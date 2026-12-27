@@ -1,3 +1,4 @@
+import { goalReferenceSourceId } from '@hi-harness/contracts';
 import { FeedbackToast } from '../../../ui/result-toast.js';
 import { OverlayPresence } from '../../../ui/overlay-presence.js';
 import { t } from '../../../i18n/locale.js';
@@ -518,6 +519,9 @@ export function useSessionReferences(
                   {groupOptions.map((entry) => {
                     const { group, groupId, sessions, groupAction, busy, failures, needsSetup } =
                       entry;
+                    const goals = group.pages.every(
+                      (page) => page.source.id === goalReferenceSourceId,
+                    );
                     return (
                       <div
                         className="chat-reference-group"
@@ -526,7 +530,9 @@ export function useSessionReferences(
                         key={group.label}
                       >
                         <div className="chat-reference-group-heading">
-                          <strong id={groupId}>{group.label}</strong>
+                          <strong id={groupId}>
+                            {goals ? t('desktop.goalReferences.title') : group.label}
+                          </strong>
                           {busy && (
                             <small role="status">
                               <LoadingLabel>
@@ -575,7 +581,13 @@ export function useSessionReferences(
                             </FeedbackToast>
                           )}
                           {!group.items.length && !busy && !failures.length && (
-                            <p>{t('desktop.sessionReferences.noMatches')}</p>
+                            <p>
+                              {t(
+                                goals
+                                  ? 'desktop.goalReferences.noMatches'
+                                  : 'desktop.sessionReferences.noMatches',
+                              )}
+                            </p>
                           )}
                         </div>
                         {groupAction && (
@@ -591,9 +603,11 @@ export function useSessionReferences(
                               aria-label={
                                 groupAction.kind === 'settings'
                                   ? t('desktop.chat.openRuntimeSettings')
-                                  : t('desktop.sessionReferences.moreSource', {
-                                      source: String(group.label),
-                                    })
+                                  : goals
+                                    ? t('desktop.goalReferences.more')
+                                    : t('desktop.sessionReferences.moreSource', {
+                                        source: String(group.label),
+                                      })
                               }
                               aria-haspopup={groupAction.kind === 'more' ? 'dialog' : undefined}
                               disabled={disabled || preparing}
@@ -603,7 +617,9 @@ export function useSessionReferences(
                               <span>
                                 {t(
                                   groupAction.kind === 'more'
-                                    ? 'desktop.sessionReferences.moreChats'
+                                    ? goals
+                                      ? 'desktop.goalReferences.more'
+                                      : 'desktop.sessionReferences.moreChats'
                                     : 'desktop.chat.openRuntimeSettings',
                                 )}
                               </span>

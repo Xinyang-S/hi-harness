@@ -1,3 +1,4 @@
+import { goalReferenceSourceId } from '@hi-harness/contracts';
 import { FeedbackToast } from '../../../ui/result-toast.js';
 import { referenceDisplayTitle } from '../messages/message-references.js';
 import { desktopLanguage, t } from '../../../i18n/locale.js';
@@ -57,6 +58,9 @@ export function SessionReferenceLibrary({
   const available = sources.filter(isSearchableReferenceSource);
   const tabs = available.filter(
     (source, index) => available.findIndex((entry) => entry.label === source.label) === index,
+  );
+  const goals = tabs.some(
+    (source) => source.id === goalReferenceSourceId && source.label === label,
   );
   const searchQuery = query.trim();
   useEffect(() => {
@@ -137,7 +141,7 @@ export function SessionReferenceLibrary({
 
   return (
     <Drawer
-      title={t('desktop.referenceLibrary.title')}
+      title={t(goals ? 'desktop.goalReferences.choose' : 'desktop.referenceLibrary.title')}
       className="reference-library"
       onClose={onClose}
     >
@@ -155,15 +159,17 @@ export function SessionReferenceLibrary({
             onClick={() => setLabel(source.label)}
           >
             {source.iconUrl && <img className="chat-reference-icon" src={source.iconUrl} alt="" />}
-            {source.label}
+            {source.id === goalReferenceSourceId ? t('desktop.goalReferences.title') : source.label}
           </button>
         ))}
       </div>
       <UiSearchField
         className="reference-library-search"
         ref={search}
-        ariaLabel={t('desktop.referenceLibrary.searchHistory')}
-        placeholder={t('desktop.referenceLibrary.search')}
+        ariaLabel={t(
+          goals ? 'desktop.goalReferences.search' : 'desktop.referenceLibrary.searchHistory',
+        )}
+        placeholder={t(goals ? 'desktop.goalReferences.search' : 'desktop.referenceLibrary.search')}
         maxLength={200}
         value={query}
         isDisabled={busy}
@@ -179,7 +185,7 @@ export function SessionReferenceLibrary({
         className="reference-library-list"
         ref={list}
         role="group"
-        aria-label={t('desktop.referenceLibrary.history')}
+        aria-label={t(goals ? 'desktop.goalReferences.title' : 'desktop.referenceLibrary.history')}
         aria-busy={loading}
       >
         {sections.map((section) => {
@@ -267,7 +273,9 @@ export function SessionReferenceLibrary({
           );
         })}
         {sections.every((section) => !section.items.length) && !loading && !loadFailed && (
-          <p>{t('desktop.referenceLibrary.noChats')}</p>
+          <p>
+            {t(goals ? 'desktop.goalReferences.noMatches' : 'desktop.referenceLibrary.noChats')}
+          </p>
         )}
         {loadFailed && (
           <FeedbackToast tone="danger">
@@ -282,7 +290,7 @@ export function SessionReferenceLibrary({
           {selected.length
             ? t('desktop.referenceLibrary.selectedCount', { count: String(selected.length) })
             : limit
-              ? t('desktop.referenceLibrary.selectChats')
+              ? t(goals ? 'desktop.goalReferences.hint' : 'desktop.referenceLibrary.selectChats')
               : t('desktop.referenceLibrary.limitReached')}
         </span>
         <button

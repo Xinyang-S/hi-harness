@@ -32,6 +32,14 @@ Select **Request changes** to write feedback, then **Send feedback** to submit i
 
 If you confirmed work before a restart, the assistant can pick up the saved decision in the original conversation. For example, one stalled goal no longer holds up all the other goals waiting for their decisions.
 
+## Bring goal progress into another chat
+
+In Desktop chat, type `@` and part of a goal title, description or ID. Choose a result in **Goals** or open **More goals** to browse and select several. For example, attach your launch and documentation goals and ask which open tasks still need your input.
+
+Open the reference in the draft to check the text before sending. A snapshot includes the goal ID, title, state, revision, a short description, up to three recent progress summaries and up to five unfinished tasks. Task lines show the owner type, state, blockers and deadline when available. Rules, detailed reports, task descriptions and evidence files stay out of the snapshot.
+
+The reference keeps the version you selected. To share later changes, remove the reference and add the goal again. Referencing a goal does not start it or change its state.
+
 ## Work in a goal conversation
 
 Select a goal and use **Tasks** to review the work or **Conversation** to read the discussion. Both tabs share the same message box. Sending from **Tasks** opens the conversation for that goal. If you switch goals before sending, return to the original goal to continue its draft.

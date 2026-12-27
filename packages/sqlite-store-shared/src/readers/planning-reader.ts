@@ -679,6 +679,7 @@ export function createSqlitePlanningReader(
         throw new RangeError('Goal list limit must be an integer between 1 and 100');
       }
       const states = query.filter?.states ?? 'all';
+      const text = query.searchText?.trim();
       if (states !== 'all' && states.length === 0) {
         throw new Error('State filter must not be empty');
       }
@@ -689,12 +690,14 @@ export function createSqlitePlanningReader(
         `${GOAL_SELECT}
         WHERE g.tenant_id = ? AND g.account_id = ? AND g.agent_id = ? AND g.goal_id > ?
           ${query.visibleToPrincipal === undefined ? '' : 'AND g.owner_principal_id = ?'}
+          ${text ? 'AND (instr(lower(g.title), lower(?)) OR instr(lower(g.description), lower(?)) OR instr(lower(g.goal_id), lower(?)))' : ''}
           AND (? IS NULL OR g.state IN (SELECT value FROM json_each(?)))
         ORDER BY g.goal_id LIMIT ?`,
       ).all(
         ...scopeValues(scope),
         query.cursor ?? '',
         ...(query.visibleToPrincipal === undefined ? [] : [query.visibleToPrincipal]),
+        ...(text ? [text, text, text] : []),
         states === 'all' ? null : JSON.stringify(states),
         states === 'all' ? null : JSON.stringify(states),
         query.limit + 1,
