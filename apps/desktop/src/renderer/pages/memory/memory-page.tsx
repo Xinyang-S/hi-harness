@@ -13,6 +13,7 @@ import { TextArea } from '@heroui/react/textarea';
 import { ToggleButton } from '@heroui/react/toggle-button';
 import { ToggleButtonGroup } from '@heroui/react/toggle-button-group';
 import type { MemoryEntry, MemoryEntryCard, MemoryEntryInput } from '@hi-harness/client-sdk';
+import { WorkMemoryPanel } from './work-memory-sync.js';
 import { client } from '../../host/chat-client.js';
 import { HeroUIControlIcon, Icon, IconButton } from '../../ui/components.js';
 import { MemoryPanel } from './memory-panel.js';
@@ -147,7 +148,7 @@ export function MemoryLibraryDialog({
   onClose(): void;
 }) {
   const title = t('desktop.memory.title');
-  const [view, setView] = useState<'list' | 'graph'>('list');
+  const [view, setView] = useState<'list' | 'graph' | 'sync'>('list');
   const libraryTab = useRef<HTMLDivElement>(null);
 
   return (
@@ -161,7 +162,7 @@ export function MemoryLibraryDialog({
         className="memory-page"
         selectedKey={view}
         onSelectionChange={(key) => {
-          if (key === 'list' || key === 'graph') setView(key);
+          if (key === 'list' || key === 'graph' || key === 'sync') setView(key);
         }}
       >
         <header className="memory-page-head">
@@ -176,12 +177,19 @@ export function MemoryLibraryDialog({
                 {t('desktop.memory.graph')}
                 <Tabs.Indicator />
               </Tabs.Tab>
+              <Tabs.Tab id="sync">
+                {t('desktop.workMemory.tab')}
+                <Tabs.Indicator />
+              </Tabs.Tab>
             </Tabs.List>
           </Tabs.ListContainer>
           <IconButton icon="close" label={t('desktop.memory.close')} onClick={onClose} />
         </header>
         <Tabs.Panel id="list" className="memory-view-panel" shouldForceMount>
           <MemoryEntries />
+        </Tabs.Panel>
+        <Tabs.Panel id="sync" className="work-sync-panel">
+          <WorkMemoryPanel />
         </Tabs.Panel>
         <Tabs.Panel id="graph" className="memory-graph-scroll">
           <MemoryPanel

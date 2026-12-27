@@ -10,6 +10,7 @@ import {
   ApplicationError,
   assertDataScope,
   dataScopeKey,
+  isHhHistory,
   isRuntimeKind,
 } from '@hi-harness/contracts';
 import {
@@ -1196,6 +1197,30 @@ export function createRuntimeHost(
           {
             ...source,
             ...availability,
+            ...(source.id === 'codex:' + profile.profileId && {
+              async readWorkMemory(id: string) {
+                const ref = await (await resource()).readReference(id);
+                authorized(context, profile.profileId);
+                if (
+                  ref.id !== id ||
+                  ref.metadata?.threadSource === 'hh-sidechat' ||
+                  isHhHistory({ ...ref.metadata, cwd: ref.cwd })
+                )
+                  throw new ApplicationError('not_found', 'Codex thread unavailable');
+                return {
+                  id: ref.id,
+                  title: ref.title,
+                  ...(ref.cwd ? { cwd: ref.cwd } : {}),
+                  messages: ref.messages
+                    .filter((item) => item.role === 'user' && item.text.trim())
+                    .map(({ id, text, createdAt }) => ({
+                      id,
+                      text,
+                      ...(createdAt ? { createdAt } : {}),
+                    })),
+                };
+              },
+            }),
             list: async (query: string, cursor?: string) =>
               listReferencePage(await resource(), query, cursor),
             projects: async (input: Omit<SessionReferenceProjectsInput, 'sourceId'>) =>

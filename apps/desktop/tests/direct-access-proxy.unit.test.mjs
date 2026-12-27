@@ -52,6 +52,24 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
     return { base, identity: session.revision };
   }
 
+  await t.test(
+    'the work memory route accepts only its exact POST without a host credential',
+    async () => {
+      const host = await mountProxy({ ownsManagementTarget: true }, true);
+      const path = '/v1/chat/references/work-memory';
+      const request = (method, suffix = '') =>
+        fetch(host.base + '/hh-api' + path + suffix, {
+          method,
+          headers: { 'content-type': 'application/json', 'x-hh-identity': host.identity },
+          ...(method === 'POST' ? { body: '{}' } : {}),
+        });
+      assert.equal((await request('POST')).status, 200);
+      assert.equal(seen.at(-1).hostCred, undefined);
+      assert.equal((await request('GET')).status, 403);
+      assert.equal((await request('POST', '/extra')).status, 403);
+    },
+  );
+
   // 1. Installed owned host attaches X-HH-Host-Credential only for management routes.
   const owned = await mountProxy({ ownsManagementTarget: true }, true);
   seen.length = 0;

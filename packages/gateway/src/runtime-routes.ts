@@ -2,6 +2,7 @@ import {
   cardResponseSchema,
   TaskConfirmationReplySchema,
   MessageReferencesSchema,
+  WorkMemoryCommandSchema,
   SessionReferenceListSchema,
   SessionReferenceProjectsSchema,
   SessionReferencePrepareSchema,
@@ -442,6 +443,19 @@ export async function routeRuntime(
       return true;
     }
     return false;
+  }
+  if (
+    services.workMemorySync &&
+    request.method === 'POST' &&
+    parts.length === 3 &&
+    parts[0] === 'v1' &&
+    parts[1] === 'references' &&
+    parts[2] === 'work-memory'
+  ) {
+    const value = WorkMemoryCommandSchema.safeParse(await input());
+    if (!value.success) throw new ChannelError('invalid_input');
+    send(await services.workMemorySync(context, value.data));
+    return true;
   }
   if (services.sessionReferences && parts[0] === 'v1' && parts[1] === 'references') {
     if (parts.length === 3 && request.method === 'GET') {

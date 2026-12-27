@@ -100,6 +100,7 @@ import {
   type GoalDefaultSchedules,
 } from './goals/goal-default-schedules.js';
 import { createTaskNudge, type TaskNudgeService } from './goals/task-nudge.js';
+import { createWorkMemorySync } from './memory/work-memory-sync.js';
 import { createMemoryProcessing } from './memory/memory-processing.js';
 import { withMemoryIdeaSuggestions } from './memory/memory-idea-suggestions.js';
 import {
@@ -2714,7 +2715,45 @@ async function startWithProvider(
         };
       }
     };
+    const workMemory = createWorkMemorySync({
+      storage,
+      authorize: async (context) => {
+        const [owner] = await activeLocalAccounts();
+        if (
+          !privateGatewayLocal ||
+          dependencies.authenticate ||
+          config.accounts.length !== 1 ||
+          config.accounts[0]?.manageHarnesses === false ||
+          !owner ||
+          owner.tenantId !== context.scope.tenantId ||
+          owner.accountId !== context.scope.accountId
+        )
+          throw new ApplicationError('forbidden', 'Local account required');
+        await authorizeLocal(context);
+      },
+      providers: (context) =>
+        config.memory?.enabled ? (nativeRuntime?.referenceProviders(context, false) ?? []) : [],
+      canStart: canStartBackground,
+      async generate(context, messages, signal) {
+        const service = await memoryWikiService(context);
+        await service.generate(
+          context,
+          {
+            environment: {
+              now: new Date().toISOString(),
+              timezone: hostTimezone(),
+              user: context.principalId,
+              goals: [],
+            },
+            events: [],
+            sessions: [{ conversationId: messages[0]!.conversationId!, messages }],
+          },
+          { signal },
+        );
+      },
+    });
     memoryProcessing = createMemoryProcessing({
+      ...(config.memory?.enabled ? { syncWorkMemory: workMemory.sweep } : {}),
       flushProfileProjections: async (context, allowed) =>
         (await memoryWikiService(context)).flushProfileProjections(context, allowed),
       canStartBackground,
@@ -3096,6 +3135,13 @@ async function startWithProvider(
                     tools: nativeRuntime.tools,
                     updates: nativeRuntime.updates,
                     runtimes: nativeRuntime.runtimes,
+                    workMemorySync: async (context, input) => {
+                      const session =
+                        historySession in context ? context[historySession] : undefined;
+                      if (session !== 'local_static' && session !== 'account_session')
+                        throw new ApplicationError('forbidden', 'Local account session required');
+                      return workMemory.manage(context, input);
+                    },
                     sessionReferences: createSessionReferenceService({
                       root: join(config.storage.dataRoot, 'session-references'),
                       providers: async (request) => [

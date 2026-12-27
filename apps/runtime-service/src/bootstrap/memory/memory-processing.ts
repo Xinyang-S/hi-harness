@@ -167,6 +167,7 @@ function readIntEnv(name: string, fallbackMs: number, minSeconds: number): numbe
 }
 
 export function createMemoryProcessing(deps: {
+  syncWorkMemory?(context: RequestContext, signal: AbortSignal): Promise<void>;
   flushProfileProjections?(context: RequestContext, allowOrganization: boolean): Promise<void>;
   canStartBackground?: import('@hi-harness/contracts').BackgroundAdmissionCheck;
   storage: StorageService;
@@ -411,6 +412,7 @@ export function createMemoryProcessing(deps: {
         });
       }
     }
+    if (!shutdown.signal.aborted) await deps.syncWorkMemory?.(context, shutdown.signal);
   }
 
   async function generateForConversation(

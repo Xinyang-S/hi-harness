@@ -20,6 +20,16 @@ _The entry describes how to present future updates. The release’s current chec
 
 A new assistant starts with an `AGENT.md` persona in the app display language, with English as the fallback. Later edits follow your communication habits. For example, with an English interface, say “Please use Simplified Chinese from now on” to get Chinese replies and newly generated Tasks. Changing the display language preserves your existing persona.
 
+## Sync work from selected Codex chats
+
+On a private, single-owner Desktop Runtime, open **Memory → Sync → Choose a chat**. Choose a Codex profile, browse its chats and review the exact thread. A review expires after five minutes. If the chat changes before confirmation, review it again. Confirm **Authorize this chat and enable sync** for each thread you want to follow. The limit is eight per assistant.
+
+Sync starts off. By default it processes new or edited user messages. Select **Also process the existing user messages** to include older text. The reader opens the chosen conversation to identify changes. Only user text is submitted to the configured memory model, which may be remote and incur charges. Keep sensitive conversations out of sync. Assistant answers and tool results are excluded. The memory library retains the usual evidence and applies its regular extraction and merging rules. Processed message counts do not indicate how many memories were created.
+
+The Runtime checks a due chat during its regular background sweep, normally every 15 minutes per chat. Each pass processes at most eight message versions. Rules keep the profile, thread ID, display title and message fingerprints for the next check. A thread title may contain a preview of the first message. Turning Memory off or pausing background work stops automatic checks. Failed checks can retry. A changed source identity pauses the rule for review. Threads over 2,048 user messages, 4 million text units in total or 32,000 in one message are excluded. Limits use UTF-16 code units.
+
+Use **Refresh status** to see progress. **Pause** keeps the checkpoint, so **Resume** can catch up. **Revoke** removes just that chat's rule and checkpoint. In-flight model requests may finish. Revoking a rule or deleting a chat leaves saved memories in place. Review, edit or forget individual memories in the library.
+
 ## Change a memory from chat
 
 With Memory enabled, you can ask the assistant in main chat or a side chat to save, correct, or forget an entry in its local memory library. For example, say “Remember that my release updates should start with open checks.” Later, say “Change my release update preference to list blockers first” or “Forget my release update preference.” If several saved entries match, specify which one you mean.

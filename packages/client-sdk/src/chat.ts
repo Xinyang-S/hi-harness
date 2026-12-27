@@ -489,6 +489,12 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<import('@hi-harness/contracts').RuntimeModel[]>(
         '/v1/model-providers/' + encodeURIComponent(id) + '/models',
       ),
+    workMemorySync: (input: import('@hi-harness/contracts').WorkMemoryCommand) =>
+      request<import('@hi-harness/contracts').WorkMemoryView>(
+        '/v1/chat/references/work-memory',
+        'POST',
+        input,
+      ),
     referenceSources: () =>
       request<import('@hi-harness/contracts').SessionReferenceSource[]>('/v1/chat/references'),
     previewReference: (id: string) =>

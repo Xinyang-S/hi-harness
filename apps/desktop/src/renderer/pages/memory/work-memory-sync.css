@@ -1,0 +1,55 @@
+.work-sync-panel {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: var(--hh-space-3) var(--memory-content-gutter);
+}
+.work-sync {
+  color: var(--ink);
+  font-size: var(--hh-font-size-base);
+  overflow-wrap: anywhere;
+}
+.work-sync section {
+  border-top: var(--hh-divider-width) solid var(--separator);
+  padding-block: 16px;
+}
+.work-sync p,
+.work-sync small {
+  display: block;
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+  line-height: 1.6;
+  margin-block: 4px 8px;
+}
+.work-sync [role='alert'] {
+  color: var(--danger);
+}
+.work-sync h3 {
+  margin: 0 0 4px;
+  font-size: var(--hh-font-size-base);
+  font-weight: 600;
+}
+.work-sync-actions,
+.work-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.work-sync-row {
+  justify-content: space-between;
+  border-top: var(--hh-divider-width) solid var(--separator);
+  padding-block: 8px;
+}
+.work-sync-row > span {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+.work-sync-review {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}

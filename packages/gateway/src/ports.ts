@@ -101,6 +101,7 @@ export interface GatewayServices {
   debugTraces?: { list(context: RequestContext): Promise<unknown> };
   onHttpError?: import('./api.js').GatewayDependencies['onHttpError'];
   taskConfirmations?: import('@hi-harness/contracts').TaskConfirmationService;
+  workMemorySync?: import('@hi-harness/contracts').WorkMemorySync;
   sessionReferences?: import('@hi-harness/contracts').SessionReferenceService;
   chatAttachments?: GatewayChatAttachments;
   previewMessageFile?(

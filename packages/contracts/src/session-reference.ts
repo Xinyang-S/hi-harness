@@ -37,6 +37,13 @@ export interface PreparedSessionReference extends SessionReferenceItem {
   contextText: string;
 }
 export interface SessionReferenceProvider extends SessionReferenceSource {
+  /** Internal opt-in. Only user-authored text is eligible for authorized background memory sync. */
+  readWorkMemory?(id: string): Promise<{
+    id: string;
+    title: string;
+    cwd?: string;
+    messages: { id: string; text: string; createdAt?: string }[];
+  }>;
   /** Optional catalog hint. Access to list and read is authorized independently. */
   isAvailable?(): Promise<boolean>;
   list(
