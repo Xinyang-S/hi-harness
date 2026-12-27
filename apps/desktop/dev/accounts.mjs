@@ -34,6 +34,7 @@ function isPagedChatRoute(method, target) {
   const sequence = /^beforeSeq=([1-9][0-9]{0,15})$/.exec(second);
   if (sequence) return third === 'paged=1' && Number.isSafeInteger(Number(sequence[1]));
   const native = second === 'paged=1';
+  if (native && third === 'source=conversation') return true;
   if (!native && third !== 'paged=1') return false;
   const field = native ? third : second;
   const prefix = native ? 'nativeCursor=' : 'beforeMessageId=';

@@ -27,6 +27,7 @@ async function pages({ pagedOnly = false } = {}) {
     await page({ beforeMessageId: 'native:1/图 ?&=' }),
     await page({ nativeCursor: 'cursor+/= %' }),
     await page({ beforeSeq: Number.MAX_SAFE_INTEGER }),
+    await page({ source: 'conversation' }),
   ];
   const invalid = [
     await page({ beforeSeq: Number.MAX_SAFE_INTEGER + 1 }),
@@ -45,6 +46,12 @@ async function pages({ pagedOnly = false } = {}) {
     first + '&nativeCursor=x&nativeCursor=y',
     first.replace('200', '201'),
     first.replace('side-1', 'side-1/messages'),
+    await page({ source: 'native' }),
+    await page({ source: 'conversation', nativeCursor: 'other' }),
+    await page({ source: 'conversation', beforeSeq: 1 }),
+    first + '&source=conversation&source=conversation',
+    first + '&source=conversation&extra=1',
+    first.replace('200', '201') + '&source=conversation',
   ];
   return [
     // Ordinary reads use the existing bridge route, outside the Swift pagination helper.

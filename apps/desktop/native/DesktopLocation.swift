@@ -128,6 +128,7 @@ struct DesktopLocation {
             return value.utf16.count <= limit
         }
         if fields[1] == "paged=1" {
+            if fields[2] == "source=conversation" { return true }
             return validCursor(fields[2], prefix: "nativeCursor=", limit: maxCursorLength)
         }
         guard fields[2] == "paged=1" else { return false }
