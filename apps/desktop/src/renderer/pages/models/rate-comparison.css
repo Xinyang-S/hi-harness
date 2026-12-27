@@ -1,0 +1,53 @@
+.usage-rate-comparison {
+  margin: 8px 0 12px;
+  font-size: var(--hh-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.usage-rates-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1.2fr));
+  gap: 8px;
+  align-items: start;
+}
+.usage-rates-grid strong {
+  font-weight: 550;
+}
+.usage-rates-grid small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  margin-top: 2px;
+}
+.usage-rates-grid input {
+  width: 100%;
+  min-width: 0;
+  font-size: var(--hh-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.usage-rates-actions,
+.usage-rates-difference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.usage-rates-actions {
+  justify-content: flex-end;
+}
+.usage-rates-results {
+  padding: 10px 0;
+  border-block: var(--hh-divider-width) solid var(--line);
+  margin-top: 10px;
+}
+.usage-rates-results .usage-note {
+  margin: 0;
+}
+.usage-rates-difference {
+  justify-content: space-between;
+}
+.usage-rates-error {
+  color: var(--danger);
+}

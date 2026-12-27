@@ -25,6 +25,7 @@ import {
 import { sumUsageTotals } from '@hi-harness/model-usage/totals';
 import { client } from '../../host/chat-client.js';
 import './model-usage.css';
+import { RateComparison } from './rate-comparison.js';
 import { DateInput } from '../../ui/date-input.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
 
@@ -410,10 +411,10 @@ function UsageDetails({ report }: { report: ModelUsageReport }) {
         <p className="usage-note">{t('settings.modelUsage.noUsageRecordsMatchThese')}</p>
       )}
       {mode === 'model'
-        ? [...models.values()].map((groups, i) => {
+        ? [...models.entries()].map(([modelKey, groups]) => {
             const totals = sumUsageTotals(groups.map((g) => g.totals));
             return (
-              <details className="usage-group" key={i}>
+              <details className="usage-group" key={modelKey}>
                 <summary>
                   <strong>{groups[0]!.model ?? t('settings.modelUsage.modelUnavailable')}</strong>
                   <small>{groups[0]!.provider}</small>
@@ -421,6 +422,7 @@ function UsageDetails({ report }: { report: ModelUsageReport }) {
                 </summary>
                 <ModelTable groups={[{ ...groups[0]!, totals }]} />
                 <p className="usage-note">{coverage(totals)}</p>
+                <RateComparison totals={totals} />
                 {modelUsageScenarios.map((s) => {
                   const items = groups.filter((g) => g.scenario === s);
                   return (

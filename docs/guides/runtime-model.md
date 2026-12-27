@@ -99,6 +99,14 @@ Each time you open Usage, the panel requests the remaining percentages and reset
 
 Open **Model usage → Background quota** in Settings to see the current cycle's usage, quota, and next reset. Use the refresh button to check immediately, or expand the usage breakdown for the remaining tokens and source totals. Save changes to the daily quota or reset time with **Save budget**. Changes to **Background savings prompts** take effect immediately. The quota applies to automatic background work across assistants on the same local account.
 
+## Compare token rates
+
+Open **Settings → Model usage → Usage details**, select **By model**, and expand one model. Choose **Compare token rates**. Enter the input and output prices per million tokens for plan A. Select **Copy A to B** and change a price to see the difference for the same recorded volume. Use one currency throughout. Rates stay in the current view.
+
+For example, if 1,000,000 input tokens include 250,000 reported cache reads, an input rate of 2 and a read rate of 0.4 give an input estimate of 1.6. A blank cache rate uses the input rate. Enter zero for a free category. Reasoning tokens already count toward output.
+
+The estimate uses the current filters. It excludes records without token counts and applies the input price to input tokens that lack a cache breakdown. Subscription fees, tiered discounts, taxes and differences in tokenization across models can change the actual cost.
+
 ## Harness setup by provider
 
 For Gemini CLI, open **Settings → Runtime → Gemini CLI**. Use the existing CLI sign-in or [configure a Gemini API key](../reference/runtimes.md#antigravity-and-gemini-cli-credentials).
