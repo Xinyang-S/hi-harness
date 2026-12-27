@@ -587,6 +587,62 @@ button:disabled:not(.send-action) {
 .address input {
   flex: 1;
 }
+#siteBatchOpen {
+  color: var(--focus);
+  margin: -4px 0 8px -8px;
+}
+#siteBatch {
+  margin-block: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+#siteBatch label {
+  font-weight: 600;
+}
+#siteBatchInput {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 76px;
+  max-height: 200px;
+  resize: vertical;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  font-size: var(--control-type);
+}
+#siteBatch .row {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+#siteBatchRows {
+  max-height: min(42vh, 400px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#siteBatchRows li {
+  display: grid;
+  padding-block: 7px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#siteBatchRows li > * {
+  min-width: 0;
+}
+#siteBatchRows small {
+  color: var(--muted);
+}
+#siteBatchRows .new-site small {
+  color: var(--focus);
+}
+#settingsView #siteBatchNotice {
+  color: var(--ink);
+  margin-block: 10px;
+}
 .site-list {
   padding: 0;
   margin: 0;

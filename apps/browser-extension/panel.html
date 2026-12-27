@@ -210,7 +210,6 @@
         </summary>
         <p data-i18n="sitePolicy"></p>
         <button type="button" class="quiet" id="site" hidden></button>
-        <ul id="sites" class="site-list"></ul>
         <form id="siteForm" class="address">
           <input
             id="origin"
@@ -221,6 +220,53 @@
             required
           /><button data-i18n="block"></button>
         </form>
+        <button
+          id="siteBatchOpen"
+          type="button"
+          class="quiet"
+          data-i18n="siteBatchOpen"
+          aria-controls="siteBatch"
+        ></button>
+        <div id="siteBatch" hidden>
+          <label for="siteBatchInput" data-i18n="siteBatchOpen"></label>
+          <p id="siteBatchHelp" data-i18n="siteBatchHelp"></p>
+          <p id="siteBatchReview" data-i18n="siteBatchReview" hidden></p>
+          <textarea
+            id="siteBatchInput"
+            aria-describedby="siteBatchHelp"
+            rows="4"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            placeholder="example.com&#10;private.example.org"
+          ></textarea>
+          <ol id="siteBatchRows"></ol>
+          <div class="row">
+            <button
+              id="siteBatchPreview"
+              class="primary"
+              type="button"
+              data-i18n="siteBatchPreview"
+              disabled
+            ></button>
+            <button id="siteBatchSave" class="primary" type="button" hidden></button>
+            <button
+              id="siteBatchEdit"
+              class="quiet"
+              type="button"
+              data-i18n="siteBatchEdit"
+              hidden
+            ></button>
+            <button
+              id="siteBatchCancel"
+              class="quiet"
+              type="button"
+              data-i18n="siteBatchCancel"
+            ></button>
+          </div>
+        </div>
+        <p id="siteBatchNotice" role="status" aria-live="polite" hidden></p>
+        <ul id="sites" class="site-list"></ul>
       </details>
       <section class="recap-setting">
         <div class="setting recap-row">

@@ -254,6 +254,60 @@
   "sitePolicy": {
     "message": "普通网站默认启用。屏蔽域名后，其子域名也将停用划词，并从浏览回顾中排除。"
   },
+  "siteBatchOpen": {
+    "message": "批量屏蔽网站"
+  },
+  "siteBatchHelp": {
+    "message": "每行粘贴一个网址，最多 100 条。每条规则覆盖该域名和所有子域名的全部端口。本机只保存主机名。"
+  },
+  "siteBatchPreview": {
+    "message": "预览规则"
+  },
+  "siteBatchCancel": {
+    "message": "取消"
+  },
+  "siteBatchSave": {
+    "message": "确认屏蔽"
+  },
+  "siteBatchDuplicate": {
+    "message": "重复项"
+  },
+  "siteBatchExisting": {
+    "message": "已屏蔽"
+  },
+  "siteBatchCovered": {
+    "message": "被本次其他规则覆盖"
+  },
+  "siteBatchNew": {
+    "message": "新增规则"
+  },
+  "siteBatchReview": {
+    "message": "请核对所有新增规则。每条规则都将覆盖其子域名、全部端口和路径。"
+  },
+  "siteBatchEdit": {
+    "message": "修改"
+  },
+  "siteBatchFix": {
+    "message": "请先修正无效行。还没有添加任何规则。"
+  },
+  "siteBatchTooLarge": {
+    "message": "请将内容限制在 100 条非空行、32,768 个字符以内。尚未保存。"
+  },
+  "siteBatchNothing": {
+    "message": "列表中的网站均已屏蔽。"
+  },
+  "siteBatchChanged": {
+    "message": "已屏蔽的网站发生了变化，请重新预览。"
+  },
+  "siteBatchSaved": {
+    "message": "新增规则已保存到本机。"
+  },
+  "siteBatchUnconfirmed": {
+    "message": "无法确认保存结果。请检查已屏蔽的网站后重试。"
+  },
+  "siteBatchRefresh": {
+    "message": "规则已保存。请刷新相关标签页并检查浏览回顾预览。"
+  },
   "blockedSites": {
     "message": "已屏蔽的网站"
   },

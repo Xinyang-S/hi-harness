@@ -254,6 +254,60 @@
   "sitePolicy": {
     "message": "Selection tools work on ordinary websites. Block a domain and its subdomains here. Browsing recap also skips them."
   },
+  "siteBatchOpen": {
+    "message": "Block multiple sites"
+  },
+  "siteBatchHelp": {
+    "message": "Paste up to 100 websites, one per line. Each rule covers the domain and its subdomains on every port. Only hostnames are saved, on this device."
+  },
+  "siteBatchPreview": {
+    "message": "Review sites"
+  },
+  "siteBatchCancel": {
+    "message": "Cancel"
+  },
+  "siteBatchSave": {
+    "message": "Block sites"
+  },
+  "siteBatchDuplicate": {
+    "message": "Duplicate line"
+  },
+  "siteBatchExisting": {
+    "message": "Already blocked"
+  },
+  "siteBatchCovered": {
+    "message": "Included by another new rule"
+  },
+  "siteBatchNew": {
+    "message": "New rule"
+  },
+  "siteBatchReview": {
+    "message": "Check every new rule. Each covers all subdomains, ports and paths."
+  },
+  "siteBatchEdit": {
+    "message": "Edit"
+  },
+  "siteBatchFix": {
+    "message": "Correct the invalid lines before saving. No rules were added."
+  },
+  "siteBatchTooLarge": {
+    "message": "Enter up to 100 nonempty lines and 32,768 characters. Nothing was saved."
+  },
+  "siteBatchNothing": {
+    "message": "All listed sites are already blocked."
+  },
+  "siteBatchChanged": {
+    "message": "The blocked sites changed. Review the list again."
+  },
+  "siteBatchSaved": {
+    "message": "New rules saved on this device."
+  },
+  "siteBatchUnconfirmed": {
+    "message": "Could not confirm the save. Check blocked sites and try again."
+  },
+  "siteBatchRefresh": {
+    "message": "Rules saved. Reload affected tabs and check the recap preview."
+  },
   "blockedSites": {
     "message": "Blocked sites"
   },

@@ -1,14 +1,18 @@
 import { browserRecapMinutes } from '@hi-harness/contracts/browser-activity';
 import { call, errorText, translate, webUrl } from './shared.js';
 import { siteHostname, blockedSite } from './index.ts';
+import { siteBatchEditor } from './site-batch-editor.js';
 const $ = (id) => document.getElementById(id);
 let prefs;
 const t = (k) => translate(prefs?.lang, k);
+const batch = siteBatchEditor(t, sites);
+export const closeSiteBatch = batch.close;
 function state(err) {
   $('status').textContent = err ? errorText(prefs?.lang, err.message) : '';
 }
 async function sites() {
   const blocked = await call('siteSettings');
+  batch.update(blocked);
   $('sites').replaceChildren();
   $('siteCount').textContent = String(blocked.length);
   for (const domain of blocked) {
@@ -136,6 +140,8 @@ function renderRecapControls() {
   previewInterval();
 }
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && prefs && changes.blockedSites && !$('settingsView').hidden)
+    void sites().catch(state);
   if (!prefs || area !== 'local' || (!changes.recap && !changes.recapMinutes)) return;
   if (changes.recap) prefs.recap = !!changes.recap.newValue;
   if (changes.recapMinutes) prefs.recapMinutes = changes.recapMinutes.newValue;

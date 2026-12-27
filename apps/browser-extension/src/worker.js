@@ -19,6 +19,7 @@ const request = (op, binding, data, update) =>
     ? stateChannel.request(op, binding, data, update)
     : nativeRequest(op, binding, data, update);
 import { siteHostname, blockedSite } from './index.ts';
+import { mergeSiteBatch } from './site-batch.ts';
 import {
   activity,
   activitySettingsChanged,
@@ -139,13 +140,13 @@ async function assertSite(rawUrl) {
   const { blockedSites = [] } = await store.get('blockedSites');
   if (blockedSite(url.hostname, blockedSites)) throw Error('siteBlocked');
 }
-async function refreshTabs(domain, patterns = pagePatterns) {
+async function refreshTabs(domains, patterns = pagePatterns) {
   const { blockedSites = [] } = await store.get('blockedSites');
   const tabs = await chrome.tabs.query({ url: patterns });
   await Promise.allSettled(
     tabs.map(async (tab) => {
       const url = pageUrl(tab.url);
-      if (!url || tab.incognito || (domain && !blockedSite(url.hostname, [domain]))) return;
+      if (!url || tab.incognito || (domains && !blockedSite(url.hostname, domains))) return;
       const check = () => chrome.tabs.sendMessage(tab.id, { type: 'permissionsChanged' });
       if (blockedSite(url.hostname, blockedSites)) {
         await check();
@@ -678,6 +679,27 @@ async function handle(m, s) {
     });
   }
   if (m.op === 'siteSettings') return (await store.get('blockedSites')).blockedSites || [];
+  if (m.op === 'blockSiteBatch' && surface) {
+    let refreshFailed = false;
+    await activity(async () => {
+      const { blockedSites = [] } = await store.get('blockedSites');
+      const next = mergeSiteBatch(d.domains, d.expected, blockedSites);
+      await store.set({ blockedSites: next });
+      activitySettingsChanged({ blockedSites: { newValue: next } });
+      // Once storage has committed, a recap failure cannot be reported as a failed save.
+      try {
+        await observe(Date.now(), undefined, { prune: true });
+      } catch {
+        refreshFailed = true;
+      }
+    });
+    try {
+      await refreshTabs(d.domains);
+    } catch {
+      refreshFailed = true;
+    }
+    return { refreshFailed };
+  }
   if (m.op === 'setSiteBlocked') {
     const domain = typeof d.domain === 'string' && siteHostname(d.domain);
     if (!domain || typeof d.block !== 'boolean') throw Error('invalidSite');
@@ -691,7 +713,7 @@ async function handle(m, s) {
       await observe(Date.now(), undefined, { prune: d.block });
       return true;
     });
-    if (changed) await refreshTabs(domain);
+    if (changed) await refreshTabs([domain]);
     return;
   }
   if (m.op === 'currentPage') {

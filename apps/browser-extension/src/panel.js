@@ -13,7 +13,7 @@ import {
   main,
   pageUrl,
 } from './shared.js';
-import { refreshSettings } from './settings.js';
+import { closeSiteBatch, refreshSettings } from './settings.js';
 import { imageTile, importImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
 import { renderTaskReceipt } from './task-receipt.js';
@@ -1374,6 +1374,7 @@ function showControls() {
       String(button.dataset.language === (prefs?.uiLanguage ?? 'auto')),
     );
   $('settingsView').hidden = !settingsOpen;
+  if (!settingsOpen) closeSiteBatch();
   $('actionsView').hidden = !showingActions;
   $('newSidechat').hidden = !owner || settingsOpen || showingActions || !watching;
   $('actionHistory').hidden = !owner;

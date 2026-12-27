@@ -45,6 +45,12 @@ The browser sends each command through the normal chat path, with a command-spec
 
 Disconnect and Switch instance both stop the browser from using the old connection and preserve drafts for that instance. The extension attempts to revoke the desktop grant. If that desktop is offline, confirm revocation in its Connections settings later.
 
+## Block multiple sites
+
+Open **Settings → Blocked sites → Block multiple sites**. Paste up to 100 website addresses, one per line, and choose **Review sites**. The preview shows the hostnames Chrome will use, including internationalized names in their ASCII form. The rule for `example.com` also covers `mail.example.com`, on every port and path.
+
+Correct invalid lines before confirming. Duplicates, previously blocked hosts and children of a newly added parent need no extra rule. Edit the list to change your selection, then review it again. Confirming adds the new rules in one local write and keeps existing entries. The extension does not send the pasted list to the desktop. Choose **Allow** next to a rule to remove it. A parent rule can still cover that site.
+
 ## Local pages and images
 
 Click a file link in an assistant reply to open the file in a new browser tab. Local links are checked against the workspace and the conversation’s authorized directories when opened.
