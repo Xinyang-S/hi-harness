@@ -69,6 +69,38 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
       },
     },
   ];
+  const launch = chats.get('goal')!;
+  launch.runId = 'launch-run';
+  launch.status = 'running';
+  launch.userInputRequests = [
+    {
+      id: 'launch-review',
+      runId: launch.runId,
+      callId: 'launch-input',
+      questions: [
+        {
+          id: 'focus',
+          header: t('布局', 'Layout'),
+          question: t('先检查哪个布局？', 'Which layout should I check first?'),
+          options: [
+            {
+              label: t('手机', 'Mobile'),
+              description: t('检查窄屏布局。', 'Check narrow screens.'),
+            },
+            {
+              label: t('桌面', 'Desktop'),
+              description: t('检查宽屏布局。', 'Check wide screens.'),
+            },
+          ],
+        },
+        {
+          id: 'notes',
+          header: t('备注', 'Notes'),
+          question: t('还需要注意什么？', 'What else should I check?'),
+        },
+      ],
+    },
+  ];
   const save = (id: string, patch: Partial<Snapshot>) =>
     chats.set(id, { ...chats.get(id)!, ...patch });
   return {
@@ -119,6 +151,30 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
         [{ title: t('适配移动端', 'Adapt mobile layout'), state: 'done' }],
         [{ title: t('确认首页文案', 'Review homepage copy'), state: 'awaiting_confirmation' }],
       ];
+    },
+    async respondUserInput(id, runId, requestId, answers) {
+      const current = chats.get(id)!;
+      const request = current.userInputRequests?.find(
+        (r) => r.runId === runId && r.id === requestId,
+      );
+      if (current.status !== 'running' || !request) throw new Error('Question expired');
+      save(id, {
+        status: 'succeeded',
+        userInputRequests: [],
+        messages: [
+          ...current.messages,
+          {
+            id: 'launch-answer',
+            role: 'user',
+            createdAt: new Date().toISOString(),
+            text: request.questions
+              .map((q) => q.header + ' · ' + (answers[q.id]?.answers[0] ?? t('已跳过', 'Skipped')))
+              .join('\n'),
+            userInputReply: { runId, requestId, answers, receipt: { status: 'accepted' } },
+          },
+        ],
+      });
+      return chats.get(id)!;
     },
     async feed() {
       return conversations.map((c) => ({

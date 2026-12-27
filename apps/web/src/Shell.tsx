@@ -13,6 +13,7 @@ import {
   type ConnectionState,
 } from './ui/index';
 import type { Preferences, Session } from './main';
+import { RunQuestions, receiptLabel } from './RunQuestions';
 import {
   runtime,
   runDetails,
@@ -551,14 +552,17 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
                     <AttachmentView key={item.path} item={item} read={read} />
                   ))
                 }
-                timestamp={
+                timestamp={[
                   m.createdAt
                     ? new Date(m.createdAt).toLocaleTimeString([], {
                         hour: '2-digit',
                         minute: '2-digit',
                       })
-                    : undefined
-                }
+                    : undefined,
+                  m.userInputReply ? receiptLabel(m.userInputReply.receipt.status, t) : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               />
             );
           })}
@@ -575,6 +579,14 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
               />
             </fieldset>
           ))}
+          {chat.conversationId === id && (
+            <RunQuestions
+              api={api}
+              chat={chat}
+              disabled={busy || !!result.error}
+              refresh={result.retry}
+            />
+          )}
           {running && (
             <small>
               {chat.status === 'awaiting_approval'

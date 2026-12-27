@@ -105,6 +105,7 @@ export type Snapshot = Pick<
   ChatSnapshot,
   | 'conversationId'
   | 'profileId'
+  | 'userInputRequests'
   | 'permission'
   | 'status'
   | 'canSend'
@@ -182,6 +183,8 @@ export function runtime(connection: Connection, agentId: string) {
         pending.items,
       ];
     },
+    respondUserInput: (...args: Parameters<typeof chat.respondUserInput>): Promise<Snapshot> =>
+      chat.respondUserInput(...args),
     async feed(): Promise<Notice[]> {
       const [notices, updates, activity] = await Promise.all([
         chat.notifications(),

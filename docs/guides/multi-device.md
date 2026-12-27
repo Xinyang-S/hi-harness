@@ -62,6 +62,12 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 - **Direct works on your phone but fails in a browser?** Ask the administrator to check that the browser trusts the certificate and add `https://web.hi-harness.com` to `gateway.allowedOrigins`.
 - **Lost a phone or stopped using a browser?** On your computer, open **Settings → Multi-device → Connected devices**. Click the trash icon on the device row, check its name and click **Revoke access** for each matching entry.
 
+## Answer questions in web chat
+
+During a run, your assistant may need more information. In that chat, choose an option, write your own answer or explicitly skip each question. Select **Review answers** to check everything, then **Send answers** to continue the same run. Editing the answers leaves the message draft alone.
+
+If delivery is uncertain, choose **Check status**. This only reads the latest request. If the host still needs the answers, you can retry the same submission. A saved answer can appear before the runtime confirms delivery. If someone already answered on another device, refresh the chat to see the current state.
+
 ## Advanced settings
 
 For [public Direct access](../developers/source-dev.md#pair-a-device-with-direct-or-hub), expose only the Direct port. Never forward the management port. If an iPhone reports an untrusted certificate, [check the fingerprint](../developers/source-dev.md#trust-an-automatic-direct-certificate-on-iphone). Stop if it differs or you cannot verify it.

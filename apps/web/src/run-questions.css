@@ -1,0 +1,67 @@
+.run-questions {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 16px;
+  width: 100%;
+  color: var(--ink);
+}
+.run-questions > strong {
+  color: var(--inkStrong);
+  font-size: 16px;
+}
+.run-question {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.run-question legend {
+  padding: 0;
+  margin-bottom: 8px;
+  max-width: 100%;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.run-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.run-option:has(:checked) {
+  background: var(--drawerActive);
+  border-color: var(--accent);
+}
+.run-option input {
+  margin: 4px 0;
+  accent-color: var(--inkStrong);
+  flex: none;
+}
+.run-option small {
+  display: block;
+  margin-top: 3px;
+}
+.run-question textarea,
+.run-answer {
+  width: 100%;
+  border-radius: 10px;
+  background: var(--inputBackground);
+  padding: 10px 12px;
+  resize: vertical;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.run-questions [role='status'] {
+  margin-top: 12px;
+}
+.run-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
