@@ -14,6 +14,7 @@ import {
 } from '@hi-harness/contracts';
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
+import { taskCommand, taskUsage } from './task-cli.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
 
@@ -32,6 +33,7 @@ const usage = `Usage
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
+  ${taskUsage}
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
   hh device status
@@ -466,6 +468,10 @@ async function main([group, command, ...args]: string[]) {
       return;
     }
     throw new Error('Unknown account command. Run hh --help for usage.');
+  }
+  if (group === 'task') {
+    console.log(JSON.stringify(await taskCommand(command, args, () => clients().chat)));
+    return;
   }
   if (group === 'device') {
     console.log(JSON.stringify(await deviceCommand(command, args)));

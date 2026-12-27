@@ -9,7 +9,7 @@ const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const execute = promisify(execFile);
 const token = 'cli-test-account-token';
 
-async function serve(t, responses) {
+async function serve(t, responses, input) {
   const remaining = [...responses];
   const server = createServer(async (request, response) => {
     try {
@@ -43,10 +43,112 @@ async function serve(t, responses) {
     assert.equal(remaining.length, 0);
   });
   return async (...args) => {
-    const { stdout } = await execute(process.execPath, [cli, ...args], { env, timeout: 8000 });
+    const running = execute(process.execPath, [cli, ...args], { env, timeout: 8000 });
+    if (input !== undefined) running.child.stdin.end(input);
+    const { stdout } = await running;
     return JSON.parse(stdout);
   };
 }
+
+test('task inbox requests are scoped, paginated and filter decisions at the server', async (t) => {
+  const page = { items: [{ taskId: 'item', revision: 3 }], nextCursor: 'opaque/+?' };
+  const decision = { taskId: 'a/b', state: 'awaiting_confirmation' };
+  const run = await serve(t, [
+    ['GET', '/v1/tasks?limit=20&view=needs_me', page],
+    [
+      'GET',
+      '/v1/tasks?limit=3&state=awaiting_confirmation&cursor=opaque%2F%2B%3F',
+      { items: [decision] },
+    ],
+    ['GET', '/v1/tasks/a%2Fb', decision],
+  ]);
+  assert.deepEqual(await run('task', 'list'), page);
+  assert.deepEqual(
+    await run('task', 'list', '--limit', '3', '--view', 'decisions', '--cursor', page.nextCursor),
+    { items: [decision] },
+  );
+  assert.deepEqual(await run('task', 'get', 'a/b'), decision);
+});
+
+test('completion requires a current human task and posts the reviewed revision', async (t) => {
+  const task = { taskId: 'item', revision: 4, state: 'in_progress', worker: 'human' };
+  const saved = { ...task, revision: 5, state: 'done', notificationUnconfirmed: ['goal'] };
+  const run = await serve(t, [
+    ['GET', '/v1/tasks/item', task],
+    ['GET', '/v1/tasks/item', { ...task, worker: 'agent' }],
+    ['GET', '/v1/tasks/item', task],
+    ['POST', '/v1/tasks/item/state', saved, { expectedRevision: 4, state: 'done' }],
+  ]);
+  const complete = (revision) => run('task', 'complete', 'item', '--revision', revision);
+  await assert.rejects(complete('3'), /Task changed/);
+  await assert.rejects(complete('4'), /human tasks/);
+  assert.deepEqual(await complete('4'), saved);
+});
+
+test('decisions preserve the requested version and delivery without printing private feedback', async (t) => {
+  const confirmationId = '384397fc-a76a-4a13-910a-d6b312efd1a7';
+  const receipt = {
+    taskId: 'item',
+    confirmationId,
+    respondedAt: '2026-08-01T00:00:00Z',
+    decision: 'revise',
+    delivery: 'pending',
+  };
+  const feedback = 'Try again.\n请先检查。';
+  const body = { confirmationId, expectedRevision: 2, decision: 'revise', feedback };
+  const run = await serve(
+    t,
+    [
+      ['POST', '/v1/tasks/item/confirm', { ...receipt, feedback, principalId: 'private' }, body],
+      ['POST', '/v1/tasks/item/confirm', { ...receipt, taskId: 'other' }, body],
+    ],
+    feedback + '\n',
+  );
+  const reply = () =>
+    run(
+      'task',
+      'reply',
+      'item',
+      '--revision',
+      '2',
+      '--confirmation',
+      confirmationId,
+      '--decision',
+      'revise',
+      '--feedback-stdin',
+    );
+  assert.deepEqual(await reply(), receipt);
+  await assert.rejects(reply(), /Unexpected decision receipt/);
+});
+
+test('task commands reject ambiguous arguments and incomplete decisions locally', async (t) => {
+  const run = await serve(t, []);
+  for (const args of [
+    ['list', '--limit', '101'],
+    ['list', '--view', 'unknown'],
+    ['get', '..'],
+    ['get', 'one', 'two'],
+    ['get', 'one', '--revision', '1'],
+    ['complete', 'one', '--revision', '2', '--revision', '3'],
+    ['complete', 'one', '--revision', '1.5'],
+    ['reply', 'one', '--confirmation', 'bad', '--decision', 'approve', '--revision', '4'],
+    [
+      'reply',
+      'one',
+      '--confirmation',
+      '384397fc-a76a-4a13-910a-d6b312efd1a7',
+      '--decision',
+      'revise',
+      '--revision',
+      '4',
+    ],
+  ]) {
+    await assert.rejects(
+      run('task', ...args),
+      (error) => error.code === 1 && error.stdout === '' && !error.stderr.includes('Gateway'),
+    );
+  }
+});
 
 const sourcePath = '/v1/chat/conversations/source';
 const userMessage = { id: 'message-id', role: 'user', clientMessageId: 'request-id' };

@@ -218,6 +218,25 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
 
+### 在命令行处理事项
+
+默认显示由自己负责的未完成事项和待本人确认的事项。用 `--view human`、`--view agent` 或 `--view all` 查看包含已完成事项的列表。每次返回一页。翻页时保留原来的筛选条件，将返回的 `nextCursor` 传给 `--cursor`。
+
+```sh
+./hh task list --limit 10
+./hh task list --view decisions
+./hh task get "$TASK_ID"
+./hh task complete "$TASK_ID" --revision "$REVISION"
+```
+
+请先核对详情，将示例中的变量替换为事项的 `taskId` 和 `revision`。只有自己负责的待办和进行中事项可以标为完成。处理助手的确认请求时，请先查看 `confirmation` 中的问题、背景、建议和下一步计划，再用该事项的版本号和 `confirmation.confirmationId` 提交调整意见或同意方案。
+
+```sh
+printf '%s\n' 'Check the second invoice first.' | ./hh task reply "$TASK_ID" --revision "$REVISION" --confirmation "$CONFIRMATION_ID" --decision revise --feedback-stdin
+```
+
+同意执行方案时使用 `--decision approve`。要求调整或问题需要补充回答时，用 `--feedback-stdin` 通过管道输入 UTF-8 反馈。回执中的 `pending` 表示决定已保存，运行服务会继续投递。`delivered` 表示已投递，具体工作仍需助手执行。发生版本冲突时请重新读取事项并核对后再决定。
+
 ## 制作 macOS 安装包
 
 在 Apple 芯片的 Mac 上准备官方独立版 Node.js 22.x（22.22.3 或更高版本）、Xcode Command Line Tools，以及 PATH 中的 Swift 6.2 或更高版本。运行 `pnpm package:mac:unsigned` 构建本地验证包。DMG 和 SHA-256 校验文件位于 `.runtime/macos-dist/unsigned/`。安装包包含桌面端、运行服务、本地启动器和 Node.js。本地验证包和 Developer ID 签名包都在签名前合并 JavaScript 依赖和插件，以缩小 DMG 体积。

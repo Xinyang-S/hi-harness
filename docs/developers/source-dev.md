@@ -218,6 +218,25 @@ Generation opens a sidechat and waits for background extraction to produce a rec
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
 
+### Work through your task inbox
+
+The default view shows unfinished tasks assigned to you and tasks awaiting your decision. Pass `--view human`, `--view agent` or `--view all` to include finished work. Each call returns one page. Reuse the same view and pass its `nextCursor` to `--cursor` for the next page.
+
+```sh
+./hh task list --limit 10
+./hh task list --view decisions
+./hh task get "$TASK_ID"
+./hh task complete "$TASK_ID" --revision "$REVISION"
+```
+
+Read the task before acting. Use its `taskId` and `revision` in the examples. Only complete your own open or in-progress work. For an assistant decision, review the question, context, recommendation and proposed next action in `confirmation`. Use that task’s revision and `confirmation.confirmationId` to request a change or approve the proposal.
+
+```sh
+printf '%s\n' 'Check the second invoice first.' | ./hh task reply "$TASK_ID" --revision "$REVISION" --confirmation "$CONFIRMATION_ID" --decision revise --feedback-stdin
+```
+
+Choose `--decision approve` to accept the proposed action. Pipe UTF-8 feedback with `--feedback-stdin` when revising or when the question requires an answer. A pending delivery means the Runtime has saved the decision and will handle delivery. A delivered receipt still leaves the actual work to the assistant. If a revision conflicts, read the task again before making a fresh decision.
+
 ## Package a macOS disk image
 
 On Apple silicon, use the official standalone Node.js 22.x distribution (22.22.3 or later), Xcode Command Line Tools, and Swift 6.2 or later on your path. Run `pnpm package:mac:unsigned` for a local build. The DMG and SHA-256 checksum are written to `.runtime/macos-dist/unsigned/`. This package includes the desktop client, Runtime Service, local launcher, and Node.js. Local and Developer ID builds both bundle JavaScript dependencies and plugins before signing to reduce the DMG size.
