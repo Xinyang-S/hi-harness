@@ -80,6 +80,35 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
     assert.equal(call.hostCred, 'local-host-secret-token', `missing host cred on ${call.url}`);
   }
 
+  {
+    const result = await fetch(
+      owned.base +
+        '/hh-api/v1/model-configurations/d562fb2c-95ff-4db3-879e-2d347d9a2fb4/references',
+      {
+        method: 'GET',
+        headers: { 'content-type': 'application/json', 'x-hh-identity': owned.identity },
+      },
+    );
+    assert.equal(result.status, 200);
+    assert.equal(
+      seen.at(-1).url,
+      '/v1/model-configurations/d562fb2c-95ff-4db3-879e-2d347d9a2fb4/references',
+    );
+    assert.equal(seen.at(-1).hostCred, undefined);
+  }
+  for (const [method, path] of [
+    ['POST', '/v1/model-configurations/d562fb2c-95ff-4db3-879e-2d347d9a2fb4/references'],
+    ['GET', '/v1/model-configurations/demo/references'],
+    ['GET', '/v1/model-configurations/d562fb2c-95ff-4db3-879e-2d347d9a2fb4/references?view=all'],
+  ]) {
+    const blocked = await fetch(owned.base + '/hh-api' + path, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-hh-identity': owned.identity },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    });
+    assert.equal(blocked.status, 403, path);
+  }
+
   for (const path of [
     '/v1/chat/references/projects',
     '/v1/plugins/other/http/pair-invite',

@@ -842,6 +842,12 @@ export function desktopAccounts(
             !memoryRoute &&
             !activityRoute &&
             !cancelTurnRoute &&
+            !(
+              request.method === 'GET' &&
+              /^\/v1\/model-configurations\/[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}\/references$/.test(
+                target,
+              )
+            ) &&
             !modelUsageRoute &&
             !runtimeProfileRoute &&
             !applicationLogoRoute &&
