@@ -12,12 +12,15 @@ import {
   type PluginView,
   type RecallMode,
 } from '@hi-harness/contracts';
+import { exportChat } from './chat-export.js';
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
 
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
+const chatExportUsage =
+  'hh chat export --conversation ID [--limit 1-200] [--before-seq N] [--speaker user|assistant] [--redact-locations] [--format json|markdown]';
 const usage = `Usage
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
   hh plugin list                                           List plugins for the selected assistant
@@ -32,6 +35,7 @@ const usage = `Usage
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
+  ${chatExportUsage}
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
   hh device status
@@ -44,7 +48,7 @@ const usage = `Usage
 
 Set HH_URL and HH_API_TOKEN to connect. Set HH_AGENT_ID to select an Agent.
 For multi-device commands, set HH_ACCOUNT_TOKEN for the formal account session and HH_API_TOKEN for the host credential.
-Commands print JSON. Set --wait-seconds 0 to return after message acceptance.`;
+Commands print JSON by default. Set --wait-seconds 0 to return after message acceptance.`;
 
 function required(value: string | undefined, name: string): string {
   if (!value?.trim()) throw new Error(name + ' is required');
@@ -70,7 +74,7 @@ async function poll<T>(
   }
 }
 
-function clients() {
+function clients(options?: { includeEvents?: boolean }) {
   const gateway = createGatewayClient({
     baseUrl: required(process.env.HH_URL, 'HH_URL'),
     token: required(process.env.HH_API_TOKEN, 'HH_API_TOKEN'),
@@ -80,7 +84,11 @@ function clients() {
     request: (path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
       gateway.request(method, path, body),
   };
-  return { chat: createChatClient(transport), memory: createMemoryClient(transport) };
+  return {
+    gateway,
+    chat: createChatClient(transport, options),
+    memory: createMemoryClient(transport),
+  };
 }
 
 const stringOption = { type: 'string' } as const;
@@ -142,6 +150,55 @@ async function recall(args: string[]) {
   const mode = recallMode(values.mode ?? 'hybrid');
   const topK = values['top-k'] === undefined ? undefined : count(values['top-k'], '--top-k', 1, 50);
   return clients().memory.recall({ query, mode, ...(topK === undefined ? {} : { topK }) });
+}
+
+async function chatExport(args: string[]) {
+  const invalid = new Error('Usage: ' + chatExportUsage);
+  const parse = () =>
+    parseArgs({
+      args,
+      tokens: true,
+      options: {
+        conversation: stringOption,
+        limit: stringOption,
+        'before-seq': stringOption,
+        speaker: stringOption,
+        'redact-locations': { type: 'boolean' },
+        format: stringOption,
+      },
+    });
+  let parsed;
+  try {
+    parsed = parse();
+  } catch {
+    // parseArgs may echo private text supplied as an unexpected argument.
+    throw invalid;
+  }
+  const names = parsed.tokens.flatMap((token) => (token.kind === 'option' ? [token.name] : []));
+  if (names.length !== new Set(names).size) throw invalid;
+  const { values } = parsed;
+  const { conversation, speaker, format = 'json' } = values;
+  if (
+    !conversation ||
+    !/^[a-zA-Z0-9_-]{1,160}$/.test(conversation) ||
+    conversation.toLowerCase() === 'main' ||
+    (speaker !== undefined && speaker !== 'user' && speaker !== 'assistant') ||
+    (format !== 'json' && format !== 'markdown')
+  )
+    throw invalid;
+
+  const limit = count(values.limit ?? '40', '--limit', 1, 200);
+  const before = values['before-seq'];
+  const beforeSeq =
+    before === undefined ? undefined : count(before, '--before-seq', 1, Number.MAX_SAFE_INTEGER);
+  return exportChat(clients({ includeEvents: false }), {
+    conversation,
+    limit,
+    format,
+    redactLocations: values['redact-locations'] ?? false,
+    ...(speaker && { speaker }),
+    ...(beforeSeq !== undefined && { beforeSeq }),
+  });
 }
 
 async function send(args: string[]) {
@@ -500,6 +557,10 @@ async function main([group, command, ...args]: string[]) {
         : undefined;
     if (!input) throw new Error('Usage: hh install <package>[@version] [--allow=permission,...]');
     console.log(JSON.stringify(await clients().chat.installPlugin(input.spec, input.allow)));
+    return;
+  }
+  if (group === 'chat' && command === 'export') {
+    console.log(await chatExport(args));
     return;
   }
   if (group === 'memory' && command === 'recall') {

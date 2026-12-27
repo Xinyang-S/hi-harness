@@ -3,7 +3,10 @@ import test from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { conversationMessageKey } from '../../packages/storage/dist/index.js';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createRuntimeConversationService } from '../../packages/conversations/dist/index.js';
 import { startGateway } from '../../packages/gateway/dist/index.js';
@@ -78,6 +81,68 @@ async function fixture(
     },
   };
 }
+
+test('CLI exports local sidechat windows through Gateway without reading the bound native thread', async (t) => {
+  const f = await fixture(t);
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      conversations: f.bundle.conversations,
+      services: { conversations: f.bundle.chat },
+      authenticate: async () => owner,
+      status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
+    },
+  );
+  t.after(() => gateway.close());
+  const { conversationId } = await f.bundle.conversations.bindConversation(owner, {
+    profileId: 'codex',
+    nativeSessionId: 'bound',
+    nativeSessionVersion: 'v1',
+    title: 'private',
+    sidechatOrigin: 'hh',
+  });
+  const createdAt = '2026-04-01T12:00:00.000Z';
+  await f.storage.transaction(owner, async (tx) => {
+    for (const row of [
+      { seq: 1, role: 'user', text: 'private context', displayText: 'Public question' },
+      { seq: 2, role: 'system', text: 'private metadata', displayText: '' },
+      { seq: 3, role: 'assistant', text: 'Public reply' },
+    ])
+      await tx.put('conversation-messages', {
+        id: conversationMessageKey(conversationId, row.seq),
+        expectedRevision: null,
+        value: { ...row, conversationId, messageId: 'row-' + row.seq, createdAt },
+      });
+  });
+  const cli = fileURLToPath(new URL('../../packages/client-sdk/dist/cli.js', import.meta.url));
+  const run = async (...args) => {
+    const result = await promisify(execFile)(
+      process.execPath,
+      [cli, 'chat', 'export', '--conversation', conversationId, '--limit', '2', ...args],
+      {
+        env: {
+          ...process.env,
+          HH_URL: gateway.url,
+          HH_API_TOKEN: 'isolated-sidechat-test',
+          HH_AGENT_ID: owner.scope.agentId,
+        },
+        timeout: 8000,
+      },
+    );
+    return JSON.parse(result.stdout);
+  };
+  const latest = await run();
+  assert.deepEqual(latest, {
+    messages: [{ role: 'assistant', text: 'Public reply', createdAt }],
+    nextBeforeSeq: 2,
+  });
+  assert.deepEqual(await run('--before-seq', String(latest.nextBeforeSeq)), {
+    messages: [{ role: 'user', text: 'Public question', createdAt }],
+  });
+  await f.bundle.chat.manageSidechats(owner, { action: 'archive', conversationId, archived: true });
+  await assert.rejects(run(), { stdout: '', stderr: /active hi harness sidechat/ });
+  assert.deepEqual(f.nativeReads, []);
+});
 
 test('Gateway exposes only hi harness sidechat management, validates commands, and removes native import routes', async (t) => {
   const f = await fixture(t);

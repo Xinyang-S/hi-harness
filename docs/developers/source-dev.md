@@ -216,7 +216,22 @@ With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TO
 
 Generation opens a sidechat and waits for background extraction to produce a record citing the submitted message. The service can decide that a source does not warrant a memory. Configure a working generation model and enable the Memory Store. With the Memory Store enabled, main chats, sidechats, and Goal chats automatically retrieve the same relevant account-scoped local memories during conversation; memory is not isolated by Goal.
 
-Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
+Commands print JSON by default. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
+
+### Export a chat excerpt
+
+Copy the `conversationId` from a Chat receipt or a memory generation result. Replace `CONVERSATION_ID` below with that ID. Omit the redirection to review the text in your terminal first.
+
+```sh
+./hh chat export --conversation CONVERSATION_ID --limit 20
+./hh chat export --conversation CONVERSATION_ID --speaker assistant --redact-locations --format markdown > replies.md
+```
+
+Export reads one page of saved messages in Main Chat, a Goal chat, or an active sidechat known to belong to hi harness. The newest 40 stored rows are read by default. Set `--limit` from 1 to 200. Rows are counted before hidden messages and the optional `--speaker user|assistant` filter are applied. If JSON includes `nextBeforeSeq`, pass that number to `--before-seq` to read an earlier page, even when this page is empty. Markdown includes the same continuation hint.
+
+Each page lists ordinary chat text in chronological order with roles and UTC timestamps. Markdown renders each message as literal text. The command writes to standard output and fails without printing a partial excerpt if it exceeds 1 MiB. Use a smaller window in that case.
+
+The export skips native history, tool events, attachments, quotes, cards and interactive questions and answers. Message text can still include private information. `--redact-locations` replaces whole lines containing recognizable links or file paths. It can miss some locations and does not detect secrets. Review the excerpt before sharing it.
 
 ## Package a macOS disk image
 

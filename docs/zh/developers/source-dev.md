@@ -216,7 +216,22 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 生成命令打开旁聊，等待后台提炼出引用该消息的记忆。服务可能判断一条消息没有长期记忆价值。请配置可用的生成模型并启用 Memory Store。启用后，主聊、旁聊和 Goal 会话在对话中自动检索相同的账号范围本地记忆；记忆不再按 Goal 隔离。
 
-命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
+命令默认以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
+
+### 导出聊天片段
+
+从聊天回执或记忆生成结果中复制 `conversationId`，替换下方的 `CONVERSATION_ID`。去掉输出重定向即可先在终端预览。
+
+```sh
+./hh chat export --conversation CONVERSATION_ID --limit 20
+./hh chat export --conversation CONVERSATION_ID --speaker assistant --redact-locations --format markdown > replies.md
+```
+
+每次导出只读取一页本地记录，支持主聊、目标会话以及已确认属于 hi harness 的未归档旁聊。默认读取最新 40 行，可用 `--limit` 指定 1 到 200 行。计数后再排除隐藏消息，并按可选的 `--speaker user|assistant` 筛选。如果 JSON 返回 `nextBeforeSeq`，可把该数字传给 `--before-seq` 读取更早一页，即使当前页为空也可继续。Markdown 末尾也会提示如何翻页。
+
+每页按时间顺序列出普通聊天正文、发言人和 UTC 时间。Markdown 以原文展示每条消息。命令向标准输出写入结果，超过 1 MiB 时会报错，不会输出不完整的片段。此时请减少每页行数。
+
+导出会跳过原生历史、工具事件、附件、引用、卡片和交互式问答。消息正文仍可能包含隐私信息。`--redact-locations` 会整行替换可识别的链接或文件路径，可能漏掉部分位置，也不会检测密钥等敏感信息。分享前请检查导出内容。
 
 ## 制作 macOS 安装包
 

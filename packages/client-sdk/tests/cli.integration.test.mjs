@@ -9,11 +9,11 @@ const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const execute = promisify(execFile);
 const token = 'cli-test-account-token';
 
-async function serve(t, responses) {
+async function serve(t, responses, { raw = false } = {}) {
   const remaining = [...responses];
   const server = createServer(async (request, response) => {
     try {
-      const [method, path, output, expectedBody] = remaining.shift();
+      const [method, path, output, expectedBody, status = 200] = remaining.shift();
       assert.equal(request.method, method);
       assert.equal(request.url, path);
       assert.equal(request.headers.authorization, 'Bearer ' + token);
@@ -23,6 +23,7 @@ async function serve(t, responses) {
         for await (const chunk of request) chunks.push(chunk);
         assert.deepEqual(JSON.parse(Buffer.concat(chunks)), expectedBody);
       }
+      response.statusCode = status;
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify(output));
     } catch (error) {
@@ -44,7 +45,7 @@ async function serve(t, responses) {
   });
   return async (...args) => {
     const { stdout } = await execute(process.execPath, [cli, ...args], { env, timeout: 8000 });
-    return JSON.parse(stdout);
+    return raw ? stdout : JSON.parse(stdout);
   };
 }
 
@@ -169,4 +170,224 @@ test('recall preserves partial results and Chat reads only the run started by it
       reply: 'R17',
     },
   );
+});
+
+const exportArgs = ['chat', 'export', '--conversation', 'source'];
+const sidechat = { conversationId: 'source', purpose: 'history', sidechatOrigin: 'hh' };
+const metadata = '/v1/conversations/source';
+const localPage = sourcePath + '?limit=40&events=0&paged=1&source=conversation';
+const createdAt = '2026-04-01T12:00:00.000Z';
+
+test('chat export selects display text, keeps chronological order and omits non-chat data', async (t) => {
+  const user = { role: 'user', createdAt, text: 'private' };
+  const reply = { role: 'assistant', createdAt, text: 'private' };
+  const run = await serve(t, [
+    ['GET', metadata, { ...sidechat, title: 'private' }],
+    [
+      'GET',
+      localPage,
+      {
+        ...sidechat,
+        messageWindow: { firstSeq: 12, lastSeq: 30 },
+        hasEarlier: true,
+        messages: [
+          {
+            ...user,
+            text: '早上好\n![private](</home/private/.hh-attachments/id/file.png>)\n<system-reminder>private</system-reminder>',
+            quote: { text: 'private' },
+            references: [{ text: 'private' }],
+          },
+          { ...reply, text: '<environment_context>private</environment_context>' },
+          { ...user, origin: 'session' },
+          { ...reply, source: { kind: 'event' } },
+          { ...reply, origin: 'platform' },
+          { ...reply, source: { kind: 'goal' } },
+          { ...reply, source: { kind: 'speak', conversationId: 'other' } },
+          { ...reply, extension: {} },
+          { ...reply, card: {} },
+          { ...user, cardResponse: {} },
+          { ...reply, userInputRequest: {} },
+          { ...user, userInputReply: {} },
+          { ...reply, text: 'Ready', recalledMemories: ['private'], runId: 'private' },
+          {
+            ...reply,
+            text: 'Done',
+            origin: 'platform',
+            source: { kind: 'speak', conversationId: 'source' },
+          },
+        ],
+        fileRoots: ['private'],
+        artifacts: ['private'],
+        events: ['private'],
+        nativeSessionId: 'private',
+      },
+    ],
+    ['GET', metadata, sidechat],
+    [
+      'GET',
+      sourcePath + '?limit=2&events=0&beforeSeq=12&paged=1&source=conversation',
+      {
+        ...sidechat,
+        messageWindow: { firstSeq: 10, lastSeq: 11 },
+        hasEarlier: true,
+        messages: [user, { ...reply, origin: 'session' }],
+      },
+    ],
+  ]);
+  const page = await run(...exportArgs);
+  assert.deepEqual(page, {
+    messages: [
+      { role: 'user', createdAt, text: '早上好' },
+      { role: 'assistant', createdAt, text: 'Ready' },
+      { role: 'assistant', createdAt, text: 'Done' },
+    ],
+    nextBeforeSeq: 12,
+  });
+  assert.deepEqual(
+    await run(
+      ...exportArgs,
+      '--before-seq',
+      String(page.nextBeforeSeq),
+      '--limit',
+      '2',
+      '--speaker',
+      'assistant',
+    ),
+    { messages: [], nextBeforeSeq: 10 },
+  );
+});
+
+test('Markdown export keeps arbitrary message markup literal and can mask lines containing locations', async (t) => {
+  const view = { conversationId: 'source', purpose: 'goal' };
+  const run = await serve(
+    t,
+    [
+      ['GET', metadata, view],
+      [
+        'GET',
+        localPage,
+        {
+          ...view,
+          messageWindow: { firstSeq: 1, lastSeq: 2 },
+          hasEarlier: true,
+          messages: [
+            { role: 'user', createdAt, text: 'private' },
+            {
+              role: 'assistant',
+              createdAt,
+              text: [
+                'Notes\r<img src=x>',
+                '~'.repeat(12),
+                '## Spoof',
+                '\u001bhidden\u0007',
+                '[site](https://private.example.com)',
+                'C:\\Users\\Private Name\\plan.md',
+                '/home/private/plan.md',
+                '\\\\private\\share\\plan.md',
+                'done',
+              ].join('\n'),
+            },
+          ],
+        },
+      ],
+    ],
+    { raw: true },
+  );
+  const text = await run(
+    ...exportArgs,
+    '--speaker',
+    'assistant',
+    '--format',
+    'markdown',
+    '--redact-locations',
+  );
+  assert.equal(
+    text,
+    [
+      '# Chat excerpt',
+      '',
+      '## Assistant · ' + createdAt,
+      '',
+      '    Notes',
+      '    <img src=x>',
+      '    ' + '~'.repeat(12),
+      '    ## Spoof',
+      '    hidden',
+      ...Array(4).fill('    [location removed]'),
+      '    done',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('chat export rejects ambiguous or invalid selectors before contacting the Gateway', async (t) => {
+  const run = await serve(t, []);
+  for (const args of [
+    [],
+    ['--conversation', 'main'],
+    ['--conversation', '..'],
+    ['--conversation', 'source', '--conversation', 'other'],
+    ['--conversation', 'source', '--speaker', 'system'],
+    ['--conversation', 'source', '--before-seq', '-1'],
+    ['--conversation', 'source', '--limit', '201'],
+    ['--conversation', 'source', '--format', 'html'],
+    ['--conversation', 'source', 'private'],
+  ])
+    await assert.rejects(run('chat', 'export', ...args), (error) => {
+      assert.equal(error.stdout, '');
+      assert.match(error.stderr, /Usage: hh chat export|--limit must be/);
+      assert.doesNotMatch(error.stderr, /private/);
+      return true;
+    });
+});
+
+test('chat export declines external, unknown, archived or mismatched metadata without fetching text', async (t) => {
+  const views = [
+    { ...sidechat, sidechatOrigin: 'external' },
+    { ...sidechat, sidechatOrigin: undefined },
+    { ...sidechat, sidechatArchived: true },
+    { ...sidechat, conversationId: 'other' },
+  ];
+  const run = await serve(
+    t,
+    views.map((view) => ['GET', metadata, view]),
+  );
+  for (const _ of views)
+    await assert.rejects(run(...exportArgs), { stdout: '', stderr: /active hi harness sidechat/ });
+});
+
+test('chat export fails without partial output on unrelated pages, oversize text and Gateway errors', async (t) => {
+  const view = { conversationId: 'source' };
+  const page = {
+    ...view,
+    purpose: 'main',
+    messageWindow: { firstSeq: 1, lastSeq: 1 },
+    messages: [{ role: 'user', createdAt, text: 'private' }],
+  };
+  const run = await serve(t, [
+    ['GET', metadata, view],
+    ['GET', localPage, { ...page, conversationId: 'other' }],
+    ['GET', metadata, view],
+    ['GET', localPage, { ...page, nativeWindow: { next: 'private' } }],
+    ['GET', metadata, view],
+    [
+      'GET',
+      localPage,
+      { ...page, messages: [{ role: 'user', createdAt, text: '计'.repeat(350000) }] },
+    ],
+    [
+      'GET',
+      metadata,
+      { error: { code: 'private', requestId: token, message: 'private' } },
+      undefined,
+      403,
+    ],
+  ]);
+  for (const expected of [/local message window/, /local message window/, /1 MiB/, /HTTP 403/])
+    await assert.rejects(run(...exportArgs), (error) => {
+      assert.equal(error.stdout, '');
+      assert.match(error.stderr, expected);
+      assert.doesNotMatch(error.stderr, /private|cli-test-account-token/);
+      return true;
+    });
 });
