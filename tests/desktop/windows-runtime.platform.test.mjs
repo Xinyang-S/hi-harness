@@ -411,6 +411,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ['POST', '/v1/sidechat-title/settings'],
     ['GET', '/v1/chat/conversations/side-1/approvals?runId=run_1'],
     ['POST', '/v1/chat/conversations/side-1/approvals'],
+    ['POST', '/v1/chat/conversations/main-1/find'],
     ['GET', '/v1/schedules/plan-1/runs?cursor=schedule%3Aplan-1%3A2026-01-02T09%3A00%3A00.000Z'],
     ['GET', '/v1/tasks/counts'],
     ['GET', '/v1/goal-updates/v2/feed?goalId=goal-id&limit=30&afterSeq=4'],
@@ -452,6 +453,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     '/v1/chat/conversations/chat-id/approvals?runId=',
     '/v1/chat/conversations/chat-id/edit-draft',
     '/v1/chat/conversations/chat-id/attention',
+    '/v1/chat/conversations/chat-id/find',
   ]) {
     const rejected = await fetch(origin + '/hh-api' + route, { headers });
     assert.equal(rejected.status, 403, route);

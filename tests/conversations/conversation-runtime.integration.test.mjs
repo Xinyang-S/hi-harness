@@ -488,6 +488,151 @@ test('onboarding selection lists every Agent without acquiring runtime capabilit
   assert.equal(starts, 0);
 });
 
+test('find chat passages pages through local messages and opens scoped, visible context', async (t) => {
+  const { conversationMessageKey } = await import('../../packages/storage/dist/index.js');
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const bundle = createRuntimeConversationService({
+    storage,
+    runtimes: fakeRuntimes(),
+    runtimeProfileId: 'codex',
+    pollIntervalMs: 10,
+  });
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    { conversations: bundle.chat, authenticate: async () => owner },
+  );
+  const request = async (path, method = 'GET', body) => {
+    const response = await fetch(gateway.url + path, {
+      method,
+      headers: { authorization: 'Bearer test', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    return response.json();
+  };
+  const desktop = createChatClient({ request });
+  t.after(async () => {
+    desktop.close();
+    await gateway.close();
+    await bundle.close();
+    await storage.close();
+  });
+  const { conversationId: id } = await bundle.chat.main(owner, 'codex');
+  const query = 'Q[1].*';
+  const createdAt = '2026-07-15T14:01:43Z';
+  await storage.transaction(owner, async (tx) => {
+    const add = (seq, fields = {}, conversationId = id) =>
+      tx.put('conversation-messages', {
+        id: conversationMessageKey(conversationId, seq),
+        expectedRevision: null,
+        value: {
+          createdAt,
+          conversationId,
+          seq,
+          role: 'user',
+          messageId: 'm' + seq,
+          text: 'nothing',
+          ...fields,
+        },
+      });
+    for (const [conversationId, purpose] of [
+      ['g1', 'goal'],
+      ['h1', 'history'],
+    ]) {
+      await tx.put('conversation-views', {
+        id: conversationId,
+        expectedRevision: null,
+        value: { ...owner.scope, conversationId, purpose, createdAt, title: purpose },
+      });
+      await add(1, { text: query }, conversationId);
+    }
+    await add(1, { text: 'secret compiled text', displayText: 'user ' + query });
+    await add(2, { role: 'assistant', text: 'secret', displayText: '' });
+    await add(3, { text: 'secret', origin: 'session' });
+    await add(4, { role: 'system', text: 'secret', sourceRef: 'speak:other:r' });
+    await add(5, { role: 'assistant', text: 'earlier' });
+    await add(6, {
+      messageId: 'duplicate',
+      text: '字😀' + '文'.repeat(71) + 'q[1].*' + 'z'.repeat(71) + '😃x',
+    });
+    await add(7, { text: 'secret', cardResponse: {} });
+    await add(8, { text: 'secret', userInputReply: {} });
+    await add(9, { role: 'system', sourceRef: 'speak:' + id + ':r', text: 'later ' + query });
+    await add(10, { messageId: 'duplicate', text: query });
+    await add(11, { text: 'secret', userInputRequest: {} });
+    await add(12, { text: 'Q1 ignore' });
+    for (let seq = 13; seq <= 218; seq++) await add(seq, { text: 'ordinary' });
+  });
+  const find = (input) => desktop.findChatMessages(id, input);
+  assert.deepEqual(await find({ query }), {
+    kind: 'matches',
+    items: [],
+    examined: 200,
+    beforeSeq: 19,
+  });
+  const results = await find({ query, beforeSeq: 19 });
+  assert.equal(results.examined, 18);
+  assert.equal(results.beforeSeq, undefined);
+  assert.deepEqual(
+    results.items.map((m) => m.seq),
+    [10, 9, 6, 1],
+  );
+  assert.equal(results.items[2].match, 'q[1].*');
+  assert.ok(results.items[2].prefix.startsWith('…😀'));
+  assert.ok(results.items[2].suffix.endsWith('😃…'));
+  assert.deepEqual(
+    (await find({ query, beforeSeq: 19, role: 'user', caseSensitive: true })).items.map(
+      (m) => m.seq,
+    ),
+    [10, 1],
+  );
+  assert.deepEqual(
+    (await find({ query, beforeSeq: 19, role: 'assistant' })).items.map((m) => m.seq),
+    [9],
+  );
+  assert.equal((await find({ query: 'secret', beforeSeq: 19 })).items.length, 0);
+  const page = await find({ query: 'ordinary' });
+  assert.equal(page.items.length, 20);
+  assert.equal(page.beforeSeq, 199);
+  assert.equal((await find({ query: 'ordinary', beforeSeq: page.beforeSeq })).items[0].seq, 198);
+  const context = await find({ query, around: { messageId: 'duplicate', seq: 6 } });
+  assert.equal(context.kind, 'context');
+  assert.equal(context.unique, false);
+  assert.equal(context.focus.seq, 6);
+  assert.deepEqual(
+    context.earlier.map((m) => m.text),
+    ['earlier'],
+  );
+  assert.deepEqual(
+    context.later.map((m) => m.text),
+    ['later ' + query],
+  );
+  assert.equal((await find({ query, around: { messageId: 'm1', seq: 1 } })).unique, true);
+  for (const around of [
+    { messageId: 'm5', seq: 6 },
+    { messageId: 'm5', seq: 5 },
+  ])
+    await assert.rejects(find({ query, around }), /HTTP 404/);
+  assert.equal((await desktop.findChatMessages('g1', { query })).items.length, 1);
+  await assert.rejects(desktop.findChatMessages('h1', { query }), /HTTP 404/);
+  const other = { ...owner, scope: { ...owner.scope, accountId: 'other' } };
+  await assert.rejects(bundle.chat.findChatMessages(other, id, { query }), { code: 'not_found' });
+  for (const invalid of [
+    { query: '  ' },
+    { query: 'q'.repeat(161) },
+    { query, role: 'system' },
+    { query, scope: 'other' },
+    { query, beforeSeq: 0 },
+    { query, beforeSeq: 1, around: { messageId: 'm1', seq: 1 } },
+  ])
+    await assert.rejects(find(invalid), /HTTP 400/);
+  await assert.rejects(
+    request('/v1/chat/conversations/' + id + '/find?x=1', 'POST', { query }),
+    /HTTP 400/,
+  );
+});
+
 test('Pi can be selected when default model discovery is temporarily unavailable', async (t) => {
   const storage = await openSqliteStorage({ dataRoot: await directory(t) });
   const runtimes = fakeRuntimes();

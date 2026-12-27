@@ -1,4 +1,5 @@
 import {
+  ChatFindSchema,
   cardResponseSchema,
   TaskConfirmationReplySchema,
   MessageReferencesSchema,
@@ -1513,6 +1514,14 @@ export async function routeRuntime(
     if (messageId.length > 4096) throw new ChannelError('invalid_input');
     response.setHeader('Cache-Control', 'private, no-store');
     send(await services.previewMessageFile(context, id, messageId, v.offset));
+    return true;
+  }
+  if (parts.length === 4 && parts[3] === 'find' && request.method === 'POST') {
+    if (directAccess) return false;
+    const parsed = ChatFindSchema.safeParse(await input());
+    if (!parsed.success || url.search) throw new ChannelError('invalid_input');
+    response.setHeader('Cache-Control', 'private, no-store');
+    send(await conversations.findChatMessages(context, id, parsed.data));
     return true;
   }
   if (parts.length === 4 && parts[3] === 'runtime' && request.method === 'POST') {

@@ -33,3 +33,9 @@ You can also read **Progress** inside the goal. If you see only a chat reply, ch
 ## Continue later
 
 When you have verified the checksum, reopen the same goal conversation, add the result, and ask the assistant to update the task. For a check at a particular time, see [Schedule a check-in](schedules.md).
+
+## Look up an earlier reply
+
+To recover the exact wording of an earlier reply, choose **Find in this chat** beside the message box. Enter `checksum`, select **Assistant**, and choose **Find**. Each batch checks up to 200 saved messages and shows up to 20 matches. Choose **Search older messages** to continue even if the current batch is empty.
+
+Select a match to read the passage with nearby messages. Long passages are shortened around the first match. **Show in chat** appears when the original is loaded and unambiguous. Search also works in Main Chat and leaves your draft untouched. It skips hidden inputs, tool forms, attachment contents and native session history.

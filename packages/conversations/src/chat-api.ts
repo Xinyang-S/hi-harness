@@ -117,6 +117,11 @@ export interface ChatService {
     conversationId: string,
     source: { messageId: string } | { artifactId: string } | { runId: string },
   ): Promise<string | undefined>;
+  findChatMessages(
+    context: RequestContext,
+    conversationId: string,
+    input: import('@hi-harness/contracts').ChatFindInput,
+  ): Promise<import('@hi-harness/contracts').ChatFindResult>;
   /** 默认只含最近 200 条消息，limit 可加大。 */
   get(
     context: RequestContext,

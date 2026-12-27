@@ -639,6 +639,17 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<import('@hi-harness/contracts').RuntimeModel[]>(
         '/v1/runtime-profiles/' + encodeURIComponent(profileId) + '/models',
       ),
+    findChatMessages: (
+      id: string,
+      input: import('@hi-harness/contracts').ChatFindInput,
+      signal?: AbortSignal,
+    ) =>
+      request<import('@hi-harness/contracts').ChatFindResult>(
+        path(id) + '/find',
+        'POST',
+        input,
+        signal ? { signal } : undefined,
+      ),
     selectRuntime: (
       id: string,
       input: {

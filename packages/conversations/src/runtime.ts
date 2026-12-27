@@ -39,6 +39,7 @@ import {
 import { conversationMessageKey, type StorageTransaction } from '@hi-harness/storage';
 import { createExecutionService, executionRunId } from '@hi-harness/execution';
 import { compileConversationContext } from '@hi-harness/context';
+import { findChatMessages } from './chat-find.js';
 import type { RuntimeConversationOptions, ChatService } from './chat-api.js';
 import type {
   ConversationContextPort,
@@ -3299,6 +3300,9 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       )
         return (await snapshot(context, conversation.conversationId))!;
       return choose(context, conversation.conversationId, input.profileId);
+    },
+    findChatMessages(context, id, input) {
+      return options.storage.transaction(context, (tx) => findChatMessages(tx, id, input));
     },
     async get(context, id, limit, window) {
       if (!window) return snapshot(context, id, limit);

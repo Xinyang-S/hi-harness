@@ -1,0 +1,60 @@
+.chat-find-content {
+  font-size: var(--hh-font-size-base);
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chat-find-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-block: 10px;
+}
+.chat-find-tools .search-field {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.chat-find-content :is(p, small) {
+  margin: 0;
+  font-size: var(--hh-font-size-sm);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.chat-find-passages {
+  margin-block: 10px;
+  max-height: 42dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.chat-find-passages:empty {
+  display: none;
+}
+.chat-find-passages:has(article) {
+  max-height: 56dvh;
+}
+.chat-find-passages :is(button, article) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  width: 100%;
+  text-align: start;
+  padding: 10px;
+  line-height: 1.55;
+  border-radius: var(--hh-menu-item-radius);
+}
+.chat-find-passages button:hover,
+.chat-find-passages article:has(mark) {
+  background: var(--subtle);
+}
+.chat-find-passages span {
+  white-space: pre-wrap;
+}
+.chat-find-passages article {
+  user-select: text;
+}
+.chat-find-passages mark {
+  color: inherit;
+  background: color-mix(in srgb, #e7a224 35%, transparent);
+  border-radius: 3px;
+}

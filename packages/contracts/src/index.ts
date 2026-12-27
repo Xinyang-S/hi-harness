@@ -40,6 +40,7 @@ export * from './event-search.js';
 export * from './decision.js';
 export type * from './event-record.js';
 export type * from './chat.js';
+export * from './chat-find.js';
 export type { ChatAttachmentView } from './chat-attachment.js';
 export {
   CHAT_ATTACHMENT_MAX_BYTES,

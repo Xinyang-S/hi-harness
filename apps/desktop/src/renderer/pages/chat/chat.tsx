@@ -69,6 +69,7 @@ import {
 } from './references/reference-composer.js';
 import { referenceDraftText } from './references/reference-draft.js';
 import { UserMessage } from './messages/message-reference-chips.js';
+import { ChatFind } from './messages/chat-find.js';
 import { UserMessageText } from './messages/user-message-text.js';
 import { useSessionReferences } from './references/session-references.js';
 import { QuoteBlock, QuotableMessage } from './messages/message-quote.js';
@@ -4140,6 +4141,14 @@ export function ChatView({
                     }
                   </PermissionMenu>
                 )}
+              {purpose !== 'history' && !messagesHidden && conversationId && (
+                <ChatFind
+                  key={conversationId}
+                  conversationId={conversationId}
+                  canJump={(id) => displayMessages.filter((m) => m.id === id).length === 1}
+                  onJump={(id) => void jumpToQuotedMessage(id)}
+                />
+              )}
               <div className="composer-primary-actions">
                 {!goal && (
                   <div
