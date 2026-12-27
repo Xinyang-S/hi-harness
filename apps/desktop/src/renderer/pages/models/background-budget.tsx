@@ -16,6 +16,7 @@ import { desktopLanguage, t } from '../../i18n/locale.js';
 import { SettingsFormRow } from '../settings/settings-form-row.js';
 import { SettingsTimeSelect } from '../settings/settings-time-select.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
+import { BudgetComparison } from './budget-comparison.js';
 
 function formatBudgetReset(cycleEnd: string, timezone: string, compact = false) {
   const date = new Date(cycleEnd);
@@ -313,6 +314,17 @@ export function BackgroundBudgetCard({
             }
           />
           <h3 className="budget-settings-heading">{t('budget.settings')}</h3>
+          <BudgetComparison
+            key={snapshot.cycleStart}
+            snapshot={snapshot}
+            value={limit}
+            stale={error === 'load'}
+            disabled={saving || pendingSwitch !== undefined}
+            select={(next) => {
+              setDraftLimit(next);
+              setSaved(false);
+            }}
+          />
           <form
             className="budget-form"
             onSubmit={(event) => {

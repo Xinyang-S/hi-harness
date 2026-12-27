@@ -95,6 +95,14 @@ Open the desktop pet panel on macOS or Windows. Hover over **Usage** beside the 
 
 Each time you open Usage, the panel requests the remaining percentages and reset times from connected runtimes. Codex reports subscription windows and any separate model limits. **Unavailable** means the runtime has no connection or supplies no balance. A reported **0%** means the window is exhausted.
 
+## Compare daily limits
+
+In **Settings → Model usage → Background quota**, expand **Compare daily limits**. Each row shows the remaining tokens or overage for one limit, using the current account cycle. Enter extra tokens to see how another batch of background work could affect those balances. For example, with 8 million reported and 3 million extra, the 10 million limit shows 1 million over.
+
+Only reported automatic usage counts. Missing reports can change the balances. When no background call has reported usage, the comparison distinguishes an empty cycle from missing data. User requests and unclassified calls are excluded.
+
+Choose a row to fill the daily limit field. Check any other pending edits and click **Save budget** to apply them. The extra tokens stay local to the comparison. A changed limit preserves the current spend and any manual pause.
+
 ## Check background usage
 
 Open **Model usage → Background quota** in Settings to see the current cycle's usage, quota, and next reset. Use the refresh button to check immediately, or expand the usage breakdown for the remaining tokens and source totals. Save changes to the daily quota or reset time with **Save budget**. Changes to **Background savings prompts** take effect immediately. The quota applies to automatic background work across assistants on the same local account.
