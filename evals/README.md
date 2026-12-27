@@ -42,6 +42,27 @@ Selection and exit behavior:
 - Use `--repeat <n>` for independent rounds. Every run requires a fresh `--out` directory.
 - `suite` exits non-zero if any trial did not pass or a trace journal hit a collection error (check `report.json` for partial results). `score` verifies the archive and prints the report regardless of business outcomes.
 
+## Compare two runs offline
+
+Keep a baseline run before changing the product. Repeat the same selection and round count with the candidate build, then compare the two archive directories.
+
+```sh
+node evals/run.mjs suite --case events.delivery --repeat 2 --out "$scratch/baseline"
+# Repeat after building the candidate.
+node evals/run.mjs suite --case events.delivery --repeat 2 --out "$scratch/candidate"
+node evals/compare.mjs --baseline "$scratch/baseline" --candidate "$scratch/candidate"
+node evals/compare.mjs --baseline "$scratch/baseline" --candidate "$scratch/candidate" --json --fail-on-regression
+```
+
+Comparison replays both sealed archives with the local scorer. It ignores cached `report.json` files and never starts an agent. Both runs must pass replay with the same checkout. The command pairs trials by case, sample and round, even if their order differs. An empty run, duplicate or missing pair, or changed case definition stops the comparison. The output flags changes to recorded provider settings without printing their values.
+
+- **Regressions** count trials with a new failure, a previously correct check that now fails, or an increase in observed duplicates. A trial can regress even if its overall verdict was already `fail`.
+- **Recoveries** count trials that moved from `fail` to `pass`. Unknown and skipped results stay distinct. **Lost evidence** counts trials where a known verdict or check became unknown or skipped, or a trace developed a collection error. A trial can both regress and lose evidence.
+- **Paired means** include only trials with a pass or fail on both sides and two measurements for that metric. Each line shows baseline, candidate, the candidate minus baseline difference, and the number of pairs. Missing token data never counts as zero.
+- **Changed trials** show the two trial IDs and the affected stages, units and predicates. Inspect the candidate with `node evals/run.mjs trace --out "$scratch/candidate" --trial <candidate-trial-id>`. A small number of changed trials warrants inspection before drawing conclusions about a stochastic model.
+
+By default a completed comparison exits with 0. Add `--json` for machine-readable output. With `--fail-on-regression` the command exits with 1 if a trial regressed or lost evidence. Existing failures can remain, so keep the individual suite checks. Invalid arguments, incompatible runs and replay errors exit with 2.
+
 ## Architecture
 
 ### Where `evals/` sits in hi harness

@@ -21,6 +21,14 @@ git switch -c "<your-branch>" upstream/main
 
 运行相关测试和 `pnpm check`。涉及桌面或原生能力时，注明验证平台，以及是否操作过实际应用。
 
+如果改动会影响智能体行为，请用相同的用例、样本和重复次数分别评测两个版本，保留两次运行的目录，再离线比较结果。
+
+```sh
+node evals/compare.mjs --baseline ./before --candidate ./after --fail-on-regression
+```
+
+比较结果会逐次列出发生变化的检查项，标明哪些观测数据缺失。可以用试次 ID 查看对应轨迹。完整示例见[评测指南](https://github.com/hi-harness/hi-harness/blob/main/evals/README.md#compare-two-runs-offline)。
+
 ## 说明结果
 
 在合并请求中写清用户可以观察到的变化、修改位置和复现验证的步骤。

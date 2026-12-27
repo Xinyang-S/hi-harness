@@ -21,6 +21,14 @@ Find the package that owns the behavior and read its README, exported interface,
 
 Run the relevant tests and `pnpm check`. For a desktop or native change, describe the platform and whether you exercised the actual app.
 
+For a change to agent behavior, keep an evaluation run from each build. Use the same cases, samples and repeat count, then compare the two run directories offline.
+
+```sh
+node evals/compare.mjs --baseline ./before --candidate ./after --fail-on-regression
+```
+
+The comparison lists changed checks by trial and flags lost observations. Use the trial IDs to inspect traces. See [the evaluation guide](https://github.com/hi-harness/hi-harness/blob/main/evals/README.md#compare-two-runs-offline) for a complete example.
+
 ## Describe the result
 
 In the change request, explain the behavior a reader can observe, where you changed it, and how to reproduce the verification.
