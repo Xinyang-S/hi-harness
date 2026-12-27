@@ -1,4 +1,6 @@
 import { createTestHost } from '../../../tests/support/transport-fixture.mjs';
+import { createChatClient } from '@hi-harness/client-sdk';
+import { modelSelection } from '../dist/features/chat/model-selection.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -40,6 +42,22 @@ test(
             headers: {},
             bodyText: JSON.stringify({ items: [{ agentId: 'second' }] }),
           };
+        if (input.path === '/v1/runtime-profiles/p/models') {
+          assert.equal(input.method, 'GET');
+          return [
+            {
+              id: 'same',
+              provider: 'acme',
+              accountProviderId: 'second',
+              reasoningEfforts: ['low', 'high'],
+              sourceName: 'Team',
+            },
+          ];
+        }
+        if (input.path === '/v1/chat/conversations/c/runtime') {
+          assert.equal(input.method, 'POST');
+          return { conversationId: 'c', ...input.body };
+        }
         if (input.path === '/v1/chat/attachments') {
           uploaded = input.bodyBase64;
           return { status: 201, headers: {}, bodyText: '{"attachmentId":"abc"}' };
@@ -109,6 +127,19 @@ test(
     const body = { text: 'secret mobile message' };
     assert.deepEqual(await transport.request('/v1/chat/conversations', 'POST', body), body);
     assert.deepEqual(await transport.gateway.agents(), { items: [{ agentId: 'second' }] });
+    const chat = createChatClient(transport);
+    const [model] = await chat.models('p');
+    const chosen = await chat.selectRuntime('c', {
+      profileId: 'p',
+      model: modelSelection(model, 'high'),
+    });
+    assert.deepEqual(chosen, {
+      conversationId: 'c',
+      profileId: 'p',
+      model: { id: 'same', provider: 'acme', accountProviderId: 'second', reasoningEffort: 'high' },
+    });
+    const reset = await chat.selectRuntime('c', { profileId: 'p', model: modelSelection(model) });
+    assert.deepEqual(reset.model, { id: 'same', provider: 'acme', accountProviderId: 'second' });
     const synced = Promise.withResolvers();
     const revoked = Promise.withResolvers();
     const events = [];

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { RuntimeModel } from '@hi-harness/contracts';
-import { selectRuntimeModel } from '@hi-harness/contracts/model';
+import type { RuntimeModelSelection } from '@hi-harness/contracts';
+import { ModelPickerSheet, useModelLabel } from './ModelPickerSheet';
+import { useModelCatalog } from './useModelCatalog';
+import { chooseDraftModel } from './model-selection';
 import { makeClientMessageId, useChatCoordinator } from '../../session/chat-coordinator';
 import { AppBar, AppBottomSheet, Button, IconButton, ListRow, Screen } from '../../ui';
 import { useTheme } from '../../theme/theme';
@@ -41,16 +43,12 @@ export function NewSidechatScreen({
   const [picker, setPicker] = useState<'profile' | 'model' | 'project' | undefined>(
     chooseHarness ? 'profile' : undefined,
   );
-  const [catalog, setCatalog] = useState<{
-    profileId: string;
-    items: RuntimeModel[];
-    failed?: boolean;
-  }>();
-  const [selected, setSelected] = useState<RuntimeModel>();
+  const catalog = useModelCatalog(client, currentId);
+  const labels = useModelLabel();
+  const [selected, setSelected] = useState<{ profileId: string; model: RuntimeModelSelection }>();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [revision, reload] = useState(0);
   const pending = useRef<FirstTurn | null>(null);
   const inFlight = useRef(false);
   useEffect(
@@ -59,31 +57,19 @@ export function NewSidechatScreen({
     },
     [],
   );
-  useEffect(() => {
-    if (!client || !currentId) return;
-    let active = true;
-    void client.models(currentId).then(
-      (items) => {
-        if (active) setCatalog({ profileId: currentId, items });
-      },
-      () => {
-        if (active) setCatalog({ profileId: currentId, items: [], failed: true });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [client, currentId, revision]);
-  const ready = catalog && catalog.profileId === currentId ? catalog : undefined;
-  const models = ready?.items.filter((m) => m.available !== false) ?? [];
-  const model = models.find((m) => m === selected) ?? models.find((m) => m.isDefault) ?? models[0];
+  const ready = catalog.status === 'ready';
+  const draft = chooseDraftModel(
+    catalog.items,
+    selected?.profileId === currentId ? selected?.model : undefined,
+  );
+  const stale = ready && !draft && (!!selected || catalog.items.length > 0);
   const unavailable =
     !client ||
     !profile ||
     !canStart(profile) ||
-    !!ready?.failed ||
-    (!!ready?.items.length && !model) ||
-    (profile.kind === 'pi' && !!ready && !model);
+    catalog.status === 'failed' ||
+    stale ||
+    (ready && !draft && profile.kind === 'pi');
   const disabled = busy || unavailable || !text.trim() || !ready;
   async function submit() {
     if (disabled || inFlight.current || !currentId) return;
@@ -94,7 +80,7 @@ export function NewSidechatScreen({
       profileId: currentId,
       text: text.trim(),
       project,
-      model: model ? selectRuntimeModel(model) : undefined,
+      model: draft?.selection,
       clientConversationId: makeClientMessageId(),
       clientMessageId: makeClientMessageId(),
     };
@@ -153,13 +139,30 @@ export function NewSidechatScreen({
         <ListRow
           icon="model"
           title={titles.model}
-          trailingText={
-            model?.name ||
-            model?.id ||
-            (currentId && !ready ? t('common.loading') : t('chat.sidechat.defaultModel'))
+          subtitle={
+            draft?.model.sourceName ||
+            draft?.model.accountProviderId ||
+            draft?.model.configurationId
           }
-          showChevron={models.length > 0}
-          onPress={busy || !models.length ? undefined : () => setPicker('model')}
+          trailingText={
+            draft
+              ? labels.title(draft.selection, draft.model.name)
+              : catalog.status === 'loading'
+                ? t('common.loading')
+                : stale
+                  ? t('model.unavailable')
+                  : t('chat.sidechat.defaultModel')
+          }
+          showChevron={Boolean(currentId)}
+          onPress={
+            busy || !currentId
+              ? undefined
+              : () => {
+                  // A reordered workspace must not move this draft to a different harness.
+                  setProfileId(currentId);
+                  setPicker('model');
+                }
+          }
         />
         <TextInput
           multiline
@@ -190,7 +193,13 @@ export function NewSidechatScreen({
               accessibilityRole="alert"
               style={[theme.typography.subtext, { color: theme.colors.danger }]}
             >
-              {t(failed ? 'chat.sidechat.createFailed' : 'chat.sidechat.noHarness')}
+              {t(
+                failed
+                  ? 'chat.sidechat.createFailed'
+                  : stale
+                    ? 'model.stale'
+                    : 'chat.sidechat.noHarness',
+              )}
             </Text>
             {unavailable && (
               <Button
@@ -198,7 +207,7 @@ export function NewSidechatScreen({
                 variant="outline"
                 onPress={() => {
                   void refreshWorkspaceLists();
-                  reload((v) => v + 1);
+                  catalog.retry();
                 }}
               />
             )}
@@ -211,7 +220,21 @@ export function NewSidechatScreen({
           onPress={() => void submit()}
         />
       </ScrollView>
-      {picker && (
+      {picker === 'model' && currentId ? (
+        <ModelPickerSheet
+          key={currentId}
+          catalog={catalog}
+          current={draft?.selection}
+          onClose={() => setPicker(undefined)}
+          onApply={(model) => {
+            pending.current = null;
+            setSelected({ profileId: currentId, model });
+            setFailed(false);
+            return true;
+          }}
+        />
+      ) : null}
+      {picker && picker !== 'model' && (
         <AppBottomSheet visible title={titles[picker]} onClose={() => setPicker(undefined)}>
           {picker === 'project' && (
             <>
@@ -260,20 +283,6 @@ export function NewSidechatScreen({
                         setPicker(undefined);
                       }
                 }
-              />
-            ))}
-          {picker === 'model' &&
-            models.map((m, i) => (
-              <ListRow
-                key={i}
-                title={m.name || m.id}
-                subtitle={m.sourceName || m.provider}
-                selected={m === model}
-                onPress={() => {
-                  pending.current = null;
-                  setSelected(m);
-                  setPicker(undefined);
-                }}
               />
             ))}
         </AppBottomSheet>

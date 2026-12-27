@@ -41,6 +41,12 @@ The picker stays open after a selection. Hover over a model and click a level to
 
 New goals follow the main chat. For example, choosing Pi in the Friday release goal saves that goal’s runtime, model and access settings together. Changing the main chat later leaves that goal’s check-ins and event follow-ups on Pi. Changing just the model, thinking level or access mode also saves an independent choice. A run already in progress keeps its original settings.
 
+## Choose a model on your phone
+
+Tap the model beside the message field or open **Model** when starting a side chat. Search by model, provider or account. Tap a result to check its source and any budget or availability details reported by the Runtime.
+
+If the model offers reasoning levels, choose one or select **Runtime default** to follow the Runtime’s current setting. Tap **Use this model** to confirm. Changing models leaves the active harness and approval mode alone. For a new side chat the choice applies when you send the first message.
+
 ## Switch harnesses in a side chat
 
 Start a side chat in the desktop app and ask Codex to analyze a problem. When the turn ends, click the model name by the message box and choose a Claude Code model. Claude Code takes the next message, and the earlier conversation stays in the chat.

@@ -85,7 +85,12 @@ test('first send uses the chosen harness, model and real project, and retries re
     clientConversationId: 'draft',
     clientMessageId: 'msg',
     profileId: 'opencode',
-    model: { id: 'mini', provider: 'provider' },
+    model: {
+      id: 'mini',
+      provider: 'provider',
+      accountProviderId: 'secondary',
+      reasoningEffort: 'high',
+    },
     project: { id: 'folder' },
     text: 'Plan\na release',
   };

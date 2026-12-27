@@ -1,4 +1,5 @@
 import { syncDelivered } from './push-inbox';
+import { useModelCatalog, type ModelCatalog } from '../features/chat/useModelCatalog';
 import { lastSidechatUpdate, sendFirstTurn, type FirstTurn } from '../features/chat/sidechats';
 import {
   createContext,
@@ -19,7 +20,6 @@ import type {
   GoalSummary,
   MessageQuoteInput,
   MessageReference,
-  RuntimeModel,
   RuntimeModelSelection,
   RuntimePermission,
   RuntimeUserInputAnswers,
@@ -66,7 +66,7 @@ export interface ChatCoordinatorValue {
   readonly syncState: SyncState;
   readonly chatError: string | null;
   readonly profiles: readonly ChatProfile[];
-  readonly models: readonly RuntimeModel[];
+  readonly modelCatalog: ModelCatalog;
   readonly sidechats: SidechatWorkspace | null;
   readonly sidechatPaging: SidechatPaging;
   loadMoreSidechats(archived: boolean): Promise<void>;
@@ -103,6 +103,7 @@ export interface ChatCoordinatorValue {
   submitCard(response: CardResponse): Promise<void>;
   selectRuntime(input: {
     profileId: string;
+    expectedConversationId?: string;
     model?: RuntimeModelSelection | null | undefined;
     permission?: RuntimePermission | null | undefined;
   }): Promise<boolean>;
@@ -221,7 +222,6 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   const [syncState, setSyncState] = useState<SyncState>('disconnected');
   const [chatError, setChatError] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<ChatProfile[]>([]);
-  const [models, setModels] = useState<RuntimeModel[]>([]);
   const [sidechatPaging, setSidechatPaging] = useState<SidechatPaging>(emptyPaging);
   const [sidechats, setSidechats] = useState<SidechatWorkspace | null>(null);
   const [goals, setGoals] = useState<GoalSummary[]>([]);
@@ -282,7 +282,6 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
     setTarget({ kind: 'main' });
     setSnapshot(null);
     setProfiles([]);
-    setModels([]);
     setSidechats(null);
     setSidechatPaging(emptyPaging);
     setGoals([]);
@@ -326,23 +325,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
   );
 
   // Model discovery follows the acknowledged profile, including switches on other clients.
-  const activeProfileId = snapshot?.profileId;
-  useEffect(() => {
-    setModels([]);
-    if (!client || !activeProfileId) return;
-    let active = true;
-    void client.models(activeProfileId).then(
-      (list) => {
-        if (active) setModels(list);
-      },
-      (error) => {
-        if (active) checkError(error);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [activeProfileId, client, checkError]);
+  const modelCatalog = useModelCatalog(client, snapshot?.profileId, checkError);
 
   const sidechatRequest = useRef(0);
   const refreshSidechats = useCallback(async () => {
@@ -952,6 +935,13 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       const current = snapshotRef.current;
       const activeSession = session;
       if (!c || !current || !activeSession) return false;
+      if (
+        input.expectedConversationId !== undefined &&
+        (input.expectedConversationId !== current.conversationId ||
+          input.profileId !== current.profileId ||
+          !appState.isEpochCurrent(activeSession.epoch))
+      )
+        return false;
       const seq = scopeGuardRef.current.currentTargetRequest();
       try {
         const updated = await c.selectRuntime(current.conversationId, {
@@ -967,7 +957,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
         throw error;
       }
     },
-    [applyLiveSnapshot, checkError, session],
+    [appState, applyLiveSnapshot, checkError, session],
   );
 
   const createSidechat = useCallback<ChatCoordinatorValue['createSidechat']>(
@@ -1077,7 +1067,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       syncState,
       chatError,
       profiles,
-      models,
+      modelCatalog,
       sidechats,
       sidechatPaging,
       loadMoreSidechats,
@@ -1118,7 +1108,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       syncState,
       chatError,
       profiles,
-      models,
+      modelCatalog,
       sidechats,
       sidechatPaging,
       loadMoreSidechats,

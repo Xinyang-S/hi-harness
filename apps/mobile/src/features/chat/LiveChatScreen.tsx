@@ -1,6 +1,7 @@
 import { iosPushModule } from '../../session/ios-push';
 import { syncDelivered } from '../../session/push-inbox';
-import { selectRuntimeModel } from '@hi-harness/contracts/model';
+import { ModelPickerSheet, useModelLabel } from './ModelPickerSheet';
+import { catalogModel } from './model-selection';
 import { harnessName, projectsFor, projectFor, sidechatSource } from './sidechats';
 import { GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -91,7 +92,7 @@ export function LiveChatScreen({
     syncState,
     chatError,
     profiles,
-    models,
+    modelCatalog,
     draft,
     optimisticSends,
     failedSends,
@@ -124,7 +125,11 @@ export function LiveChatScreen({
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [refSheetOpen, setRefSheetOpen] = useState(false);
   const [optionsSheetOpen, setOptionsSheetOpen] = useState(false);
-  const [modelSheetOpen, setModelSheetOpen] = useState(false);
+  const [modelProfile, setModelProfile] = useState<string>();
+  const modelSheetOpen = !!modelProfile && modelProfile === snapshot?.profileId;
+  useEffect(() => {
+    if (modelProfile && !modelSheetOpen) setModelProfile(undefined);
+  }, [modelProfile, modelSheetOpen]);
   const [harnessSheetOpen, setHarnessSheetOpen] = useState(false);
   const [switchingProfile, setSwitchingProfile] = useState<string | null>(null);
   const [switchError, setSwitchError] = useState<string | null>(null);
@@ -189,7 +194,11 @@ export function LiveChatScreen({
     ? [project?.name, sourceName].filter(Boolean).join(' · ')
     : undefined;
   const activePermission: RuntimePermission = snapshot?.permission ?? 'auto';
-  const activeModelLabel = snapshot?.model?.id || snapshot?.kind || 'default';
+  const modelLabels = useModelLabel();
+  const listed = catalogModel(modelCatalog.items, snapshot?.model);
+  const activeModelLabel = snapshot?.model
+    ? modelLabels.title(snapshot.model, listed?.name)
+    : snapshot?.kind || t('chat.sidechat.defaultModel');
   const activeProfileKind = snapshot?.kind ?? profiles[0]?.kind ?? 'codex';
 
   const openRunSteps = useCallback(
@@ -554,7 +563,7 @@ export function LiveChatScreen({
           modelLabel={activeModelLabel}
           permission={activePermission}
           onOpenAdd={() => setAddSheetOpen(true)}
-          onOpenModel={() => setModelSheetOpen(true)}
+          onOpenModel={() => setModelProfile(snapshot?.profileId)}
           onOpenPermission={() => setPermissionSheetOpen(true)}
           onSend={() => void handleSend()}
           onSteer={() => void handleSteer()}
@@ -656,7 +665,7 @@ export function LiveChatScreen({
           showDivider
           onPress={() => {
             setOptionsSheetOpen(false);
-            setModelSheetOpen(true);
+            setModelProfile(snapshot?.profileId);
           }}
         />
         {sideChat ? (
@@ -739,49 +748,29 @@ export function LiveChatScreen({
         )}
       </AppBottomSheet>
 
-      {/* Model Picker Sheet */}
-      <AppBottomSheet
-        visible={modelSheetOpen}
-        title={t('chat.sheet.selectModel')}
-        onClose={() => setModelSheetOpen(false)}
-      >
-        {models.length === 0 ? (
-          <Text
-            style={[theme.typography.subtext, styles.emptySheet, { color: theme.colors.inkMuted }]}
-          >
-            {activeModelLabel}
-          </Text>
-        ) : (
-          models.map((m, idx) => (
-            <ListRow
-              key={JSON.stringify(selectRuntimeModel(m))}
-              title={m.name || m.id}
-              subtitle={m.provider}
-              selected={
-                snapshot?.model?.id === m.id &&
-                snapshot.model.provider === m.provider &&
-                snapshot.model.configurationId === m.configurationId &&
-                snapshot.model.accountProviderId === m.accountProviderId
-              }
-              showDivider={idx < models.length - 1}
-              onPress={async () => {
-                if (!snapshot) return;
-                setModelSheetOpen(false);
-                try {
-                  const ok = await selectRuntime({
-                    profileId: snapshot.profileId,
-                    model: selectRuntimeModel(m),
-                    permission: snapshot.permission ?? null,
-                  });
-                  if (!ok) showToast(t('connect.failedGeneric'));
-                } catch {
-                  showToast(t('connect.failedGeneric'));
-                }
-              }}
-            />
-          ))
-        )}
-      </AppBottomSheet>
+      {modelSheetOpen && snapshot ? (
+        <ModelPickerSheet
+          catalog={modelCatalog}
+          current={snapshot.model}
+          blocked={
+            isOfflineBrowsing || !isNetworkOnline || !client
+              ? t('model.offline')
+              : snapshot.purpose === 'history' &&
+                  snapshot.kind === 'openclaw' &&
+                  snapshot.messages.length
+                ? t('model.locked')
+                : undefined
+          }
+          onClose={() => setModelProfile(undefined)}
+          onApply={(model) =>
+            selectRuntime({
+              expectedConversationId: snapshot.conversationId,
+              profileId: snapshot.profileId,
+              model,
+            })
+          }
+        />
+      ) : null}
 
       {/* Harness Picker Sheet */}
       <AppBottomSheet
