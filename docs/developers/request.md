@@ -10,6 +10,27 @@ Use `createDeviceClient(transport)` from a host-authorized client signed in with
 
 After connecting over an encrypted route, call `session()` for the Runtime, account and available encrypted routes. Store profiles by Runtime and account. Keep verifying the same host key across routes. Revoking the device ends access through both.
 
+## Inspect a recorded run in the terminal
+
+Set `HH_URL` and `HH_API_TOKEN`, and optionally `HH_AGENT_ID`. Use the conversation ID returned by `hh chat send` or a saved conversation. Copy a run ID from the first command into the second.
+
+```sh
+hh run list --conversation CONVERSATION_ID
+hh run tools --conversation CONVERSATION_ID --run RUN_ID --issues-only
+hh run tools --conversation CONVERSATION_ID --run RUN_ID --tool read --limit 10
+```
+
+`list` reads a page of up to 100 local message rows. It shows run IDs, statuses, trigger kinds, times and counts. Pass `nextBeforeSeq` as `--before-seq` to go back. A run can span pages. Deduplicate by run ID. A queued message or native-only history may have no saved run.
+
+`tools` reads one run, matches calls to receipts across the complete record, and prints steps in call order. Only a single later result with the same call ID and tool name confirms `success` or `error`. `noResult` means no receipt was recorded. It can still arrive during a live run. `ambiguous` means the records cannot be paired safely. Avoid retrying a write based on a missing receipt alone.
+
+- `--issues-only` hides confirmed successes. `--tool` matches an exact tool name. A name outside the supported identifier format appears as `null`.
+- `totals` covers the entire run. `unmatchedResults` includes orphaned and ambiguous receipts. `errorResults` in the list counts all recorded error receipts, including unmatched ones.
+- `elapsedMs` measures the interval between recorded messages, including waits. It is `null` for an unconfirmed pair or missing or reversed timestamps.
+- Pass `nextOffset` as `--offset` with the same filters for another page. The default is 40 steps and the maximum is 100. Live results can change between requests.
+
+The commands read the existing authenticated conversation APIs. Their JSON omits message text, arguments, tool payloads, call IDs and trigger summaries. Reports still contain conversation and run identifiers and may name private tools.
+
 ## Manage a Gemini API key on the Runtime host
 
 In v1.3.0, the following endpoints manage separate Gemini API keys for Antigravity and Gemini CLI. Both can also use an existing CLI sign-in.

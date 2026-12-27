@@ -10,6 +10,27 @@
 
 设备建立加密连接后，通过 `session()` 读取 Runtime、账号和可用加密路径。保存连接时按 Runtime 和账号区分。切换路径继续校验同一主机密钥。撤销设备后，两条路径都无法继续访问。
 
+## 在终端检查执行记录
+
+设置 `HH_URL` 和 `HH_API_TOKEN`，可用 `HH_AGENT_ID` 选择助手。使用 `hh chat send` 返回的会话 ID 或已知会话 ID。从第一条命令的结果中复制运行 ID，填入第二条命令。
+
+```sh
+hh run list --conversation CONVERSATION_ID
+hh run tools --conversation CONVERSATION_ID --run RUN_ID --issues-only
+hh run tools --conversation CONVERSATION_ID --run RUN_ID --tool read --limit 10
+```
+
+`list` 每次读取最多 100 条本地消息对应的运行记录，显示运行 ID、状态、触发类型、起止时间与计数。把 `nextBeforeSeq` 填入 `--before-seq` 可继续向前翻页。一个运行可能跨页，汇总时请按运行 ID 去重。排队中的消息或仅存于原生历史的对话可能没有本地运行记录。
+
+`tools` 读取一次运行，先在完整记录中核对调用与回执，再按调用顺序列出步骤。只有调用 ID 唯一、工具名一致且只收到一条后续结果，才能确认 `success` 或 `error`。`noResult` 表示没有记录回执，执行中仍可能收到结果。`ambiguous` 表示无法可靠配对。切勿仅因没有回执就重新执行写入操作。
+
+- `--issues-only` 隐藏已确认成功的步骤。`--tool` 精确匹配工具名。不符合标识符格式的名称显示为 `null`。
+- `totals` 统计整个运行。`unmatchedResults` 包括没有对应调用或无法配对的回执。列表中的 `errorResults` 包含所有失败回执，也包括没有配对的回执。
+- `elapsedMs` 表示两条记录之间的时间差，包含等待时间。配对未确认、时间戳缺失或时间倒置时返回 `null`。
+- 使用相同的筛选参数，将 `nextOffset` 填入 `--offset` 即可继续翻页。默认每页 40 步，最多 100 步。运行期间结果可能变化。
+
+这两个命令通过已有会话接口读取数据。输出的 JSON 省略消息正文、参数、工具返回内容、调用 ID 和触发摘要。分享前仍需检查会话 ID、运行 ID 和可能涉及隐私的工具名。
+
 ## 管理 Runtime 主机上的 Gemini API Key
 
 v1.3.0 支持通过以下接口分别管理 Antigravity 和 Gemini CLI 的 Gemini API 密钥。两者也可以沿用各自的 CLI 登录。

@@ -451,9 +451,17 @@ async function pluginCommand(command: string | undefined, args: string[]) {
   };
 }
 
+const runUsage = `Recorded runs
+  hh run list --conversation ID [--before-seq N]
+  hh run tools --conversation ID --run ID [--tool NAME] [--issues-only] [--limit 1..100] [--offset N]`;
+
 async function main([group, command, ...args]: string[]) {
   if (group === undefined || [group, command, ...args].includes('--help')) {
-    console.log(usage);
+    console.log(usage + '\n\n' + runUsage);
+    return;
+  } else if (group === 'run') {
+    const { runCommand } = await import('./run-command.js');
+    console.log(JSON.stringify(await runCommand(command, args, () => clients().chat)));
     return;
   }
   if (group === 'account') {
