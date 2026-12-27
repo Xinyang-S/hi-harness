@@ -73,6 +73,8 @@ export interface ChatCoordinatorValue {
   readonly goals: readonly GoalSummary[];
   readonly unreadNotifications: number;
   readonly draft: string;
+  readonly draftScopeKey: string | null;
+  readonly draftTargetKey: string;
   readonly optimisticSends: readonly OptimisticUserMessage[];
   readonly failedSends: readonly FailedSendItem[];
   setDraft(text: string): void;
@@ -1084,6 +1086,8 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       goals,
       unreadNotifications,
       draft,
+      draftScopeKey: currentScopeKey,
+      draftTargetKey,
       optimisticSends,
       failedSends,
       setDraft,
@@ -1125,6 +1129,8 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       goals,
       unreadNotifications,
       draft,
+      currentScopeKey,
+      draftTargetKey,
       optimisticSends,
       failedSends,
       setDraft,

@@ -32,6 +32,7 @@ import { useDrawerMotion } from './features/drawer/useDrawerMotion';
 import { NavigationPage } from './ui/NavigationPage';
 import { navigate, type WorkspaceRoute } from './state/navigation';
 import { WorkScreen } from './features/work/WorkScreen';
+import { DraftInbox } from './features/chat/DraftInbox';
 import { LocaleProvider, useLocale, type MobileLanguage } from './i18n/locale';
 import { ChatCoordinatorProvider, useChatCoordinator } from './session/chat-coordinator';
 import { watchPushInbox } from './session/push-inbox';
@@ -93,6 +94,7 @@ function AuthenticatedWorkspace({
     sidechats,
     goals,
     unreadNotifications,
+    draftScopeKey,
     openMainChat,
     openGoalChat,
     openConversation,
@@ -301,6 +303,10 @@ function AuthenticatedWorkspace({
   const primary = stack[0]!.kind;
   const handleSelectDestination = (destination: DrawerDestination) => {
     drawer.close(() => {
+      if (destination === 'drafts') {
+        push({ kind: 'drafts' });
+        return;
+      }
       if (destination === 'settings' || destination === 'account') {
         push({ kind: 'settings', subview: destination === 'account' ? 'account' : 'root' });
         return;
@@ -376,6 +382,21 @@ function AuthenticatedWorkspace({
         initialSchedule={route.schedule ?? null}
         onBack={back}
         onOpenGoalDetails={openGoalDetails}
+      />
+    ) : route.kind === 'drafts' ? (
+      <DraftInbox
+        key={JSON.stringify([session?.epoch, draftScopeKey])}
+        scope={draftScopeKey}
+        onBack={back}
+        onResume={(destination) => {
+          if (destination.kind === 'goal') goToGoalChat(destination.goalId, destination.title);
+          else if (destination.kind === 'conversation')
+            goToConversation(destination.conversationId, destination.title);
+          else {
+            if (target.kind !== 'main') openMainChat();
+            select({ kind: 'main-chat' });
+          }
+        }}
       />
     ) : route.kind === 'activity' ? (
       <ActivityScreen onBack={back} onOpenGoalDetails={openGoalDetails} />

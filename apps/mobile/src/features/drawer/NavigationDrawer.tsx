@@ -46,6 +46,7 @@ export type DrawerDestination =
   | 'work'
   | 'notifications'
   | 'settings'
+  | 'drafts'
   | 'account'
   | 'workbench';
 
@@ -338,6 +339,12 @@ export function NavigationDrawer({
             trailingText={unreadNotifications > 0 ? String(unreadNotifications) : undefined}
             active={activeDestination === 'notifications'}
             onPress={() => onSelectDestination('notifications')}
+          />
+          <ListRow
+            compact
+            icon="edit"
+            title={t('drafts.title')}
+            onPress={() => onSelectDestination('drafts')}
           />
           <Divider />
           <ScrollView

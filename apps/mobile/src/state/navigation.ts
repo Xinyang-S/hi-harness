@@ -12,6 +12,7 @@ export type WorkspaceRoute =
   | { kind: 'add-connection' }
   | { kind: 'new-sidechat'; folderId?: string | undefined; chooseHarness: boolean }
   | { kind: 'activity' }
+  | { kind: 'drafts' }
   | { kind: 'artifact'; conversationId: string; artifact: ConversationArtifact }
   | { kind: 'workbench' };
 

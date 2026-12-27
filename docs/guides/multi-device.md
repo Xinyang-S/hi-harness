@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Resume a draft on your phone
+
+Open the navigation drawer and choose **Drafts**. Search the saved text of Main, goal and side chats for the current assistant on this phone. A preview shows the full text and its last saved time. The list contains local unsent text only. Attachments and failed sends are handled separately in chat.
+
+Choose **Continue in chat** to return to the original composer. Opening a draft never sends a message. If the text changed, review the latest version before continuing. When offline or when the original chat is unavailable, you can read the draft or use **Copy text** to put it on the clipboard.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.
