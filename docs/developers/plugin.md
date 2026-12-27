@@ -282,6 +282,12 @@ In Main Chat, ask to import the generated file and apply it, install only, list 
 
 Set the optional `pet.lookForward` to a zero-based index in the main atlas or to the path of a standalone PNG or GIF such as `assets/forward.gif`. Include a standalone image in the package with the same canvas size as the Pet. The desktop displays this pose while the pointer is over the center. When the field is omitted in either schema version, the desktop plays the current action.
 
+## Inspect a Pet animation
+
+In **Settings → Pet**, select a Pet or open the import preview. Choose an action and turn on **Inspect frames**. Use **Previous**, **Next** or the slider’s arrow keys to examine each step. A step shows its duration, the time interval within the sequence, the source image and the zero-based frame index. Repeated frames remain separate steps.
+
+For an action with variants, choose the sequence to inspect. The preview starts with the configured sequence, or with the main sequence for random playback. Pets without a sleeping sequence reuse the working animation. **Play once** starts at the first step and stops on the last one. With reduced motion enabled, use the manual controls. Inspecting a Pet leaves the package and the active desktop companion unchanged.
+
 ## Add a message source
 
 A channel plugin has a different boundary. It converts an upstream item into an `Event`, then uses the supplied channel context to publish it and save a checkpoint. Use a stable `request_id` for the same source item. An event receipt contains `eventId` and a status of `persisted` or `duplicate`. Advance the source checkpoint after durable acknowledgement. Preserve the source position if the result is unknown.

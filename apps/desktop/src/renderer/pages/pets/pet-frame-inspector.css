@@ -1,0 +1,51 @@
+.pet-inspector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hh-space-2);
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+  margin-bottom: var(--hh-space-3);
+  font-variant-numeric: tabular-nums;
+}
+.pet-step-mode {
+  margin-block: var(--hh-space-2);
+}
+.pet-step-summary,
+.pet-step-source,
+.pet-step-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hh-space-2);
+}
+.pet-step-summary,
+.pet-step-source {
+  flex-wrap: wrap;
+}
+.pet-step-summary strong {
+  color: var(--foreground);
+}
+.pet-step-source code {
+  overflow-wrap: anywhere;
+  font-size: inherit;
+}
+.pet-step-controls input {
+  min-width: 0;
+  flex: 1;
+  cursor: var(--cursor-interactive);
+  accent-color: var(--accent);
+}
+.pet-step-controls input:focus-visible {
+  outline: none;
+  box-shadow: var(--hh-focus-ring);
+}
+.pet-inspector .pill {
+  font-size: inherit;
+  min-height: var(--hh-button-height-sm);
+  padding-inline: var(--hh-space-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-step-source button {
+    display: none;
+  }
+}

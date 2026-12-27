@@ -2,6 +2,8 @@ import { t } from '../../i18n/locale.js';
 import { IconButton } from '../../ui/components.js';
 import { useState } from 'react';
 import { petActions, type PetAction, type PetCatalogItem } from '@hi-harness/contracts';
+import { UiSwitch } from '../../ui/ui-switch.js';
+import { PetFrameInspector } from './pet-frame-inspector.js';
 import { PetSprite } from './pet-sprite.js';
 import { UiSelect } from '../../ui/ui-select.js';
 
@@ -28,6 +30,7 @@ export function PetPreview({
   onError(): void;
 }) {
   const definition = item.definition!;
+  const [inspecting, setInspecting] = useState(false);
   const [eventKey, setEventKey] = useState(0);
   const [action, setAction] = useState<PetAction>('idle');
   const [direction, setDirection] = useState<number>();
@@ -38,16 +41,35 @@ export function PetPreview({
   }
   return (
     <>
-      <div className="pet-preview-stage">
-        <PetSprite
+      {!compact && (
+        <UiSwitch
+          checked={inspecting}
+          className="pet-step-mode"
+          onClick={() => setInspecting(!inspecting)}
+        >
+          {t('settings.petSteps.inspect')}
+        </UiSwitch>
+      )}
+      {!compact && inspecting ? (
+        <PetFrameInspector
+          key={item.id + item.contentDigest + action}
           item={item}
           {...(source ? { source } : {})}
           action={action}
-          eventKey={eventKey}
-          {...(direction === undefined ? {} : { direction })}
           onError={onError}
         />
-      </div>
+      ) : (
+        <div className="pet-preview-stage">
+          <PetSprite
+            item={item}
+            {...(source ? { source } : {})}
+            action={action}
+            eventKey={eventKey}
+            {...(direction === undefined ? {} : { direction })}
+            onError={onError}
+          />
+        </div>
+      )}
       {compact ? (
         <div className="archive-preview-action">
           <UiSelect
@@ -80,7 +102,7 @@ export function PetPreview({
           ))}
         </div>
       )}
-      {definition.lookDirections && (
+      {!inspecting && definition.lookDirections && (
         <div className="pet-look">
           <UiSelect
             label={t('settings.petPreview.gazeDirection')}
