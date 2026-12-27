@@ -8,6 +8,16 @@ When the assistant retries the same task creation call after a lost reply, it ge
 
 In **Goals**, choose **New goal**, fill in the outcome and how the assistant can help, then select **Create goal**. The saved goal opens immediately.
 
+### Combine ideas into one goal
+
+On desktop, choose **Ideas → Combine ideas**. Pick two to five ideas and use the arrows to set their order. For example, combine planning your day with preparing a weekly report and ask for one Friday summary. You can search by keyword or plugin. Ideas that open a destination or require a separate form or selector are excluded.
+
+Select **Review goal**. Give the goal a name, edit the combined description and add any tracking rules. Only the visible titles and summaries become part of the draft. Selecting ideas does not run them, connect apps or send anything to Main. If you change the selection, **Replace description** regenerates the description while keeping your title and rules.
+
+Choose **Create goal** to start normal tracking for one goal. Closing before creation discards the draft. If confirmation is lost, check **Goals** before creating it again.
+
+### Start a chat from one idea
+
 For a starting point, select a prompt in **Ideas**. You can close the preview without sending anything. **Start now** sends the displayed text to Main and keeps any existing draft. If Main is busy, try again after the current request finishes. If delivery is uncertain, check Main before sending again. A connection shortcut opens **Connections**.
 
 ## Inspect or add a task

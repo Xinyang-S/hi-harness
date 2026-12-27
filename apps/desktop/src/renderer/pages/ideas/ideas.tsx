@@ -17,6 +17,8 @@ import { client } from '../../host/chat-client.js';
 import { Drawer, Icon, IconButton, type IconName } from '../../ui/components.js';
 import { TopicIcon, isTopicIconKind } from '../../ui/topic-icon.js';
 import { IdeaPreview, type IdeaActions } from './idea-preview.js';
+import { IdeaPlan } from './idea-plan-dialog.js';
+import { ideaSummaries } from './idea-plan.js';
 import { IdeaDrawing } from './idea-drawing.js';
 import '../chat/followups.css';
 
@@ -488,10 +490,19 @@ export type IdeaGroupSectionView = {
 };
 
 export function IdeasPanel({
+  plan,
   groups,
   extra,
   error,
 }: {
+  plan?:
+    | {
+        scope: string;
+        ideas: readonly IdeaView[];
+        agentName: string;
+        onCreated: IdeaActions['onCreated'];
+      }
+    | undefined;
   groups: readonly IdeaGroupSectionView[];
   extra?: ReactNode;
   error?: string;
@@ -503,6 +514,15 @@ export function IdeasPanel({
       <div className="card-tab-surface idea-library">
         <header className="card-tab-header">
           <h1>{t('desktop.ideas.title')}</h1>
+          {plan && (
+            <IdeaPlan
+              key={plan.scope}
+              options={ideaSummaries(plan.ideas, (idea) =>
+                localizedIdea(idea, plan.agentName, true),
+              )}
+              onCreated={plan.onCreated}
+            />
+          )}
         </header>
         {error && (
           <div className="ideas-feedback">

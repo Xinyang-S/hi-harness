@@ -1,0 +1,83 @@
+.ideas-page .idea-plan-trigger {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+dialog.drawer.content-dialog.idea-plan[open] {
+  width: min(560px, var(--hh-dialog-available-width));
+  height: min(650px, var(--hh-dialog-available-height));
+}
+
+.idea-plan .goal-edit-fields[hidden] {
+  display: none;
+}
+
+.idea-plan .goal-edit-fields {
+  --goal-create-row-gap: 12px;
+}
+.idea-plan :is(p, small, .idea-plan-length, footer > span) {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.idea-plan-picked,
+.idea-plan-options {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.idea-plan-picked li,
+.idea-plan-options button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+  padding: 10px;
+  text-align: start;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.idea-plan-picked li {
+  background: var(--default);
+}
+.idea-plan-options button:enabled:hover {
+  background: var(--default);
+}
+.idea-plan-options button:disabled {
+  opacity: 0.6;
+}
+.idea-plan-picked li > span,
+.idea-plan-options button > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 2px;
+}
+.idea-plan-options button > svg,
+.idea-plan-trigger svg {
+  width: 16px;
+  height: 16px;
+}
+.idea-plan .idea-plan-length {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.idea-plan .idea-plan-picked [role='alert'],
+.idea-plan [aria-invalid='true'] + .idea-plan-length {
+  color: var(--danger);
+}
+.idea-plan .goal-create-form footer > span {
+  margin-inline-end: auto;
+}
+.idea-plan .goal-create-form footer {
+  padding-block: 10px 0;
+}

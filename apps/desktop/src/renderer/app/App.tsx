@@ -1976,6 +1976,12 @@ function PersonalAgentApp({
       if (seq === ideaStartSeq.current) setPendingIdeaKey('');
     }
   }
+  function openCreatedIdeaGoal(created: FullGoal) {
+    setSelectedIdea(undefined);
+    navigate('goals');
+    setGoals((list) => [created, ...list.filter((item) => item.goalId !== created.goalId)]);
+    setSelectedId(created.goalId);
+  }
   function sortedIdeas(placement: 'ideas' | 'inspiration' | 'starters') {
     return ui.ideas
       .filter((idea) => idea.placements.includes(placement))
@@ -2714,6 +2720,14 @@ function PersonalAgentApp({
       )}
       {page === 'ideas' && (
         <IdeasPanel
+          plan={
+            manualGoal && {
+              scope: JSON.stringify([connectionScope, manualGoal.activationId]),
+              ideas: sortedIdeas('ideas').sort(compareGalleryIdeas),
+              agentName,
+              onCreated: openCreatedIdeaGoal,
+            }
+          }
           groups={groupedIdeaSections('ideas')}
           extra={featureOptions('ideas.options')}
           error={ideaStartError}
@@ -3104,15 +3118,7 @@ function PersonalAgentApp({
                       setSelectedIdea(undefined);
                       navigate(target);
                     },
-                    onCreated(created) {
-                      setSelectedIdea(undefined);
-                      navigate('goals');
-                      setGoals((list) => [
-                        created,
-                        ...list.filter((item) => item.goalId !== created.goalId),
-                      ]);
-                      setSelectedId(created.goalId);
-                    },
+                    onCreated: openCreatedIdeaGoal,
                   }
             }
             onCompose={(text) => {
