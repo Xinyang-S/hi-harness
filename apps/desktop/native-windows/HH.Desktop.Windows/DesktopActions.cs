@@ -100,7 +100,34 @@ internal sealed class DesktopActions(DesktopWindow owner, Uri entry, InstalledRu
             Title = runtime.Text("diagnostics.export") };
         if (save.ShowDialog(owner) != true) return JsonSerializer.Serialize(new { cancelled = true });
         await CheckIdentity(identity, current);
-        var temp = Path.Combine(Path.GetDirectoryName(save.FileName)!, Path.GetRandomFileName());
+        await SaveExport(save.FileName, bytes, identity, current);
+        return JsonSerializer.Serialize(new { cancelled = false, filename = Path.GetFileName(save.FileName),
+            warnings = archive.TryGetProperty("warnings", out var warnings) ? warnings.Deserialize<string[]>() : null,
+            warningCodes = archive.TryGetProperty("warningCodes", out var codes) ? codes.Deserialize<string[]>() : null });
+    }
+
+    private async Task<string> ExportTaskCalendar(string value, Func<bool> current)
+    {
+        using var input = JsonDocument.Parse(value);
+        var identity = ReadString(input.RootElement, "identity");
+        var calendar = ReadString(input.RootElement, "calendar");
+        if (calendar == null || Encoding.UTF8.GetByteCount(calendar) > 1024 * 1024 ||
+            !calendar.StartsWith("BEGIN:VCALENDAR\r\n", StringComparison.Ordinal) ||
+            !calendar.EndsWith("\r\nEND:VCALENDAR\r\n", StringComparison.Ordinal)) throw new InvalidDataException();
+        await CheckIdentity(identity, current);
+        var save = new SaveFileDialog { FileName = "hi-harness-tasks.ics", DefaultExt = ".ics",
+            Filter = "iCalendar (*.ics)|*.ics" };
+        if (save.ShowDialog(owner) != true) return JsonSerializer.Serialize(new { cancelled = true });
+        if (!string.Equals(Path.GetExtension(save.FileName), ".ics", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException();
+        await CheckIdentity(identity, current);
+        await SaveExport(save.FileName, Encoding.UTF8.GetBytes(calendar), identity, current);
+        return JsonSerializer.Serialize(new { cancelled = false });
+    }
+
+    private async Task SaveExport(string path, byte[] bytes, string? identity, Func<bool> current)
+    {
+        var temp = Path.Combine(Path.GetDirectoryName(path)!, Path.GetRandomFileName());
         bool created = false;
         try
         {
@@ -111,12 +138,9 @@ internal sealed class DesktopActions(DesktopWindow owner, Uri entry, InstalledRu
                 await file.WriteAsync(bytes);
             }
             await CheckIdentity(identity, current);
-            File.Move(temp, save.FileName, true);
+            File.Move(temp, path, true);
         }
         finally { if (created) File.Delete(temp); }
-        return JsonSerializer.Serialize(new { cancelled = false, filename = Path.GetFileName(save.FileName),
-            warnings = archive.TryGetProperty("warnings", out var warnings) ? warnings.Deserialize<string[]>() : null,
-            warningCodes = archive.TryGetProperty("warningCodes", out var codes) ? codes.Deserialize<string[]>() : null });
     }
 
     public void OnNavigation()
@@ -180,6 +204,14 @@ internal sealed class DesktopActions(DesktopWindow owner, Uri entry, InstalledRu
                 break;
             case "closeWindow":
                 DesktopWindow.RequestClose(owner);
+                break;
+            case "exportTaskCalendar" when runtime != null && value != null && !choosing:
+                choosing = true;
+                try { result = await ExportTaskCalendar(value, Current); }
+                catch (OperationCanceledException) { error = "identity_changed"; }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or
+                    HttpRequestException or JsonException or ArgumentException or Win32Exception) { error = "calendar_export_failed"; }
+                finally { choosing = false; }
                 break;
             case "storageSpace" or "cleanStorageSpace" or "exportDiagnostics" or "openDiagnosticLogs"
                 when runtime != null && value != null:

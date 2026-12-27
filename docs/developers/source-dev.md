@@ -172,6 +172,12 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Export selected tasks to a calendar
+
+In **Tasks**, select one or more open or in-progress tasks assigned to you. Choose **Export calendar** to review deadlines in your local time zone. Turn on **Include start checkpoints** to add times to begin work. A checkpoint at the deadline appears only once. Clear any events you want to omit and save the `.ics` file.
+
+Open the file in your calendar app. Check a deadline across time zones and confirm its instant matches the task. The file contains task titles and times, so consider who can see the destination calendar. It includes no task descriptions or conversation history. Importing creates a snapshot. Editing the task later won’t update your calendar.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

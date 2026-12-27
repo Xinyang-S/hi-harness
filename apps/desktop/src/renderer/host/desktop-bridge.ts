@@ -25,6 +25,7 @@ type WindowsAction =
   | 'storageSpace'
   | 'cleanStorageSpace'
   | 'storageInstances'
+  | 'exportTaskCalendar'
   | 'exportDiagnostics'
   | 'openDiagnosticLogs'
   | 'petAction'

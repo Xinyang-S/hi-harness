@@ -1182,6 +1182,19 @@ private final class DesktopTitlebarDragView: NSView {
             guard let scale = input["scale"] as? Double else { throw BridgeError(code: "invalid_request") }
             try companion.setPetScale(scale)
             return ["scale": companion.petScale]
+        case "exportTaskCalendar":
+            guard let calendar = input["calendar"] as? String, calendar.utf8.count <= 1024 * 1024,
+                  calendar.hasPrefix("BEGIN:VCALENDAR\r\n"), calendar.hasSuffix("\r\nEND:VCALENDAR\r\n"),
+                  let type = UTType(filenameExtension: "ics") else { throw BridgeError(code: "invalid_request") }
+            let revision = identity.revision
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [type]
+            panel.nameFieldStringValue = "hi-harness-tasks.ics"
+            guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return ["cancelled": true] }
+            guard revision == identity.revision else { throw BridgeError(code: "identity_changed") }
+            guard url.pathExtension.lowercased() == "ics" else { throw BridgeError(code: "invalid_request") }
+            try Data(calendar.utf8).write(to: url, options: .atomic)
+            return ["cancelled": false]
         case "themeExport":
             guard let id = input["id"] as? String,
                   id.range(of: "^[a-z][a-z0-9-]{0,63}$", options: .regularExpression) != nil,

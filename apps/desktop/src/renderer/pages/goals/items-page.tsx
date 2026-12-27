@@ -38,6 +38,7 @@ import {
   type TaskFilter,
 } from './task-status.js';
 import { TaskConfirmationPanel, type ReplyState } from '../chat/cards/task-confirmation.js';
+import { TaskCalendarDialog } from './task-calendar-dialog.js';
 import { CompleteItems } from './complete-items.js';
 import './items-page.css';
 
@@ -98,6 +99,7 @@ export function ItemsPage({
   // Only read the cache on mount. Editing a field need not re-render the whole list.
   const [drafts] = useState<WorkspaceDrafts>(() => new Map());
   const [selectedId, setSelectedId] = useState<string>();
+  const [calendar, setCalendar] = useState<readonly Task[]>();
   const [completing, setCompleting] = useState<readonly Task[]>();
   const [filter, setFilter] = useState<TaskFilter>('needs_me');
   const [checkedIds, setCheckedIds] = useState(() => new Set<string>());
@@ -240,7 +242,14 @@ export function ItemsPage({
     setCheckedIds(new Set());
     setCurrentGroup(undefined);
     setNotice(undefined);
+    setCalendar(undefined);
   }, [scopeKey]);
+  useLayoutEffect(() => {
+    if (!visible) setCalendar(undefined);
+    const clear = () => setCalendar(undefined);
+    window.addEventListener('hh-identity-changed', clear);
+    return () => window.removeEventListener('hh-identity-changed', clear);
+  }, [visible]);
 
   const actionable = allItems.filter(canMarkDone);
   const checked = actionable.filter((item) => checkedIds.has(item.taskId));
@@ -661,6 +670,15 @@ export function ItemsPage({
                       </button>
                       <button
                         type="button"
+                        className="pill"
+                        disabled={disableChanges}
+                        onClick={() => setCalendar(checked)}
+                        aria-haspopup="dialog"
+                      >
+                        {t('desktop.calendar.export')}
+                      </button>
+                      <button
+                        type="button"
                         className="pill primary"
                         disabled={disableChanges}
                         onClick={() => setCompleting(checked)}
@@ -811,6 +829,9 @@ export function ItemsPage({
           </div>
         </div>
       </section>
+      {visible && calendar && (
+        <TaskCalendarDialog items={calendar} onClose={() => setCalendar(undefined)} />
+      )}
       {completing && completing.every(canEdit) && (
         <CompleteItems
           agentName={agentName}

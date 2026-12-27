@@ -1,3 +1,20 @@
+.task-calendar .hh-ui-switch,
+.task-calendar ul {
+  margin-top: 14px;
+}
+
+.task-calendar .task-calendar-entry {
+  align-items: flex-start;
+  gap: 10px;
+  white-space: normal;
+}
+
+.task-calendar-entry time {
+  display: block;
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+
 .items-selection {
   display: flex;
   flex-wrap: wrap;
