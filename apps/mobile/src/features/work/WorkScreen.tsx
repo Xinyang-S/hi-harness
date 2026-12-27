@@ -40,6 +40,7 @@ import {
   UnderlineTabs,
 } from '../../ui';
 import { MarkdownView } from '../../ui/MarkdownView';
+import { GoalRules } from './GoalRules';
 
 export type WorkTab = 'goals' | 'tasks' | 'progress';
 type TaskFilter = 'needs_me' | 'all' | 'human' | 'agent';
@@ -625,7 +626,9 @@ export function WorkScreen({
         ? t('work.paused')
         : goalDetail?.state === 'achieved'
           ? t('work.completed')
-          : t('work.active');
+          : goalDetail?.state === 'cancelled'
+            ? t('work.cancelled')
+            : t('work.active');
     return (
       <SafeAreaView
         style={[styles.screen, { backgroundColor: theme.colors.canvas }]}
@@ -667,6 +670,19 @@ export function WorkScreen({
               </Text>
             ) : null}
 
+            {goalDetail && goalDetail.goalId === selectedGoalId ? (
+              <GoalRules
+                key={selectedGoalId}
+                goal={goalDetail}
+                onGoal={(latest) =>
+                  setGoalDetail((current) =>
+                    current?.goalId === latest.goalId && current.revision <= latest.revision
+                      ? latest
+                      : current,
+                  )
+                }
+              />
+            ) : null}
             {goalProgress.length > 0 ? (
               <>
                 <SectionHeader label={t('work.updates')} />

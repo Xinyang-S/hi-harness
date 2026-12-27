@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Manage goal rules on your phone
+
+Open **Work → Goals**, select a goal, then tap **Goal rules**. Read the rules in order or choose **Show more rules** to continue. While connected, you can add a rule or use the pencil to edit one on an active or paused goal. Review the wording, then tap **Save**. To remove a rule, choose **Delete**, check the original text and confirm with **Delete rule**.
+
+Saving updates the goal across devices without starting a run. If another device changes the goal first, copy any draft text you need and reopen the rule from the latest list. Rule numbers can shift after a deletion. If a chat notification is unconfirmed, the rule is already saved.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.
