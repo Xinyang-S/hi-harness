@@ -104,6 +104,11 @@ function isGoalUpdatesV2Route(method, target) {
   const queryIndex = target.indexOf('?');
   const pathname = queryIndex === -1 ? target : target.slice(0, queryIndex);
   const query = queryIndex === -1 ? undefined : target.slice(queryIndex + 1);
+  if (pathname === '/v1/goals' && query !== undefined) {
+    return /^view=review&limit=(?:[1-9][0-9]?|100)(?:&cursor=[a-zA-Z0-9%_.~-]{1,512})?$/.test(
+      query,
+    );
+  }
   if (pathname === '/v1/goal-updates/v2/feed') {
     if (query === undefined) return true;
     const pairs = query.split('&');

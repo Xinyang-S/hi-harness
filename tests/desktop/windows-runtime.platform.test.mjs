@@ -414,6 +414,8 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ['GET', '/v1/schedules/plan-1/runs?cursor=schedule%3Aplan-1%3A2026-01-02T09%3A00%3A00.000Z'],
     ['GET', '/v1/tasks/counts'],
     ['GET', '/v1/goal-updates/v2/feed?goalId=goal-id&limit=30&afterSeq=4'],
+    ['GET', '/v1/goals?view=review&limit=20'],
+    ['GET', '/v1/goals?view=review&limit=100&cursor=next%3D'],
     ['GET', '/v1/tasks?limit=20&worker=agent&section=unfinished'],
     ['GET', '/v1/tasks?limit=20&worker=agent&section=done'],
     ['GET', '/v1/tasks?limit=20&worker=human&section=closed&cursor=page%3D'],
@@ -442,7 +444,20 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ).status,
     403,
   );
+  const review = '/v1/goals?view=review&limit=20';
+  const write = await fetch(origin + '/hh-api' + review, {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(write.status, 403);
   for (const route of [
+    '/v1/goals?view=review',
+    '/v1/goals?view=review&limit=0',
+    '/v1/goals?view=review&limit=101',
+    review + '&limit=20',
+    review + '&cursor=',
+    review + '&cursor=' + 'a'.repeat(513),
     '/v1/runtime-profiles?profileId=pi',
     '/v1/tasks?limit=20&section=unknown',
     '/v1/tasks?limit=20&view=needs_me&worker=agent',
