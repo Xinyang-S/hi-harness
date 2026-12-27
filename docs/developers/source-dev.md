@@ -172,6 +172,12 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Search saved Activity
+
+In desktop settings, open **Activity**, enter a phrase and press **Search**. Under **Filters**, select a source, a local start date or an inclusive end date. Filters work without a phrase. Try a record older than the first 50 entries. Choose **Load older matches** for another page or open a result’s **Details**. **Reset** restores the live timeline.
+
+The Client SDK sends `searchEvents({ query, source, from, to, limit, cursor })` to `POST /v1/events/search`. The Runtime searches stored event body strings for a literal substring with case-insensitive ASCII letters. It uses the event timestamp and the current account and assistant. Use the same criteria with the returned `nextCursor` for the next page. The desktop requests 25 records at a time and highlights matching display text. Structured fields outside the preview can also match. Search again to refresh results.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

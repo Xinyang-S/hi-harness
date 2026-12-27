@@ -36,6 +36,8 @@ import { MessageMarkdown } from '../chat/messages/message-markdown.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
+import { activityExcerpt, mergeActivityItems } from './activity-query.js';
+import { ActivitySearch, ActivitySearchMore, useActivitySearch } from './activity-search.js';
 
 type ActivityClient = Pick<
   IngestionClient,
@@ -112,6 +114,7 @@ export function IngestionPanel({
   const menuFor = useRowPopover();
   const [loaded, setLoaded] = useState(false);
   const recordsRef = useRef(records);
+  const search = useActivitySearch();
   const [cursor, setCursor] = useState<string>();
   const [deliveryReady, setDeliveryReady] = useState(false);
   const [processingMode, setProcessingMode] =
@@ -250,14 +253,12 @@ export function IngestionPanel({
       );
       if (id) refreshIds.add(id);
       const details = await Promise.all([...refreshIds].map((id) => activity.event(id)));
-      const updates = [...page.items, ...details];
-      setRecords((current) =>
-        [
-          ...new Map([...current, ...updates].map((record) => [record.eventId, record])).values(),
-        ].sort(compareEvents),
-      );
+      setRecords((current) => mergeActivityItems(current, page.items, details).sort(compareEvents));
       const detail = details.find((record) => record.eventId === id);
-      if (id === selectedId.current && detail) setSelected(detail);
+      if (id === selectedId.current && detail) {
+        setSelected(detail);
+        search.update(detail);
+      }
       if (!loadedMore.current) setCursor(page.nextCursor);
       setCatalog(catalog);
       setDeliveryReady(delivery.configured);
@@ -368,13 +369,14 @@ export function IngestionPanel({
       )}
       {displayError && <FeedbackToast tone="danger">{displayError}</FeedbackToast>}
       {displayNotice && <FeedbackToast>{displayNotice}</FeedbackToast>}
+      {supportsActivity && <ActivitySearch search={search} catalog={catalog} records={records} />}
       <div className="event-list settings-group">
-        {supportsActivity && !loaded && !displayError && (
+        {supportsActivity && !search.result && !loaded && !displayError && (
           <p role="status">
             <LoadingLabel>{t('desktop.action.loading')}</LoadingLabel>
           </p>
         )}
-        {loaded && !displayError && records.length === 0 && (
+        {!search.result && loaded && !displayError && records.length === 0 && (
           <div className="activity-empty">
             <Icon name="clock" />
             <div>
@@ -383,8 +385,10 @@ export function IngestionPanel({
             </div>
           </div>
         )}
-        {records.map((record) => {
+        {(search.result?.page.items ?? records).map((record) => {
           const item = eventContent(record);
+          const term = search.result?.query.query;
+          const excerpt = term && activityExcerpt(item, term);
           const decisions =
             record.evaluation?.status === 'decided' ? record.evaluation.decisions : undefined;
           const judgment = decisions
@@ -407,8 +411,24 @@ export function IngestionPanel({
                   </time>
                 </div>
                 <strong className="event-heading">{item.title}</strong>
-                {item.text && item.text !== item.title && (!item.webhook || item.heading) && (
-                  <span className="event-preview">{item.text.slice(0, 400)}</span>
+                {term ? (
+                  <span className="event-preview activity-excerpt">
+                    {excerpt ? (
+                      <>
+                        {excerpt.before}
+                        <mark>{excerpt.match}</mark>
+                        {excerpt.after}
+                      </>
+                    ) : (
+                      t('activity.search.field')
+                    )}
+                  </span>
+                ) : (
+                  item.text &&
+                  item.text !== item.title &&
+                  (!item.webhook || item.heading) && (
+                    <span className="event-preview">{item.text.slice(0, 400)}</span>
+                  )
                 )}
               </div>
               <span
@@ -477,7 +497,8 @@ export function IngestionPanel({
             </article>
           );
         })}
-        {cursor && (
+        <ActivitySearchMore search={search} />
+        {!search.result && cursor && (
           <ScrollLoader
             busy={pageBusy}
             automatic={!pageError}
@@ -491,11 +512,7 @@ export function IngestionPanel({
                 .then((page) => {
                   loadedMore.current = true;
                   setRecords((current) =>
-                    [
-                      ...new Map(
-                        [...current, ...page.items].map((item) => [item.eventId, item]),
-                      ).values(),
-                    ].sort(compareEvents),
+                    mergeActivityItems(current, page.items).sort(compareEvents),
                   );
                   setCursor(page.nextCursor);
                 })

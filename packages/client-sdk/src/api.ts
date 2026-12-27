@@ -4,6 +4,7 @@ import type {
   PageQuery,
   ChannelConnection,
   EventReceipt,
+  EventSearchQuery,
   EventRecord,
   AuthorizationFlow,
   AuthorizationStatus,
@@ -23,6 +24,10 @@ export interface ClientChange {
 export interface ClientTransport {
   send(command: ClientCommand, signal?: AbortSignal): Promise<JsonValue>;
   changes(cursor: string | undefined, signal?: AbortSignal): Promise<Page<ClientChange>>;
+}
+
+export interface ActivitySearchClient {
+  searchEvents(query: EventSearchQuery): Promise<Page<EventRecord>>;
 }
 
 export interface IngestionClient {

@@ -1,4 +1,4 @@
-import type { IngestionClient } from './api.js';
+import type { ActivitySearchClient, IngestionClient } from './api.js';
 import type { ChatTransport } from './chat.js';
 import { createTimeoutSignal } from './runtime-compat.js';
 
@@ -31,7 +31,7 @@ function localRequest(options: { url: string; token: string }) {
 
 export function createIngestionClient(
   options: { url: string; token: string } | Pick<ChatTransport, 'request'>,
-): IngestionClient {
+): IngestionClient & ActivitySearchClient {
   const transport = 'request' in options ? options : { request: localRequest(options) };
   const request = <T>(path: string, method?: 'GET' | 'POST', input?: unknown) =>
     transport.request(path, method, input) as Promise<T>;
@@ -52,6 +52,7 @@ export function createIngestionClient(
       await request(connection(id, 'sync'), 'POST');
     },
     ingest: (id, input) => request(connection(id, 'ingest'), 'POST', input),
+    searchEvents: (query) => request('/v1/events/search', 'POST', query),
     events(query) {
       const search = new URLSearchParams({
         limit: String(query.limit),

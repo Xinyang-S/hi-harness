@@ -6,6 +6,7 @@ import {
   ApplicationError,
   assertDataScope,
   ChannelError,
+  type EventSearchQuery,
   channelIdentitySchema,
   channelSettingsChangeSchema,
   channelDiscoverySchema,
@@ -335,6 +336,12 @@ export function createApplicationHandler(
         })
       )
         return;
+      if (services.events && request.method === 'POST' && url.pathname === '/v1/events/search') {
+        // EventService validates the strict search schema. Scope comes only from the session.
+        const query = (await body(request)) as EventSearchQuery;
+        send(200, await services.events.search(context, query));
+        return;
+      }
       // The direct listener can list the account's Activity without managing channels.
       if (services.events && request.method === 'GET' && url.pathname === '/v1/events') {
         const limit = Number(url.searchParams.get('limit') ?? 50);

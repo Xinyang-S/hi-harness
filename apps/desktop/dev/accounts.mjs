@@ -748,6 +748,7 @@ export function desktopAccounts(
                 target,
               ));
           const activityRoute =
+            (request.method === 'POST' && target === '/v1/events/search') ||
             (request.method === 'GET' &&
               /^\/v1\/(?:delivery|events\?limit=50(?:&cursor=[A-Za-z0-9_-]+)?|events\/[a-f0-9]{64}(?:\/request(?:\?batchId=[A-Za-z0-9_-]{1,200})?)?)$/.test(
                 target,

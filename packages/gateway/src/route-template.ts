@@ -155,6 +155,7 @@ const routes: Record<string, readonly string[]> = {
       'authorize',
       'revoke',
     ].map((action) => '/v1/connections/:connectionId/' + action),
+    '/v1/events/search',
     '/v1/events/:eventId/deliver',
     '/v1/events/:eventId/retry',
     '/v1/memory/:file',

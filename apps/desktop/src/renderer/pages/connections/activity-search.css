@@ -1,0 +1,57 @@
+.activity-search {
+  container-type: inline-size;
+  display: grid;
+  gap: calc(2 * var(--spacing));
+  font-size: var(--hh-font-size-sm);
+  margin-block-end: calc(3 * var(--spacing));
+}
+.activity-search-row,
+.activity-search-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--spacing));
+}
+.activity-search-row input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.activity-search-filters {
+  display: grid;
+  gap: calc(3 * var(--spacing));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr));
+}
+@container (max-width: 32rem) {
+  .activity-search-row input {
+    flex-basis: 100%;
+  }
+  .activity-search-filters .ui-select-field {
+    grid-column: 1 / -1;
+  }
+}
+.activity-search-filters > label {
+  display: grid;
+  gap: var(--spacing);
+  color: var(--muted);
+}
+.activity-search p,
+.activity-search-more p {
+  color: var(--muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.activity-search-more {
+  margin-block: calc(3 * var(--spacing));
+  justify-content: center;
+}
+.event-row .activity-excerpt {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.activity-excerpt mark {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--ink);
+}
