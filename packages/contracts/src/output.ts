@@ -237,6 +237,35 @@ export function requireInferenceModel(
   if (!catalog.options.some(({ selection }) => outputReviewModelKey(selection) === key))
     throw new ApplicationError(catalog.incomplete ? 'unavailable' : 'invalid_request', message);
 }
+
+const ratingId = z.string().min(1).max(512);
+const ratingRequest = z.string().regex(/^[0-9a-f]{64}$/);
+const ratingTarget = z.strictObject({ runId: ratingId, messageId: ratingId });
+const reminderRating = z.enum(['helpful', 'poor_timing', 'unneeded']).nullable();
+export const OutputRatingsSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('read'),
+    conversationId: ratingId,
+    targets: z.array(ratingTarget).min(1).max(20),
+  }),
+  z.strictObject({
+    action: z.literal('set'),
+    conversationId: ratingId,
+    target: ratingTarget,
+    requestId: ratingRequest,
+    expectedRevision: z.number().int().nonnegative(),
+    value: reminderRating,
+  }),
+]);
+export type OutputRatingsInput = z.infer<typeof OutputRatingsSchema>;
+export const OutputRatingSchema = ratingTarget.extend({
+  conversationId: ratingId,
+  requestId: ratingRequest,
+  revision: z.number().int().nonnegative(),
+  value: reminderRating,
+});
+export type OutputRating = z.infer<typeof OutputRatingSchema>;
+
 export interface OutputSettings {
   reviewModel: OutputReviewModel | null;
   dailyLimit: number;
@@ -265,6 +294,7 @@ export interface OutputService {
     call: { origin: ToolOrigin; callId: string },
   ): Promise<OutputResult>;
   get(context: RequestContext, requestId: string): Promise<OutputResult>;
+  ratings(context: RequestContext, input: OutputRatingsInput): Promise<OutputRating[]>;
   reviewModels(context: RequestContext): Promise<OutputReviewModelCatalog>;
   channels(context: RequestContext): Promise<OutputChannelDeclaration[]>;
   observePresence(context: RequestContext, presence: OutputPresence): void;

@@ -366,6 +366,8 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<import('@hi-harness/contracts').OutputReviewModelCatalog>(
         '/v1/outputs/review-models',
       ),
+    outputRatings: (input: import('@hi-harness/contracts').OutputRatingsInput) =>
+      request<import('@hi-harness/contracts').OutputRating[]>('/v1/outputs/ratings', 'POST', input),
     sidechatTitleSettings: () =>
       request<import('@hi-harness/contracts').SidechatTitleSettings>('/v1/sidechat-title/settings'),
     saveSidechatTitleSettings: (input: import('@hi-harness/contracts').SidechatTitleSettings) =>

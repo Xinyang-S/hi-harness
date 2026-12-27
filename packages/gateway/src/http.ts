@@ -6,6 +6,7 @@ import {
   OutputSettingsUpdateSchema,
   OutputPresenceSchema,
   OutputReceiptSchema,
+  OutputRatingsSchema,
   VoiceCallSettingsUpdateSchema,
   VoiceCallVerificationConfirmSchema,
   VoiceCallScheduleInputSchema,
@@ -857,6 +858,13 @@ export class ConversationController {
   }
   @Get('outputs/:id') outputResult(@Req() request: GatewayRequest, @Param('id') id: string) {
     return this.outputs().get(request.context, id);
+  }
+  @Post('outputs/ratings')
+  @HttpCode(200)
+  async outputRatings(@Req() request: GatewayRequest) {
+    const input = OutputRatingsSchema.safeParse(await body(request));
+    if (!input.success) throw new ApplicationError('invalid_request', 'Invalid reminder rating');
+    return this.outputs().ratings(request.context, input.data);
   }
   @Post('outputs/:id/claim') async claimOutput(
     @Req() request: GatewayRequest,

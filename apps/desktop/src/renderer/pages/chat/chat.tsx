@@ -73,6 +73,7 @@ import { UserMessageText } from './messages/user-message-text.js';
 import { useSessionReferences } from './references/session-references.js';
 import { QuoteBlock, QuotableMessage } from './messages/message-quote.js';
 import { RecalledMemories } from './recalled-memories.js';
+import { useReminderRatings } from './reminder-rating.js';
 import type { MessageQuoteInput, MessageQuote } from '@hi-harness/contracts';
 import { desktopIdentity } from '../../host/account-client.js';
 import {
@@ -1666,6 +1667,7 @@ export function ChatView({
       document.removeEventListener('visibilitychange', refreshWriterState);
     };
   }, [chat?.conversationId, chat?.purpose, chat?.kind, chat?.nativeSessionId, hidden]);
+  const renderRating = useReminderRatings(scopeKey, messagesHidden ? undefined : chat);
   const lastMessage = chat?.messages.at(-1);
   useLayoutEffect(() => {
     if (!messagesHidden && chat?.conversationId && lastMessage && seenMessages) {
@@ -3667,6 +3669,7 @@ export function ChatView({
                               onOpen={onOpenSidechatById}
                             />
                           ) : null}
+                          {renderRating(message)}
                           {queryHints(message.id)}
                         </>
                       ) : undefined

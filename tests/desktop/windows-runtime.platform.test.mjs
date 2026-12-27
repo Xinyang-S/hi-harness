@@ -299,6 +299,9 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     method: 'POST',
   });
   for (const [method, route] of [
+    ['GET', '/v1/outputs/ratings'],
+    ['POST', '/v1/outputs/ratings?extra=1'],
+    ['POST', '/v1/outputs/ratings/extra'],
     ['GET', cancelRoute],
     ['POST', cancelRoute + '?extra=1'],
     ['POST', cancelRoute + '/extra'],
@@ -407,6 +410,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ['GET', '/v1/runtime-profiles?view=selection'],
     ['GET', '/v1/runtime-profiles?view=selection&profileId=pi'],
     ['POST', '/v1/runtime-profiles/codex/default-connection'],
+    ['POST', '/v1/outputs/ratings'],
     ['GET', '/v1/sidechat-title/settings'],
     ['POST', '/v1/sidechat-title/settings'],
     ['GET', '/v1/chat/conversations/side-1/approvals?runId=run_1'],

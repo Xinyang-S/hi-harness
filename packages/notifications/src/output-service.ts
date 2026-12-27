@@ -20,6 +20,7 @@ import {
   defaultOutputQuietHours,
   requireInferenceModel,
   type OutputSettings,
+  OutputRatingsSchema,
   type ToolOrigin,
   type JsonValue,
 } from '@hi-harness/contracts';
@@ -31,6 +32,7 @@ import {
   type StorageTransaction,
 } from '@hi-harness/storage';
 import { notificationText } from './notification-text.js';
+import { outputRatings } from './output-ratings.js';
 
 // appendExternalMessage validates JavaScript string length, including the list markers.
 const digestLimit = 32_000;
@@ -2339,6 +2341,19 @@ export function createOutputService(deps: OutputDependencies): OutputService {
     async get(context, id) {
       const record = await read(context, id);
       return { ...result(record), candidate: record.input };
+    },
+    async ratings(context, request) {
+      const parsed = OutputRatingsSchema.safeParse(request);
+      if (!parsed.success) throw new ApplicationError('invalid_request', 'Invalid reminder rating');
+      const input = parsed.data;
+      const targets = input.action === 'read' ? input.targets : [input.target];
+      return tx(context, async (t) => {
+        const sources = await indexed(t, context, {
+          kind: 'textByRun',
+          runIds: [...new Set(targets.map((item) => item.runId))],
+        });
+        return outputRatings(t, context, input, sources);
+      });
     },
     async settings(context, update) {
       if (update?.reviewModel) {

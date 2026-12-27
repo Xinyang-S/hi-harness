@@ -31,3 +31,11 @@ If you move a recurring check-in you created from a goal to Main, a delivery alr
 If a one-time reminder misses its start window, its history entry and details show **Missed (did not run)**. **Triggered** means the queue accepted the reminder. It does not confirm that the assistant completed the task.
 
 Keep the local service available. After the scheduled time, open the goal conversation and its activity to see what happened. A scheduled run and a task deadline are separate: setting a deadline records when work is due. A scheduled instruction tells the assistant what to do. If no update appeared, check the goal’s state, the schedule and the selected runtime.
+
+## Rate a reminder in desktop chat
+
+Under a reminder, select **Rate this reminder** and choose **Helpful**, **Poor timing** or **Unneeded**. For example, a deadline alert may be useful but arrive after the meeting. Choose **Poor timing** to record that distinction. Select **My rating** to change the choice or **Remove rating** to withdraw it. If the app cannot confirm the change, select **Reload rating** to check what was saved before trying again.
+
+The desktop app checks up to 20 recent candidate messages in the current chat. It shows the control for individually confirmed background text updates. Direct answers and shared digests are excluded.
+
+The choice stays with this assistant. Viewing a reminder or replying to it never counts as a rating. Rating sends no chat message and leaves future deliveries, timing and notification settings unchanged.

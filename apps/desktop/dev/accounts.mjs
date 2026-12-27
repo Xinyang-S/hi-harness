@@ -832,6 +832,7 @@ export function desktopAccounts(
               request.method === 'POST' &&
               /^\/v1\/chat\/conversations\/[a-zA-Z0-9_-]+\/preview-file$/.test(target)
             ) &&
+            !(request.method === 'POST' && target === '/v1/outputs/ratings') &&
             !receiptRoute &&
             !approvalLookup &&
             !isPagedChatRoute(request.method, target) &&
