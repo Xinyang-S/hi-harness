@@ -89,6 +89,14 @@ The installed CLI enforces the rules in `~/.gemini/antigravity-cli/settings.json
 
 The host still controls file and network access. hi harness tools keep their own authorization checks, and background tasks that explicitly require approval still ask.
 
+## Compare model usage across periods
+
+In **Settings → Model usage → Overview**, choose a date range and work source. Turn on **Compare with previous period** to load the immediately preceding range of equal length. Both reports use the same source and UTC offset. A range ending today includes only records available so far.
+
+Group by purpose, model or chat to find the largest increases and decreases. Switch between total, input and output tokens or recorded operations. The table lists comparable rows by the size of the change, followed by rows with missing data or activity in only one period. Search narrows the rows and keeps the overall total visible.
+
+For incomplete reports, check the number of records with token counts. A dash means a value is unavailable. A reported zero allows an absolute change but has no percentage baseline. A chat record represents a run and a background record represents a model operation. These counts cannot be used to infer provider charges.
+
 ## Check subscription limits
 
 Open the desktop pet panel on macOS or Windows. Hover over **Usage** beside the close button for a preview, or click to keep it open. Choose **All runtimes** or filter by runtime. Click the icon again, click outside the popover, or press Esc to return to your messages without losing your place.

@@ -9,6 +9,7 @@ import {
   modelUsagePages,
   type ModelUsagePage,
 } from './model-usage-navigation.js';
+import { initialComparison, UsageComparison } from './usage-comparison-panel.js';
 import { BackgroundBudgetCard } from './background-budget.js';
 import { desktopLanguage, modelUsageGroupTitle, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
@@ -507,6 +508,7 @@ export function ModelUsagePanel({
   const [draft, setDraft] = useState(range);
   const [invalidRange, setInvalidRange] = useState(false);
   const [preset, setPreset] = useState<number | null>(7);
+  const [comparison, setComparison] = useState(initialComparison);
   const [report, setReport] = useState<ModelUsageReport>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -719,6 +721,16 @@ export function ModelUsagePanel({
               {t('settings.modelUsage.inputIncludesCacheReadsAnd')}
               {coverage(report.totals)}.
             </p>
+            {page === 'model-usage' && (
+              <UsageComparison
+                key={JSON.stringify(report.query)}
+                current={report}
+                labels={labels}
+                load={load}
+                view={comparison}
+                onChange={setComparison}
+              />
+            )}
             {!report.totals.calls ? (
               <div className="usage-empty">{t('settings.modelUsage.noUsageRecordsInThis')}</div>
             ) : (

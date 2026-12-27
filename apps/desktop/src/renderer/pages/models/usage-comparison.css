@@ -1,0 +1,71 @@
+.usage-comparison {
+  margin-block: var(--hh-space-3);
+  min-width: 0;
+}
+.usage-compare-toolbar {
+  flex-wrap: wrap;
+  margin-block: var(--hh-space-3);
+}
+.usage-compare-scroll {
+  overflow-x: auto;
+  margin-top: var(--hh-space-2);
+}
+.usage-compare-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hh-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.usage-compare-scroll :is(th, td) {
+  padding: var(--hh-space-2);
+  text-align: end;
+  vertical-align: top;
+  border-bottom: var(--hh-divider-width) solid var(--line);
+}
+.usage-compare-scroll tr > :first-child {
+  text-align: start;
+  min-width: 8em;
+  max-width: 18em;
+  overflow-wrap: anywhere;
+}
+.usage-compare-scroll td {
+  min-width: 6.5em;
+}
+.usage-compare-scroll :is(small, thead) {
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+.usage-compare-scroll small {
+  display: block;
+  font-weight: 400;
+}
+.usage-compare-scroll th {
+  font-weight: 500;
+}
+.usage-compare-total {
+  background: var(--subtle);
+  font-weight: 600;
+}
+/* Use the same scale even when coverage text widens just one column. */
+.usage-compare-track {
+  display: block;
+  width: 6em;
+  margin-inline-start: auto;
+}
+.usage-compare-toolbar .usage-segment button[aria-checked='true'] {
+  background: var(--segment);
+  color: var(--ink-selected);
+  font-weight: 500;
+  box-shadow: 0 1px 2px var(--shadow-soft);
+}
+.usage-compare-bar {
+  display: block;
+  height: 3px;
+  border-radius: var(--hh-control-radius);
+  margin-inline-start: auto;
+  margin-top: var(--hh-space-1);
+  background: var(--muted);
+}
+.usage-compare-scroll td:nth-child(2) .usage-compare-bar {
+  background: var(--blue);
+}
