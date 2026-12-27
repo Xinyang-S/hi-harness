@@ -159,6 +159,25 @@ The command queries npm’s `latest` tag. It skips bundled plugins and only inst
 
 The CLI prints a JSON array with a status for each package. `current` means no newer version was found, `available` means a newer version was found during a check, and `updated` means the new version was installed. A `failed` result sets the exit code to 1.
 
+### Review access by permission
+
+In **Settings → Plugins**, expand **Review access by permission**. Search for a permission, package or plugin. Expand a permission to see each matching plugin’s version, source, activation state and access. Choose **Details** to review a specific plugin. For managed npm installations you can confirm revocation there. Use **Refresh list** after making a change from another device.
+
+```sh
+hh plugin permissions
+hh plugin permissions hooks:listen --enabled
+hh plugin permissions storage:intercept:events
+```
+
+The CLI returns the selected assistant’s registered plugins, one row per permission and plugin. An exact permission filter is optional. `--enabled` filters by current activation state. The `status` field describes how the Runtime reports access.
+
+- `granted` means the manifest declares the capability and the host grants it. Disabled plugins can retain grants.
+- `revoked` means access was explicitly withdrawn. Each intercepted storage collection is tracked separately.
+- `declared-only` means no matching grant was reported. `grant-only` means the host lists a grant absent from the manifest. Neither alone authorizes a capability.
+- `package` identifies `channel:register`, a package installation requirement.
+
+This view covers host-managed permissions. Plugin code runs with the Runtime’s system access. Install only trusted code.
+
 ### Inspect, disable or roll back a plugin
 
 Run `hh plugin list` for the selected assistant, then use the manifest ID with `hh plugin info hello-harness`, `hh plugin disable hello-harness` or `hh plugin enable hello-harness`. These commands use your Runtime connection and omit configuration values from their output.

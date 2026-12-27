@@ -161,6 +161,25 @@ pnpm runtime:dev --local-plugin ./example-clock-1.2.3.tgz
 
 命令行按包输出 JSON 数组。`current` 表示无需更新，`available` 表示检查到新版，`updated` 表示已更新。出现 `failed` 时退出码为 1。
 
+### 按权限查看插件
+
+在「设置 → 插件」中展开「按权限查看插件」，搜索权限、包名或插件。展开某项权限即可查看相关插件的版本、来源、运行状态和授权情况。点击「详情」可检查单个插件，托管的 npm 插件还可在详情中确认撤销授权。在其他设备修改后，点击「刷新列表」获取最新状态。
+
+```sh
+hh plugin permissions
+hh plugin permissions hooks:listen --enabled
+hh plugin permissions storage:intercept:events
+```
+
+命令行按当前助手已注册的插件列出权限，每行对应一个插件的一项权限。可以指定完整权限名，或用 `--enabled` 仅查看当前已开启的插件。`status` 字段表示 Runtime 上报的授权情况。
+
+- `granted` 表示清单已声明，且宿主已授权。关闭插件后仍可保留授权。
+- `revoked` 表示已明确撤销。存储拦截按集合分别列出。
+- `declared-only` 表示仅声明，缺少对应授权。`grant-only` 表示宿主提供了授权，但清单未声明。任一情况均不足以单独使用该能力。
+- `package` 表示 `channel:register` 这项渠道安装要求。
+
+这里列出宿主管理的权限。插件代码以 Runtime 的系统权限运行，请仅安装可信代码。
+
 ### 查看详情、启停与回退
 
 使用 `hh plugin list` 列出当前助手的插件，再按清单 ID 执行 `hh plugin info hello-harness`、`hh plugin disable hello-harness` 或 `hh plugin enable hello-harness`。这些命令需要连接 Runtime，输出会省略插件配置值。

@@ -1,0 +1,52 @@
+.plugin-access {
+  display: grid;
+  gap: var(--hh-space-3);
+  min-width: 0;
+  padding: var(--hh-space-3) var(--hh-space-4);
+}
+.plugin-access-controls,
+.plugin-access-group li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hh-space-2);
+  flex-wrap: wrap;
+}
+.plugin-access small,
+.plugin-access code {
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+}
+.plugin-access-group {
+  border-top: var(--hh-divider-width) solid var(--line);
+  overflow-wrap: anywhere;
+  padding-top: var(--hh-space-2);
+}
+.plugin-access-group > summary {
+  display: list-item;
+  padding-block: var(--hh-space-1);
+  cursor: pointer;
+}
+.plugin-access code,
+.plugin-access-group li small {
+  display: block;
+}
+.plugin-access-group > summary code {
+  padding-inline-start: var(--hh-space-4);
+}
+.plugin-access-group ul {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.plugin-access-group li {
+  padding: var(--hh-space-2) var(--hh-space-3);
+  background: var(--subtle);
+  border-radius: var(--hh-control-radius);
+  margin-top: var(--hh-space-1);
+  font-size: var(--hh-font-size-sm);
+}
+.plugin-access-group li > div {
+  flex: 1 1 160px;
+  min-width: 0;
+}

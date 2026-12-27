@@ -24,6 +24,64 @@ function commands(cwd, service) {
   };
 }
 
+test('permissions reports only access metadata and shows a stored grant on a disabled plugin', async (t) => {
+  const root = await testDirectory('hh-cli-access-');
+  const name = '@example/access-panel';
+  const { pluginId: id } = await commands(root)('create', name);
+  const service = await runtime(t, async (spec, target) => {
+    assert.equal(spec, name);
+    await cp(join(root, id), join(target, 'node_modules', spec), { recursive: true });
+  });
+  const run = commands(root, service);
+  const chat = service.chat();
+  const mine = (rows) => rows.filter((item) => item.pluginId === id);
+  const permission = 'http:register';
+  await chat.installPlugin(name);
+  const rows = mine(await run('permissions', permission, '--enabled'));
+  assert.deepEqual(rows, [
+    {
+      pluginId: id,
+      version: '0.1.0',
+      source: 'npm',
+      packageName: name,
+      state: 'enabled',
+      permission,
+      status: 'granted',
+    },
+  ]);
+  await chat.setPluginEnabled(id, false);
+  await chat.configurePlugin(id, { message: 'Team draft', key: 'hidden-value' });
+  assert.deepEqual(mine(await run('permissions', '--enabled')), []);
+  const disabled = await run('permissions');
+  assert.deepEqual(mine(disabled), [{ ...rows[0], state: 'registered' }]);
+  assert.doesNotMatch(
+    JSON.stringify(disabled),
+    /Team draft|hidden-value|installationId|diagnostics|config|routes/,
+  );
+  assert.deepEqual(mine(await run('permissions', 'events:read')), []);
+  await chat.revokePluginPermissions(id, [permission]);
+  await service.restart();
+  assert.deepEqual(mine(await run('permissions', permission)), [
+    { ...rows[0], state: 'registered', status: 'revoked' },
+  ]);
+  assert.equal(
+    (await chat.plugins()).items.find((item) => item.manifest.id === id).desiredEnabled,
+    false,
+  );
+});
+
+test('invalid permission selectors fail locally', async () => {
+  const run = commands(await testDirectory('hh-access-args-'));
+  for (const args of [
+    ['events:read', 'extra'],
+    ['--other'],
+    ['--enabled', '--enabled'],
+    ['storage:intercept:'],
+    ['*'],
+  ])
+    await assert.rejects(run('permissions', ...args), /Usage: hh plugin permissions/);
+});
+
 test('create refuses unsafe names and never overwrites existing directories, files or links', async () => {
   const root = await testDirectory('hh-create-safety-');
   const run = commands(root);

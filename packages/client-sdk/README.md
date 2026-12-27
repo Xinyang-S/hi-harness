@@ -12,6 +12,8 @@ hh plugin validate example-hello-harness-0.1.0.tgz
 
 修改 `ui/index.js` 后运行 `npm run build` 重算 UI 文件摘要，再验证和打包。修改版本时同步更新 `package.json` 和 `index.js`。
 
+`hh plugin permissions [permission] [--enabled]` 按权限列出当前助手的插件实例，可精确筛选权限并仅显示运行中插件。`pluginAccess(views)` 提供同一只读投影，只返回插件标识、版本、来源、运行状态和权限状态，不返回安装确认标识、配置、路由或诊断内容。
+
 `hh plugin list` 列出当前助手的插件实例。`hh plugin info <id>` 显示身份、授权、兼容性和诊断等信息。`hh plugin disable <id>` 和 `hh plugin enable <id>` 按清单 ID 停用和启用插件。四个命令使用 `HH_URL`、`HH_API_TOKEN` 和可选的 `HH_AGENT_ID`，输出不包含插件配置。
 
 `hh plugin validate [directory|file.tgz]` 在 CLI 所在机器上离线检查编译目录或 npm 压缩包。省略路径时检查当前目录，无需 Gateway 凭据。成功输出 JSON，失败返回非零退出码。详见[插件开发指南](../../docs/zh/developers/plugin.md)。

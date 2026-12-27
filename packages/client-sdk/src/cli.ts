@@ -12,6 +12,7 @@ import {
   type PluginView,
   type RecallMode,
 } from '@hi-harness/contracts';
+import { pluginAccess } from './plugin-access.js';
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
@@ -22,6 +23,7 @@ const usage = `Usage
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
   hh plugin list                                           List plugins for the selected assistant
   hh plugin info <id>                                      Inspect a plugin by manifest ID
+  hh plugin permissions [permission] [--enabled]           Review plugin grants, declarations and revocations
   hh plugin enable <id>                                    Enable a plugin by manifest ID
   hh plugin disable <id>                                   Disable a plugin by manifest ID
   hh plugin validate [directory|file.tgz]                   Check a built plugin offline (default: current directory)
@@ -420,6 +422,21 @@ async function pluginCommand(command: string | undefined, args: string[]) {
   if (command === 'list') {
     if (args.length) throw new Error('Usage: hh plugin list');
     return (await clients().chat.plugins()).items.map(pluginSummary);
+  }
+  if (command === 'permissions') {
+    const enabled = args.includes('--enabled');
+    const values = args.filter((arg) => arg !== '--enabled');
+    const permission = values[0];
+    if (
+      values.length > 1 ||
+      args.length !== values.length + Number(enabled) ||
+      (permission !== undefined && !/^[a-z]+:[a-z]+(?::[a-z][a-z0-9_-]{0,79})?$/.test(permission))
+    )
+      throw new Error('Usage: hh plugin permissions [permission] [--enabled]');
+    return pluginAccess((await clients().chat.plugins()).items).filter(
+      (row) =>
+        (!permission || row.permission === permission) && (!enabled || row.state === 'enabled'),
+    );
   }
   if (command !== 'info' && command !== 'enable' && command !== 'disable')
     throw new Error('Unknown plugin command. Run hh --help for usage.');

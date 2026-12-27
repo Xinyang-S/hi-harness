@@ -18,6 +18,7 @@ import {
 } from './plugin-commands.js';
 import type { JsonValue, PluginCatalogEntry, PluginView } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
+import { PluginAccessReview } from './plugin-access-review.js';
 import { PluginDetailsDialog } from './plugin-details.js';
 import { LocalPluginTrial } from './local-plugin-trial.js';
 import type { usePluginUpdates } from './plugin-updates.js';
@@ -321,6 +322,16 @@ export function PluginsPanel({
           <LoadingLabel>{t('plugins.loading')}</LoadingLabel>
         </p>
       )}
+      {catalog && !stale && (
+        <PluginAccessReview
+          instances={instances}
+          catalog={catalog}
+          busy={Boolean(busy)}
+          stateLabel={(value) => t(stateNames[value])}
+          onRefresh={() => void refreshList()}
+          onInspect={setInspecting}
+        />
+      )}
       {Array.from(groups, ([kind, entries]) => (
         <details
           className="plugin-group settings-group ui-disclosure"
@@ -329,7 +340,12 @@ export function PluginsPanel({
             kind === 'extension' ||
             entries.some((entry) => {
               const view = instances.find((item) => item.manifest.id === entry.manifest.id);
-              return Boolean(entry.removable || view?.removable || view?.developmentTrial);
+              return Boolean(
+                entry.manifest.id === inspecting ||
+                  entry.removable ||
+                  view?.removable ||
+                  view?.developmentTrial,
+              );
             })
           }
         >
