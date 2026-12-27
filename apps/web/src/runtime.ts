@@ -170,6 +170,7 @@ export function runtime(connection: Connection, agentId: string) {
     permission: async (id: string, profileId: string, permission: Permission) => {
       await chat.selectRuntime(id, { profileId, permission });
     },
+    sourceRun: chat.run,
     async work(): Promise<(readonly WorkItem[])[]> {
       const [goals, tasks, pending] = await Promise.all([
         chat.goals(),

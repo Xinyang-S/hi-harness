@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MessageSourceLink } from './MessageSource';
 import {
   ApprovalCard,
   ConnectionStatusBanner,
@@ -283,7 +284,15 @@ function Workspace(
         )}
         {page === 'chat' ? (
           chatId ? (
-            <Chat key={chatId} api={api} id={chatId} version={version} />
+            <Chat
+              key={chatId}
+              api={api}
+              id={chatId}
+              version={version}
+              sourceVersion={
+                current && !list.error && state !== 'unauthorized' ? catalogVersion : undefined
+              }
+            />
           ) : (
             <section className="content">
               <Feedback {...list} loading={!list.data} />
@@ -462,7 +471,12 @@ function Feed({ api, version, open }: DataProps & { open: (id: string) => void }
   );
 }
 
-function Chat({ id, api, version }: DataProps & { id: string }) {
+function Chat({
+  id,
+  api,
+  version,
+  sourceVersion,
+}: DataProps & { id: string; sourceVersion: number | undefined }) {
   const t = useCopy(),
     result = useRead(() => api.snapshot(id), version);
   const [text, setText] = useState(''),
@@ -534,6 +548,18 @@ function Chat({ id, api, version }: DataProps & { id: string }) {
                 key={m.id}
                 role={m.role}
                 text={media.text}
+                provenance={
+                  sourceVersion !== undefined &&
+                  !result.error &&
+                  chat.conversationId === id && (
+                    <MessageSourceLink
+                      key={sourceVersion}
+                      api={api}
+                      message={m}
+                      conversationId={id}
+                    />
+                  )
+                }
                 inlineImages={
                   read && m.role === 'assistant'
                     ? {

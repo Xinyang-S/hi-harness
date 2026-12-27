@@ -65,3 +65,9 @@ Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `h
 ## Advanced settings
 
 For [public Direct access](../developers/source-dev.md#pair-a-device-with-direct-or-hub), expose only the Direct port. Never forward the management port. If an iPhone reports an untrusted certificate, [check the fingerprint](../developers/source-dev.md#trust-an-automatic-direct-certificate-on-iphone). Stop if it differs or you cannot verify it.
+
+## Trace proactive messages on the web
+
+If a goal update arrives in Main chat, select **Goal source** next to its timestamp. For an update from the assistant in the current conversation, select **Message source**. These controls appear only when the host links the update to a run.
+
+Review the conversation, trigger, status, times and tool counts. When another run triggered the update, choose **View triggering run** to follow the link. You can inspect up to four linked runs and use **Back** to retrace your steps. Each step reads a record from the paired host. Choose **Refresh** for a newer status. Closing the panel leaves your draft in place.

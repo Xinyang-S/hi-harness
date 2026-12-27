@@ -17,6 +17,7 @@ import {
 export interface MessageBubbleProps {
   role: 'user' | 'assistant';
   text: string;
+  provenance?: ReactNode;
   inlineImages?: InlineImageSource | undefined;
   attachments?: ReactNode;
   quote?: string;
@@ -27,6 +28,7 @@ export interface MessageBubbleProps {
 export function MessageBubble({
   role,
   text,
+  provenance,
   inlineImages,
   quote,
   attachments,
@@ -50,6 +52,7 @@ export function MessageBubble({
           <Label variant="meta" style={{ color: c.inkFaint }}>
             {timestamp}
           </Label>
+          {provenance}
         </Row>
       )}
       <View

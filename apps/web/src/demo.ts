@@ -31,6 +31,9 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
             createdAt: new Date().toISOString(),
             role: 'assistant',
             id: 'b',
+            ...(c.purpose === 'main'
+              ? { source: { kind: 'speak' as const, conversationId: 'main', runId: 'recap' } }
+              : {}),
             text: '### ' + c.title + '\n' + answer,
           },
         ],
@@ -92,6 +95,50 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
           },
         ],
       });
+    },
+    async sourceRun(conversationId, runId) {
+      const startedAt = chats.get('main')!.messages[0]!.createdAt;
+      return {
+        conversationId,
+        runId,
+        startedAt,
+        endedAt: startedAt,
+        status: 'succeeded',
+        sessionId: 'demo',
+        trigger:
+          runId === 'recap'
+            ? {
+                kind: 'session',
+                conversationId: 'goal',
+                runId: 'layout',
+                summary: t(
+                  '移动端布局已完成，等待文案定稿。',
+                  'The mobile layout is ready for the final copy.',
+                ),
+              }
+            : {
+                kind: 'platform',
+                sourceId: 'demo',
+                summary: t('发布前例行检查', 'Scheduled launch review'),
+              },
+        messages: [
+          {
+            id: 'demo-check',
+            seq: 1,
+            createdAt: startedAt,
+            role: 'tool',
+            origin: { kind: 'tool', id: 'demo' },
+            content: [
+              {
+                type: 'tool_result',
+                name: runId === 'recap' ? 'request_output' : 'goals_notify',
+                callId: 'demo',
+                isError: false,
+              },
+            ],
+          },
+        ],
+      };
     },
     async approve(id, _, decision) {
       save(id, {

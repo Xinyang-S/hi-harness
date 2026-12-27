@@ -1,0 +1,100 @@
+.source-link {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 4px 8px;
+  background: var(--surfaceSubtle);
+  color: var(--inkSecondary);
+}
+.source-dialog {
+  width: min(460px, calc(100vw - 24px));
+  max-height: min(760px, 92dvh);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.source-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.source-dialog::backdrop {
+  background: rgb(10 14 22 / 42%);
+}
+.source-heading,
+.source-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.source-heading strong {
+  padding-inline-start: 6px;
+}
+.source-controls {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+.source-controls button:last-child {
+  margin-left: auto;
+}
+.source-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px;
+}
+.source-body:focus-visible {
+  outline-offset: -2px;
+}
+.source-kind,
+.source-dialog dt,
+.source-body small {
+  font-size: 13px;
+  color: var(--inkMuted);
+}
+.source-body h3 {
+  margin: 2px 0 12px;
+  font-size: 19px;
+  color: var(--inkStrong);
+}
+.source-body dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 18px;
+  font-size: 14px;
+}
+.source-body dd {
+  margin: 0;
+}
+.source-body p {
+  white-space: pre-wrap;
+  border-radius: 10px;
+  background: var(--surfaceSubtle);
+  padding: 12px;
+}
+.source-body section {
+  margin-top: 22px;
+  font-size: 14px;
+}
+.source-body ul {
+  padding: 0;
+  margin: 6px 0 0;
+}
+.source-body li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+}
+.source-body code {
+  font: 13px/22px var(--font-mono);
+}
