@@ -100,7 +100,7 @@ decisionSettings、decisionProviders、saveDecisionSettings 和 testDecisionSett
 
 侧栏按需调用 `sidechats({limit, before})` 翻页读取未归档旁聊，`nextCursor` 是下一页的锚点；`sidechats({limit: 1, onlyId})` 读取指定旁聊。
 
-sidechats() / manageSidechats(command) 读取及管理 hi harness 旁聊、逻辑文件夹和归档状态。createHistoryDraft 先保存 hi harness 草稿，首轮再绑定原生会话。旧 codexWorkspace、historySessions 和 openHistorySession 产品接口已移除。见 [旁聊 API](../../docs/api/sidechats.md)。
+sidechats() / manageSidechats(command) 读取及管理 hi harness 旁聊、逻辑文件夹和归档状态。createHistoryDraft 先保存 hi harness 草稿，首轮再绑定原生会话。`hh history sources` 列出旁聊候选档案。`hh history list --profile ID` 通过 `historySessions` 查询允许读取的原生会话摘要。`hh history open --profile ID --selection ID` 重新核对摘要，再通过 `resumeHistorySession` 创建或复用旁聊绑定，不发起新一轮对话。详见[运行环境指南](../../docs/zh/guides/runtime-model.md)。
 
 `createMemoryClient(transport)` 提供独立的 upsert/recall/get/remove/status，复用 ChatTransport 的可信账号与 Agent，不自动重试写入或删除。它不调用聊天、采集资料或注入 Prompt。写入使用稳定 operationId 与 expectedRevision；202 只表示接收，get/status 提供各通道索引状态。接口见 [Memory Store](../../docs/api/memory-store.md)。
 

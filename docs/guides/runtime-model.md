@@ -47,6 +47,22 @@ Start a side chat in the desktop app and ask Codex to analyze a problem. When th
 
 Some conversations opened from another app do not support switching. To share one with a different harness, type `@` in a new chat and select the conversation.
 
+## Find and continue a native session from the CLI
+
+[Connect the CLI to the local Runtime](../developers/source-dev.md#use-the-command-line-client). Use `hh.cmd` on Windows. `history sources` lists candidate side chat profiles. Some cannot read native history. Choose up to eight profiles explicitly. Only those profiles receive the query. Listing may connect to their configured harnesses.
+
+```sh
+hh history sources
+hh history list --profile work --profile home --query "release" --project cedar
+hh history open --profile work --query "release" --selection "$SELECTION"
+```
+
+Replace `work` and `home` with profile IDs and set `SELECTION` to the `selection` value of a result under `work`. Each harness searches its own authorized history. A page contains up to 100 summaries per profile. `--project` filters the returned page by part of the project directory name, ignoring case. `--show-paths` includes the full working directory. Titles and cursors may also contain private data.
+
+A page may be empty and still have a `nextCursor`. Continue with one profile, the same query and `--cursor`. If a source is unavailable, the command reports `incomplete` with a nonzero exit code and preserves the other pages.
+
+`open` rechecks the selected summary using the same profile, query and page cursor. It creates or reuses a side chat bound to that native session and may register the session’s working directory as a file root. The command returns a `conversationId` without submitting a message. `summaryOnly` means earlier messages are unavailable. To continue, explicitly run `hh chat send --conversation "$CONVERSATION_ID" --text "Continue the release review"` with the returned ID. If the selection changed, list again. For `open_unconfirmed`, check existing side chats first. The binding may have succeeded.
+
 ## Verify the selection
 
 Claude Code and Antigravity list the models reported by their CLIs on the Runtime host. Claude Code uses its local permissions unless you select a session permission mode. Antigravity shows the available reasoning levels and keeps each model’s original execution ID.

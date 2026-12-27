@@ -1,3 +1,4 @@
+import { historyCommand, historyUsage } from './cli-history.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
@@ -41,6 +42,8 @@ const usage = `Usage
   hh device clear-pairing
   hh device list
   hh device revoke <deviceId>
+
+  ${historyUsage}
 
 Set HH_URL and HH_API_TOKEN to connect. Set HH_AGENT_ID to select an Agent.
 For multi-device commands, set HH_ACCOUNT_TOKEN for the formal account session and HH_API_TOKEN for the host credential.
@@ -504,6 +507,17 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'memory' && command === 'recall') {
     console.log(JSON.stringify(await recall(args)));
+    return;
+  }
+  if (group === 'history') {
+    const history = await historyCommand(command, args, () => ({
+      baseUrl: required(process.env.HH_URL, 'HH_URL'),
+      token: required(process.env.HH_API_TOKEN, 'HH_API_TOKEN'),
+      ...(process.env.HH_AGENT_ID ? { agentId: process.env.HH_AGENT_ID } : {}),
+    }));
+    console.log(JSON.stringify(history));
+    if (history.status === 'incomplete' || history.status === 'open_unconfirmed')
+      process.exitCode = 1;
     return;
   }
   let result;

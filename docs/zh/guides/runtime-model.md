@@ -49,6 +49,22 @@ _保存后先核对这一行的标识符与协议。实际连通性要通过对�
 
 ![在 Claude Code 旁聊中用 @ 引用 Codex 的配色调研。](../../assets/guides/chat-reference-zh.gif)
 
+## 在命令行查找并继续原生会话
+
+[将命令行客户端连到本地运行服务](../developers/source-dev.md#使用命令行客户端)。Windows 使用 `hh.cmd`。`history sources` 列出旁聊候选档案，其中部分档案不支持原生历史。请明确选择最多 8 个档案。查询只会发送到选中的档案，可能会连接其配置的执行器。
+
+```sh
+hh history sources
+hh history list --profile work --profile home --query "release" --project cedar
+hh history open --profile work --query "release" --selection "$SELECTION"
+```
+
+把 `work` 和 `home` 换成档案 ID，把 `SELECTION` 设为 `work` 下所选结果的 `selection` 值。各执行器按自身授权范围检索历史。每个档案每页最多返回 100 条摘要。`--project` 在本页按项目目录名称的一部分筛选，忽略大小写。使用 `--show-paths` 可查看完整工作目录。标题和游标也可能包含隐私信息。
+
+即使本页为空，也可能返回 `nextCursor`。翻页时只选一个档案，保持查询词不变，并传入 `--cursor`。若部分来源不可用，命令返回 `incomplete` 和非零退出码，保留其他档案的结果。
+
+`open` 用同一档案、查询词和本页游标重新核对所选摘要。它创建或复用绑定到该原生会话的旁聊，也可能将会话工作目录登记为文件访问根目录。此命令返回 `conversationId`，不会发送消息。`summaryOnly` 表示无法查看此前消息。如需继续对话，请把返回的 ID 传给 `hh chat send --conversation "$CONVERSATION_ID" --text "继续检查发布计划"`。选择失效时请重新列出。若返回 `open_unconfirmed`，绑定可能已成功，请先查看已有旁聊。
+
 ## 验证选择
 
 Claude Code 和 Antigravity 的模型列表来自运行服务主机上的 CLI。Claude Code 默认沿用本机权限设置，也可以在会话中切换权限模式。Antigravity 会显示每个模型支持的推理档位，并保留原始模型 ID。
