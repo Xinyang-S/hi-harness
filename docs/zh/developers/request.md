@@ -152,6 +152,21 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 
 在桌面端目标工作区打开「定时任务」，展开一条执行记录即可查看时间和指令摘要。展开「原始指令」可核对当次完整输入，包括调度器附加的上下文。向下滚动时会自动接上更早的记录。
 
+### 在终端读取进展
+
+设置 `HH_URL` 和 `HH_API_TOKEN` 以连接 Runtime，通过 `HH_AGENT_ID` 选择助手。省略 `--goal` 可读取所有可见目标的进展。每条命令只读取一页或一份报告。
+
+```sh
+hh progress list --goal GOAL_ID --days 7 --timezone Asia/Shanghai
+hh progress list --goal GOAL_ID --cursor NEXT_CURSOR
+hh progress since 0 --goal GOAL_ID --limit 20
+hh progress show UPDATE_ID --goal GOAL_ID
+```
+
+- **浏览历史。** `list` 返回摘要和本页各类报告的数量。默认按 UTC 读取最近两个有进展的日期。可用 `--days` 指定 1 至 14 天，用 `--limit` 指定每页 1 至 100 条，默认 30 条。读取更早的记录时使用返回的 `nextCursor`，游标保留原来的时区。
+- **追踪新增报告。** 只关注后续进展时，将首页的 `latestSeq` 传给 `since`。从零开始可获取全部报告。成功处理一批后再保存 `nextAfterSeq`。如果 `hasMoreNewer` 为真，用该序号继续读取。报告按写入顺序返回，包括补录的早期进展。每个 Runtime、账号、助手和目标筛选条件分别保存位置。切换范围或重置存储后重新开始。
+- **查看单份报告。** 将 `updateId` 传给 `show`。若指定目标，必须与报告一致。结果包含正文、已有指标、证据数量、附件数量和内联图片数量。报告文字可能含有私密信息，请妥善保管重定向的输出。这些命令不会下载附件或将通知标为已读。
+
 ### 按范围读取进展
 
 指定 `goalId` 时，首个历史页的 `totalCount` 是当前用户在该目标下可见的目标和事项进展总数，不受分页条数或天数限制。桌面工作区每页最多读取 20 条，默认覆盖两个有进展的日期。滚动续载、重试和切换标签时，计数保持不变。收到新进展后按唯一记录更新计数。

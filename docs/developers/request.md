@@ -152,6 +152,21 @@ To review a goal schedule, call `GET /v1/schedules/{scheduleId}/runs`. A page in
 
 In the desktop goal workspace, open **Schedules** and expand an execution to see its recorded timing and instruction summary. Choose **Original instructions** for the exact input, including any scheduler context. Earlier runs load automatically as you scroll.
 
+### Read progress in the terminal
+
+Set `HH_URL` and `HH_API_TOKEN` for the Runtime and use `HH_AGENT_ID` to select an assistant. Omit `--goal` for all visible goals. Each command reads one page or one report.
+
+```sh
+hh progress list --goal GOAL_ID --days 7 --timezone Asia/Shanghai
+hh progress list --goal GOAL_ID --cursor NEXT_CURSOR
+hh progress since 0 --goal GOAL_ID --limit 20
+hh progress show UPDATE_ID --goal GOAL_ID
+```
+
+- **Browse history.** `list` returns summaries and page counts by report kind. It starts with two reporting dates in UTC. Set `--days` from 1 to 14 and `--limit` from 1 to 100 (default 30). Use the returned `nextCursor` for older pages. The cursor keeps its time zone.
+- **Catch new writes.** Start `since` at the first page’s `latestSeq` for future reports or at zero for all reports. Save `nextAfterSeq` only after processing a successful batch. While `hasMoreNewer` is true, request the next batch with that sequence. Reports arrive in write order, including backdated entries. Keep separate positions per Runtime, account, assistant and goal filter. After a scope change or storage reset, start again.
+- **Open a report.** Give `show` an `updateId`. The optional goal must match. Output includes the report text, any metrics and counts of evidence, attachments and inline images. Report text can include private details. Protect redirected output. These commands never fetch attachments or mark notifications as read.
+
 ### Read progress by scope
 
 With `goalId`, the first history page returns `totalCount` for all goal and task reports visible to the caller under that goal, independent of page size and day limits. The desktop workspace loads at most 20 reports across two active days per page by default. Scrolling, retrying and switching tabs leave the count unchanged. Each new report increases it once.

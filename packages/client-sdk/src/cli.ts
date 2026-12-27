@@ -31,6 +31,9 @@ const usage = `Usage
                                                             Keep plugin-owned local data unless --purge is set
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
+  hh progress list [--goal ID] [--days N] [--limit N] [--timezone ZONE | --cursor TOKEN]
+  hh progress since <sequence> [--goal ID] [--limit N]
+  hh progress show <update-id> [--goal ID]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
@@ -509,7 +512,11 @@ async function main([group, command, ...args]: string[]) {
   let result;
   if (group === 'memory' && command === 'generate') result = await generate(args);
   else if (group === 'chat' && command === 'send') result = await send(args);
-  else throw new Error('Unknown command. Run hh --help for usage.');
+  else if (group === 'progress') {
+    const { progressCommand } = await import('./cli-progress.js');
+    console.log(JSON.stringify(await progressCommand(command, args, () => clients().chat)));
+    return;
+  } else throw new Error('Unknown command. Run hh --help for usage.');
 
   console.log(JSON.stringify(result));
   if (!['accepted', 'generated', 'succeeded'].includes(result.status)) process.exitCode = 1;
