@@ -4,8 +4,13 @@ import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../theme/theme';
 import { useLocale } from '../i18n/locale';
 import { MobileIcon } from './Icon';
+import { AppBottomSheet } from './AppBottomSheet';
+import { Button } from './Button';
 import {
+  type Footnotes,
+  notePreview,
   parseMarkdownDocument,
+  parseNoteBody,
   sameBlock,
   tableColumns,
   tokenizeInline,
@@ -191,19 +196,153 @@ interface MarkdownProps {
 }
 
 export function MarkdownView({ content, compact = false, ...props }: MarkdownProps) {
-  const { blocks, links } = useMemo(() => parseMarkdownDocument(content), [content]);
+  const { blocks, links, notes } = useMemo(() => parseMarkdownDocument(content), [content]);
+  const [active, setActive] = useState<string | null>(null);
+  const { t } = useLocale();
+  const listLabel = t('chat.footnotes') + (notes ? ' · ' + notes.size : '');
+  useEffect(() => {
+    if (active !== null && (!notes || (active && !notes.has(active)))) setActive(null);
+  }, [notes, active]);
   return (
     <View style={[styles.container, compact && styles.compactContainer]}>
-      {blocks.map((block, index) => (
-        <Block key={index} block={block} links={links} {...props} />
-      ))}
+      {blocks.map((block, index) => {
+        const references =
+          notes &&
+          ('text' in block
+            ? block.text.includes('[^')
+            : 'raw' in block && block.raw.includes('[^'));
+        return (
+          <Block
+            key={index}
+            block={block}
+            links={links}
+            notes={references ? notes : undefined}
+            onNote={setActive}
+            {...props}
+          />
+        );
+      })}
+      {notes ? (
+        <Button
+          label={listLabel}
+          size="pill-sm"
+          variant="outline"
+          onPress={() => setActive('')}
+          style={styles.noteButton}
+        />
+      ) : null}
+      {notes && active !== null ? (
+        <NoteReader
+          notes={notes}
+          active={active}
+          label={listLabel}
+          links={links}
+          onChange={setActive}
+          {...props}
+        />
+      ) : null}
     </View>
+  );
+}
+
+function NoteReader({
+  notes,
+  active,
+  label,
+  links,
+  onChange,
+  ...props
+}: Omit<MarkdownProps, 'content' | 'compact'> & {
+  notes: Footnotes;
+  active: string;
+  label: string;
+  links: BlockProps['links'];
+  onChange(value: string | null): void;
+}) {
+  const { t } = useLocale();
+  const {
+    theme: { colors, typography },
+  } = useTheme();
+  const note = notes.get(active);
+  const [page, setPage] = useState(0);
+  const perPage = 12;
+  const current = Math.min(page, Math.floor((notes.size - 1) / perPage));
+  const entries = useMemo(
+    () =>
+      note ? [] : Array.from(notes.values()).slice(current * perPage, (current + 1) * perPage),
+    [note, notes, current],
+  );
+  const body = useMemo(() => (note ? parseNoteBody(note.body, links) : null), [note, links]);
+  function index() {
+    if (note) setPage(Math.floor((note.number - 1) / perPage));
+    onChange('');
+  }
+  return (
+    <AppBottomSheet
+      visible
+      title={note ? t('chat.footnote', { number: String(note.number) }) : label}
+      onBack={note ? index : undefined}
+      onClose={() => onChange(null)}
+    >
+      <View style={styles.container}>
+        {note && body ? (
+          <>
+            <Text selectable style={[typography.subtext, { color: colors.inkMuted }]}>
+              {'[^' + note.label + ']'}
+            </Text>
+            {body.blocks.map((block, i) => (
+              <Block key={i} block={block} links={body.links} {...props} />
+            ))}
+          </>
+        ) : (
+          <>
+            {entries.map((item) => (
+              <Pressable
+                key={item.label}
+                accessibilityRole="button"
+                onPress={() => onChange(item.label.toLowerCase())}
+                style={({ pressed }) => [
+                  styles.noteItem,
+                  { borderBottomColor: colors.border, opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Text style={[typography.bodyStrong, { color: colors.calloutBar }]}>
+                  {'[' + item.number + ']'}
+                </Text>
+                <Text numberOfLines={2} style={[typography.body, { color: colors.ink, flex: 1 }]}>
+                  {notePreview(item.body, links) || item.label}
+                </Text>
+                <MobileIcon name="chevron-right" color={colors.inkMuted} size={16} />
+              </Pressable>
+            ))}
+            {notes.size > perPage ? (
+              <View style={styles.notePages}>
+                <Button
+                  variant="outline"
+                  label={t('chat.notesPrevious')}
+                  disabled={!current}
+                  onPress={() => setPage(current - 1)}
+                />
+                <Button
+                  variant="outline"
+                  label={t('chat.notesNext')}
+                  disabled={(current + 1) * perPage >= notes.size}
+                  onPress={() => setPage(current + 1)}
+                />
+              </View>
+            ) : null}
+          </>
+        )}
+      </View>
+    </AppBottomSheet>
   );
 }
 
 type BlockProps = Omit<MarkdownProps, 'content' | 'compact'> & {
   block: MarkdownBlock;
   links: ReturnType<typeof parseMarkdownDocument>['links'];
+  notes?: Footnotes | undefined;
+  onNote?: ((label: string) => void) | undefined;
 };
 const Block = memo(
   function Block({ block, ...props }: BlockProps) {
@@ -282,6 +421,23 @@ const Block = memo(
               </Text>
             );
           }
+          if (tok.kind === 'footnote') {
+            return (
+              <Text
+                key={index}
+                accessibilityRole="button"
+                accessibilityLabel={t('chat.footnote', { number: String(tok.note.number) })}
+                style={{
+                  color: theme.colors.calloutBar,
+                  fontSize: Math.max(12, fontSize - 2),
+                  fontWeight: '600',
+                }}
+                onPress={() => props.onNote?.(tok.note.label.toLowerCase())}
+              >
+                {'[' + tok.note.number + ']'}
+              </Text>
+            );
+          }
           if (tok.kind === 'link') {
             return (
               <Text
@@ -315,7 +471,7 @@ const Block = memo(
               block.level <= 2 && { fontFamily: editorialSerifFamily, fontWeight: '700' },
           ]}
         >
-          {renderTokens(tokenizeInline(text, props.links))}
+          {renderTokens(tokenizeInline(text, props.links, props.notes))}
         </Text>
       );
     };
@@ -373,6 +529,8 @@ const Block = memo(
   },
   (prev, next) =>
     prev.links === next.links &&
+    prev.notes === next.notes &&
+    prev.onNote === next.onNote &&
     prev.renderImages === next.renderImages &&
     prev.onFile === next.onFile &&
     prev.onLongPress === next.onLongPress &&
@@ -380,6 +538,16 @@ const Block = memo(
 );
 
 const styles = StyleSheet.create({
+  noteButton: { alignSelf: 'flex-start' },
+  noteItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 48,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 8,
+  },
+  notePages: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
   container: {
     gap: 10,
   },

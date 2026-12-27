@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Read footnotes on your phone
+
+Tap a numbered reference in a Markdown reply to open the note without leaving the conversation. Back shows the footnote list. You can also open **Footnotes** below the reply. Repeated references share a number, assigned in reading order.
+
+Write a reference such as `[^source]` and its definition on a separate line, for example `[^source]: Release notes`. Indent continuation lines and additional paragraphs by four spaces. References remain plain text until their definition arrives.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.
