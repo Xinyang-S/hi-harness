@@ -1100,6 +1100,10 @@ export function ChatView({
   const [localDrafts] = useState(() => new ConversationDrafts());
   const drafts = (draftKey && composerDrafts) || localDrafts;
   const key = draftKey ?? '';
+  useLayoutEffect(() => {
+    if (draftKey && (desktopMain || goal?.goalId))
+      drafts.rememberChat(goal?.goalId ?? null, draftKey);
+  }, [drafts, draftKey, desktopMain, goal?.goalId]);
   const readDraft = () => drafts.get(key);
   const composer = useSyncExternalStore(drafts.subscribe, readDraft);
   const { text: draft, attachments, references } = composer;

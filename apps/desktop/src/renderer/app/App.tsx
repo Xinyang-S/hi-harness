@@ -2579,6 +2579,8 @@ function PersonalAgentApp({
         />
       )}
       <ConversationSearchPalette
+        key={connectionScope}
+        drafts={composerDrafts}
         open={searchPaletteOpen}
         onClose={() => setSearchPaletteOpen(false)}
         client={client}

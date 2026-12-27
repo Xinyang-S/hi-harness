@@ -39,6 +39,33 @@ export class ConversationDrafts {
   private entries = new Map<string, ComposerDraft>();
   private listeners = new Set<() => void>();
 
+  // Main and Goal use real conversation IDs that are absent from navigation summaries.
+  private chats = new Map<string | null, string>();
+  private revision = 0;
+  version = () => this.revision;
+
+  rememberChat(goalId: string | null, conversationId: string) {
+    if (this.chats.get(goalId) === conversationId) return;
+    this.chats.set(goalId, conversationId);
+    this.changed();
+  }
+
+  chatId(goalId: string | null) {
+    return this.chats.get(goalId);
+  }
+
+  previews() {
+    return Array.from(this.entries)
+      .filter(([, draft]) => hasVisibleDraft(draft))
+      .map(([id, draft]) => ({
+        id,
+        text: draft.text,
+        files: draft.attachments.length,
+        references: draft.references.length,
+      }))
+      .reverse();
+  }
+
   get(id: string) {
     return this.entries.get(id) ?? emptyComposerDraft;
   }
@@ -62,11 +89,18 @@ export class ConversationDrafts {
     if (draft.text || draft.attachments.length || draft.references.length) {
       // A cleared message must not lend its hidden material to the next one.
       const clearContext = !draft.text.trim() && (draft.contextText || draft.shortcut);
+      // Retain last-edit order without recording timestamps or writing to storage.
+      this.entries.delete(id);
       this.entries.set(
         id,
         clearContext ? { ...draft, contextText: undefined, shortcut: undefined } : draft,
       );
     } else if (!this.entries.delete(id)) return;
+    this.changed();
+  }
+
+  private changed() {
+    this.revision++;
     for (const notify of this.listeners) notify();
   }
 

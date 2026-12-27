@@ -1,5 +1,14 @@
+import { findDrafts } from './draft-search.js';
+import type { ConversationDrafts } from './composer-draft.js';
 import { useBackdropDismiss } from '../../ui/use-backdrop-dismiss.js';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { createChatClient } from '@hi-harness/client-sdk';
 import type {
@@ -22,6 +31,7 @@ import {
 } from './conversation-search.js';
 import './conversation-search-palette.css';
 
+const inactive = () => () => {};
 type Client = ReturnType<typeof createChatClient>;
 
 function formatRelTime(iso: string | undefined): string {
@@ -45,6 +55,7 @@ export function ConversationSearchPalette({
   onClose,
   client,
   agentName,
+  drafts,
   mainPreview,
   goals,
   onOpenMain,
@@ -56,6 +67,7 @@ export function ConversationSearchPalette({
   onClose(): void;
   client: Client;
   agentName: string;
+  drafts: ConversationDrafts;
   mainPreview?: string | undefined;
   goals: readonly GoalSummary[];
   onOpenMain(): void;
@@ -78,6 +90,16 @@ export function ConversationSearchPalette({
     query: '',
     items: [],
   });
+  const draftMode = scope === 'drafts';
+  // A local search must never become input to a remote recall after a tab change.
+  const [draftQuery, setDraftQuery] = useState('');
+  const visibleQuery = draftMode ? draftQuery : query;
+  const setVisibleQuery = draftMode ? setDraftQuery : setQuery;
+  const draftVersion = useSyncExternalStore(
+    open && draftMode ? drafts.subscribe : inactive,
+    drafts.version,
+  );
+  const [sideStatus, setSideStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [searching, setSearching] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -86,21 +108,36 @@ export function ConversationSearchPalette({
 
   useEffect(() => {
     if (!open) return;
+    let loaded = false;
+    setDraftQuery('');
+    setSideStatus('loading');
     setQuery('');
     setScope('all');
     setRecentState({ query: '', items: [] });
     setMemoryState({ query: '', items: [] });
     setActiveIndex(0);
+    let active = true;
+    setSidechats([]);
+    setSources([]);
+    setFolderNames(new Map());
     const timer = globalThis.setTimeout(() => inputRef.current?.focus(), 20);
     void client
       .sidechats()
       .then((ws) => {
+        if (!active) return;
         setSidechats(ws.sessions);
         setSources(ws.sources);
         setFolderNames(new Map(ws.folders.map((f) => [f.id, f.name])));
+        loaded = true;
+      })
+      .finally(() => {
+        if (active) setSideStatus(loaded ? 'ready' : 'failed');
       })
       .catch(() => {});
-    return () => globalThis.clearTimeout(timer);
+    return () => {
+      active = false;
+      globalThis.clearTimeout(timer);
+    };
   }, [open, client]);
 
   useEffect(() => {
@@ -152,8 +189,9 @@ export function ConversationSearchPalette({
     [agentName, mainPreview, goals, sidechats, folderNames],
   );
 
-  const trimmedQuery = query.trim();
+  const trimmedQuery = visibleQuery.trim();
   const hits = useMemo(() => {
+    if (draftMode) return open ? findDrafts(draftQuery, drafts, searchCtx) : [];
     const local = buildLocalConversationHits(query, searchCtx);
     // Only merge remote BM25 / vector hits when they belong to the current query,
     // preventing stale results from query A from leaking into query B while debouncing.
@@ -164,10 +202,22 @@ export function ConversationSearchPalette({
       : local;
     const scoped = scope === 'all' ? merged : merged.filter((item) => item.scope === scope);
     return scoped.slice(0, 20);
-  }, [query, trimmedQuery, searchCtx, recentState, memoryState, scope]);
+  }, [
+    query,
+    trimmedQuery,
+    searchCtx,
+    recentState,
+    memoryState,
+    scope,
+    open,
+    draftMode,
+    draftQuery,
+    drafts,
+    draftVersion,
+  ]);
 
   const quickActions = useMemo(() => {
-    if (trimmedQuery.length > 0) return [];
+    if (draftMode || trimmedQuery.length > 0) return [];
     return [
       {
         id: 'new-sidechat',
@@ -190,15 +240,27 @@ export function ConversationSearchPalette({
         },
       },
     ];
-  }, [trimmedQuery, agentName, onClose, onNewSidechat, onOpenMain, sources]);
+  }, [draftMode, trimmedQuery, agentName, onClose, onNewSidechat, onOpenMain, sources]);
 
   const totalCount = quickActions.length + hits.length;
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query, scope]);
+  }, [visibleQuery, scope]);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open && draftMode)
+      listRef.current
+        ?.querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, draftMode, open]);
 
   function openHit(hit: ConversationSearchResult) {
+    if (
+      draftMode &&
+      !findDrafts(draftQuery, drafts, searchCtx).some((result) => result.key === hit.key)
+    )
+      return;
     onClose();
     if (hit.targetKind === 'main') {
       onOpenMain();
@@ -221,7 +283,7 @@ export function ConversationSearchPalette({
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       if (totalCount > 0) setActiveIndex((i) => (i - 1 + totalCount) % totalCount);
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && event.target === inputRef.current) {
       event.preventDefault();
       if (activeIndex < quickActions.length) {
         quickActions[activeIndex]?.run();
@@ -239,6 +301,7 @@ export function ConversationSearchPalette({
     { id: 'sidechat', label: t('desktop.search.scopeSidechat') },
     { id: 'goal', label: t('desktop.search.scopeGoal') },
     { id: 'main', label: t('desktop.search.scopeMain') },
+    { id: 'drafts', label: t('desktop.search.scopeDrafts') },
   ];
 
   return createPortal(
@@ -256,18 +319,24 @@ export function ConversationSearchPalette({
             ref={inputRef}
             type="search"
             className="conv-search-input"
-            value={query}
-            placeholder={t('desktop.search.placeholder', { agentName })}
-            onChange={(event) => setQuery(event.target.value)}
+            value={visibleQuery}
+            placeholder={
+              draftMode
+                ? t('desktop.search.draftPlaceholder')
+                : t('desktop.search.placeholder', { agentName })
+            }
+            autoComplete="off"
+            spellCheck={draftMode ? false : undefined}
+            onChange={(event) => setVisibleQuery(event.target.value)}
           />
-          {searching ? (
+          {!draftMode && searching ? (
             <LoadingSpinner />
-          ) : query ? (
+          ) : visibleQuery ? (
             <button
               type="button"
               className="icon-button conv-search-clear"
               aria-label={t('desktop.search.clear')}
-              onClick={() => setQuery('')}
+              onClick={() => setVisibleQuery('')}
             >
               <Icon name="close" />
             </button>
@@ -276,7 +345,21 @@ export function ConversationSearchPalette({
           )}
         </div>
 
-        <div className="conv-search-body" role="listbox">
+        {draftMode && (
+          <div className="conv-draft-hint" role="status">
+            {t('desktop.search.draftNote')}
+            {sideStatus !== 'ready' && (
+              <span>
+                {t(
+                  sideStatus === 'loading'
+                    ? 'desktop.search.draftSideLoading'
+                    : 'desktop.search.draftSideFailure',
+                )}
+              </span>
+            )}
+          </div>
+        )}
+        <div ref={listRef} className="conv-search-body" role="listbox">
           {quickActions.length > 0 && (
             <div className="conv-search-group">
               <div className="conv-search-group-label">{t('desktop.search.quickActions')}</div>
@@ -304,13 +387,25 @@ export function ConversationSearchPalette({
 
           <div className="conv-search-group">
             <div className="conv-search-group-label">
-              {trimmedQuery
-                ? t('desktop.search.matchingChats', { count: hits.length })
-                : t('desktop.search.recentChats')}
+              {draftMode
+                ? t('desktop.search.draftTitle', { count: hits.length })
+                : trimmedQuery
+                  ? t('desktop.search.matchingChats', { count: hits.length })
+                  : t('desktop.search.recentChats')}
             </div>
             {hits.length === 0 ? (
               <div className="conv-search-empty">
-                {searching ? t('desktop.search.searching') : t('desktop.search.empty')}
+                {draftMode ? (
+                  sideStatus === 'loading' ? (
+                    <LoadingSpinner />
+                  ) : (
+                    t(trimmedQuery ? 'desktop.search.draftMissing' : 'desktop.search.draftEmpty')
+                  )
+                ) : searching ? (
+                  t('desktop.search.searching')
+                ) : (
+                  t('desktop.search.empty')
+                )}
               </div>
             ) : (
               hits.map((hit, idx) => {
@@ -383,7 +478,10 @@ export function ConversationSearchPalette({
                 role="tab"
                 aria-selected={scope === item.id}
                 className={`conv-search-scope-pill${scope === item.id ? ' is-selected' : ''}`}
-                onClick={() => setScope(item.id)}
+                onClick={() => {
+                  setScope(item.id);
+                  inputRef.current?.focus();
+                }}
               >
                 {item.label}
               </button>

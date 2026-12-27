@@ -36,6 +36,10 @@ If you confirmed work before a restart, the assistant can pick up the saved deci
 
 Select a goal and use **Tasks** to review the work or **Conversation** to read the discussion. Both tabs share the same message box. Sending from **Tasks** opens the conversation for that goal. If you switch goals before sending, return to the original goal to continue its draft.
 
+To find a draft, press **Ctrl+K** on Windows or **⌘K** on Mac and select **Drafts** before typing. Search by chat title or unsent text in this window. Main Chat, available goal conversations and local side chats appear in order of last edit. Attachment and reference counts also identify drafts without text. Select a result to resume editing in the original conversation.
+
+Draft search runs locally. It does not search attachment paths or reference contents, send a message or save a copy for later sessions.
+
 On a wide screen, select **Goals** again to hide or show the list. Collapse **Progress** to move it into the tab bar. Narrow windows use this tab automatically. Updates are grouped by day. Risk and insight labels appear below the time. Select a task name to open the task, or an update title to read the full report.
 
 Choose **… → Run history** at the top of a goal. **All** includes runs started by the system. Choose **From me** to see only your requests. Expand a run to read the latest reply available in this chat. Choose **Run details** to inspect the execution. Select **Back** or press Esc to return to the tab you were reading.

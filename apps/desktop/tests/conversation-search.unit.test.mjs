@@ -404,6 +404,9 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
       return (slots[i] ??= { current: initial });
     },
     useMemo: (fn) => fn(),
+    useSyncExternalStore(_subscribe, snapshot) {
+      return snapshot();
+    },
     useEffect(fn, deps) {
       const i = effectCursor++;
       const prev = effectDeps[i];
@@ -415,6 +418,10 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
     },
   };
 
+  const { ConversationDrafts } = loadRendererModule('pages/chat/composer-draft.ts');
+  const drafts = new ConversationDrafts();
+  drafts.set('alpha-chat', { text: 'Local only', attachments: [], references: [] });
+  const recallQueries = [];
   let resolveBetaRecall;
   const searchModule = loadSearchModule();
   const jsx = (type, props) => ({ type, props: props ?? {} });
@@ -424,6 +431,8 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
     if (id === 'react-dom') return { createPortal: (node) => node };
     if (id.endsWith('locale.js')) return { t: (k) => k, useDesktopLanguage: () => 'en-US' };
+    if (id.endsWith('draft-search.js'))
+      return loadRendererModule('pages/chat/draft-search.ts', () => ({ t: (k) => k }));
     if (id.endsWith('conversation-search.js')) return searchModule;
     if (id.endsWith('use-backdrop-dismiss.js'))
       return loadRendererModule('ui/use-backdrop-dismiss.ts', (name) => {
@@ -436,6 +445,7 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
       return {
         memoryClient: {
           async recallRecentMessages({ query }) {
+            recallQueries.push(query);
             if (query === 'alpha') {
               return {
                 items: [
@@ -456,6 +466,7 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
             });
           },
           async recall({ query }) {
+            recallQueries.push(query);
             if (query === 'alpha') {
               return {
                 items: [
@@ -527,10 +538,12 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
       effectCursor = 0;
       pendingEffects = [];
       let input;
+      const tabs = [];
       let onKeyDown;
       const walk = (node) => {
         if (!node || typeof node !== 'object') return;
         if (Array.isArray(node)) return node.forEach(walk);
+        if (node.props?.role === 'tab') tabs.push(node.props);
         if (node.type === 'input') input = node.props;
         if (typeof node.props?.onKeyDown === 'function') onKeyDown = node.props.onKeyDown;
         walk(node.props?.children);
@@ -539,6 +552,7 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
         exp.ConversationSearchPalette({
           open: true,
           onClose() {},
+          drafts,
           client: sidechatClient,
           agentName: 'Hi',
           goals: [],
@@ -549,7 +563,8 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
         }),
       );
       for (const fn of pendingEffects) fn();
-      return { input, onKeyDown };
+      input.ref.current = { focus() {} };
+      return { input, onKeyDown, tabs };
     };
 
     // Mount & load sidechat workspace
@@ -565,9 +580,30 @@ test('ConversationSearchPalette pressing Enter after changing query A to B ignor
     // Replace query with B ('beta') and press Enter BEFORE B's delayed response arrives
     render().input.onChange({ target: { value: 'beta' } });
     const afterB = render();
-    afterB.onKeyDown({ key: 'Enter', nativeEvent: { isComposing: false }, preventDefault() {} });
+    afterB.onKeyDown({
+      target: afterB.input.ref.current,
+      key: 'Enter',
+      nativeEvent: { isComposing: false },
+      preventDefault() {},
+    });
 
     assert.deepEqual(opened, ['beta-chat']);
+    afterB.tabs.find((tab) => tab.children === 'desktop.search.scopeDrafts').onClick();
+    render().input.onChange({ target: { value: 'local only' } });
+    const local = render();
+    assert.equal(local.input.value, 'local only');
+    local.onKeyDown({
+      target: local.input.ref.current,
+      key: 'Enter',
+      nativeEvent: { isComposing: false },
+      preventDefault() {},
+    });
+    assert.deepEqual(opened, ['beta-chat', 'alpha-chat']);
+    local.tabs.find((tab) => tab.children === 'desktop.search.scopeAll').onClick();
+    assert.equal(render().input.value, 'beta');
+    for (const timer of timers) timer();
+    assert.ok(recallQueries.includes('alpha'));
+    assert.ok(!recallQueries.includes('local only'));
     resolveBetaRecall?.();
   } finally {
     globalThis.setTimeout = prevSetTimeout;

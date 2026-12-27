@@ -6,7 +6,7 @@ import type {
   SidechatSummary,
 } from '@hi-harness/contracts';
 
-export type SearchScope = 'all' | 'sidechat' | 'goal' | 'main';
+export type SearchScope = 'all' | 'sidechat' | 'goal' | 'main' | 'drafts';
 export type SearchMatchKind = 'title' | 'keyword' | 'vector';
 
 export interface ConversationSearchResult {
@@ -16,7 +16,7 @@ export interface ConversationSearchResult {
   goalId?: string | undefined;
   title: string;
   snippet?: string | undefined;
-  scope: Exclude<SearchScope, 'all'>;
+  scope: Exclude<SearchScope, 'all' | 'drafts'>;
   runtimeKind?: RuntimeKind | undefined;
   tag?: string | undefined;
   updatedAt?: string | undefined;
