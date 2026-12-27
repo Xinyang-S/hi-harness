@@ -91,6 +91,7 @@ function isSkillRoute(method, target) {
   if (subpath.endsWith('-sync')) {
     return /^[a-z0-9][a-z0-9-]{0,63}$/.test(subpath.slice(0, -'-sync'.length));
   }
+  if (subpath === 'presets') return true;
   const segments = subpath.split('/');
   return (
     segments.length === 2 &&

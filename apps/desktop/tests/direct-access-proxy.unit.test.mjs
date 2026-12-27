@@ -81,6 +81,7 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
   }
 
   for (const path of [
+    '/v1/chat/skills/presets',
     '/v1/chat/references/projects',
     '/v1/plugins/other/http/pair-invite',
     '/v1/plugins/hub-connector/http/pair-invite',
@@ -103,6 +104,18 @@ test('desktopAccounts forwards direct-access and device routes with X-HH-Host-Cr
     body: JSON.stringify({}),
   });
   assert.equal(badRes.status, 403);
+
+  for (const [method, path] of [
+    ['POST', '/v1/chat/skills/presets?name=x'],
+    ['POST', '/v1/chat/skills/presets/apply'],
+  ]) {
+    const blocked = await fetch(owned.base + '/hh-api' + path, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-hh-identity': owned.identity },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    });
+    assert.equal(blocked.status, 403, path);
+  }
 
   // 2. Installed non-owned host MUST NOT attach X-HH-Host-Credential.
   const unowned = await mountProxy({ ownsManagementTarget: false }, true);
