@@ -7,6 +7,7 @@ type WindowsAction =
   | 'openAccountAuthorization'
   | 'openFeishuAuthorization'
   | 'setDesktopLanguage'
+  | 'setWindowTheme'
   | 'configureNotificationSources'
   | 'windowsNotificationStatus'
   | 'restoreMainDraft'

@@ -126,6 +126,10 @@ Open a goal with unread messages. Check that the goal row and the **Conversation
 
 In a side chat, delay the send request and switch to another chat. The pending message should appear only in the original chat when you return. After confirmation, check that the message appears once and the sending indicator clears. Repeat with a failed request and check that the original chat shows the error.
 
+### Windows title bar
+
+On Windows 11, switch themes in **Settings → Appearance**. Check that the main title bar matches the sidebar in both light and dark modes. For a translucent sidebar, the title bar uses the color blended over the canvas. Turn on a Windows contrast theme and verify that system colors take over. Turn it off and check that the selected colors return. Windows 10 keeps the system title bar.
+
 ### Desktop pet
 
 On a fresh public install, **Settings → Pets** should list only hi. Import another pet and select it. In the session list, hover over the Main Chat portrait and click it. The portrait stays still while the floating pet and the chat header can animate.

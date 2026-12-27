@@ -27,6 +27,35 @@ test('the native development service keeps its scope when its port changes', () 
 const gate = resolve('apps/desktop/dev/windows-worker-gate.mjs');
 
 test(
+  'Windows client bridge applies the navigation color to the native title bar',
+  {
+    skip: process.platform !== 'win32',
+  },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'hh-windows-caption-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    await copyFile('tests/desktop/windows-caption.cs', join(dir, 'Program.cs'));
+    await copyFile(
+      'apps/desktop/native-windows/HH.Desktop.Windows/WindowCaption.cs',
+      join(dir, 'WindowCaption.cs'),
+    );
+    const project = join(dir, 'Check.csproj');
+    await writeFile(
+      project,
+      `<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+      <TargetFramework>net10.0-windows</TargetFramework>
+      <UseWPF>true</UseWPF>
+      <OutputType>Exe</OutputType>
+      <Nullable>enable</Nullable>
+    </PropertyGroup>
+  </Project>`,
+    );
+    execFileSync('dotnet', ['run', '--project', project], { stdio: 'inherit' });
+  },
+);
+
+test(
   'Windows notification sources include installed apps before their first toast',
   {
     skip: process.platform !== 'win32',

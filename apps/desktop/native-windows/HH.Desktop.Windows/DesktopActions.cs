@@ -178,6 +178,9 @@ internal sealed class DesktopActions(DesktopWindow owner, Uri entry, InstalledRu
                     error = "ego_install_failed";
                 }
                 break;
+            case "setWindowTheme":
+                if (!owner.Caption.Update(value)) error = "invalid_request";
+                break;
             case "closeWindow":
                 DesktopWindow.RequestClose(owner);
                 break;

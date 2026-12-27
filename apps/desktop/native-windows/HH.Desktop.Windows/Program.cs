@@ -226,6 +226,7 @@ internal sealed class DesktopWindow : Window
     private readonly Uri entry;
     private readonly InstalledRuntime? runtime;
     private InstalledTransport? transport;
+    internal WindowCaption Caption { get; }
     private WebView2? web;
     private readonly string profileFolder;
     private DesktopActions? actions;
@@ -306,6 +307,7 @@ internal sealed class DesktopWindow : Window
                 Codex = new WindowsCodex(petData, Path.Combine(petData, "resources"), node, hostEntry, RequireDevIdentity);
         }
         profileFolder = Path.Combine(PrivateStorage.Root(runtime != null), "WebView2", profile);
+        Caption = new WindowCaption(this);
         Title = "hi harness";
         ShowActivated = false;
         ShowInTaskbar = false;
@@ -804,6 +806,7 @@ internal sealed class DesktopWindow : Window
     {
         CloseStartupPet();
         closed = true;
+        Caption.Dispose();
         tray.Dispose();
         trayIcon.Dispose();
         menu.Dispose();

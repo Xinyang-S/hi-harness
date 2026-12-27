@@ -1,3 +1,4 @@
+import { windowsHost, windowsRequest } from '../host/desktop-bridge.js';
 import type { HhTheme } from '@hi-harness/design-tokens';
 
 // 将可编辑的兼容键同步到官方基础变量；场景专用的 bubble/user/request 等仍独立。
@@ -110,9 +111,12 @@ function syncWindowTheme(target: Document, dark: boolean) {
     target.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
     const bridge = owner.webkit?.messageHandlers?.hh;
     const key = `${dark}:${background}`;
-    if (!bridge || key === lastWindowTheme) return;
+    if ((!bridge && !windowsHost()) || key === lastWindowTheme) return;
     lastWindowTheme = key;
-    void bridge.postMessage({ method: 'setWindowTheme', background, dark }).catch(() => {
+    const sent = bridge
+      ? bridge.postMessage({ method: 'setWindowTheme', background, dark })
+      : windowsRequest('setWindowTheme', background);
+    void sent.catch(() => {
       // 旧原生壳在重启更新前可能尚不支持纯样式同步。
       if (lastWindowTheme === key) lastWindowTheme = '';
     });
