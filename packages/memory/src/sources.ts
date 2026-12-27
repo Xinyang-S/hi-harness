@@ -1,5 +1,5 @@
 import type { ConversationSnapshot, EventRecord } from '@hi-harness/contracts';
-import { SourceConversationSchema } from '@hi-harness/contracts';
+import { EVENT_MEMORY_CONTEXT_SEPARATOR, SourceConversationSchema } from '@hi-harness/contracts';
 import type { MemoryInput, MemorySource } from './generation-api.js';
 
 /** Keep source-owned chat locators and full supplied background, without copying arbitrary client metadata. */
@@ -35,7 +35,7 @@ export function memorySourceFromEvent(
     sourceTime: event.timestamp,
     receivedAt: received.receive_timestamp,
     timezone,
-    text: background === undefined ? body : `${body}\n\n前文（背景）：\n${background}`,
+    text: background === undefined ? body : `${body}${EVENT_MEMORY_CONTEXT_SEPARATOR}${background}`,
     ...(chat
       ? {
           sourceConversation: {

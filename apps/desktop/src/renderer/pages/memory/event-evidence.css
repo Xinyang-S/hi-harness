@@ -1,0 +1,31 @@
+.memory-event-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(2 * var(--spacing));
+  margin: calc(2 * var(--spacing)) 0;
+}
+.memory-event-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(2 * var(--spacing));
+}
+.memory-event-check strong,
+.memory-event-check .memory-source-text {
+  color: var(--foreground);
+}
+.memory-event-check .memory-source-text {
+  max-height: 16rem;
+  overflow: auto;
+}
+.memory-event-check mark {
+  background: color-mix(in srgb, var(--accent) 23%, transparent);
+  color: inherit;
+  border-radius: var(--hh-radius-sm);
+}
+.memory-event-check summary {
+  cursor: var(--cursor-interactive);
+}
+.memory-event-check .ui-select-field {
+  min-width: 0;
+}

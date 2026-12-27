@@ -178,6 +178,14 @@ Open the user profile in the desktop archive with a test account that has a lear
 
 The editor saves against the original file text. The Runtime preserves the communication language. New memories can be appended without restoring the previous entries. The profile response still includes `profileEntries` for a matching generated section. Use the memory library to inspect sources, correct a record or delete it.
 
+### Check a memory against an event
+
+Open a generated memory from the desktop memory library or a recalled memory in chat. Expand **Source references**. For a quoted event, select **Check quotes against event** to read that event for the current assistant. Opening the memory alone does not read any events.
+
+Choose a quote and move between exact matches in **Event body** and **Earlier context**. Up to 50 occurrences are shown per quote. Earlier context can describe an older plan. A match confirms wording only. Check later messages before acting.
+
+If the event is unavailable or no longer agrees with the saved source, the check shows no highlight. Use **Show saved text and quotes** to review what the memory retained or **Check again** to retry the read. This leaves the memory and event unchanged.
+
 ## Desktop analytics
 
 Public production builds initialize Mixpanel on launch and send events to the EU endpoint. The desktop uses a random device ID stored locally. A second account on the same device shares that ID. The app never associates it with a signed-in account. It disables automatic page views, autocapture, session replay and IP-based geolocation.

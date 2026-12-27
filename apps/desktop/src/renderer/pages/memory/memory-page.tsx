@@ -25,6 +25,7 @@ import {
 } from './memory-type-options.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
+import { MemorySourceEvidence } from './memory-source-evidence.js';
 
 const certaintyLabels = {
   get reported() {
@@ -790,13 +791,15 @@ export function MemoryDetail({
                             ) : null}
                           </>
                         )}
-                        <span className="pill">{source.origin ?? source.role}</span>{' '}
-                        <span className="memory-source-text">{source.text}</span>
-                        {entry.evidence
-                          ?.filter((ref) => ref.sourceId === source.sourceId)
-                          .map((ref, index) => (
-                            <blockquote key={index}>{ref.quote}</blockquote>
-                          ))}
+                        <MemorySourceEvidence
+                          key={JSON.stringify([entry.memoryId, entry.revision, source.sourceId])}
+                          source={source}
+                          quotes={
+                            entry.evidence
+                              ?.filter((ref) => ref.sourceId === source.sourceId)
+                              .map((ref) => ref.quote) ?? []
+                          }
+                        />
                       </li>
                     ))}
                   </ul>

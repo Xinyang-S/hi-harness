@@ -51,6 +51,9 @@ export const EventSchema = z.strictObject({
   decision_preview: z.strictObject({ body: z.json(), context: z.json().optional() }).optional(),
 });
 
+/** Persisted boundary in an event-backed memory source, independent of display language. */
+export const EVENT_MEMORY_CONTEXT_SEPARATOR = '\n\n前文（背景）：\n';
+
 export const ReceivedEventSchema = z.strictObject({
   event: EventSchema,
   receive_timestamp: z.iso.datetime({ offset: true }),
