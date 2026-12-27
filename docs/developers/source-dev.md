@@ -214,6 +214,10 @@ With the Runtime Service running, set `HH_URL` to its HTTP(S) URL and `HH_API_TO
 ./hh chat send --profile codex --text "Which checklist does Project Cedarviolet use?"
 ```
 
+To review a saved memory without generating a new one, start with `./hh memory list --text Cedarviolet --limit 10`. This returns a page of previews. Keep the same filters and pass `--cursor` with the returned `nextCursor` to continue. Filter by type with `--type observation`, `experience`, `reflection` or `user`.
+
+Run `./hh memory get <id>` with a card’s `memoryId` to see the full record, its revision and any available sources and edits. This output may include private conversation text. After checking the record, supply that revision when making a correction. For example, if the revision is 4, run `./hh memory edit <id> --revision 4 --title "Release checklist"`. Use `--content-stdin` with piped UTF-8 text for a replacement body. You can also set `--certainty` and `--scope`. Omitted fields are unchanged. On a conflict, read the current record and review the changes before editing again.
+
 Generation opens a sidechat and waits for background extraction to produce a record citing the submitted message. The service can decide that a source does not warrant a memory. Configure a working generation model and enable the Memory Store. With the Memory Store enabled, main chats, sidechats, and Goal chats automatically retrieve the same relevant account-scoped local memories during conversation; memory is not isolated by Goal.
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.

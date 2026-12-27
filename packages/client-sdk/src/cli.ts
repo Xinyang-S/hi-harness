@@ -12,7 +12,7 @@ import {
   type PluginView,
   type RecallMode,
 } from '@hi-harness/contracts';
-import { createChatClient } from './chat.js';
+import { createChatClient, type MemoryEntryPatch } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
 import { createMemoryClient } from './memory.js';
@@ -30,6 +30,10 @@ const usage = `Usage
   ${uninstallUsage}           Uninstall by plugin ID or package name
                                                             Keep plugin-owned local data unless --purge is set
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
+  hh memory list [--text TEXT] [--type observation|experience|reflection|user] [--limit 1..200] [--cursor CURSOR]
+  hh memory get <id>                                       Read the revision and available sources
+  hh memory edit <id> --revision N [--title TITLE] [--content-stdin]
+                 [--certainty reported|confirmed|inferred] [--scope user|workspace|session]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
@@ -142,6 +146,105 @@ async function recall(args: string[]) {
   const mode = recallMode(values.mode ?? 'hybrid');
   const topK = values['top-k'] === undefined ? undefined : count(values['top-k'], '--top-k', 1, 50);
   return clients().memory.recall({ query, mode, ...(topK === undefined ? {} : { topK }) });
+}
+
+function choice<const T extends string>(value: string, flag: string, options: readonly T[]): T {
+  const match = options.find((option) => option === value);
+  if (!match) throw new Error(flag + ' must be one of ' + options.join(', '));
+  return match;
+}
+
+async function memoryContent() {
+  if (process.stdin.isTTY) throw new Error('Pipe the replacement text to --content-stdin');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    size += chunk.length;
+    if (size > 48_000) throw new Error('Memory content is too long');
+    chunks.push(chunk);
+  }
+  const content = new TextDecoder('utf-8', { fatal: true })
+    .decode(Buffer.concat(chunks))
+    .replace(/\r?\n$/, '');
+  if (content.length > 12_000) throw new Error('Memory content is too long');
+  return required(content, 'Memory content');
+}
+
+async function reviewMemory(command: 'list' | 'get' | 'edit', args: string[]) {
+  if (command === 'list') {
+    const { values } = parseArgs({
+      args,
+      options: {
+        text: stringOption,
+        type: stringOption,
+        limit: stringOption,
+        cursor: stringOption,
+      },
+    });
+    const query = {
+      ...(values.text !== undefined ? { text: required(values.text, '--text') } : {}),
+      ...(values.type !== undefined
+        ? {
+            type: choice(values.type, '--type', [
+              'observation',
+              'experience',
+              'reflection',
+              'user',
+            ]),
+          }
+        : {}),
+      ...(values.limit !== undefined ? { limit: count(values.limit, '--limit', 1, 200) } : {}),
+      ...(values.cursor !== undefined ? { cursor: required(values.cursor, '--cursor') } : {}),
+    };
+    return clients().chat.memoryEntryCards(query);
+  }
+
+  const [id, ...options] = args;
+  if (!id?.trim() || id.startsWith('-') || ['.', '..', 'generation-config', 'similar'].includes(id))
+    throw new Error('A saved memory ID is required');
+  if (command === 'get') {
+    if (options.length) throw new Error('Usage: hh memory get <id>');
+    return clients().chat.memoryEntry(id);
+  }
+  const { values, tokens } = parseArgs({
+    args: options,
+    tokens: true,
+    options: {
+      revision: stringOption,
+      title: stringOption,
+      'content-stdin': { type: 'boolean' },
+      certainty: stringOption,
+      scope: stringOption,
+    },
+  });
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== 'option') continue;
+    if (seen.has(token.name)) throw new Error('Repeated option --' + token.name);
+    seen.add(token.name);
+  }
+  const revision = count(
+    required(values.revision, '--revision'),
+    '--revision',
+    1,
+    Number.MAX_SAFE_INTEGER,
+  );
+  const patch: MemoryEntryPatch = {};
+  if (values.title !== undefined) {
+    if (values.title.length > 300) throw new Error('Memory title is too long');
+    patch.title = required(values.title, '--title');
+  }
+  if (values.certainty !== undefined)
+    patch.certainty = choice(values.certainty, '--certainty', [
+      'reported',
+      'confirmed',
+      'inferred',
+    ]);
+  if (values.scope !== undefined)
+    patch.applicability = choice(values.scope, '--scope', ['user', 'workspace', 'session']);
+  if (values['content-stdin']) patch.content = await memoryContent();
+  if (!Object.keys(patch).length) throw new Error('Provide at least one memory field to edit');
+  return clients().chat.updateMemoryEntry(id, revision, patch);
 }
 
 async function send(args: string[]) {
@@ -500,6 +603,10 @@ async function main([group, command, ...args]: string[]) {
         : undefined;
     if (!input) throw new Error('Usage: hh install <package>[@version] [--allow=permission,...]');
     console.log(JSON.stringify(await clients().chat.installPlugin(input.spec, input.allow)));
+    return;
+  }
+  if (group === 'memory' && (command === 'list' || command === 'get' || command === 'edit')) {
+    console.log(JSON.stringify(await reviewMemory(command, args)));
     return;
   }
   if (group === 'memory' && command === 'recall') {

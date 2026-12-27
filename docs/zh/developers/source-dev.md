@@ -214,6 +214,10 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 ./hh chat send --profile codex --text "Cedarviolet 项目使用哪份检查清单？"
 ```
 
+要检查已保存的记忆，可以运行 `./hh memory list --text Cedarviolet --limit 10` 查看一页摘要。保留筛选条件，把返回的 `nextCursor` 传给 `--cursor` 即可翻页。用 `--type` 按 `observation`、`experience`、`reflection` 或 `user` 筛选。
+
+把摘要的 `memoryId` 传给 `./hh memory get <id>`，查看全文、版本号和已有的来源及修改记录。输出可能包含私人对话原文。确认内容后，使用刚读到的版本号进行更正。例如版本号为 4 时，运行 `./hh memory edit <id> --revision 4 --title "发布检查清单"`。要替换正文，可用 `--content-stdin` 从管道读取 UTF-8 文本。也可设置 `--certainty` 和 `--scope`。未指定的字段保持不变。发生版本冲突时，先重新读取并核对变更，再决定是否继续修改。
+
 生成命令打开旁聊，等待后台提炼出引用该消息的记忆。服务可能判断一条消息没有长期记忆价值。请配置可用的生成模型并启用 Memory Store。启用后，主聊、旁聊和 Goal 会话在对话中自动检索相同的账号范围本地记忆；记忆不再按 Goal 隔离。
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
