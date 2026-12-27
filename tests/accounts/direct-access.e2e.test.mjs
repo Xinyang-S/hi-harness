@@ -1554,6 +1554,15 @@ test('C1: device sessions receive redacted host workspace paths on both loopback
   assert.equal(artifactsJson[0].path, 'notes/plan.md');
 });
 
+test('Direct and Hub devices can read a single task progress timeline', async () => {
+  const { isDirectAccessRouteAllowed } = await import('../../packages/gateway/dist/index.js');
+  assert.equal(isDirectAccessRouteAllowed('GET', '/v1/tasks/demo-1/progress'), true);
+  assert.equal(isDirectAccessRouteAllowed('POST', '/v1/tasks/demo-1/progress'), false);
+  assert.equal(isDirectAccessRouteAllowed('GET', '/v1/tasks/demo-1/progress/details'), false);
+  assert.equal(isDirectAccessRouteAllowed('GET', '/v1/tasks/demo%2F1/progress'), false);
+  assert.equal(isDirectAccessRouteAllowed('GET', '/v1/tasks//progress'), false);
+});
+
 test('direct_access allows sidechat draft creation while blocking host history discovery/resume, and persists notification read receipts (B1, B6)', async (t) => {
   const { isDirectAccessRouteAllowed, startGateway } = await import(
     '../../packages/gateway/dist/index.js'

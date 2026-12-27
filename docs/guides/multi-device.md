@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Review a task’s updates on your phone
+
+Open a task linked to a goal and choose **Task progress**. The timeline shows only reports explicitly linked to that task. You can browse older pages, return to newer ones or choose **Show latest** to refresh from the beginning. An empty list can mean that updates were published only to the goal.
+
+Tap a report to read the full text, metrics, evidence references and attachment names. Only the report you open is marked as read. Use Back to return to the same page. Reviewing an update does not complete a task or answer a pending confirmation.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.

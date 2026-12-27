@@ -1,11 +1,10 @@
-import { createDeviceClient } from '@hi-harness/client-sdk';
 import { useConnection, isAuthError } from '../../session/connection-manager';
-import { syncDelivered } from '../../session/push-inbox';
+import { TaskUpdates } from './TaskUpdates';
+import { useDisplayedItem } from './use-displayed-item';
 import { useDetailBack } from '../../ui/NavigationPage';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -129,8 +128,7 @@ export function WorkScreen({
   const { theme } = useTheme();
   const { language, t } = useLocale();
   const isZh = language === 'zh-CN';
-  const { session, foregroundCount, isNetworkOnline, isOfflineBrowsing, handleAuthInvalidated } =
-    useConnection();
+  const { session, handleAuthInvalidated } = useConnection();
   const { client, refreshWorkspaceLists } = useChatCoordinator();
 
   const [tab, setTab] = useState<WorkTab>(initialTab);
@@ -158,6 +156,9 @@ export function WorkScreen({
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
+  const showingHistory =
+    !!selectedTask && selectedTask.taskId === historyTaskId && !!selectedTask.goalId;
   const [replySheetOpen, setReplySheetOpen] = useState(false);
   const [replyFeedback, setReplyFeedback] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -210,31 +211,7 @@ export function WorkScreen({
 
   const readKind = selectedProgress ? 'progress' : 'todo';
   const readId = selectedProgress?.id ?? selectedTask?.taskId;
-  useEffect(() => {
-    if (
-      !readId ||
-      !session ||
-      isOfflineBrowsing ||
-      !isNetworkOnline ||
-      AppState.currentState !== 'active'
-    )
-      return;
-    void createDeviceClient(session.transport)
-      .markItemsRead(readKind, [readId])
-      .then(() => syncDelivered(session))
-      .catch((error) => {
-        if (isAuthError(error)) void handleAuthInvalidated(session, error.message);
-        else console.warn('Could not mark the displayed item as read');
-      });
-  }, [
-    readId,
-    readKind,
-    session,
-    isOfflineBrowsing,
-    isNetworkOnline,
-    foregroundCount,
-    handleAuthInvalidated,
-  ]);
+  useDisplayedItem(readKind, readId);
 
   const goalTitleMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -389,8 +366,19 @@ export function WorkScreen({
     else setSelectedGoalId(null);
   }
   useDetailBack(
-    selectedProgress || selectedTask || (selectedGoalId && !initialGoalId) ? closeDetail : null,
+    !showingHistory && (selectedProgress || selectedTask || (selectedGoalId && !initialGoalId))
+      ? closeDetail
+      : null,
   );
+
+  if (showingHistory)
+    return (
+      <TaskUpdates
+        key={JSON.stringify([session?.epoch, selectedTask.goalId, historyTaskId])}
+        task={selectedTask}
+        onClose={() => setHistoryTaskId(null)}
+      />
+    );
 
   if (selectedProgress) {
     const linkedTitle =
@@ -527,6 +515,12 @@ export function WorkScreen({
 
           {selectedTask.goalId ? (
             <>
+              <ListRow
+                title={t('taskUpdates.title')}
+                icon="history"
+                showChevron
+                onPress={() => setHistoryTaskId(selectedTask.taskId)}
+              />
               <SectionHeader label={t('work.relatedGoal')} />
               <ListRow
                 title={relatedTitle ?? selectedTask.goalId}
