@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   activityNotice,
   activityMessage,
+  isActivityMain,
   selectedExcerpt,
   excerptLimit,
 } from '../dist/activity-reference.js';
@@ -125,6 +126,22 @@ test('the authorized Main chat must still be ready and match the reviewed destin
     assert.equal(await api.ask(question, controller.signal), 'unavailable');
     assert.deepEqual(posts(), []);
   }
+});
+
+test('Main can omit purpose in durable views without allowing goals or history', async () => {
+  const views = [
+    { purpose: 'history' },
+    { purpose: 'goal' },
+    { goalId: 'g' },
+    { conversationId: 'main-a' },
+  ];
+  assert.equal(views.find(isActivityMain)?.conversationId, 'main-a');
+  const { api, controller, posts } = fixture({
+    main: { purpose: undefined },
+    snapshot: { purpose: undefined },
+  });
+  assert.equal(await api.ask(question, controller.signal), 'sent');
+  assert.equal(posts().length, 1);
 });
 
 test('cancelling during review does not start a turn', async () => {

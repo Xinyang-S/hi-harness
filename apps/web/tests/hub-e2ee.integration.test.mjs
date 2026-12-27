@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { openConnection } from '../dist/browser.js';
 import { syncProfile } from '../dist/device-info.js';
 import { runtime } from '../dist/runtime.js';
+import { isActivityMain } from '../dist/activity-reference.js';
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { tmpdir } from 'node:os';
@@ -307,6 +308,19 @@ test(
     await assert.rejects(runtime(b.connection, otherMain.agentId).attachments.read(inline));
     await rm(filename);
     await assert.rejects(web.attachments.read(inline));
+    const destination = (await web.conversations()).find(isActivityMain);
+    assert.equal(destination?.conversationId, conversationId);
+    const question = {
+      mainId: destination.conversationId,
+      text: 'Calendar\n> Friday\n\nWhen is the review?',
+      clientMessageId: 'activity-review',
+      reference: { eventId: 'calendar-update', title: 'Calendar', batchId: 'not-shared' },
+    };
+    assert.equal(await web.activity.ask(question, new AbortController().signal), 'sent');
+    const followUp = (await web.snapshot(conversationId)).messages.find(
+      (m) => m.text === question.text,
+    );
+    assert.deepEqual(followUp?.eventReference, { eventId: 'calendar-update', title: 'Calendar' });
     replay = true;
     await connection.request('/v1/me');
     await assert.rejects(connection.request('/v1/me'), /replay_detected/);

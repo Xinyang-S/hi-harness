@@ -1,10 +1,14 @@
-import type { EventRecord, MessageEventReference } from '@hi-harness/contracts';
+import type { ConversationView, EventRecord, MessageEventReference } from '@hi-harness/contracts';
 import type { createChatClient } from '@hi-harness/client-sdk';
 
 export type ActivityReference = Pick<MessageEventReference, 'eventId' | 'title'> & {
   batchId?: string;
 };
 export const excerptLimit = 4000;
+// The durable Main view may omit its purpose. A goal and a side chat always specify theirs.
+export function isActivityMain(view: Pick<ConversationView, 'purpose' | 'goalId'>) {
+  return !view.goalId && (view.purpose === undefined || view.purpose === 'main');
+}
 type ActivityClient = Pick<
   ReturnType<typeof createChatClient>,
   'mainConversation' | 'get' | 'send'
@@ -80,13 +84,13 @@ export function activityClient(chat: ActivityClient) {
       if (signal.aborted || !mainId || !clientMessageId || !text.trim() || !valid(reference))
         return 'unavailable';
       const main = await chat.mainConversation();
-      if (main.purpose !== 'main' || main.conversationId !== mainId || signal.aborted)
+      if (!isActivityMain(main) || main.conversationId !== mainId || signal.aborted)
         return 'unavailable';
       const snapshot = await chat.get(mainId, 1, { paged: true });
       if (
         signal.aborted ||
         snapshot.conversationId !== mainId ||
-        snapshot.purpose !== 'main' ||
+        !isActivityMain(snapshot) ||
         !snapshot.canSend ||
         !['idle', 'succeeded', 'failed', 'cancelled'].includes(snapshot.status)
       )

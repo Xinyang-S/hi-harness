@@ -1,4 +1,5 @@
 import { ActivityDialog, type ActivitySelection } from './ActivityReference';
+import { isActivityMain } from './activity-reference';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApprovalCard,
@@ -304,7 +305,7 @@ function Workspace(
                   mainId={
                     state === 'unauthorized' || list.error
                       ? undefined
-                      : list.data?.find((c) => c.purpose === 'main')?.conversationId
+                      : list.data?.find(isActivityMain)?.conversationId
                   }
                 />
               ) : (
