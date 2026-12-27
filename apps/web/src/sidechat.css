@@ -1,0 +1,78 @@
+.start-sidechat {
+  border: 1px solid var(--border);
+  color: var(--inkStrong);
+  background: var(--surface);
+}
+.new-sidechat {
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(780px, 92dvh);
+  margin: auto;
+  padding: 20px;
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--canvas);
+  overflow-wrap: anywhere;
+}
+.new-sidechat[open],
+.new-sidechat fieldset,
+.new-sidechat label,
+.sidechat-receipt {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.new-sidechat::backdrop {
+  background: rgb(9 13 19 / 45%);
+}
+.new-sidechat strong {
+  font-size: 17px;
+  color: var(--inkStrong);
+}
+.new-sidechat label {
+  font-size: 14px;
+  line-height: 20px;
+  gap: 6px;
+}
+.new-sidechat input,
+.new-sidechat select {
+  width: 100%;
+  padding: 9px 12px;
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--inputBackground);
+  color: var(--inkStrong);
+  font: inherit;
+}
+.new-sidechat fieldset:disabled {
+  opacity: 0.8;
+}
+.new-sidechat p,
+.new-sidechat small {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--inkMuted);
+}
+.new-sidechat [role='alert'] {
+  color: var(--danger);
+}
+.sidechat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sidechat-receipt {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surfaceSubtle);
+  gap: 7px;
+}
+.new-sidechat summary {
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--inkMuted);
+}

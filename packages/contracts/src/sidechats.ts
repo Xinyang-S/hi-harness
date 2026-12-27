@@ -5,6 +5,10 @@ import type { RuntimeKind } from './runtime.js';
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(120);
 
+/** Optional initial organization for a new, empty hi harness side chat. */
+export const SidechatDraftOptionsSchema = z.strictObject({ title: name, folderId: id.optional() });
+export type SidechatDraftOptions = z.infer<typeof SidechatDraftOptionsSchema>;
+
 export const ForkSidechatSchema = z.strictObject({
   action: z.literal('fork'),
   conversationId: id,

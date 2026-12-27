@@ -3116,7 +3116,13 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         initialSidechatPermission(tx, profileId, main),
       );
     },
-    async createHistoryDraft(context, profileId, clientConversationId, dispatchPermission) {
+    async createHistoryDraft(
+      context,
+      profileId,
+      clientConversationId,
+      dispatchPermission,
+      settings,
+    ) {
       const source = sidechatSources(context).find((item) => item.profileId === profileId);
       if (!source)
         throw new ApplicationError('invalid_request', 'Runtime does not support native sidechats');
@@ -3159,6 +3165,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         clientConversationId,
         title: '',
         historyProfileId: profileId,
+        ...(settings ? { historyDraft: settings } : {}),
         ...(dispatchPermission !== undefined ? { dispatchPermission } : {}),
         ...(source.kind === 'pi'
           ? {

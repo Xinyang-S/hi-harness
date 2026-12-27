@@ -79,6 +79,58 @@ async function fixture(
   };
 }
 
+test('a reviewed side chat starts empty in its own folder and a retry preserves later changes', async (t) => {
+  const f = await fixture(t);
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      conversations: f.bundle.conversations,
+      services: { conversations: f.bundle.chat },
+      authenticate: async () => owner,
+      status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
+    },
+  );
+  t.after(() => gateway.close());
+  const transport = createGatewayClient({ baseUrl: gateway.url, token: 'isolated-sidechat-test' });
+  const client = createChatClient({
+    request: (path, method = 'GET', body) => transport.request(method, path, body),
+  });
+  const draft = { title: '  Weekly review  ', folderId: 'folder' };
+  await assert.rejects(client.createHistoryDraft('codex', 'new', draft), { status: 404 });
+  assert.equal((await client.sidechats()).sessions.length, 0);
+  await client.manageSidechats({ action: 'folder-create', folderId: 'folder', name: 'Team' });
+  const create = () => client.createHistoryDraft('codex', 'new', draft);
+  const [a, b] = await Promise.all([create(), create()]);
+  assert.equal(a.conversationId, b.conversationId);
+  assert.equal(a.purpose, 'history');
+  assert.equal(a.title, 'Weekly review');
+  assert.equal(a.profileId, 'codex');
+  assert.deepEqual(a.messages, []);
+  const conversationId = a.conversationId;
+  const workspace = await client.sidechats();
+  assert.equal(workspace.sessions.length, 1);
+  assert.equal(workspace.sessions[0].folderId, 'folder');
+  await client.manageSidechats({ action: 'rename', conversationId, name: 'Renamed on desktop' });
+  await client.manageSidechats({ action: 'folder-delete', folderId: 'folder' });
+  const recovered = await create();
+  assert.equal(recovered.conversationId, conversationId);
+  assert.equal(recovered.title, 'Renamed on desktop');
+  assert.equal((await client.sidechats()).sessions[0].folderId, null);
+  await assert.rejects(client.createHistoryDraft('codex', 'new', { title: 'Different' }), {
+    status: 409,
+  });
+  await assert.rejects(client.createHistoryDraft('codex', 'new'), { status: 409 });
+  for (const invalid of [
+    { title: ' ' },
+    { title: 'x'.repeat(121) },
+    { title: 'X', folderId: '' },
+    { title: 'X', permission: 'full' },
+  ])
+    await assert.rejects(client.createHistoryDraft('codex', 'invalid', invalid), { status: 400 });
+  assert.equal((await client.sidechats()).sessions.length, 1);
+  assert.deepEqual(f.nativeReads, []);
+});
+
 test('Gateway exposes only hi harness sidechat management, validates commands, and removes native import routes', async (t) => {
   const f = await fixture(t);
   const gateway = await startGateway(

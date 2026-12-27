@@ -41,6 +41,14 @@ The picker stays open after a selection. Hover over a model and click a level to
 
 New goals follow the main chat. For example, choosing Pi in the Friday release goal saves that goal’s runtime, model and access settings together. Changing the main chat later leaves that goal’s check-ins and event follow-ups on Pi. Changing just the model, thinking level or access mode also saves an independent choice. A run already in progress keeps its original settings.
 
+## Create a side chat on the web
+
+In a [paired browser](multi-device.md#web), open **New side chat** in the sidebar. Give the chat a name and choose a runtime profile. Check the initial permission and optionally choose an existing side chat folder. This folder organizes chats and does not change where the runtime works.
+
+Click **Create side chat** to save an empty chat on the host. Check its permission before choosing **Open side chat**. No message is sent until you send one yourself. Choose **Later** to stay on the current page.
+
+If you lose the connection, keep this browser tab open with the same assistant selected. **Check side chat creation → Retry creation** reuses the original request. If you reloaded or switched assistants, check the conversation list before creating another chat.
+
 ## Switch harnesses in a side chat
 
 Start a side chat in the desktop app and ask Codex to analyze a problem. When the turn ends, click the model name by the message box and choose a Claude Code model. Claude Code takes the next message, and the earlier conversation stays in the chat.

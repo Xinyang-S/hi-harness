@@ -73,7 +73,7 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
     chats.set(id, { ...chats.get(id)!, ...patch });
   return {
     async conversations() {
-      return conversations;
+      return [...conversations];
     },
     async snapshot(id) {
       return chats.get(id)!;
@@ -106,6 +106,39 @@ export function demo(t: (zh: string, en: string) => string): Runtime {
           },
         ],
       });
+    },
+    sidechat: {
+      async catalog() {
+        return {
+          profiles: [
+            { profileId: 'demo', kind: 'codex' },
+            { profileId: 'demo-pi', kind: 'pi' },
+          ],
+          folders: [{ id: 'project', label: t('主页项目', 'Homepage project') }],
+        };
+      },
+      async inspect() {
+        return { ready: true, permission: 'ask' as const };
+      },
+      async create({ profileId, clientConversationId, draft }) {
+        const id = 'draft-' + clientConversationId;
+        if (!chats.has(id)) {
+          chats.set(id, {
+            conversationId: id,
+            profileId,
+            permission: 'ask',
+            status: 'idle',
+            canSend: true,
+            events: [],
+            messages: [],
+          });
+          conversations.push({ conversationId: id, purpose: 'history', title: draft.title });
+        }
+        return { id, title: draft.title, permission: 'ask' as const };
+      },
+      async active(id, profileId) {
+        return chats.get(id)?.profileId === profileId;
+      },
     },
     async interrupt(id) {
       save(id, { status: 'cancelled' });

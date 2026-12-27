@@ -15,6 +15,7 @@ import {
   CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENT_MAX_PER_MESSAGE,
   SidechatCommandSchema,
+  SidechatDraftOptionsSchema,
   ForkSidechatSchema,
   SidechatTitleSettingsSchema,
   MessageQuoteInputSchema,
@@ -1397,13 +1398,21 @@ export async function routeRuntime(
   }
   if (request.method === 'POST' && url.pathname === '/v1/history-sessions/create') {
     const value = await input();
-    if (Object.keys(value).some((key) => !['profileId', 'clientConversationId'].includes(key)))
+    if (
+      Object.keys(value).some(
+        (key) => !['profileId', 'clientConversationId', 'draft'].includes(key),
+      )
+    )
       throw new ChannelError('invalid_input');
+    const draft = SidechatDraftOptionsSchema.optional().safeParse(value.draft);
+    if (!draft.success) throw new ChannelError('invalid_input');
     send(
       await conversations.createHistoryDraft(
         context,
         text(value.profileId),
         text(value.clientConversationId),
+        undefined,
+        draft.data,
       ),
     );
     return true;

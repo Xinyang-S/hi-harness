@@ -12,6 +12,7 @@ import {
   useCopy,
   type ConnectionState,
 } from './ui/index';
+import { NewSidechat } from './NewSidechat';
 import type { Preferences, Session } from './main';
 import {
   runtime,
@@ -206,6 +207,14 @@ function Workspace(
       <aside>
         <Brand />
         <nav>{pages.slice(0, -1).map(navigationButton)}</nav>
+        {state !== 'unauthorized' && (
+          <NewSidechat
+            api={api.sidechat}
+            online={session === 'demo' || state === 'connected'}
+            refresh={list.retry}
+            openChat={open}
+          />
+        )}
         <section className="catalog">
           <div className="row">
             <h3>{t('会话', 'Conversations')}</h3>

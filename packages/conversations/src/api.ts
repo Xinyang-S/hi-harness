@@ -186,6 +186,7 @@ export interface ConversationService {
       clientConversationId: string;
       title: string;
       historyProfileId?: string;
+      historyDraft?: import('@hi-harness/contracts').SidechatDraftOptions;
       dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null;
       prepareHistoryModel?: () => Promise<import('@hi-harness/contracts').RuntimeModelSelection>;
     },

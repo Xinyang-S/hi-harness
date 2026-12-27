@@ -61,6 +61,7 @@ export interface ChatService {
     profileId: string,
     clientConversationId: string,
     dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null,
+    draft?: import('@hi-harness/contracts').SidechatDraftOptions,
   ): Promise<ChatSnapshot>;
   historySessions(
     context: RequestContext,

@@ -19,6 +19,7 @@ import {
   createIngestionClient,
 } from '@hi-harness/client-sdk';
 import type { ApprovalDecision, RunStep } from './ui/index';
+import { sidechatClient } from './sidechat.js';
 export type Agent = Pick<AgentView, 'agentId' | 'name'>;
 export type Conversation = Pick<
   ConversationView,
@@ -167,6 +168,7 @@ export function runtime(connection: Connection, agentId: string) {
     interrupt: chat.interrupt,
     approve: (id: string, approvalId: string, decision: ApprovalDecision) =>
       chat.respondApproval(id, approvalId, decisions[decision]),
+    sidechat: sidechatClient(chat),
     permission: async (id: string, profileId: string, permission: Permission) => {
       await chat.selectRuntime(id, { profileId, permission });
     },

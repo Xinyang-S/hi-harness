@@ -27,6 +27,7 @@ import {
   MessageReferencesSchema,
   SaveConversationArtifactsInputSchema,
   SidechatCommandSchema,
+  SidechatDraftOptionsSchema,
   cardResponseSchema,
   cardResponseText,
   parseCardResult,
@@ -2137,11 +2138,25 @@ export function createManagedConversationService(
       identifier(input.clientConversationId);
       if (input.historyProfileId) identifier(input.historyProfileId);
       if (!input.historyProfileId || input.title) textInput(input.title, 120);
+      const parsed = SidechatDraftOptionsSchema.optional().safeParse(input.historyDraft);
+      if (!parsed.success || (parsed.data && !input.historyProfileId))
+        throw new ApplicationError('invalid_request', 'Invalid side chat draft.');
+      const draft = parsed.data;
       const creationKey = digest(input.clientConversationId);
+      // Bind retries to the original selection, even after a rename or folder move.
+      const optionsKey = draft
+        ? digest(JSON.stringify([draft.title, draft.folderId ?? null]))
+        : undefined;
       async function existingCreation(state: ConversationRows) {
         const id = await state.get('conversation-creations', creationKey);
         if (!id) return;
         const conversation = await requireConversation(state, id);
+        if (
+          input.historyProfileId &&
+          (await state.tx.get<string>('sidechat-creation-options', creationKey))?.value !==
+            optionsKey
+        )
+          throw new ApplicationError('conflict', 'Conversation key reused');
         if (
           input.historyProfileId
             ? conversation.purpose !== 'history' ||
@@ -2170,11 +2185,14 @@ export function createManagedConversationService(
         if (previous) return previous;
         const main = (await state.views({ main: true, limit: 1 }))[0];
         if (main && !input.historyProfileId) return main;
+        if (draft?.folderId && !(await state.tx.get('sidechat-folders', draft.folderId)))
+          throw new ApplicationError('not_found', 'Folder not found');
         const conversation: ConversationView = {
           accountId: context.scope.accountId,
           agentId: context.scope.agentId,
           conversationId: randomUUID(),
-          title: input.title,
+          title: draft?.title ?? input.title,
+          ...(draft?.folderId ? { sidechatFolderId: draft.folderId } : {}),
           createdAt: now(),
           ...(input.historyProfileId
             ? { purpose: 'history', runtimeProfileId: input.historyProfileId, sidechatOrigin: 'hh' }
@@ -2182,6 +2200,14 @@ export function createManagedConversationService(
         };
         await state.insert('conversation-views', conversation.conversationId, conversation);
         await state.insert('conversation-creations', creationKey, conversation.conversationId);
+        if (optionsKey) {
+          await state.tx.put('sidechat-creation-options', {
+            id: creationKey,
+            expectedRevision: null,
+            value: optionsKey,
+          });
+          await state.put('sidechat-title-policy', conversation.conversationId, 'manual');
+        }
         if (input.historyProfileId) {
           // A dispatched worker must never pick up a stale choice for an inactive profile.
           const permission =
