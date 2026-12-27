@@ -6,30 +6,54 @@ import type {
   MessageView,
   RequestContext,
   RunTrigger,
+  RuntimeControlReceipt,
   TurnView,
-} from '@hh/contracts';
-import type { StorageTransaction, StoredRecord, ConversationRowQuery } from '@hh/storage';
+} from '@hi-harness/contracts';
+import type { StorageTransaction, StoredRecord, ConversationRowQuery } from '@hi-harness/storage';
 import { deleteWorkRequest } from './work-requests.js';
 import type { WorkRequestRef } from './work-requests.js';
+import type { SidechatHandoffRecord, sidechatHandoffCollection } from './sidechat-handoffs.js';
+import type { SidechatTitleInput } from './ports.js';
 
 export interface Control {
   streamId: string;
   cursor: number;
   floor: number;
 }
-export type Steering = { messageId: string; principalId: string };
+export type SteerDeliveryPhase = 'pending' | 'sending' | 'accepted' | 'not_delivered' | 'unknown';
+export type Steering = {
+  messageId: string;
+  principalId: string;
+  runId?: string;
+  phase?: SteerDeliveryPhase;
+  attemptId?: string;
+};
 export type Delivery = {
   fingerprint: string;
   origin: RequestContext;
   messageId: string;
   status: 'queued' | 'held' | 'steering';
-  receipt?: import('@hh/contracts').RuntimeControlReceipt;
+  receipt?: RuntimeControlReceipt;
+  steer?: {
+    wake: 'now' | 'next';
+    clientMessageId: string;
+    trigger?: RunTrigger;
+  };
 };
+export interface ActiveSteering {
+  seq: number;
+  conversationId: string;
+  runId: string;
+  inputId: string;
+}
+export const activeSteeringCollection = 'conversation-steering-active';
 export interface Work {
   view: TurnView;
   origin: RequestContext;
   clientMessageId: string;
   enqueuedAt?: number;
+  /** Permission confirmed by Main for this worker turn only. */
+  dispatchPermission?: import('@hi-harness/contracts').RuntimePermission | null;
   phase: 'queued' | 'dispatching' | 'submitted' | 'blocked' | 'settled';
   /** Frozen request lives in `conversation-work-requests` until the turn settles. */
   requestRef?: WorkRequestRef;
@@ -50,6 +74,7 @@ export interface Work {
 }
 export type Values = {
   'conversation-messages': MessageView;
+  'sidechat-title-policy': 'suggest' | 'manual';
   'conversation-work': Work;
   'conversation-views': ConversationView;
   'conversation-bindings': ConversationBinding;
@@ -57,7 +82,9 @@ export type Values = {
   'conversation-deliveries': Delivery;
   'conversation-external': { digest: string; messageId: string };
   'conversation-steering': Steering;
+  [activeSteeringCollection]: ActiveSteering;
   'conversation-run-index': string;
+  [sidechatHandoffCollection]: SidechatHandoffRecord;
 };
 export type KeyedCollection = Exclude<
   keyof Values,
@@ -78,6 +105,8 @@ type Write = {
 
 /** Only rows read for mutation belong to this transaction. Range reads for history stay read-only. */
 export class ConversationRows {
+  /** Opening input frozen with the fallback title, submitted only after this transaction commits. */
+  sidechatTitle?: SidechatTitleInput;
   private readonly edits = new Map<string, Write>();
   private changed = false;
   private originalCursor: number;
@@ -169,6 +198,7 @@ export class ConversationRows {
     return this.tx.lastConversationMessageSeq(id);
   }
   deleteSteering(id: string) {
+    this.edits.delete('conversation-steering/' + id);
     return this.tx.delete('conversation-steering', id);
   }
   async runIds(conversationId?: string, includeRunIds?: string[]) {

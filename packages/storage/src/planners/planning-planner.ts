@@ -1,35 +1,47 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   assertDataScope,
+  resolveProgressEmoji,
   type DataScope,
   type Goal,
   type GoalProgress,
   type GoalSession,
+  type JsonValue,
   type Page,
   type PageQuery,
+  type ProgressMetaV1,
   type Task,
   type TaskConfirmationReceipt,
-} from '@hh/contracts';
-import type {
-  AppendGoalProgressInput,
-  AppendGoalProgressResult,
-  CreateStoredGoalInput,
-  CreateStoredTaskInput,
-  DeleteStoredTaskInput,
-  GoalProgressQuota,
-  GoalProgressStore,
-  GoalRecord,
-  GoalStorageScope,
-  GoalStore,
-  GoalUpdateResult,
-  ListStoredGoalsQuery,
-  ListStoredTasksQuery,
-  TaskCreateResult,
-  TaskDeleteResult,
-  TaskEditResult,
-  TaskStore,
-  UpdateStoredGoalInput,
-  UpdateStoredTaskInput,
+} from '@hi-harness/contracts';
+import {
+  HUMAN_TASK_CREATION_RECEIPTS_COLLECTION,
+  HUMAN_TASK_NOTICES_COLLECTION,
+  HUMAN_TASK_NOTICES_PENDING_COLLECTION,
+  type AppendGoalProgressInput,
+  type AppendGoalProgressResult,
+  type CreateStoredGoalInput,
+  type CreateStoredTaskInput,
+  type DeleteStoredTaskInput,
+  type FeedProgressV2Query,
+  type FeedProgressV2Result,
+  type GoalProgressQuota,
+  type GoalProgressStore,
+  type GoalRecord,
+  type GoalStorageScope,
+  type GoalStore,
+  type GoalUpdateResult,
+  type HumanTaskCreationReceipt,
+  type HumanTaskNoticeRecord,
+  type ListStoredGoalsQuery,
+  type ListStoredTasksQuery,
+  type PendingHumanTaskNoticeMarker,
+  type ProgressRecordWithMeta,
+  type TaskCreateResult,
+  type TaskDeleteResult,
+  type TaskEditResult,
+  type TaskStore,
+  type UpdateStoredGoalInput,
+  type UpdateStoredTaskInput,
 } from '../api.js';
 import type { MonotonicIdAllocator } from '../core/monotonic-id.js';
 import type { LogicalMutation, LogicalMutationBatch } from '../core/mutations.js';
@@ -108,6 +120,10 @@ function toGoalSessionState(
   };
 }
 
+const taskOperations = 'task-create-operations';
+const taskDigest = (parts: readonly unknown[]) =>
+  createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+
 function toTaskState(
   scope: DataScope,
   task: Task,
@@ -185,19 +201,56 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
   const { readGateway, locks, multiWrite, monotonicIds, versionTracker } = deps;
   const nowIso = deps.now ?? (() => new Date().toISOString());
 
+  const taskRevision = (scope: DataScope, goalId: string) =>
+    readGateway.reader.records.get<string>(scope, 'goal-task-revisions', goalId);
+
   async function commitMain(
     scope: DataScope,
     mutations: readonly LogicalMutation[],
     committedAt = nowIso(),
+    deletedTaskGoal?: string | null,
   ): Promise<void> {
     if (mutations.length === 0) return;
+    // A task batch affects one goal, even when deletion also unlinks dependents.
+    // Keep a revision after the last task disappears, independent of wall time.
+    const batchId = randomUUID();
+    const task = mutations.find((m) => m.op === 'entity.put' && m.entityType === 'task');
+    const goalId = deletedTaskGoal ?? (task?.op === 'entity.put' ? task.state['goalId'] : null);
+    if (typeof goalId === 'string') {
+      const previous = await taskRevision(scope, goalId);
+      mutations = [
+        ...mutations,
+        {
+          op: 'record.put',
+          scope,
+          streamDomain: 'main',
+          collection: 'goal-task-revisions',
+          id: goalId,
+          // Independent task writers can read the same counter. The committed
+          // batch identity is the revision used for evidence, not the counter.
+          revision: (previous?.revision ?? 0) + 1,
+          value: batchId,
+        },
+      ];
+    }
     const batch: LogicalMutationBatch = {
-      batchId: randomUUID(),
+      batchId,
       streamKey: agentStreamKey(scope, 'planning'),
       committedAt,
       mutations,
     };
     await multiWrite.commit(batch, { lockHeld: true });
+  }
+
+  async function goalTaskStatus(scope: DataScope, goalId: string) {
+    const reader = readGateway.reader.planning;
+    if (reader.goalTaskStatus) return reader.goalTaskStatus(scope, goalId);
+    let lastChange: string | null = null;
+    for (const task of await reader.listGoalTasksAll(scope, goalId)) {
+      if (task.state !== 'done' && task.state !== 'closed') return { unfinished: true, lastChange };
+      if (lastChange === null || task.updatedAt > lastChange) lastChange = task.updatedAt;
+    }
+    return { unfinished: false, lastChange };
   }
 
   async function resolveTaskOwnerPrincipal(
@@ -377,9 +430,11 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         const doneWhen = patch.doneWhen
           ? applyStringListEdits(current.doneWhen, patch.doneWhen)
           : current.doneWhen;
-        const rules = patch.rules
-          ? applyStringListEdits(current.rules, patch.rules)
-          : current.rules;
+        const rules = !patch.rules
+          ? current.rules
+          : 'set' in patch.rules
+            ? patch.rules.set
+            : applyStringListEdits(current.rules, patch.rules);
         if (!doneWhen || !rules) return { status: 'invalid_item_number' };
 
         const domain = patch.domain === undefined ? current.domain : patch.domain;
@@ -396,6 +451,41 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
 
         if (!semanticChange && title === current.title && state === current.state) {
           return { status: 'updated', goal: current };
+        }
+
+        let completionProgressId: string | undefined;
+        if (input.requireCompletionEvidence && state === 'achieved' && current.state !== state) {
+          if (semanticChange || title !== current.title)
+            return { status: 'invalid_transition', reason: 'definition_changed' };
+          const reader = readGateway.reader.planning;
+          const tasks = await goalTaskStatus(scope, current.goalId);
+          if (tasks.unfinished) return { status: 'invalid_transition', reason: 'unfinished_tasks' };
+          const [latest] = (
+            await reader.listProgress(scope, { type: 'goal', id: current.goalId }, { limit: 1 })
+          ).items;
+          if (
+            input.checkedReport !== undefined &&
+            (latest?.progressId ?? null) !== input.checkedReport
+          )
+            return { status: 'conflict' };
+          if (
+            !latest ||
+            latest.kind !== 'update' ||
+            latest.recordedAt < current.updatedAt ||
+            (tasks.lastChange !== null && latest.recordedAt < tasks.lastChange)
+          )
+            return { status: 'invalid_transition', reason: 'update_required' };
+          const recorded = await readGateway.reader.records.get<{
+            goalRevision?: number;
+            taskRevision?: string;
+          }>(scope, 'progress-meta', latest.progressId);
+          if (
+            recorded?.value.goalRevision !== current.revision ||
+            recorded.value.taskRevision !==
+              ((await taskRevision(scope, current.goalId))?.value ?? 'initial')
+          )
+            return { status: 'invalid_transition', reason: 'update_required' };
+          completionProgressId = latest.progressId;
         }
 
         const now = nowIso();
@@ -420,7 +510,10 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
               entityType: 'goal',
               scope,
               key: updatedGoal.goalId,
-              state: toGoalState(updatedGoal),
+              state: {
+                ...toGoalState(updatedGoal),
+                ...(completionProgressId && { completionProgressId }),
+              },
             },
           ],
           now,
@@ -444,6 +537,11 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
     countOpen(scope, principalId, worker, owner) {
       assertDataScope(scope);
       return readGateway.reader.planning.countOpenTasks(scope, principalId, worker, owner);
+    },
+
+    getConfirmationReceipt(scope, confirmationId, principalId) {
+      assertDataScope(scope);
+      return readGateway.reader.planning.getConfirmationReceipt(scope, confirmationId, principalId);
     },
 
     pendingConfirmations(scope, principalId) {
@@ -499,6 +597,14 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         }
         if (task.state !== 'awaiting_confirmation') {
           return { status: 'invalid_transition' };
+        }
+        // Check the goal under the same planning lock as the write, after idempotent replays.
+        if (task.goalId) {
+          const goal = await reader.getGoal(scope, task.goalId);
+          if (!goal || goal.ownerPrincipalId !== input.principalId) return { status: 'not_found' };
+          if (goal.state !== 'active' && goal.state !== 'paused') {
+            return { status: 'invalid_transition' };
+          }
         }
         if (task.confirmation.inputPrompt && !input.feedback.trim()) {
           return { status: 'invalid_input' };
@@ -610,6 +716,41 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         const ownerPrincipalId =
           goalId !== null ? (callingPrincipal ?? goal?.ownerPrincipalId) : undefined;
 
+        // Store only the original request digest and ID. Edits do not invalidate a
+        // retry, and deleting a task must not let an old request recreate it.
+        const operation = input.operationId && {
+          id: taskDigest([callingPrincipal ?? ownerPrincipalId, input.operationId]),
+          digest: taskDigest([
+            goalId,
+            conversationId,
+            input.worker ?? 'agent',
+            input.title,
+            input.description,
+            input.doneWhen ?? [],
+            input.dependsOn ?? [],
+            input.checkAt ?? null,
+            input.dueAt ?? null,
+          ]),
+        };
+        const replay = async (): Promise<TaskCreateResult | null> => {
+          if (!operation) return null;
+          const row = await readGateway.reader.records.get<{ taskId: string; digest: string }>(
+            scope,
+            taskOperations,
+            operation.id,
+          );
+          if (!row) return null;
+          if (row.value.digest !== operation.digest) return { status: 'conflict' };
+          const saved = await reader.getTask(scope, row.value.taskId);
+          if (!saved || saved.goalId !== goalId || saved.conversationId !== conversationId)
+            return { status: 'conflict' };
+          return { status: 'created', task: saved, replayed: true };
+        };
+        if (operation) {
+          const existing = await replay();
+          if (existing) return existing;
+        }
+
         const dependsOn = [...(input.dependsOn ?? [])];
         let blockedBy: string[] = [];
         if (goalId === null) {
@@ -643,19 +784,92 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
           updatedAt: now,
         };
 
-        await commitMain(
+        const mutations: LogicalMutation[] = [];
+        if (operation)
+          mutations.push({
+            op: 'record.put',
+            scope,
+            streamDomain: 'main',
+            collection: taskOperations,
+            id: operation.id,
+            revision: 1,
+            expectedRevision: null,
+            value: { taskId: task.taskId, digest: operation.digest },
+          });
+        mutations.push({
+          op: 'entity.put',
+          entityType: 'task',
           scope,
-          [
+          key: task.taskId,
+          state: toTaskState(scope, task, ownerPrincipalId),
+        });
+        if (input.pendingNotice && task.worker === 'human') {
+          const key = `task-created:${task.taskId}`;
+          const notice: HumanTaskNoticeRecord = {
+            taskId: task.taskId,
+            principalId: input.pendingNotice.principalId,
+            conversationId: input.pendingNotice.conversationId,
+            messageKey: key,
+            sourceRef: key,
+            text: input.pendingNotice.text,
+            status: 'pending',
+            createdAt: now,
+          };
+          const marker: PendingHumanTaskNoticeMarker = {
+            taskId: task.taskId,
+            principalId: input.pendingNotice.principalId,
+            createdAt: now,
+          };
+          mutations.push(
             {
-              op: 'entity.put',
-              entityType: 'task',
+              op: 'record.put',
               scope,
-              key: task.taskId,
-              state: toTaskState(scope, task, ownerPrincipalId),
+              streamDomain: 'main',
+              collection: HUMAN_TASK_NOTICES_COLLECTION,
+              id: task.taskId,
+              revision: 1,
+              expectedRevision: null,
+              value: notice as unknown as JsonValue,
             },
-          ],
-          now,
-        );
+            {
+              op: 'record.put',
+              scope,
+              streamDomain: 'main',
+              collection: HUMAN_TASK_NOTICES_PENDING_COLLECTION,
+              id: task.taskId,
+              revision: 1,
+              expectedRevision: null,
+              value: marker as unknown as JsonValue,
+            },
+          );
+        }
+        if (input.creationReceipt && task.worker === 'human') {
+          const receipt: HumanTaskCreationReceipt = {
+            taskId: task.taskId,
+            principalId: input.creationReceipt.principalId,
+            conversationId: input.creationReceipt.conversationId,
+            runId: input.creationReceipt.runId,
+            createdAt: now,
+          };
+          mutations.push({
+            op: 'record.put',
+            scope,
+            streamDomain: 'main',
+            collection: HUMAN_TASK_CREATION_RECEIPTS_COLLECTION,
+            id: task.taskId,
+            revision: 1,
+            expectedRevision: null,
+            value: receipt as unknown as JsonValue,
+          });
+        }
+        try {
+          await commitMain(scope, mutations, now);
+        } catch (error) {
+          // Another storage connection can commit between the lookup and the insert.
+          const winner = await replay();
+          if (winner) return winner;
+          throw error;
+        }
         return { status: 'created', task };
       });
     },
@@ -709,9 +923,11 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
               }
             : (current.confirmation ?? null);
 
-        const doneWhenList = patch.doneWhen
-          ? applyStringListEdits(current.doneWhen, patch.doneWhen)
-          : current.doneWhen;
+        const doneWhenList = !patch.doneWhen
+          ? current.doneWhen
+          : 'set' in patch.doneWhen
+            ? patch.doneWhen.set
+            : applyStringListEdits(current.doneWhen, patch.doneWhen);
         if (!doneWhenList) return { status: 'invalid_item_number' };
 
         const dependsOnList = patch.dependsOn ?? current.dependsOn;
@@ -764,19 +980,51 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
           current.goalId,
           callingPrincipal,
         );
-        await commitMain(
-          scope,
-          [
-            {
-              op: 'entity.put',
-              entityType: 'task',
+        const mutations: LogicalMutation[] = [
+          {
+            op: 'entity.put',
+            entityType: 'task',
+            scope,
+            key: updatedTask.taskId,
+            state: toTaskState(scope, updatedTask, ownerPrincipalId),
+          },
+        ];
+        if (
+          current.worker === 'human' &&
+          (updatedTask.worker !== 'human' ||
+            updatedTask.state === 'done' ||
+            updatedTask.state === 'closed')
+        ) {
+          const pendingRev = await readGateway.reader.records.getRevision(
+            scope,
+            HUMAN_TASK_NOTICES_PENDING_COLLECTION,
+            input.taskId,
+          );
+          if (pendingRev !== null) {
+            const noticeRow = await readGateway.reader.records.get<HumanTaskNoticeRecord>(
               scope,
-              key: updatedTask.taskId,
-              state: toTaskState(scope, updatedTask, ownerPrincipalId),
-            },
-          ],
-          now,
-        );
+              HUMAN_TASK_NOTICES_COLLECTION,
+              input.taskId,
+            );
+            if (noticeRow?.value.status === 'pending') {
+              mutations.push({
+                op: 'record.delete',
+                scope,
+                streamDomain: 'main',
+                collection: HUMAN_TASK_NOTICES_COLLECTION,
+                id: input.taskId,
+              });
+            }
+            mutations.push({
+              op: 'record.delete',
+              scope,
+              streamDomain: 'main',
+              collection: HUMAN_TASK_NOTICES_PENDING_COLLECTION,
+              id: input.taskId,
+            });
+          }
+        }
+        await commitMain(scope, mutations, now);
         return { status: 'updated', task: updatedTask };
       });
     },
@@ -840,14 +1088,88 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
           target: { kind: 'key', key: input.taskId },
           ...(ownerPrincipalId !== undefined ? { ownerPrincipalId } : {}),
         });
+        if (current.worker === 'human') {
+          const [noticeRev, pendingRev, receiptRev] = await Promise.all([
+            readGateway.reader.records.getRevision(
+              scope,
+              HUMAN_TASK_NOTICES_COLLECTION,
+              input.taskId,
+            ),
+            readGateway.reader.records.getRevision(
+              scope,
+              HUMAN_TASK_NOTICES_PENDING_COLLECTION,
+              input.taskId,
+            ),
+            readGateway.reader.records.getRevision(
+              scope,
+              HUMAN_TASK_CREATION_RECEIPTS_COLLECTION,
+              input.taskId,
+            ),
+          ]);
+          if (noticeRev !== null) {
+            mutations.push({
+              op: 'record.delete',
+              scope,
+              streamDomain: 'main',
+              collection: HUMAN_TASK_NOTICES_COLLECTION,
+              id: input.taskId,
+            });
+          }
+          if (pendingRev !== null) {
+            mutations.push({
+              op: 'record.delete',
+              scope,
+              streamDomain: 'main',
+              collection: HUMAN_TASK_NOTICES_PENDING_COLLECTION,
+              id: input.taskId,
+            });
+          }
+          if (receiptRev !== null) {
+            mutations.push({
+              op: 'record.delete',
+              scope,
+              streamDomain: 'main',
+              collection: HUMAN_TASK_CREATION_RECEIPTS_COLLECTION,
+              id: input.taskId,
+            });
+          }
+        }
 
-        await commitMain(scope, mutations, now);
+        await commitMain(scope, mutations, now, current.goalId);
         return {
           status: 'deleted',
           ...(dependents !== undefined ? { dependents } : {}),
         };
       });
     },
+  };
+
+  const matchesExistingProgress = (
+    existing: GoalProgress,
+    existingMeta: ProgressMetaV1 | null,
+    input: AppendGoalProgressInput,
+  ): boolean => {
+    if (existing.subject.type !== input.subject.type || existing.subject.id !== input.subject.id) {
+      return false;
+    }
+    if (input.allowChangedPayloadOnDuplicate) return true;
+    if (existingMeta?.requestDigest && input.meta?.requestDigest) {
+      return existingMeta.requestDigest === input.meta.requestDigest;
+    }
+    const existingHasMedia = Boolean(existingMeta?.attachments?.length || existingMeta?.cover);
+    const inputHasMedia = Boolean(input.meta?.attachments?.length || input.meta?.cover);
+    const existingEmoji = existingMeta?.emoji ?? '📌';
+    const inputEmoji = input.meta?.emoji ?? '📌';
+    return (
+      existing.summary === input.summary &&
+      existing.content === input.content &&
+      JSON.stringify(existing.evidenceRefs) === JSON.stringify(input.evidenceRefs ?? []) &&
+      JSON.stringify(existing.card ?? null) === JSON.stringify(input.card ?? null) &&
+      (existingMeta?.kind ?? 'update') === (input.meta?.kind ?? 'update') &&
+      existingEmoji === inputEmoji &&
+      (existingMeta?.taskId ?? undefined) === (input.meta?.taskId ?? undefined) &&
+      existingHasMedia === inputHasMedia
+    );
   };
 
   const goalProgress: GoalProgressStore = {
@@ -863,15 +1185,75 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
     timeline(
       scope: GoalStorageScope,
       subject: GoalProgress['subject'],
-      query: PageQuery,
-    ): Promise<Page<GoalProgress>> {
+      query: PageQuery & { scope?: import('../api.js').GoalTimelineScope; ownerId?: string },
+    ): Promise<import('../api.js').GoalTimelinePage> {
       assertDataScope(scope);
       return readGateway.reader.planning.timelineProgress(scope, subject, query);
+    },
+
+    getMetaByIds(
+      scope: GoalStorageScope,
+      progressIds: readonly string[],
+    ): Promise<ReadonlyMap<string, ProgressMetaV1>> {
+      assertDataScope(scope);
+      if (!readGateway.reader.planning.getProgressMetaByIds || progressIds.length === 0) {
+        return Promise.resolve(new Map());
+      }
+      return readGateway.reader.planning.getProgressMetaByIds(scope, progressIds);
     },
 
     feed(scope: GoalStorageScope, ownerId: string, query: PageQuery): Promise<Page<GoalProgress>> {
       assertDataScope(scope);
       return readGateway.reader.planning.feedProgress(scope, ownerId, query);
+    },
+
+    feedV2(
+      scope: GoalStorageScope,
+      ownerId: string,
+      query?: FeedProgressV2Query,
+    ): Promise<FeedProgressV2Result> {
+      assertDataScope(scope);
+      if (!readGateway.reader.planning.feedProgressV2) {
+        return Promise.resolve({ items: [], latestSeq: 0 });
+      }
+      return readGateway.reader.planning.feedProgressV2(scope, ownerId, query);
+    },
+
+    getById(
+      scope: GoalStorageScope,
+      ownerId: string,
+      progressId: string,
+    ): Promise<ProgressRecordWithMeta | null> {
+      assertDataScope(scope);
+      if (!readGateway.reader.planning.getProgressById) {
+        return Promise.resolve(null);
+      }
+      return readGateway.reader.planning.getProgressById(scope, ownerId, progressId);
+    },
+
+    async getByOperation(
+      scope: GoalStorageScope,
+      operationId: string,
+    ): Promise<ProgressRecordWithMeta | null> {
+      assertDataScope(scope);
+      if (readGateway.reader.planning.getProgressWithMetaByOperation) {
+        return readGateway.reader.planning.getProgressWithMetaByOperation(scope, operationId);
+      }
+      const existing = await readGateway.reader.planning.getProgressByOperation(scope, operationId);
+      return existing ? { progress: existing, seq: 0, meta: null } : null;
+    },
+
+    listByTask(
+      scope: GoalStorageScope,
+      ownerId: string,
+      taskId: string,
+      query: PageQuery & { goalId?: string },
+    ): Promise<Page<ProgressRecordWithMeta>> {
+      assertDataScope(scope);
+      if (!readGateway.reader.planning.listTaskProgress) {
+        return Promise.resolve({ items: [] });
+      }
+      return readGateway.reader.planning.listTaskProgress(scope, ownerId, taskId, query);
     },
 
     countSince(
@@ -895,11 +1277,28 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         const goal = await reader.getGoal(scope, input.subject.id);
         if (!goal) return { status: 'not_found' };
 
-        const existing = await reader.getProgressByOperation(scope, input.operationId);
+        const existingWithMeta = reader.getProgressWithMetaByOperation
+          ? await reader.getProgressWithMetaByOperation(scope, input.operationId)
+          : null;
+        const existing =
+          existingWithMeta?.progress ??
+          (await reader.getProgressByOperation(scope, input.operationId));
+        const existingMeta = existingWithMeta?.meta ?? null;
         const used = await reader.countProgressSince(scope, input.subject, quota?.since ?? '');
         if (existing) {
-          return { status: 'duplicate', progress: existing, used };
+          if (!matchesExistingProgress(existing, existingMeta, input)) {
+            return { status: 'conflict' };
+          }
+          return { status: 'duplicate', progress: existing, meta: existingMeta, used };
         }
+
+        if (input.meta?.taskId) {
+          const task = await reader.getTask(scope, input.meta.taskId);
+          if (!task || task.goalId !== goal.goalId) {
+            return { status: 'task_not_found' };
+          }
+        }
+
         if (quota && used >= quota.limit) {
           return { status: 'quota_exceeded', used };
         }
@@ -908,6 +1307,15 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
         const progressId = randomUUID();
         const recordedAt = nowIso();
         const evidenceRefs = [...(input.evidenceRefs ?? [])];
+
+        const normalizedMeta: ProgressMetaV1 | undefined = input.meta
+          ? {
+              ...input.meta,
+              version: 1,
+              goalSessionId: input.meta.goalSessionId ?? goal.goalSessionId,
+              emoji: resolveProgressEmoji(input.meta.kind, input.meta.emoji),
+            }
+          : undefined;
 
         const progress: GoalProgress = {
           progressId,
@@ -919,51 +1327,105 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
           ...(input.runId === undefined ? {} : { runId: input.runId }),
           evidenceRefs,
           ...(input.card === undefined ? {} : { card: input.card }),
+          ...(normalizedMeta
+            ? {
+                kind: normalizedMeta.kind,
+                ...(normalizedMeta.emoji ? { emoji: normalizedMeta.emoji } : {}),
+                ...(normalizedMeta.taskId ? { taskId: normalizedMeta.taskId } : {}),
+              }
+            : {}),
         };
 
-        try {
-          await commitMain(
+        const mutations: LogicalMutation[] = [
+          {
+            op: 'entity.put',
+            entityType: 'goal_progress',
             scope,
-            [
-              {
-                op: 'entity.put',
-                entityType: 'goal_progress',
-                scope,
-                key: progressId,
-                state: {
-                  seq,
-                  progressId,
-                  ownerId: goal.ownerPrincipalId,
-                  subjectType: input.subject.type,
-                  subjectId: input.subject.id,
-                  operationId: input.operationId,
-                  summary: input.summary,
-                  content: input.content,
-                  card: input.card ?? null,
-                  evidenceRefs,
-                  actorType: input.actor.type,
-                  actorId: input.actor.id,
-                  runId: input.runId ?? null,
-                  recordedAt,
-                },
-              },
-            ],
-            recordedAt,
-          );
+            key: progressId,
+            state: {
+              seq,
+              progressId,
+              ownerId: goal.ownerPrincipalId,
+              subjectType: input.subject.type,
+              subjectId: input.subject.id,
+              operationId: input.operationId,
+              summary: input.summary,
+              content: input.content,
+              card: input.card ?? null,
+              evidenceRefs,
+              actorType: input.actor.type,
+              actorId: input.actor.id,
+              runId: input.runId ?? null,
+              recordedAt,
+            },
+          },
+        ];
+
+        if (normalizedMeta) {
+          mutations.push({
+            op: 'record.put',
+            scope,
+            streamDomain: 'main',
+            collection: 'progress-meta',
+            id: progressId,
+            revision: 1,
+            expectedRevision: null,
+            value: {
+              ...normalizedMeta,
+              goalRevision: goal.revision,
+              taskRevision: (await taskRevision(scope, goal.goalId))?.value ?? 'initial',
+            } as unknown as JsonValue,
+          });
+        }
+
+        for (const pending of input.pendingArtifacts ?? []) {
+          mutations.push({
+            op: 'record.put',
+            scope,
+            streamDomain: 'main',
+            collection: 'progress-artifacts',
+            id: pending.id,
+            revision: 1,
+            expectedRevision: null,
+            value: pending.record,
+          });
+        }
+
+        try {
+          await commitMain(scope, mutations, recordedAt);
         } catch (error) {
-          const winner = await reader.getProgressByOperation(scope, input.operationId);
+          const winnerWithMeta = reader.getProgressWithMetaByOperation
+            ? await reader.getProgressWithMetaByOperation(scope, input.operationId)
+            : null;
+          const winner =
+            winnerWithMeta?.progress ??
+            (await reader.getProgressByOperation(scope, input.operationId));
           if (winner) {
+            const winnerMeta = winnerWithMeta?.meta ?? null;
+            if (!matchesExistingProgress(winner, winnerMeta, input)) {
+              return { status: 'conflict' };
+            }
             const currentUsed = await reader.countProgressSince(
               scope,
               input.subject,
               quota?.since ?? '',
             );
-            return { status: 'duplicate', progress: winner, used: currentUsed };
+            return {
+              status: 'duplicate',
+              progress: winner,
+              meta: winnerMeta,
+              used: currentUsed,
+            };
           }
           throw error;
         }
 
-        return { status: 'created', progress, used: used + 1 };
+        return {
+          status: 'created',
+          progress,
+          meta: normalizedMeta ?? null,
+          used: used + 1,
+        };
       });
     },
   };

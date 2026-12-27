@@ -7,10 +7,23 @@ import { desktopBridge } from '../../host/desktop-bridge.js';
 import { Tabs } from '@heroui/react/tabs';
 import { desktopLanguage, t, useDesktopLanguage } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AccountSessionView, PluginUiSnapshot, PluginUiView, IdeaView } from '@hh/contracts';
-import type { PluginChatState, PluginChatActions, PluginUiInstance } from '@hh/plugin-sdk/browser';
-import { composePluginUi, type PluginUiItem, type PluginUiModule } from '@hh/plugin-sdk/browser';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
+import type {
+  AccountSessionView,
+  PluginUiSnapshot,
+  PluginUiView,
+  IdeaView,
+} from '@hi-harness/contracts';
+import type {
+  PluginChatState,
+  PluginChatActions,
+  PluginUiInstance,
+} from '@hi-harness/plugin-sdk/browser';
+import {
+  composePluginUi,
+  type PluginUiItem,
+  type PluginUiModule,
+} from '@hi-harness/plugin-sdk/browser';
 import { Icon } from '../../ui/components.js';
 import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
@@ -210,6 +223,17 @@ export function PluginSurface({
     persistent: boolean;
   }>();
   const plugin = item.plugin!;
+  const feedbackText = useMemo(() => {
+    if (!feedback) return undefined;
+    try {
+      const text = typeof feedback.message === 'function' ? feedback.message() : feedback.message;
+      if (typeof text === 'string') return text;
+    } catch {
+      // A plugin may not have a translation for the current language.
+    }
+    console.error('Plugin feedback unavailable:', plugin.pluginId);
+    return t('settings.pluginUi.feedbackUnavailable');
+  }, [feedback, locale, plugin.pluginId]);
   const openGoal = useRef(onOpenGoal);
   openGoal.current = onOpenGoal;
   const mountChange = useRef(onMountChange);
@@ -229,6 +253,7 @@ export function PluginSurface({
     const flush = async () => {
       await loaded;
       if (!stop.signal.aborted) await mounted?.beforeSubmit?.();
+      if (connectionId) assertActive();
     };
     if (beforeSubmit) beforeSubmit.current = flush;
     setError('');
@@ -241,6 +266,7 @@ export function PluginSurface({
     const fail = () => {
       if (stop.signal.aborted) return;
       stop.abort();
+      setFeedback(undefined);
       updateChat.current = undefined;
       updateLocale.current = undefined;
       setLoading(false);
@@ -293,7 +319,7 @@ export function PluginSurface({
             ? {
                 async nativeAction(
                   action: string,
-                  input?: Record<string, import('@hh/contracts').JsonValue>,
+                  input?: Record<string, import('@hi-harness/contracts').JsonValue>,
                 ) {
                   assertActive();
                   return window.webkit!.messageHandlers!.hh!.postMessage({
@@ -302,10 +328,12 @@ export function PluginSurface({
                     identity,
                     action,
                     input,
-                  }) as Promise<import('@hh/contracts').JsonValue>;
+                  }) as Promise<import('@hi-harness/contracts').JsonValue>;
                 },
                 onNativeProgress(
-                  listener: (progress: Record<string, import('@hh/contracts').JsonValue>) => void,
+                  listener: (
+                    progress: Record<string, import('@hi-harness/contracts').JsonValue>,
+                  ) => void,
                 ) {
                   const handle = (e: Event) => {
                     const value = (e as CustomEvent).detail;
@@ -440,12 +468,14 @@ export function PluginSurface({
           if (instance.updateLocale) {
             updateLocale.current = () => {
               try {
+                assertActive();
                 instance.updateLocale?.();
               } catch {
                 fail();
               }
             };
             updateLocale.current();
+            if (stop.signal.aborted) return;
           }
           if (instance.updateChat) {
             updateChat.current = (state) => {
@@ -516,9 +546,10 @@ export function PluginSurface({
             event={feedback}
             tone={feedback.tone}
             blocking={feedback.persistent}
+            placement={beforeSubmit && connectionId ? 'top' : 'bottom'}
             onDismiss={() => setFeedback((current) => (current === feedback ? undefined : current))}
           >
-            {typeof feedback.message === 'function' ? feedback.message() : feedback.message}
+            {feedbackText}
           </FeedbackToast>,
           feedback.host,
         )}
@@ -535,6 +566,7 @@ export function PluginTabs({
   children,
   notice,
   connectionId,
+  beforeSubmit,
   unavailableContent,
 }: {
   items: PluginUiItem[];
@@ -544,22 +576,36 @@ export function PluginTabs({
   children: ReactNode;
   notice?: ReactNode;
   connectionId?: string;
+  beforeSubmit?: React.RefObject<PluginUiInstance['beforeSubmit']>;
   unavailableContent?: ReactNode;
 }) {
   const [selected, setSelected] = useState('core.sources');
   const current = items.find((item) => item.id === selected) ?? items[0];
-  const content = current?.plugin
-    ? (unavailableContent ?? (
-        <PluginSurface
-          key={current.plugin.activationId + current.contributionId}
-          item={current}
-          session={session}
-          navigate={navigate}
-          {...(connectionId ? { connectionId } : {})}
-          fallback={current.id.startsWith('core.') ? children : undefined}
-        />
-      ))
-    : children;
+  // The footer belongs to the whole dialog, including the built-in Details tab.
+  const setupId = beforeSubmit && items.find((item) => item.plugin)?.id;
+  const submit = useRef<PluginUiInstance['beforeSubmit']>(undefined);
+  useImperativeHandle(beforeSubmit, () => {
+    if (!setupId) return undefined;
+    return async () => {
+      setSelected(setupId);
+      if (!submit.current) throw new Error('Plugin setup is unavailable');
+      await submit.current();
+    };
+  }, [setupId]);
+  const content = (item: PluginUiItem) =>
+    item.plugin
+      ? (unavailableContent ?? (
+          <PluginSurface
+            key={item.plugin.activationId + item.contributionId}
+            item={item}
+            session={session}
+            navigate={navigate}
+            {...(connectionId ? { connectionId } : {})}
+            {...(item.id === setupId && { beforeSubmit: submit })}
+            fallback={item.id.startsWith('core.') ? children : undefined}
+          />
+        ))
+      : children;
   return (
     <section className="plugin-tabs-page">
       {errors.map((error) => (
@@ -592,14 +638,26 @@ export function PluginTabs({
             </Tabs.List>
           </Tabs.ListContainer>
           {notice}
-          <Tabs.Panel className="plugin-tab-content" id={current.id}>
-            {content}
-          </Tabs.Panel>
+          {items.map((item) => (
+            <Tabs.Panel
+              key={item.id}
+              className="plugin-tab-content"
+              id={item.id}
+              shouldForceMount={item.id === setupId}
+              hidden={item !== current}
+            >
+              {content(item)}
+            </Tabs.Panel>
+          ))}
         </Tabs>
       ) : (
         <>
           {notice}
-          {current?.plugin ? <section className="plugin-tab-content">{content}</section> : content}
+          {current?.plugin ? (
+            <section className="plugin-tab-content">{content(current)}</section>
+          ) : (
+            children
+          )}
         </>
       )}
     </section>

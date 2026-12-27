@@ -1,8 +1,10 @@
+import { Icon } from '../../../ui/components.js';
+import { SettingsPageActions } from '../settings.js';
 import { FeedbackToast } from '../../../ui/result-toast.js';
 import { desktopBridge, installedWindows, windowsRequest } from '../../../host/desktop-bridge.js';
 import { t } from '../../../i18n/locale.js';
 import { LoadingLabel } from '../../../ui/loading.js';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { desktopIdentity } from '../../../host/account-client.js';
 import { SettingsFormDialog } from '../settings-form-dialog.js';
 import { StorageInstancesSection } from './storage-instances.js';
@@ -77,10 +79,12 @@ export function useStorageSpace(active: boolean) {
   const [notice, setNotice] = useState<{ removed: number }>();
   const [previewValid, setPreviewValid] = useState(false);
   const running = useRef(false);
+  const visit = useRef(0);
 
   const update = useCallback(async (cleanup?: { kind: CleanupKind; id: string }) => {
     if (running.current) return;
     running.current = true;
+    const started = visit.current;
     setBusy(cleanup?.kind ?? 'refresh');
     setError(undefined);
     setNotice(undefined);
@@ -90,7 +94,7 @@ export function useStorageSpace(active: boolean) {
       if (cleanup) {
         try {
           const result = await request<CleanupResult>('cleanStorageSpace', cleanup);
-          if (result.removed) setNotice({ removed: result.removed });
+          if (result.removed && visit.current === started) setNotice({ removed: result.removed });
           if (result.skipped || result.failed)
             messages.push('settings.storageSpace.someFilesCouldNotBe');
         } catch {
@@ -104,7 +108,8 @@ export function useStorageSpace(active: boolean) {
         messages.push('settings.storageSpace.couldNotReadStorageUsage');
       }
     } finally {
-      if (messages.length) setError({ messages });
+      // A pending initial read is shared by visits. Its failure must remain actionable.
+      if (messages.length && (!cleanup || visit.current === started)) setError({ messages });
       running.current = false;
       setBusy(undefined);
     }
@@ -114,8 +119,10 @@ export function useStorageSpace(active: boolean) {
     if (active && !snapshot) void update();
   }, [active, snapshot, update]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) {
+      // The snapshot is shared, but feedback belongs to the visit that requested it.
+      visit.current++;
       setNotice(undefined);
       setError(undefined);
     }
@@ -159,6 +166,21 @@ export function StorageSpacePanel({ storage }: { storage: ReturnType<typeof useS
   );
   return (
     <>
+      <SettingsPageActions>
+        <button
+          type="button"
+          className="icon-button storage-refresh"
+          aria-label={
+            busy === 'refresh' ? t('settings.App.refreshing2') : t('settings.App.refreshStorage')
+          }
+          aria-busy={busy === 'refresh'}
+          data-ui-tooltip={t('settings.App.refreshStorage')}
+          disabled={Boolean(busy)}
+          onClick={storage.refresh}
+        >
+          <Icon name="refresh" />
+        </button>
+      </SettingsPageActions>
       <div className="storage-space">
         {!snapshot && busy && (
           <p className="storage-loading" role="status">

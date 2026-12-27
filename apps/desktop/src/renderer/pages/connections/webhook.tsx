@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@heroui/react/input';
-import type { ChannelConnectionView, ChannelIdentity, ChannelPresentation } from '@hh/contracts';
+import type {
+  ChannelConnectionView,
+  ChannelIdentity,
+  ChannelPresentation,
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';
 import { IconButton } from '../../ui/components.js';
@@ -187,11 +191,13 @@ export function IngressAddress({ connectionId }: { connectionId: string }) {
 export function WebhookDetail({
   item,
   onEdit,
+  onAdd,
   onDisconnect,
   onClose,
 }: {
   item: ChannelConnectionView;
   onEdit(): void;
+  onAdd: (() => void) | undefined;
   onDisconnect(): Promise<void>;
   onClose(): void;
 }) {
@@ -245,6 +251,11 @@ export function WebhookDetail({
         </>
       ) : (
         <div className="webhook-line">
+          {onAdd && item.supportsAdditionalAccounts && (
+            <button type="button" onClick={onAdd}>
+              {t('connection.addAnother')}
+            </button>
+          )}
           <button className="webhook-disconnect webhook-end" onClick={() => setConfirm(true)}>
             {t('settings.connections.disconnect')}
           </button>

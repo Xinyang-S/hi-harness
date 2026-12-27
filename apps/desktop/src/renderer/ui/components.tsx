@@ -1,3 +1,4 @@
+import { useBackdropDismiss } from './use-backdrop-dismiss.js';
 import { OverlayClosingContext } from './overlay-presence.js';
 import { t } from '../i18n/locale.js';
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -102,6 +103,8 @@ const DrawerPlacementContext = createContext<'right' | 'center'>('right');
 type DetailProps = {
   title: string;
   onClose(): void;
+  onBack?: (() => void) | undefined;
+  backLabel?: string | undefined;
   children: ReactNode;
   className?: string;
   actions?: ReactNode;
@@ -185,6 +188,8 @@ export function Drawer(props: DetailProps) {
 function WindowDrawer({
   title,
   onClose,
+  onBack,
+  backLabel,
   children,
   className = '',
   actions,
@@ -192,7 +197,10 @@ function WindowDrawer({
   focusTitleOnOpen = placement === 'center',
 }: DetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const backdrop = useBackdropDismiss(onClose);
   const titleElement = useRef<HTMLSpanElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const hadBack = useRef(Boolean(onBack));
   useLayoutEffect(() => {
     const element = dialog.current;
     const previous = document.activeElement;
@@ -203,6 +211,14 @@ function WindowDrawer({
       if (previous instanceof HTMLElement) previous.focus();
     };
   }, []);
+  useLayoutEffect(() => {
+    const hasBack = Boolean(onBack);
+    if (hasBack && !hadBack.current) {
+      if (dialog.current) dialog.current.scrollTop = 0;
+      backButton.current?.focus({ preventScroll: true });
+    }
+    hadBack.current = hasBack;
+  }, [Boolean(onBack)]);
   return (
     <dialog
       ref={dialog}
@@ -211,14 +227,62 @@ function WindowDrawer({
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        const openDialogs = document.querySelectorAll('dialog[open]');
+        if (openDialogs.length > 0 && openDialogs[openDialogs.length - 1] !== dialog.current) {
+          return;
+        }
+        if (
+          document.querySelector(
+            '[role="listbox"], [data-slot="popover"][data-open="true"], [data-slot="menu"]',
+          )
+        ) {
+          return;
+        }
+        if (onBack) onBack();
+        else onClose();
       }}
-      onClick={(event) => {
-        if (event.target === dialog.current) onClose();
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented && onBack && dialog.current) {
+          const openDialogs = document.querySelectorAll('dialog[open]');
+          if (openDialogs.length > 0 && openDialogs[openDialogs.length - 1] !== dialog.current) {
+            return;
+          }
+          if (
+            document.querySelector(
+              '[role="listbox"], [data-slot="popover"][data-open="true"], [data-slot="menu"]',
+            )
+          ) {
+            return;
+          }
+          const targetDialog =
+            event.target instanceof Element
+              ? event.target.closest('dialog')
+              : event.target instanceof Node
+                ? event.target.parentElement?.closest('dialog')
+                : null;
+          if (targetDialog === dialog.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            onBack();
+          }
+        }
       }}
+      {...backdrop}
     >
       <div className="detail-panel">
         <div className="detail-head">
+          {onBack && (
+            <button
+              ref={backButton}
+              type="button"
+              className="icon-button detail-back"
+              aria-label={backLabel ?? t('settings.detail.back')}
+              data-ui-tooltip={backLabel ?? t('settings.detail.back')}
+              onClick={onBack}
+            >
+              <Icon name="back" />
+            </button>
+          )}
           <span
             role="heading"
             aria-level={2}

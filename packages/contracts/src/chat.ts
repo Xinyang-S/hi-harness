@@ -32,6 +32,17 @@ export interface ChatExtensionProjection {
   hints: { messageId: string; runId: string }[];
   hideSourceRuns: string[];
 }
+/** Summary of a memory injected into a Run's prompt, shown below Main replies. */
+export interface RecalledMemorySummary {
+  source: string;
+  /** Inspectable local wiki memory ID (without storage projection prefix) when available. */
+  memoryId?: string;
+  path?: string;
+  title?: string;
+  /** Local date (YYYY-MM-DD) when the remembered matter happened or was mentioned. */
+  occurredAt?: string;
+  excerpt: string;
+}
 /** 聊天页可展示的消息；由 Run 记录按 trigger 与 origin 规则派生。 */
 export interface ChatMessage {
   /** Display metadata projected from the saved platform message. */
@@ -43,11 +54,20 @@ export interface ChatMessage {
   id: string;
   /** Identifies the submitting client's message while it is reconciled with the chat history. */
   clientMessageId?: string;
+  /** The sidechat saved this input but timed out before submitting it for execution. */
+  preparationTimedOut?: true;
   role: 'user' | 'assistant';
+  canFork?: true;
+  /** Only the final inherited reply links to the immediate parent side chat. */
+  forkedFromConversationId?: string;
   text: string;
+  /** On Desktop, map local Markdown targets to the original reply's local image indices without changing the text. */
+  inlineFileImages?: readonly { url: string; index: number }[];
+  attachments?: import('./chat-attachment.js').ChatAttachmentView[];
   references?: import('./session-reference.js').MessageReference[];
   quote?: import('./message-quote.js').MessageQuote;
   eventReference?: import('./event.js').MessageEventReference;
+  recalledMemories?: RecalledMemorySummary[];
   runId?: string;
   createdAt: string;
   steering?: SteeringDelivery;
@@ -76,6 +96,10 @@ export interface ChatHistoryWindow {
   /** Read one history source when the native and durable timelines cannot be aligned. */
   source?: 'conversation' | 'native';
 }
+export interface ChatSendReceipt {
+  messageId: string;
+  steering?: import('./conversation.js').SteeringDelivery;
+}
 export interface ChatSnapshot {
   /** Data attached by installed conversation integrations, keyed by integration ID. */
   extensions?: Record<string, import('./common.js').JsonValue>;
@@ -91,6 +115,10 @@ export interface ChatSnapshot {
   profileId: string;
   kind: RuntimeKind;
   nativeSessionId: string;
+  /** True when the resumed native session only provides summaries and does not import earlier transcript messages. */
+  historySummaryOnly?: true;
+  /** Authorized destinations for in-place sidechat switches. Absent for locked histories. */
+  sidechatRuntimeIds?: string[];
   /** Server-authorized local roots for files referenced by this native history session. */
   fileRoots?: readonly string[];
   model?: import('./model.js').RuntimeModelSelection;
@@ -107,6 +135,7 @@ export interface ChatSnapshot {
     | 'cancelled'
     | 'unknown_outcome';
   runId?: string;
+  /** Bounded live events for `runId` (latest 100 plus older unresolved prompts); tool traces are previews without structured `result`. Use the run detail API for full history. */
   events: { runId: string; event: RuntimeEvent }[];
   userInputRequests?: (import('./runtime.js').RuntimeUserInputRequest & { runId: string })[];
   failureReason?: import('./runtime.js').RuntimeFailureReason;
@@ -115,6 +144,8 @@ export interface ChatSnapshot {
   writerBlocked?: true;
   /** Trigger of the turn represented by status, including queued turns without a Run ID. */
   turnMessageId?: string;
+  /** The original sidechat input is still queued while preparation retries. */
+  retryingPreparationTurnId?: string;
   /** Queued automatic work is waiting for admission; user input remains available. */
   backgroundPause?: import('./background-budget.js').BackgroundPause;
   /** Compatibility with clients that only display a budget-exhausted banner. */
@@ -185,6 +216,8 @@ export interface ConversationRun {
   tokenUsage?: import('./runtime.js').RuntimeTokenUsage;
   startedAt: string;
   endedAt?: string;
+  /** Memories injected into this Run's prompt. */
+  recalledMemories?: RecalledMemorySummary[];
   messages: RecordedMessage[];
 }
 export interface ConversationRunSummary {
@@ -200,6 +233,8 @@ export interface ConversationRunSummary {
 }
 /** 一段 Runtime 上下文；切换 Runtime 时新建 Session，旧 Session 保留只读。 */
 export interface ConversationSession {
+  /** The host delivers the native final text for direct requests on sessions without request_output. */
+  nativeFinalReply?: true;
   model?: import('./model.js').RuntimeModelSelection;
   permission?: import('./model.js').RuntimePermission;
   sessionId: string;

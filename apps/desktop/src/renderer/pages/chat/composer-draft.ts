@@ -1,4 +1,4 @@
-import type { PreparedSessionReference } from '@hh/contracts';
+import type { PreparedSessionReference } from '@hi-harness/contracts';
 import type { Attachment } from './attachments.js';
 
 export type ComposerDraft = {
@@ -41,6 +41,14 @@ export class ConversationDrafts {
 
   get(id: string) {
     return this.entries.get(id) ?? emptyComposerDraft;
+  }
+
+  restoreUnsent(id: string, original: ComposerDraft) {
+    const current = this.get(id);
+    if (current === original) return true;
+    if (current !== emptyComposerDraft) return false;
+    this.set(id, original);
+    return true;
   }
 
   hasDraftOutside(id: string) {

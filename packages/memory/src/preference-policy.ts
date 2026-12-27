@@ -215,12 +215,6 @@ export function evaluatePreference(
     const source = available[0]!;
     const direct = directRule(source.text, assessment);
     if (!direct) return;
-    if (
-      source.goalId &&
-      policy.scope !== 'project' &&
-      (policy.scope !== 'general' || !explicitGlobal.test(direct.content))
-    )
-      return;
     return {
       policy: { ...policy, ...(direct.task ? { task: direct.task } : {}) },
       content: direct.content,
@@ -327,12 +321,16 @@ export function automaticPreferenceTarget(
   const exact = comparable.filter((entry) => samePreferenceText(entry.content, rule.content));
   const facet = preferenceFacet(rule.content);
   if (rule.correction) {
-    const targets = active.filter((entry) =>
+    const matchTarget = (entry: MemoryDocument) =>
       matchesCorrection(rule, {
         ...entry,
         automaticPreference: entry.automaticPreference ?? rule.policy,
-      }),
-    );
+      });
+    const activeTargets = active.filter(matchTarget);
+    const targets =
+      activeTargets.length > 0 || rule.policy.scope !== 'general'
+        ? activeTargets
+        : comparable.filter((entry) => !activeIds.has(entry.memoryId) && matchTarget(entry));
     if (
       targets.length !== 1 ||
       (previouslySuggested && targets[0]!.memoryId !== previouslySuggested)

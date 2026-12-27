@@ -45,7 +45,7 @@
 
 ## 公共接口与发行边界
 
-- 跨包使用 `package.json` 中的公开导出，工作区依赖声明为 `workspace:*`，同步维护 TypeScript 项目引用。保持依赖无环。`@hh/contracts` 和独立的 `@hh/harness-adapter` 各自保持工作区内零依赖。驱动在工作区内只依赖 Adapter。完整规则见[工作区检查](scripts/dev/check-workspace.mjs)。
+- 跨包使用 `package.json` 中的公开导出，工作区依赖声明为 `workspace:*`，同步维护 TypeScript 项目引用。保持依赖无环。`@hi-harness/contracts` 和独立的 `@hi-harness/harness-adapter` 各自保持工作区内零依赖。驱动在工作区内只依赖 Adapter。完整规则见[工作区检查](scripts/dev/check-workspace.mjs)。
 - 插件实现放在 [plugins/](plugins/)，具体插件依赖由发行包声明。桌面和服务通过 SDK 与安装清单加载插件。新增连接器、判断服务或桌宠时，先看[插件开发指南](docs/zh/developers/plugin.md)和同类插件，再决定是否加入默认清单。
 - 通用协议可接受调用方提供的地址、认证方式和配置。例如 [JEV 客户端](packages/jev-client/README.md)负责协议，[JEV 决策插件](plugins/decisions/jev/README.md)负责接入产品。依赖组织专属身份、内网服务或私有数据的实现由下游发行维护，通过公开契约注入。
 - 需求跨仓时，先在本仓用通用输入复现问题，为公开契约和行为提 PR。PR 合入后，下游发行再固定该提交并接入自己的实现。公开的文档、测试夹具和截图使用虚构账号、公开端点或本地测试服务。
@@ -82,4 +82,4 @@
 2. 提交前运行 `pnpm check`，它覆盖工作区边界、格式和类型。另跑覆盖本次行为的测试。完整检查使用 `pnpm check:full`，包括构建及单元、集成、端到端和平台测试。原生功能说明实际验证的平台、入口和结果。涉及外部服务时，区分模拟响应与真实授权、执行或投递。
 3. 验证应与改动风险匹配：先执行相关测试，再执行适用的全局检查。若受环境、权限或外部依赖限制无法执行，说明未验证项和原因；不得声称检查通过。
 4. 对外行为有变化时，同步更新[英文](docs/developers/)和[中文](docs/zh/developers/)对应指南与示例。修改文档站页面后用 `pnpm docs:build` 构建，打开生成的页面检查内容和链接。
-5. 从最新的 GitHub `main` 创建功能分支，向 `main` 提交聚焦单一问题的 PR。提交信息、PR、代码和代码注释使用英文，Issue 与社区讨论优先英文。PR 写明用户可见变化、原因、影响范围和验证步骤。疑似漏洞按[安全政策](SECURITY.md)私下报告。详见[贡献指南](CONTRIBUTING.md)。
+5. 从 GitHub 上最新的 `main` 创建工作分支，向 `main` 提交聚焦单一问题的 PR。提交信息、PR、代码和代码注释使用英文，Issue 与社区讨论优先英文。PR 写明用户可见变化、原因、影响范围和验证步骤。疑似漏洞按[安全政策](SECURITY.md)私下报告。详见[贡献指南](CONTRIBUTING.md)。

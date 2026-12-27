@@ -15,7 +15,7 @@ const chrome =
     ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
     : 'google-chrome');
 
-test('model availability warnings stay in Settings and chat action errors stay in chat', async (t) => {
+test('main chat model settings keep custom management and leave runtime warnings in Runtime settings', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'hh-settings-errors-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await build({
@@ -24,6 +24,7 @@ test('model availability warnings stay in Settings and chat action errors stay i
     format: 'esm',
     outfile: join(dir, 'check.js'),
     jsx: 'automatic',
+    loader: { '.svg': 'dataurl' },
     define: {
       'process.env.NODE_ENV': '"development"',
       __HH_DEFAULT_PET__: await readFile('apps/desktop/public/hh-default-pet/pet.json', 'utf8'),

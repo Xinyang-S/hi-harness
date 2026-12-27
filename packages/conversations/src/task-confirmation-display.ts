@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@hh/contracts';
+import type { ChatMessage } from '@hi-harness/contracts';
 
 export function taskConfirmationDisplay(message: {
   role: string;

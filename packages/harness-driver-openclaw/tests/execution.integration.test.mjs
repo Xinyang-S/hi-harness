@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { WebSocketServer } from 'ws';
-import { Harness } from '@hh/harness-adapter';
-import { OpenClawDriver } from '@hh/harness-driver-openclaw';
+import { Harness } from '@hi-harness/harness-adapter';
+import { OpenClawDriver } from '@hi-harness/harness-driver-openclaw';
 async function gateway(action, run, hello = {}) {
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await new Promise((r) => server.once('listening', r));
@@ -105,6 +105,58 @@ test('OpenClaw retains a late exact terminal event for read-only reconciliation'
       assert.equal(h.getSession(s.id).outcomeUnknown, false);
       assert.equal(requests.filter((r) => r.method === 'chat.send').length, 1);
     },
+  );
+});
+
+test('OpenClaw references stay with one agent and read older pages without binding a writer', async () => {
+  const current = { key: 'agent:work:chat', sessionId: 'native', derivedTitle: 'Release' };
+  const other = { key: 'agent:other:chat', sessionId: 'foreign' };
+  const methods = ['sessions.list', 'sessions.resolve', 'chat.history'];
+  await gateway(
+    ({ method, params }, reply) => {
+      assert.equal(params.agentId, 'work');
+      if (method === 'sessions.resolve')
+        return reply(params.sessionId === 'native' ? current : other);
+      if (method === 'sessions.list') {
+        const rows = params.search === current.key ? [current] : [current, other];
+        return reply({ sessions: rows.slice(params.offset, params.offset + params.limit) });
+      }
+      assert.equal(method, 'chat.history');
+      assert.equal(params.sessionKey, current.key);
+      reply({
+        sessionKey: current.key,
+        sessionId: 'native',
+        ...(params.offset
+          ? {
+              messages: [
+                { role: 'user', content: 'First' },
+                { role: 'toolResult', content: 'hidden' },
+              ],
+            }
+          : {
+              nextOffset: 1,
+              hasMore: true,
+              messages: [
+                {
+                  role: 'assistant',
+                  content: [
+                    { type: 'thinking', text: 'hidden' },
+                    { type: 'text', text: 'Last' },
+                  ],
+                },
+              ],
+            }),
+      });
+    },
+    async (h) => {
+      const page = await h.searchReferences({ limit: 1 });
+      assert.equal(page.items[0].title, 'Release');
+      assert.equal(page.nextCursor, '1');
+      assert.deepEqual((await h.searchReferences({ cursor: page.nextCursor })).items, []);
+      assert.equal((await h.readReference('native')).content, '用户：\nFirst\n\n助手：\nLast');
+      await assert.rejects(h.readReference('foreign'), { code: 'unavailable' });
+    },
+    { auth: { scopes: ['operator.read'] }, features: { methods, events: [] } },
   );
 });
 

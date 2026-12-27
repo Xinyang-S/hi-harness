@@ -9,10 +9,13 @@ import {
   type CSSProperties,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../ui/components.js';
 import { UiTooltip } from '../../ui/ui-tooltip.js';
+import { forwardRailWheel, openingScroll } from './chat-scroll.js';
+import { useChatPetOverlap } from './chat-pet-overlap.js';
 import type { ChatNavigationTurn } from './chat-timeline.js';
 import './chat-messages.css';
 
@@ -24,21 +27,25 @@ export function ChatMessages({
   ref,
   composerActions,
   conversationId,
+  initialUnreadId,
   panelOpen,
   turns,
   lastMessageText,
   hasEarlier,
+  petOverlapComposer,
   onReachTop,
   children,
 }: {
   ref: Ref<ChatMessagesHandle>;
   composerActions: HTMLDivElement | null;
   conversationId: string | undefined;
+  initialUnreadId?: string | undefined;
   panelOpen: boolean;
   turns: ChatNavigationTurn[];
   lastMessageText: string | undefined;
   /** 还有更早的消息未加载。 */
   hasEarlier: boolean;
+  petOverlapComposer: RefObject<HTMLDivElement | null> | null;
   /** 滚到顶部附近时加载更早的消息。 */
   onReachTop(): void;
   children: ReactNode;
@@ -46,8 +53,11 @@ export function ChatMessages({
   const layout = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  useChatPetOverlap(scroller, track, petOverlapComposer);
   const navigation = useRef<HTMLElement>(null);
   const followBottom = useRef(true);
+  const openingTop = useRef<number | undefined>(undefined);
   const jumpFrame = useRef(0);
   const scrollSize = useRef({ viewport: 0, content: 0 });
   /** 加载更早消息前距底部的距离，渲染后据此恢复位置。 */
@@ -62,9 +72,47 @@ export function ChatMessages({
   const previewReady = useRef(false);
   const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const previewTurn = turns.find((turn) => turn.id === preview?.id);
+  const hasTurns = turns.length > 0;
+
+  useEffect(() => {
+    const railElement = rail.current;
+    if (!railElement) return;
+    function onWheel(event: WheelEvent) {
+      const target = event.target instanceof Node ? event.target : null;
+      const targetElement = event.target instanceof Element ? event.target : null;
+      const targetInNavigation = Boolean(target && navigation.current?.contains(target));
+      const targetOnControl = Boolean(targetElement?.closest('button, .chat-turn-preview'));
+      forwardRailWheel(
+        {
+          deltaY: event.deltaY,
+          deltaX: event.deltaX,
+          deltaMode: event.deltaMode,
+          ctrlKey: event.ctrlKey,
+          targetInNavigation,
+          targetOnControl,
+          preventDefault: () => event.preventDefault(),
+        },
+        navigation.current,
+        scroller.current,
+        stopJump,
+      );
+    }
+    railElement.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      railElement.removeEventListener('wheel', onWheel);
+    };
+  }, [hasTurns]);
 
   useLayoutEffect(() => {
-    followBottom.current = true;
+    const anchor = initialUnreadId ? findMessage(initialUnreadId) : null;
+    const element = scroller.current;
+    followBottom.current =
+      openingScroll(initialUnreadId, !!anchor && !!element?.clientHeight) === 'bottom';
+    openingTop.current = undefined;
+    if (!followBottom.current && anchor && element) {
+      element.scrollTop = destination(element, anchor, 'start');
+      openingTop.current = element.scrollTop;
+    }
     earlierAnchor.current = undefined;
     hidePreview();
     previewReady.current = false;
@@ -100,11 +148,12 @@ export function ChatMessages({
         element.scrollTop = content;
       scrollSize.current = { viewport, content };
       const railContainer = rail.current?.offsetParent;
-      // Compare with the full rail (8px inset + 40px rail + 8px gap), so the
-      // compact rail cannot change its own breakpoint and oscillate on resize.
+      // Exclude the animated inset itself. Counting it can repeatedly move
+      // the message actions across the full rail's 8 + 40 + 8 px breakpoint.
+      const inset = parseFloat(getComputedStyle(layout.current!).paddingLeft);
       const hasSpace =
         !!railContainer &&
-        layout.current!.getBoundingClientRect().left >=
+        track.current!.getBoundingClientRect().left - inset >=
           railContainer.getBoundingClientRect().left + 56;
       setNavigationInset(!hasSpace);
       if (rail.current) {
@@ -134,6 +183,8 @@ export function ChatMessages({
       const viewport = element.clientHeight;
       if (!viewport) return;
       const content = element.scrollHeight;
+      if (openingTop.current === element.scrollTop) return;
+      openingTop.current = undefined;
       if (!jumpFrame.current) {
         // 布局变化可能先于 ResizeObserver 触发滚动，保留用户原来的跟随状态。
         if (viewport === scrollSize.current.viewport && content === scrollSize.current.content)
@@ -145,8 +196,8 @@ export function ChatMessages({
     const observer = new ResizeObserver(scheduleUpdate);
     observer.observe(element);
     observer.observe(layout.current!);
+    if (track.current) observer.observe(track.current, { box: 'border-box' });
     if (rail.current?.offsetParent) observer.observe(rail.current.offsetParent);
-    for (const child of element.children) observer.observe(child, { box: 'border-box' });
     element.addEventListener('scroll', onScroll, { passive: true });
     update();
     return () => {
@@ -201,6 +252,27 @@ export function ChatMessages({
       followBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
   }
 
+  function destination(
+    element: HTMLElement,
+    anchor: HTMLElement | undefined,
+    block: 'start' | 'center',
+  ) {
+    const bottom = Math.max(0, element.scrollHeight - element.clientHeight);
+    if (!anchor) return bottom;
+    const style = getComputedStyle(element);
+    const start = parseFloat(style.scrollPaddingTop);
+    const end = parseFloat(style.scrollPaddingBottom);
+    const readingHeight = element.clientHeight - start - end;
+    const offset =
+      block === 'center' ? start + Math.max(0, (readingHeight - anchor.clientHeight) / 2) : start;
+    const top =
+      element.scrollTop +
+      anchor.getBoundingClientRect().top -
+      element.getBoundingClientRect().top -
+      offset;
+    return Math.max(0, Math.min(top, bottom));
+  }
+
   function scrollToTarget(
     anchor?: HTMLElement,
     block: 'start' | 'center' = 'start',
@@ -208,26 +280,12 @@ export function ChatMessages({
   ) {
     const element = scroller.current!;
     stopJump();
+    openingTop.current = undefined;
     followBottom.current = false;
     const from = element.scrollTop;
     const started = performance.now();
     const duration = 300;
-    function destination() {
-      const bottom = Math.max(0, element.scrollHeight - element.clientHeight);
-      if (!anchor) return bottom;
-      const style = getComputedStyle(element);
-      const start = parseFloat(style.scrollPaddingTop);
-      const end = parseFloat(style.scrollPaddingBottom);
-      const readingHeight = element.clientHeight - start - end;
-      const offset =
-        block === 'center' ? start + Math.max(0, (readingHeight - anchor.clientHeight) / 2) : start;
-      const top =
-        element.scrollTop +
-        anchor.getBoundingClientRect().top -
-        element.getBoundingClientRect().top -
-        offset;
-      return Math.max(0, Math.min(top, bottom));
-    }
+    const target = () => destination(element, anchor, block);
     function step(now: number) {
       if (!element.clientHeight || (anchor && !anchor.isConnected)) {
         stopJump();
@@ -236,7 +294,7 @@ export function ChatMessages({
       const progress = Math.max(0, Math.min(1, (now - started) / duration));
       const eased = progress * progress * (3 - 2 * progress);
       // 动画期间回复可能继续增长，每帧对准此刻的消息或底部。
-      element.scrollTop = from + (destination() - from) * eased;
+      element.scrollTop = from + (target() - from) * eased;
       if (earlierAnchor.current !== undefined)
         earlierAnchor.current = element.scrollHeight - element.scrollTop;
       if (progress < 1) {
@@ -251,7 +309,7 @@ export function ChatMessages({
     if (
       behavior === 'instant' ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      Math.abs(destination() - from) < 1
+      Math.abs(target() - from) < 1
     )
       step(started + duration);
     else jumpFrame.current = requestAnimationFrame(step);
@@ -408,7 +466,7 @@ export function ChatMessages({
           )}
         </div>
       )}
-      <div className="chat-messages-viewport">
+      <div className="chat-messages-viewport" data-pet-dock={petOverlapComposer ? '' : undefined}>
         <div
           ref={scroller}
           className="messages"
@@ -425,7 +483,9 @@ export function ChatMessages({
               stopJump();
           }}
         >
-          {children}
+          <div ref={track} className="chat-messages-track">
+            {children}
+          </div>
         </div>
         {showBottom &&
           composerActions &&

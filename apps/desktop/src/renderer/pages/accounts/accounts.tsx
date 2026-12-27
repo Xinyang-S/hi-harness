@@ -8,13 +8,14 @@ import { FeedbackToast, useResultToast } from '../../ui/result-toast.js';
 import { hasSetup, presentation } from '../../app/desktop-presentation.js';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { desktopAgentName, t } from '../../i18n/locale.js';
+import type { MessageKey } from '../../i18n/locale-messages.js';
 import { FirstLogin } from '../../app/desktop-presentation.js';
 import { onboardingKey, readOnboarding } from '../onboarding/onboarding-state.js';
 import { LanguageSettings } from '../settings/language-settings.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useLaunchContent } from '../../app/launch-content.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AccountSessionView, AccountView, AgentView } from '@hh/contracts';
+import type { AccountSessionView, AccountView, AgentView } from '@hi-harness/contracts';
 import {
   accountRequest,
   desktopIdentity,
@@ -47,18 +48,23 @@ export async function changeIdentity(
     | 'externalLogin',
   input?: unknown,
   restartOnboarding = false,
+  options?: { skipOnboarding?: boolean; returnHash?: string },
 ) {
   const receipt = await accountRequest(action, input);
   if (receipt.replyStyleUnconfirmed) warnOnboardingStyle(true);
   try {
     if (
+      options?.skipOnboarding ||
       restartOnboarding ||
       action === 'local' ||
       action === 'externalLogin' ||
       action === 'register'
     ) {
       const { session } = await accountRequest('session');
-      if (
+      if (session && options?.skipOnboarding) {
+        const key = onboardingKey(session);
+        localStorage.setItem(key, 'dismissed');
+      } else if (
         session &&
         (restartOnboarding ||
           action === 'local' ||
@@ -77,7 +83,7 @@ export async function changeIdentity(
     }
   } finally {
     client.close();
-    reloadIdentity();
+    reloadIdentity(options?.returnHash ?? '#chat');
   }
 }
 
@@ -204,14 +210,19 @@ export function AccountGate({
       pending = true;
       lastCheck = Date.now();
       const identity = desktopIdentity();
+      let verifyProviderAfterInitial = false;
       try {
-        const value = await accountRequest('session');
+        const value = await accountRequest(
+          'session',
+          initial ? { verifyProvider: false } : undefined,
+        );
         if (!active || desktopIdentity() !== identity) return;
         if (initial) {
           rememberIdentity(value);
           rememberLoginAccount(value.session?.account);
           setStatus(value);
           refreshSession = hasSetup(value.session?.account.providerId);
+          verifyProviderAfterInitial = Boolean(value.session?.account.providerId);
           if (refreshSession)
             timer = window.setInterval(() => void check(), presentation!.sessionRefreshMs);
         } else if (!value.session || value.revision !== identity) {
@@ -226,6 +237,7 @@ export function AccountGate({
         if (active && initial) setError(errorText(failure));
       } finally {
         pending = false;
+        if (verifyProviderAfterInitial && active) void check(false, true);
       }
     }
     const verify = () => void check(false, true);
@@ -298,6 +310,9 @@ export function AccountPanel({
   const [name, setName] = useState('');
   const creationAttempt = useRef<{ name: string; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutConfirm, setSignOutConfirm] = useState(false);
+  const signOutButton = useRef<HTMLButtonElement | null>(null);
   const [error, setError] = useState('');
   const [editingName, setEditingName] = useState<string>();
   const [draftName, setDraftName] = useState('');
@@ -310,7 +325,25 @@ export function AccountPanel({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
-  const [passwordError, setPasswordError] = useState('');
+  const [passwordError, setPasswordError] = useState<{ key: MessageKey } | { code: string }>();
+  useEffect(() => {
+    if (!signOutConfirm) return;
+    function onPointerDown(event: PointerEvent) {
+      if (signOutButton.current?.contains(event.target as Node)) return;
+      setSignOutConfirm(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setSignOutConfirm(false);
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [signOutConfirm]);
   useEffect(() => {
     let stale = false;
     void client
@@ -502,15 +535,15 @@ export function AccountPanel({
   }
   async function changePassword() {
     if (newPassword !== confirmation) {
-      setPasswordError(t('settings.accounts.theNewPasswordsDoNot'));
+      setPasswordError({ key: 'settings.accounts.theNewPasswordsDoNot' });
       return;
     }
     if (new TextEncoder().encode(newPassword).length > 256) {
-      setPasswordError(t('settings.accounts.theNewPasswordCanBe'));
+      setPasswordError({ key: 'settings.accounts.theNewPasswordCanBe' });
       return;
     }
     setBusy(true);
-    setPasswordError('');
+    setPasswordError(undefined);
     try {
       await changeIdentity('changePassword', { currentPassword, newPassword });
     } catch (failure) {
@@ -526,8 +559,8 @@ export function AccountPanel({
           'local_data_conflict',
           'login_expired',
         ].includes(code)
-          ? errorText(failure)
-          : t('settings.accounts.ifTheUpdateIsUnconfirmed'),
+          ? { code }
+          : { key: 'settings.accounts.ifTheUpdateIsUnconfirmed' },
       );
       setBusy(false);
     }
@@ -637,7 +670,7 @@ export function AccountPanel({
             type="button"
             disabled={busy}
             onClick={() => {
-              setPasswordError('');
+              setPasswordError(undefined);
               setDialog('password');
             }}
           >
@@ -646,17 +679,32 @@ export function AccountPanel({
           </button>
         )}
         <button
+          ref={signOutButton}
           type="button"
-          disabled={busy}
+          className={signOutConfirm ? 'danger' : undefined}
+          disabled={busy || signingOut}
+          onBlur={() => setSignOutConfirm(false)}
           onClick={() => {
-            setBusy(true);
+            if (!signOutConfirm) {
+              setSignOutConfirm(true);
+              return;
+            }
+            setSignOutConfirm(false);
+            setSigningOut(true);
             void changeIdentity('logout').catch((failure) => {
               setError(errorText(failure));
-              setBusy(false);
+              setSigningOut(false);
+              setSignOutConfirm(false);
             });
           }}
         >
-          {t('settings.accounts.signOut')}
+          {signingOut ? (
+            <LoadingLabel>{t('settings.accounts.signingOut')}</LoadingLabel>
+          ) : signOutConfirm ? (
+            t('settings.accounts.confirmSignOut')
+          ) : (
+            t('settings.accounts.signOut')
+          )}
           <Icon name="logout" />
         </button>
       </section>
@@ -728,7 +776,7 @@ export function AccountPanel({
               value={currentPassword}
               onChange={(event) => {
                 setCurrentPassword(event.target.value);
-                setPasswordError('');
+                setPasswordError(undefined);
               }}
             />
           </label>
@@ -746,7 +794,7 @@ export function AccountPanel({
               value={newPassword}
               onChange={(event) => {
                 setNewPassword(event.target.value);
-                setPasswordError('');
+                setPasswordError(undefined);
               }}
             />
           </label>
@@ -764,12 +812,22 @@ export function AccountPanel({
               value={confirmation}
               onChange={(event) => {
                 setConfirmation(event.target.value);
-                setPasswordError('');
+                setPasswordError(undefined);
               }}
             />
           </label>
           <p className="account-hint">{t('settings.accounts.useAtLeast10Characters')}</p>
-          {passwordError && <FeedbackToast tone="danger">{passwordError}</FeedbackToast>}
+          {passwordError && (
+            <FeedbackToast
+              tone="danger"
+              event={passwordError}
+              onDismiss={() =>
+                setPasswordError((current) => (current === passwordError ? undefined : current))
+              }
+            >
+              {'key' in passwordError ? t(passwordError.key) : errorText(passwordError.code)}
+            </FeedbackToast>
+          )}
         </SettingsFormDialog>
       )}
     </Drawer>
@@ -786,6 +844,7 @@ export function AccountMenu({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [signOutConfirm, setSignOutConfirm] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const options = useRef<HTMLDivElement>(null);
@@ -807,7 +866,10 @@ export function AccountMenu({
     };
   }, []);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSignOutConfirm(false);
+      return;
+    }
     const outside = (event: PointerEvent) => {
       if (!container.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -896,19 +958,28 @@ export function AccountMenu({
                 <button
                   type="button"
                   role="menuitem"
+                  className={signOutConfirm ? 'danger' : undefined}
                   disabled={busy}
                   onClick={() => {
+                    if (!signOutConfirm) {
+                      setSignOutConfirm(true);
+                      return;
+                    }
+                    setSignOutConfirm(false);
                     setBusy(true);
                     setError('');
                     void changeIdentity('logout').catch((failure) => {
                       setError(errorText(failure));
                       setBusy(false);
+                      setSignOutConfirm(false);
                     });
                   }}
                 >
                   <Icon name="logout" />
                   {busy ? (
                     <LoadingLabel>{t('settings.accounts.signingOut')}</LoadingLabel>
+                  ) : signOutConfirm ? (
+                    t('settings.accounts.confirmSignOut')
                   ) : (
                     t('settings.accounts.signOut')
                   )}

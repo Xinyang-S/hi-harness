@@ -27,9 +27,11 @@ const owner = {
 };
 
 const codexAppServer = String.raw`
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const [root, log, sessionFile, callToolFile] = process.argv.slice(2, 6);
+// Background title requests use a different working directory from the desktop and side chat writer.
+const isolated = realpathSync(process.cwd()) !== realpathSync(root);
 const send = (frame) => console.log(JSON.stringify(frame));
 const record = (frame) => appendFileSync(log, JSON.stringify({ pid: process.pid, ...frame }) + '\n');
 let thread, turn, turnCount = 0;
@@ -38,8 +40,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const reply = (data) => send({ id, result: data });
   if (method === 'initialize') {
     const sidechat = params.clientInfo.name === 'hh-sidechat';
-    record({ method, sidechat });
-    if (sidechat) reply({ userAgent: 'codex/0.171.0' });
+    record({ method, sidechat, isolated });
+    if (sidechat || isolated) reply({ userAgent: 'codex/0.171.0' });
     else {
       process.stderr.write('fixture-native-stderr-must-not-escape');
       process.on('SIGTERM', () => {});
@@ -51,6 +53,17 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     thread = params.threadId ?? readFileSync(sessionFile, 'utf8');
     reply({ thread: { id: thread, cwd: root, path: null, status: { type: 'idle' }, turns: [] } });
   } else if (method === 'turn/start') {
+    if (isolated) {
+      const titleTurn = 'title-turn';
+      reply({ turn: { id: titleTurn } });
+      send({ method: 'turn/started', params: { threadId: thread, turn: { id: titleTurn } } });
+      send({ method: 'item/completed', params: {
+        threadId: thread, turnId: titleTurn,
+        item: { id: 'title', type: 'agentMessage', text: 'Side chat probe' },
+      } });
+      send({ method: 'turn/completed', params: { threadId: thread, turn: { id: titleTurn, status: 'completed' } } });
+      return;
+    }
     turn = 'sidechat-' + ++turnCount;
     record({ method, turn });
     reply({ turn: { id: turn } });
@@ -174,7 +187,9 @@ test(
     const rpcEvents = async () =>
       (await readFile(logFile, 'utf8')).trim().split('\n').filter(Boolean).map(JSON.parse);
     const defaultStarts = async () =>
-      (await rpcEvents()).filter((event) => event.method === 'initialize' && !event.sidechat);
+      (await rpcEvents()).filter(
+        (event) => event.method === 'initialize' && !event.sidechat && !event.isolated,
+      );
     await new Promise((resolve) => provider.listen(0, '127.0.0.1', resolve));
     t.after(async () => {
       await assembled?.close();
@@ -401,6 +416,7 @@ test(
       },
       { timeout: 5000, interval: 50 },
     );
+    assert.equal(sideRun.title, 'Side chat probe');
     assert.equal(sideRun.nativeSessionId, main.nativeSessionId);
     assert.equal(calls[1].origin.runtimeKind, 'codex');
     assert.equal(calls[1].origin.conversationId, sidechat.conversationId);
@@ -643,6 +659,20 @@ test(
   { timeout: 30_000 },
   async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'hh-desktop-reconnect-'));
+    if (process.platform === 'darwin') {
+      const home = process.env.HOME;
+      process.env.HOME = root;
+      t.after(() => {
+        if (home === undefined) delete process.env.HOME;
+        else process.env.HOME = home;
+      });
+      const bin = await mkdtemp(join(root, 'user tools '));
+      await writeFile(join(bin, 'hh-path-fixture'), '#!/bin/sh\necho found\n', { mode: 0o700 });
+      await writeFile(
+        join(root, '.zshrc'),
+        `echo startup-banner\nexport HH_SHELL_ONLY=private\nexport PATH="${bin}::relative:${bin}:$PATH"\n`,
+      );
+    }
     const rpcFile = join(root, 'codex.mjs');
     const rpcLog = join(root, 'rpc.jsonl');
     const runtimeFile = join(root, 'runtimes.json');
@@ -651,8 +681,13 @@ test(
       rpcFile,
       String.raw`
 import { appendFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 const [log, entry] = process.argv.slice(2);
+if (process.platform === 'darwin') {
+  const tool = spawnSync('/bin/zsh', ['-lc', 'hh-path-fixture'], { cwd: '/', encoding: 'utf8' });
+  appendFileSync(log, JSON.stringify({ tool: tool.stdout.trim(), leaked: process.env.HH_SHELL_ONLY }) + '\n');
+}
 let thread;
 let count = 0;
 const send = (message) => console.log(JSON.stringify(message));
@@ -667,6 +702,20 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     case 'initialize': return reply({ userAgent: 'codex/0.171.0' });
     case 'model/list': return reply({ data: [{ model: 'fixture', displayName: 'Fixture', isDefault: true }] });
     case 'account/read': return reply({ requiresOpenaiAuth: false });
+    case 'account/rateLimits/read': {
+      const codex = {
+        limitId: 'codex', primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: 1893456000 },
+        secondary: { usedPercent: 100, windowDurationMins: 10080 }, credits: { balance: 'private' },
+      };
+      return reply({
+        accountId: 'private', rateLimits: codex,
+        rateLimitsByLimitId: {
+          codex,
+          fast: { limitName: 'Fast model', primary: { usedPercent: 0 }, secondary: null },
+          missing: { primary: { usedPercent: null } },
+        },
+      });
+    }
     case 'config/read': return reply({ config: { model: 'fixture' } });
     case 'thread/start':
       thread = 'fixture-thread';
@@ -754,9 +803,31 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     const events = async () =>
       (await readFile(rpcLog, 'utf8')).trim().split('\n').filter(Boolean).map(JSON.parse);
     const defaultStatus = async () => (await client.profiles('codex', true))[0];
+    const quotas = () => request('/v1/runtime-profiles/quotas');
+    const unavailable = [{ profileId: 'codex', kind: 'codex', limits: [] }];
     assert.equal((await defaultStatus()).availability, 'unavailable');
+    assert.deepEqual(await quotas(), unavailable);
     assert.deepEqual(await events(), []);
     assert.equal((await client.profiles('codex'))[0].availability, 'ready');
+    assert.deepEqual(await quotas(), [
+      {
+        profileId: 'codex',
+        kind: 'codex',
+        limits: [
+          { remainingPercent: 75, windowMinutes: 300, resetsAt: 1893456000 },
+          { remainingPercent: 0, windowMinutes: 10080 },
+          { name: 'Fast model', remainingPercent: 100 },
+        ],
+      },
+    ]);
+    assert.deepEqual(
+      await assembled.runtimes.quotas({ ...owner, principalId: 'other' }),
+      unavailable,
+    );
+    assert.equal(
+      (await events()).filter(({ method }) => method === 'account/rateLimits/read').length,
+      1,
+    );
     const main = await client.main('codex');
     const send = async (id) => {
       let last;
@@ -801,6 +872,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     };
     const first = await send('first');
     await stop();
+    assert.deepEqual(await quotas(), unavailable);
     const retries = await Promise.all([
       client.startDesktopDefault(true),
       client.startDesktopDefault(true),
@@ -815,6 +887,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     assert.equal(first.nativeSessionId, second.nativeSessionId);
     assert.equal(first.nativeSessionId, third.nativeSessionId);
     const recorded = await events();
+    if (process.platform === 'darwin') {
+      const probes = recorded.filter((event) => 'tool' in event);
+      assert.ok(probes.length >= 3);
+      for (const probe of probes) assert.deepEqual(probe, { tool: 'found' });
+    }
     assert.equal(recorded.filter(({ method }) => method === 'thread/start').length, 1);
     const sends = recorded.filter(({ method, turnLabel }) => method === 'turn/start' && turnLabel);
     assert.deepEqual(

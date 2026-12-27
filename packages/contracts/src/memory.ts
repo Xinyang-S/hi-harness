@@ -103,6 +103,8 @@ export interface RecallMemoryInput {
     types?: readonly string[];
     sourceKinds?: readonly string[];
     excludeSourceKinds?: readonly string[];
+    sourceIds?: readonly string[];
+    conversationIds?: readonly string[];
     tags?: readonly string[];
   };
   /**
@@ -434,7 +436,8 @@ export interface MemoryMaintenanceSummary {
 }
 export interface MemoryMaintenanceStatus {
   state: 'idle' | 'running' | 'succeeded' | 'failed';
-  trigger?: 'manual';
+  /** Manual requests and the daily run after new facts are stored. */
+  trigger?: 'manual' | 'automatic';
   startedAt?: string;
   finishedAt?: string;
   /** Stable failure code, for example graph_disabled or graph_output_truncated. */

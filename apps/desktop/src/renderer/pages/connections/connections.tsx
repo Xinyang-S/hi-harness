@@ -1,4 +1,5 @@
-import { FeedbackToast } from '../../ui/result-toast.js';
+import { FeedbackToast, useResultToast } from '../../ui/result-toast.js';
+import { copyRequest } from '../chat/event-reference.js';
 import { ConnectionDialog as Drawer } from './connection-dialog.js';
 export { useChannelAuthorization } from './channel-authorization.js';
 import { useFocusVisible } from 'react-aria';
@@ -7,14 +8,17 @@ import { Chip } from '@heroui/react/chip';
 import { connectionFailure as failure, useChannelAuthorization } from './channel-authorization.js';
 import { presentation, hasSetup, setupHost } from '../../app/desktop-presentation.js';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
-import { localizeChannelPresentation } from '@hh/plugin-sdk/browser';
+import { localizeChannelPresentation } from '@hi-harness/plugin-sdk/browser';
 import { ApplicationPicker, ConnectionSettings } from './channel-settings.js';
+import { ApplicationCard } from './application-directory.js';
+import { macNotificationEntry } from './directory-entries.js';
 import { CapabilityDirectory } from './channel-capabilities.js';
 import { ConnectionState } from './connection-progress.js';
 import { ConnectionFlowDialog, usesConnectionFlowDialog } from './connection-flow-dialog.js';
 import { connectionAccountLabel, desktopLanguage, t } from '../../i18n/locale.js';
 import { SettingsListCount } from '../settings/settings.js';
 import { SettingsListRow } from '../settings/settings-list-row.js';
+import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
 import { SettingsFormCopy } from '../settings/settings-form-row.js';
 import { WebhookForm, WebhookDetail, IngressAddress } from './webhook.js';
 import { onboardingApplications } from '../onboarding/onboarding-state.js';
@@ -27,13 +31,14 @@ import type {
   ChannelIdentity,
   ChannelIcon,
   PluginUiView,
-} from '@hh/contracts';
+} from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { Icon, type IconName } from '../../ui/components.js';
 import { composePluginUi, PluginSurface, PluginTabs } from '../plugins/plugin-ui.js';
 import { NotificationApplicationList } from '../settings/notification-subscriptions.js';
 import {
+  activateFileReference,
   nativeDesktop,
   notificationStatus,
   notificationSourcePicker,
@@ -145,40 +150,67 @@ export function prefetchOnboardingConnections() {
   return snapshot;
 }
 
+const chromeExtensionsUrl = 'chrome://extensions';
+
+function isMacPlatform() {
+  return (
+    nativeDesktop ||
+    (typeof navigator !== 'undefined' &&
+      !windowsHost() &&
+      /mac/i.test(navigator.platform || navigator.userAgent))
+  );
+}
+
 type BrowserPairing = Awaited<ReturnType<typeof client.browserPairingState>>;
 function browserPairingAction(state: BrowserPairing) {
   if (state.corrupt) return 'repair';
   if (state.authorized && !state.connected) return 'revoke';
-  if (state.waiting) return 'connect';
+  if (state.waiting) return 'approve';
   if (state.connected) return 'revoke';
   return state.ready ? 'wait' : 'connect';
 }
 
-function BrowserPairingRow() {
+function BrowserPairingRow({ owned }: { owned: boolean }) {
   const [state, setState] = useState<BrowserPairing>({
     available: true,
     connected: false,
     waiting: false,
     ready: false,
   });
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'read' | 'action'>();
   const [details, setDetails] = useState(false);
+  const [pathCopied, setPathCopied] = useState(false);
+  const { showToast, dismissToast, toast } = useResultToast();
+  const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const actionGeneration = useRef(0);
   useEffect(() => {
-    if (busy) return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      actionGeneration.current += 1;
+    };
+  }, []);
+  useEffect(() => {
     let active = true;
     let reading = false;
     async function refresh() {
-      if (reading || document.visibilityState !== 'visible') return;
+      if (busyRef.current || reading || document.visibilityState !== 'visible') return;
       reading = true;
       try {
         const next = await client.browserPairingState();
         if (active) {
           setState({ available: true, ...next });
+          setLoaded(true);
           setError((previous) => (previous === 'read' ? undefined : previous));
         }
       } catch {
-        if (active) setError((previous) => previous ?? 'read');
+        if (active) {
+          setLoaded(true);
+          setError((previous) => previous ?? 'read');
+        }
       } finally {
         reading = false;
       }
@@ -194,13 +226,31 @@ function BrowserPairingRow() {
       window.removeEventListener('focus', refresh);
       window.clearInterval(timer);
     };
-  }, [busy, state.ready, state.waiting]);
-  if (state.available === false) return null;
+  }, [state.ready, state.waiting]);
+  if (
+    state.available === false ||
+    (owned && !details && !state.connected && !state.authorized && !state.waiting && !state.corrupt)
+  )
+    return null;
 
   const action = browserPairingAction(state);
   const restoreFailed = state.authorized && !state.connected;
+  function openDetails() {
+    actionGeneration.current += 1;
+    setPathCopied(false);
+    dismissToast();
+    setDetails(true);
+  }
+  function closeDetails() {
+    actionGeneration.current += 1;
+    setDetails(false);
+    setPathCopied(false);
+    dismissToast();
+  }
   async function activate() {
-    if (busy || action === 'wait') return;
+    if (busyRef.current || action === 'wait') return;
+    if ((action === 'connect' || action === 'approve') && !details) openDetails();
+    busyRef.current = true;
     setBusy(true);
     setError(undefined);
     try {
@@ -208,8 +258,10 @@ function BrowserPairingRow() {
       // connection can always be revoked without first restoring or refreshing it.
       if (!restoreFailed) {
         const latest = await client.browserPairingState();
+        if (!mountedRef.current) return;
         if (latest.available === false || browserPairingAction(latest) !== action) {
           setState(latest);
+          setLoaded(true);
           return;
         }
       }
@@ -218,11 +270,60 @@ function BrowserPairingRow() {
       } else {
         await client.pairBrowser(desktopLanguage());
       }
-      setState({ available: true, ...(await client.browserPairingState()) });
+      const next = await client.browserPairingState();
+      if (mountedRef.current) {
+        setState({ available: true, ...next });
+        setLoaded(true);
+      }
     } catch {
-      setError('action');
+      if (mountedRef.current) setError('action');
     } finally {
-      setBusy(false);
+      busyRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  }
+  async function copyExtensionPath() {
+    if (!state.extensionPath) return;
+    const generation = ++actionGeneration.current;
+    try {
+      await copyRequest(state.extensionPath);
+      if (mountedRef.current && actionGeneration.current === generation) {
+        setPathCopied(true);
+        showToast(t('browser.extensionPathCopied'));
+      }
+    } catch {
+      if (mountedRef.current && actionGeneration.current === generation) {
+        setPathCopied(false);
+        showToast(t('browser.extensionPathCopyFailed'), 'danger');
+      }
+    }
+  }
+  async function revealExtensionFolder() {
+    if (!state.extensionPath) return;
+    const generation = ++actionGeneration.current;
+    try {
+      const outcome = await activateFileReference(state.extensionPath);
+      if (mountedRef.current && actionGeneration.current === generation && outcome === 'copied') {
+        setPathCopied(true);
+        showToast(t('browser.extensionPathCopied'));
+      }
+    } catch {
+      if (mountedRef.current && actionGeneration.current === generation) {
+        showToast(t('browser.openExtensionFolderFailed'), 'danger');
+      }
+    }
+  }
+  async function copyExtensionsAddress() {
+    const generation = ++actionGeneration.current;
+    try {
+      await copyRequest(chromeExtensionsUrl);
+      if (mountedRef.current && actionGeneration.current === generation) {
+        showToast(t('browser.extensionsAddressCopied'));
+      }
+    } catch {
+      if (mountedRef.current && actionGeneration.current === generation) {
+        showToast(t('browser.extensionsAddressCopyFailed'), 'danger');
+      }
     }
   }
   const [status, instructions] = error
@@ -249,11 +350,13 @@ function BrowserPairingRow() {
           : 'settings.connections.connecting'
       : action === 'repair'
         ? 'browser.repair'
-        : action === 'wait'
-          ? 'browser.pending'
-          : action === 'revoke'
-            ? 'browser.revoke'
-            : 'settings.connections.connect',
+        : action === 'approve'
+          ? 'browser.approve'
+          : action === 'wait'
+            ? 'browser.pending'
+            : action === 'revoke'
+              ? 'browser.revoke'
+              : 'settings.connections.connect',
   );
   const button = (
     <Button
@@ -266,20 +369,87 @@ function BrowserPairingRow() {
       {actionLabel}
     </Button>
   );
+  const loadTemplate = t(isMacPlatform() ? 'browser.installLoadMac' : 'browser.installLoadOther', {
+    extensionsUrl: '{extensionsUrl}',
+  });
+  const [loadBefore, loadAfter = ''] = loadTemplate.split('{extensionsUrl}');
   return (
     <>
-      <SettingsListRow
+      <ApplicationCard
         name={title}
-        logo="./chrome.svg"
-        description={status ? `${status} · ${scope}` : scope}
-        ready={state.connected && !state.waiting}
-        action={button}
-        onOpen={() => setDetails(true)}
+        logo={
+          <span className="market-brand" title={scope}>
+            <img src="./chrome.svg" alt="" />
+          </span>
+        }
+        description={
+          status && (!state.connected || state.waiting || error) ? status : t('browser.scope')
+        }
+        linked={state.connected && !state.waiting}
+        notice={busy ? actionLabel : undefined}
+        busy={busy}
+        open={openDetails}
       />
       {details && (
-        <Drawer title={title} onClose={() => setDetails(false)}>
+        <Drawer title={title} className="browser-pairing-dialog" onClose={closeDetails}>
+          {toast}
           <p>{t('browser.scopeDetail')}</p>
-          <p>{instructions ?? status ?? t('browser.instructions')}</p>
+          <div className="browser-pairing-status">
+            <strong>{status ?? t('browser.unpaired')}</strong>
+            {instructions && <p>{instructions}</p>}
+          </div>
+          <ol className="browser-install-guide">
+            <li className="browser-install-step">
+              {state.extensionPath ? (
+                <>
+                  <span>{t('browser.installCopyStep')}</span>
+                  <div className="browser-path-box">
+                    <code className="browser-path-code">{state.extensionPath}</code>
+                    <div className="browser-path-actions">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => void copyExtensionPath()}
+                      >
+                        {t(
+                          pathCopied ? 'browser.extensionPathCopied' : 'browser.copyExtensionPath',
+                        )}
+                      </Button>
+                      {nativeDesktop && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onPress={() => void revealExtensionFolder()}
+                        >
+                          {t('browser.showInFinder')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : !loaded ? (
+                <span>{t('browser.installLoadingFolder')}</span>
+              ) : error === 'read' ? (
+                <span>{t('browser.installFolderUnavailable')}</span>
+              ) : (
+                <span>{t('browser.installMissingFolder')}</span>
+              )}
+            </li>
+            <li className="browser-install-step">
+              <span>
+                {loadBefore}
+                <button
+                  type="button"
+                  className="browser-inline-link"
+                  onClick={() => void copyExtensionsAddress()}
+                >
+                  {chromeExtensionsUrl}
+                </button>
+                {loadAfter}
+              </span>
+            </li>
+            <li>{t('browser.installPairStep')}</li>
+          </ol>
           <div className="channel-detail-footer">{button}</div>
         </Drawer>
       )}
@@ -325,8 +495,8 @@ export function ConnectionsPanel({
   const [subscriptionRevision, setSubscriptionRevision] = useState(0);
   const [createdNotice, setCreatedNotice] = useState(false);
   const [marketOpen, setMarketOpen] = useState(false);
-  const marketTrigger = useRef<HTMLButtonElement>(null);
-  const marketOrigin = useRef<HTMLButtonElement>(null);
+  const dialogVersion = useRef(0);
+  const beforeSubmit = useRef<(() => Promise<void>) | undefined>(undefined);
   const [marketApp, setMarketApp] = useState<ChannelApplication>();
   const [webhookForm, setWebhookForm] = useState<{
     app: ChannelApplication;
@@ -335,11 +505,21 @@ export function ConnectionsPanel({
   const [error, setError] = useState('');
   const [catalogError, setCatalogError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [removal, setRemoval] = useState<{ id: string; name: string }>();
   const [confirmDisconnect, setConfirmDisconnect] = useState<false | 'disconnect' | 'revoke'>(
     false,
   );
   const [affectedAgents, setAffectedAgents] = useState<string[]>([]);
   const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (onboarding) return;
+    const refresh = () => setRevision((n) => n + 1);
+    window.addEventListener('focus', refresh);
+    return () => {
+      dialogVersion.current++;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [onboarding]);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
@@ -469,6 +649,8 @@ export function ConnectionsPanel({
     plugins,
     desktopLanguage(),
   );
+  const hasSetupTab =
+    selected?.presentation.setupBeforeConnect && detailTabs.items.some((item) => item.plugin);
   const picker = notificationSourcePicker();
   const windowsDevice = (item: ChannelConnectionView) => item.pluginId === picker?.pluginId;
   const localDevice = (item: ChannelConnectionView) =>
@@ -482,8 +664,9 @@ export function ConnectionsPanel({
   const connected = (item: ChannelConnectionView) =>
     signedIn(item) &&
     (!notificationDevice(item) || (device?.state === 'ready' && device.selectedApplications > 0));
+  const expired = !onboarding && selected?.state === 'reauthorization_required';
   const canDisconnect =
-    selected && (windowsDevice(selected) ? signedIn(selected) : connected(selected));
+    selected && (expired || (windowsDevice(selected) ? signedIn(selected) : connected(selected)));
   const windowsSelection = t('settings.windowsNotifications.selected', {
     count: device?.selectedApplications ?? 0,
   });
@@ -538,7 +721,10 @@ export function ConnectionsPanel({
   async function connect(item: ChannelConnectionView) {
     setSelectedId(item.connectionId);
     setError('');
-    if (manager(item.pluginId)) {
+    if (
+      manager(item.pluginId) ||
+      (item.presentation.setupBeforeConnect && item.connectionId !== selectedId)
+    ) {
       authorization.clearError();
       return;
     }
@@ -549,12 +735,28 @@ export function ConnectionsPanel({
         return;
       }
     }
-    await authorization.begin(item);
+    const submit = item.connectionId === selectedId && beforeSubmit.current;
+    if (!submit) return authorization.begin(item);
+    const version = dialogVersion.current;
+    await authorization.begin(item, undefined, async () => {
+      setBusy(true);
+      try {
+        await submit();
+        return version === dialogVersion.current && submit === beforeSubmit.current;
+      } catch {
+        // The plugin reports validation errors in its form.
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    });
   }
   async function confirmRevoke(item: ChannelConnectionView) {
+    const version = dialogVersion.current;
     setBusy(true);
     try {
       const { items: agents } = await client.agents();
+      if (version !== dialogVersion.current) return;
       setAffectedAgents(
         agents
           .filter((a) => item.sharedAuthorizationAgentIds?.includes(a.agentId))
@@ -562,30 +764,40 @@ export function ConnectionsPanel({
       );
       setConfirmDisconnect('revoke');
     } catch (error) {
-      setError(failure(error));
+      if (version === dialogVersion.current) setError(failure(error));
     } finally {
       setBusy(false);
     }
   }
-  async function disconnect(item: ChannelConnectionView) {
+  async function disconnect(
+    item: ChannelConnectionView,
+    source: 'details' | 'directory' = 'details',
+  ) {
+    if (busy) return;
+    const version = dialogVersion.current;
     setBusy(true);
     setError('');
     authorization.clearError();
     try {
       await client.disconnectChannel(
         item.connectionId,
-        confirmDisconnect === 'disconnect' && item.sharedAuthorizationAgentIds !== undefined,
+        source === 'directory' ||
+          (confirmDisconnect === 'disconnect' && item.sharedAuthorizationAgentIds !== undefined),
       );
-      authorization.dismissResult();
-      setConfirmDisconnect(false);
+      if (onboarding) {
+        authorization.dismissResult();
+        setConfirmDisconnect(false);
+      } else if (source === 'details' && version === dialogVersion.current) close();
       setRevision((value) => value + 1);
     } catch (error) {
-      setError(failure(error));
+      if (version === dialogVersion.current) setError(failure(error));
     } finally {
+      if (source === 'directory') setRemoval(undefined);
       setBusy(false);
     }
   }
   const close = () => {
+    dialogVersion.current++;
     setSelectedId('');
     setDirectory(undefined);
     setPluginPage('');
@@ -629,38 +841,44 @@ export function ConnectionsPanel({
       {connectLabel(item, listAction)}
     </Button>
   );
-  const accountRows = visibleItems?.filter(
-    (item) =>
+  const macEntry = (item: ChannelConnectionView) =>
+    macNotificationEntry(device?.selectedApplications, connected(item));
+  const accountRows = visibleItems?.filter((item) => {
+    if (!onboarding && localDevice(item)) return macEntry(item) !== 'unconfigured';
+    return (
       (onboarding &&
         (['dingtalk', 'feishu'].includes(item.pluginId) || notificationDevice(item))) ||
       item.state !== 'disconnected' ||
       (authorization.error && authorization.errorId === item.connectionId) ||
       item.account ||
       authorization.busyId === item.connectionId ||
-      authorization.continueId === item.connectionId,
-  );
+      authorization.continueId === item.connectionId ||
+      (!onboarding && authorization.selection?.id === item.connectionId)
+    );
+  });
+  const removing = removal && accountRows?.find((row) => row.connectionId === removal.id);
+  const attention = ({ pluginId }: Pick<ChannelApplication, 'pluginId'>) =>
+    presentation && pluginId === presentation.channelId && connectorCli.needsAttention ? (
+      <span
+        className="unread-dot connector-status-dot"
+        role="img"
+        aria-label={presentation.cliAttention(setupHost())}
+      />
+    ) : null;
   const accountRow = (item: ChannelConnectionView) => {
     const account = connectionAccountLabel(item, localDevice(item));
-    const chooseSources = onboarding && windowsDevice(item) && signedIn(item) && !connected(item);
+    const chooseSources = windowsDevice(item) && signedIn(item) && !connected(item);
     return (
       <SettingsListRow
         key={item.connectionId}
         name={
           <>
             {item.identity?.name ?? item.presentation.name}
-            {presentation &&
-              item.pluginId === presentation.channelId &&
-              connectorCli.needsAttention && (
-                <span
-                  className="unread-dot connector-status-dot"
-                  role="img"
-                  aria-label={presentation.cliAttention(setupHost())}
-                />
-              )}
+            {attention(item)}
           </>
         }
         logo={
-          onboarding && item.presentation.deviceCapability === 'system-notifications' ? (
+          item.presentation.deviceCapability === 'system-notifications' ? (
             <Icon name="computer" />
           ) : (
             (item.identity?.logo ?? item.presentation.logo)
@@ -669,15 +887,13 @@ export function ConnectionsPanel({
         description={
           item.identity
             ? item.presentation.name
-            : onboarding && windowsDevice(item) && connected(item)
+            : windowsDevice(item) && connected(item)
               ? windowsSelection
-              : onboarding
-                ? [account, label(item)].filter(Boolean).join(' · ')
-                : (account ?? '')
+              : [account, label(item)].filter(Boolean).join(' · ')
         }
         ready={connected(item)}
         status={label(item)}
-        arrowOnHover={onboarding}
+        arrowOnHover
         action={
           chooseSources ? (
             <Button
@@ -722,7 +938,7 @@ export function ConnectionsPanel({
         ...(current ?? []).filter((row) => row.connectionId !== connection.connectionId),
         { ...connection, presentation: app.presentation },
       ]);
-      if (marketOpen) closeMarket();
+      if (marketOpen) setMarketOpen(false);
       setSelectedId(connection.connectionId);
     }
     setWebhookForm(undefined);
@@ -733,7 +949,13 @@ export function ConnectionsPanel({
       setWebhookForm({ app: application });
       return;
     }
+    const version = dialogVersion.current;
     const connection = await client.addChannel(application);
+    if (version !== dialogVersion.current) {
+      setRevision((n) => n + 1);
+      return;
+    }
+
     const item = visibleItems?.find((row) => row.connectionId === connection.connectionId) ?? {
       ...connection,
       presentation: application.presentation,
@@ -746,7 +968,8 @@ export function ConnectionsPanel({
     setConfirmDisconnect(false);
     setSelectedId(item.connectionId);
     setRevision((n) => n + 1);
-    if (item.state !== 'connected') void connect(item).catch((cause) => setError(failure(cause)));
+    if (item.state !== 'connected' && !item.presentation.setupBeforeConnect)
+      void connect(item).catch((cause) => setError(failure(cause)));
   }
   function connectionPage(item: ChannelConnectionView) {
     const app = item.presentation;
@@ -869,7 +1092,15 @@ export function ConnectionsPanel({
           {connectButton(item)}
         </ConnectionState>
       );
-    if (selectedError)
+    if (app.setupBeforeConnect && !signedIn(item) && !hasSetupTab && !management)
+      return (
+        <ConnectionState
+          app={app}
+          title={app.name}
+          description={t('settings.pluginUi.pluginUiIsUnavailableReconnecting')}
+        />
+      );
+    if (selectedError && !hasSetupTab)
       return (
         <ConnectionState
           app={app}
@@ -882,7 +1113,15 @@ export function ConnectionsPanel({
       );
     if (!signedIn(item) && management) {
       return (
-        <ConnectionState app={app} title={app.name} description={app.description}>
+        <ConnectionState
+          app={app}
+          title={app.name}
+          description={
+            item.state === 'reauthorization_required'
+              ? t('connection.managedAuthorizationRejected')
+              : app.description
+          }
+        >
           <PluginSurface
             item={management}
             session={session}
@@ -894,6 +1133,7 @@ export function ConnectionsPanel({
     }
     if (
       !signedIn(item) &&
+      !expired &&
       !app.deviceCapability &&
       detailTabs.items.length <= 1 &&
       !(presentation?.channelId === item.pluginId && hasSetup(session.account.providerId))
@@ -943,37 +1183,30 @@ export function ConnectionsPanel({
     ...detailTabs.items.filter((item) => item.plugin && item.id !== 'core.connection'),
   ];
   const currentPanel = contributions.find((item) => item.id === pluginPage);
-  const emptyAccounts = Boolean(items && !catalogError && !accountRows?.length);
-  const emptyHome = !onboarding && emptyAccounts;
   const connectedCount = visibleItems?.filter(connected).length ?? 0;
-  const addConnection = (
-    <button
-      ref={marketTrigger}
-      type="button"
-      className="pill primary market-add"
-      onClick={({ currentTarget }) => {
-        currentTarget.focus({ preventScroll: true });
-        marketOrigin.current = currentTarget;
-        setMarketOpen(true);
-      }}
-    >
-      {t('market.browse')}
-    </button>
-  );
-  function closeMarket() {
-    setMarketOpen(false);
-    const trigger = marketOrigin.current;
-    marketOrigin.current = null;
-    if (trigger) {
-      requestAnimationFrame(() => {
-        // 市场中完成授权后，操作可能从居中空态移到页头。
-        const nextTrigger = marketTrigger.current;
-        if (!trigger.isConnected && nextTrigger?.offsetWidth) {
-          nextTrigger.focus({ preventScroll: true });
-        }
-      });
-    }
+  function hasDetail(item: ChannelConnectionView) {
+    return Boolean(
+      item.state !== 'disconnected' ||
+        (!onboarding && item.account) ||
+        item.lastError ||
+        item.presentation.deviceCapability ||
+        manager(item.pluginId) ||
+        (!onboarding && pending.includes(item.connectionId)) ||
+        (!onboarding && item.connectionId === authorization.errorId && authorization.error) ||
+        composePluginUi(
+          'connections.detail.' + item.pluginId,
+          'slot',
+          [],
+          plugins,
+          desktopLanguage(),
+        ).items.length,
+    );
   }
+  const pending = [
+    authorization.busyId,
+    authorization.continueId,
+    authorization.selection?.id ?? '',
+  ].filter(Boolean);
   function entry(title: string, open: () => void, icon: IconName = 'apps', description?: string) {
     return (
       <button key={title} className="cap-entry" onClick={open}>
@@ -989,29 +1222,63 @@ export function ConnectionsPanel({
     );
   }
   return (
-    <section
-      className="page channel-page grouped-settings"
-      data-empty-accounts={emptyHome || undefined}
-    >
+    <section className="page channel-page grouped-settings">
       {!selected && error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
-      {!emptyHome && (
-        <header className={onboarding ? 'setup-connections-heading' : undefined}>
-          {onboarding && <h2>{t('settings.nav.connections')}</h2>}
+      {removal && removing && (
+        <SettingsFormDialog
+          className="market-remove-dialog"
+          title={t('connections.directory.removeTitle', { name: removal.name })}
+          description={t('connections.directory.removeHint')}
+          submitLabel={t('desktop.action.delete')}
+          busy={busy}
+          onClose={() => setRemoval(undefined)}
+          onSubmit={() => disconnect(removing, 'directory')}
+        >
+          {null}
+        </SettingsFormDialog>
+      )}
+      {onboarding ? (
+        <header className="setup-connections-heading">
+          <h2>{t('settings.nav.connections')}</h2>
           <SettingsListCount>
             <span className="channel-home-heading">
-              {items && (onboarding || connectedCount > 0) && (
+              {items && (
                 <span>{t('settings.connections.connectedCount', { count: connectedCount })}</span>
               )}
-              {!onboarding && addConnection}
             </span>
           </SettingsListCount>
         </header>
-      )}
+      ) : null}
       <OverlayPresence>
-        {marketOpen && (
+        {(onboarding ? marketOpen : !!items) && (
           <ApplicationPicker
-            composioOnly={onboarding}
-            onClose={closeMarket}
+            directory={
+              onboarding
+                ? undefined
+                : {
+                    authorization,
+                    items: visibleItems ?? [],
+                    accounts: accountRows ?? [],
+                    remove: (row, name) => setRemoval({ id: row.connectionId, name }),
+                    pending,
+                    progress: (row) => {
+                      if (localDevice(row))
+                        return macEntry(row) === 'attention' ? label(row) : undefined;
+                      if (authorization.selection?.id === row.connectionId)
+                        return t('settings.connections.continueAuthorization');
+                      return pending.includes(row.connectionId) ||
+                        row.state === 'connecting' ||
+                        (windowsDevice(row) && signedIn(row) && !connected(row))
+                        ? label(row)
+                        : undefined;
+                    },
+                    device: notificationDevice,
+                    connected,
+                    browser: (owned) => <BrowserPairingRow owned={owned} />,
+                    attention,
+                  }
+            }
+            onClose={() => setMarketOpen(false)}
             add={addAccount}
             resume={
               authorization.busyId
@@ -1021,25 +1288,17 @@ export function ConnectionsPanel({
                   }
                 : undefined
             }
-            onChoose={(app) => {
-              if (app.presentation.userCreated) {
+            onChoose={(app, record) => {
+              if (!onboarding) setError('');
+              if (app.presentation.userCreated && record?.state !== 'connected') {
                 setWebhookForm({ app });
                 return true;
               }
-              const existing = matches(app).find(
-                (item) =>
-                  item.state !== 'disconnected' ||
-                  item.lastError ||
-                  item.presentation.deviceCapability ||
-                  manager(item.pluginId) ||
-                  composePluginUi(
-                    'connections.detail.' + item.pluginId,
-                    'slot',
-                    [],
-                    plugins,
-                    desktopLanguage(),
-                  ).items.length > 0,
-              );
+              const existing = record
+                ? hasDetail(record)
+                  ? record
+                  : undefined
+                : matches(app).find(hasDetail);
               if (!existing) return false;
               setMarketApp(app);
               setConfirmDisconnect(false);
@@ -1068,78 +1327,66 @@ export function ConnectionsPanel({
           tone="busy"
           title={t('settings.connections.loadingConnectionStatus')}
         />
-      ) : (
-        emptyHome && (
-          <ConnectionState
-            compact
-            icon="link"
-            title={t('market.noAccounts')}
-            description={t('connection.homeEmptyHelp')}
-          >
-            {addConnection}
-          </ConnectionState>
-        )
-      )}
-      <div
-        className={onboarding ? 'channel-account-list' : 'settings-group connection-list'}
-        data-keyboard-navigation={isFocusVisible || undefined}
-      >
-        {accountRows?.filter(notificationDevice).map(accountRow)}
-        {!onboarding && <BrowserPairingRow />}
-        {onboarding && suggestionsFailed && !catalogError && (
-          <Button className="pill" variant="secondary" onPress={() => setRevision((n) => n + 1)}>
-            {t('market.retry')}
-          </Button>
-        )}
-        {items &&
-          suggestedApps
-            .filter((app) => !matches(app).length)
-            .map((app) => {
-              const view = localizeChannelPresentation(app.presentation, desktopLanguage());
-              async function start() {
-                setBusy(true);
-                try {
-                  await addAccount(app);
-                } catch (cause) {
-                  setError(failure(cause));
-                } finally {
-                  setBusy(false);
+      ) : null}
+      {onboarding && (
+        <div
+          className="channel-account-list"
+          data-keyboard-navigation={isFocusVisible || undefined}
+        >
+          {accountRows?.filter(notificationDevice).map(accountRow)}
+          {suggestionsFailed && !catalogError && (
+            <Button className="pill" variant="secondary" onPress={() => setRevision((n) => n + 1)}>
+              {t('market.retry')}
+            </Button>
+          )}
+          {items &&
+            suggestedApps
+              .filter((app) => !matches(app).length)
+              .map((app) => {
+                const view = localizeChannelPresentation(app.presentation, desktopLanguage());
+                async function start() {
+                  setBusy(true);
+                  try {
+                    await addAccount(app);
+                  } catch (cause) {
+                    setError(failure(cause));
+                  } finally {
+                    setBusy(false);
+                  }
                 }
-              }
-              return (
-                <SettingsListRow
-                  key={app.pluginId}
-                  name={view.name}
-                  logo={app.pluginId === picker?.pluginId ? <Icon name="computer" /> : view.logo}
-                  description={
-                    (app.pluginId === picker?.pluginId
-                      ? t('settings.windowsNotifications.description')
-                      : view.description) +
-                    ' · ' +
-                    t('settings.connections.disconnected')
-                  }
-                  ready={false}
-                  arrowOnHover={onboarding}
-                  action={
-                    <Button
-                      className="channel-connect"
-                      variant="ghost"
-                      size="sm"
-                      isDisabled={busy || !!authorization.busyId}
-                      aria-label={`${t('setup.connect')} ${view.name}`}
-                      onPress={() => void start()}
-                    >
-                      {t(onboarding ? 'setup.connect' : 'settings.connections.connect')}
-                    </Button>
-                  }
-                  onOpen={() => {
-                    if (!busy && !authorization.busyId) void start();
-                  }}
-                />
-              );
-            })}
-        {accountRows?.filter((item) => !notificationDevice(item)).map(accountRow)}
-        {onboarding && (
+                return (
+                  <SettingsListRow
+                    key={app.pluginId}
+                    name={view.name}
+                    logo={app.pluginId === picker?.pluginId ? <Icon name="computer" /> : view.logo}
+                    description={
+                      (app.pluginId === picker?.pluginId
+                        ? t('settings.windowsNotifications.description')
+                        : view.description) +
+                      ' · ' +
+                      t('settings.connections.disconnected')
+                    }
+                    ready={false}
+                    arrowOnHover
+                    action={
+                      <Button
+                        className="channel-connect"
+                        variant="ghost"
+                        size="sm"
+                        isDisabled={busy || !!authorization.busyId}
+                        aria-label={`${t('setup.connect')} ${view.name}`}
+                        onPress={() => void start()}
+                      >
+                        {t('setup.connect')}
+                      </Button>
+                    }
+                    onOpen={() => {
+                      if (!busy && !authorization.busyId) void start();
+                    }}
+                  />
+                );
+              })}
+          {accountRows?.filter((item) => !notificationDevice(item)).map(accountRow)}
           <SettingsListRow
             name="Composio"
             logo="./composio.svg"
@@ -1149,8 +1396,8 @@ export function ConnectionsPanel({
             arrowOnHover
             onOpen={() => setMarketOpen(true)}
           />
-        )}
-      </div>
+        </div>
+      )}
       <OverlayPresence>
         {selected &&
           (connectedApp && channelApp ? (
@@ -1159,6 +1406,7 @@ export function ConnectionsPanel({
               item={selected}
               onClose={close}
               onEdit={() => setWebhookForm({ app: channelApp, editing: selected })}
+              onAdd={onboarding ? undefined : () => setWebhookForm({ app: channelApp })}
               onDisconnect={async () => {
                 await client.disconnectChannel(selected.connectionId, true);
                 close();
@@ -1195,7 +1443,7 @@ export function ConnectionsPanel({
             </ConnectionFlowDialog>
           ) : (
             <Drawer
-              title={t(marketApp ? 'market.title' : 'settings.nav.connections')}
+              title={t(onboarding && marketApp ? 'market.title' : 'settings.nav.connections')}
               onClose={close}
               className="channel-drawer"
             >
@@ -1221,7 +1469,7 @@ export function ConnectionsPanel({
                             <Chip.Label>{label(selected)}</Chip.Label>
                           </Chip>
                         )}
-                        {connectedApp && account && (
+                        {(connectedApp || expired) && account && (
                           <div className="cap-identity-account">
                             <Icon name={selected.canCopyIngressUrl ? 'link' : 'person'} />
                             {account}
@@ -1254,6 +1502,14 @@ export function ConnectionsPanel({
                     <PluginTabs
                       key={selected.connectionId}
                       {...detailTabs}
+                      {...(hasSetupTab && { beforeSubmit })}
+                      notice={
+                        selectedError && (
+                          <FeedbackToast blocking placement="top">
+                            {selectedError}
+                          </FeedbackToast>
+                        )
+                      }
                       {...(connectedApp
                         ? {
                             items: detailTabs.items.filter((item) => item.id === 'core.connection'),
@@ -1561,7 +1817,11 @@ export function ConnectionsPanel({
                                   .join(' / '),
                               })
                             : selected.state === 'reauthorization_required'
-                              ? t('connection.authorizationRejected')
+                              ? t(
+                                  onboarding
+                                    ? 'connection.authorizationRejected'
+                                    : 'connections.directory.expired',
+                                )
                               : t('settings.connections.theLatestSyncDidNot')}
                         </FeedbackToast>
                       )}
@@ -1603,6 +1863,7 @@ export function ConnectionsPanel({
                     ) : (
                       connectButton(selected)
                     )}
+                    {!confirmDisconnect && expired && !management && connectButton(selected)}
                     {!confirmDisconnect &&
                       connected(selected) &&
                       selected.sharedAuthorizationAgentIds !== undefined && (

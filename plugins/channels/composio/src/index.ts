@@ -15,9 +15,9 @@ import {
   type AuthorizationStatus,
   type JsonValue,
   type RequestContext,
-} from '@hh/contracts';
-import type { ChannelPluginFactory } from '@hh/plugin-sdk';
-import { readOptionalTextFile, writePrivateTextFile, removePrivateFile } from '@hh/fs';
+} from '@hi-harness/contracts';
+import type { ChannelPluginFactory } from '@hi-harness/plugin-sdk';
+import { readOptionalTextFile, writePrivateTextFile, removePrivateFile } from '@hi-harness/fs';
 import { projectAccess, readProject, projectRequest } from './project.js';
 import { applicationCatalog, presentation } from './catalog.js';
 import { activityPreview, activityTitle, displayFields } from './activity.js';
@@ -108,7 +108,10 @@ export const channelPlugin: ChannelPluginFactory = {
       manifest,
       async close() {},
       applications(context, query) {
-        return catalog(directoryFor(context), query);
+        return catalog.page(directoryFor(context), query);
+      },
+      applicationLogo(context, key) {
+        return catalog.logo(directoryFor(context), key);
       },
       bind(context, id, connectionId) {
         if (!slug.safeParse(id).success) throw new ChannelError('invalid_input');

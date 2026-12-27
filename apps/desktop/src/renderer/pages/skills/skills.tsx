@@ -6,7 +6,7 @@ import { t, useDesktopLanguage } from '../../i18n/locale.js';
 import type { MessageKey } from '../../i18n/locale-messages.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import type { SkillPackage, SkillSummary } from '@hh/client-sdk';
+import type { SkillPackage, SkillSummary } from '@hi-harness/client-sdk';
 import { client } from '../../host/chat-client.js';
 import { Drawer } from '../../ui/components.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
@@ -23,9 +23,13 @@ function sourceLabel(id: string) {
   return synced?.id === id ? synced.label : id;
 }
 function skillDescription(skill: SkillSummary) {
-  return skill.source === 'builtin' && skill.name === 'hh-goal'
-    ? t('settings.skills.goalSkillDescription')
-    : skill.description;
+  if (skill.source === 'builtin' && skill.name === 'hh-goal')
+    return t('settings.skills.goalSkillDescription');
+  if (skill.source === 'builtin' && skill.name === 'hh-theme-builder')
+    return t('settings.skills.themeBuilderDescription');
+  if (skill.source === 'builtin' && skill.name === 'hh-troubleshoot')
+    return t('settings.skills.troubleshootSkillDescription');
+  return skill.description;
 }
 const maxSkillBytes = 1024 * 1024;
 
@@ -155,7 +159,7 @@ function SkillDetail({
 
 export function SkillsPanel() {
   useDesktopLanguage();
-  const [items, setItems] = useState<SkillSummary[]>();
+  const [items, setItems] = useState<SkillSummary[] | null>();
   const [selected, setSelected] = useState<SkillSummary>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<SkillError>();
@@ -182,7 +186,11 @@ export function SkillsPanel() {
         setItems(result.items);
         if (!result.items.some((skill) => skill.source === 'workspace')) setTab('builtin');
       },
-      () => !stale && setError({ key: 'settings.skills.couldNotLoadTheSkill2' }),
+      () => {
+        if (stale) return;
+        setItems(null);
+        setError({ key: 'settings.skills.couldNotLoadTheSkill2' });
+      },
     );
     return () => {
       stale = true;
@@ -383,7 +391,7 @@ export function SkillsPanel() {
             </div>
           )}
           {!selected && errorToast}
-          {!items && !error && (
+          {items === undefined && !error && (
             <p role="status">
               <LoadingLabel>{t('settings.skills.loadingSkills')}</LoadingLabel>
             </p>

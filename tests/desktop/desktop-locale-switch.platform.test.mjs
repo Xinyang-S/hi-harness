@@ -24,7 +24,7 @@ test('desktop product copy follows App Locale and preserves pending state', asyn
     format: 'esm',
     outfile: join(dir, 'check.js'),
     jsx: 'automatic',
-    loader: { '.css': 'empty' },
+    loader: { '.svg': 'dataurl' },
     define: {
       'process.env.NODE_ENV': '"development"',
       __HH_DEFAULT_PET__: await readFile('apps/desktop/public/hh-default-pet/pet.json', 'utf8'),
@@ -35,7 +35,9 @@ test('desktop product copy follows App Locale and preserves pending state', asyn
     `<!doctype html><meta charset="utf-8">
 <div id="root"></div><pre id="result"></pre><script>
 localStorage.setItem('hh.desktop.language', 'zh-CN');
-if (new URLSearchParams(location.search).get('screen') === 'activity') {
+const screen = new URLSearchParams(location.search).get('screen');
+if (screen === 'storage' || screen === 'diagnostics') window.__hhDesktopLanguage = 'zh-CN';
+if (screen === 'activity') {
   window.__hhWindowsHost = true;
   window.chrome.webview = new EventTarget();
 }
@@ -46,12 +48,34 @@ onunhandledrejection = e => { document.querySelector('#result').textContent = St
   for (const [screen, mode] of [
     ['tasks', 'empty'],
     ['tasks', 'data'],
+    ['tasks', 'edit'],
+    ['runs', 'completion'],
     ['tasks', 'toast'],
     ['tasks', 'confirmation'],
     ['runtime', 'error'],
+    ['runtime', 'antigravity'],
+    ['runtime', 'claude-code'],
+    ['onboarding', 'claude-code'],
+    ['chat', 'antigravity'],
+    ['runtime', 'opencode-missing'],
+    ['runtime', 'opencode-unsupported'],
+    ['runtime', 'opencode-acp'],
+    ['runtime', 'opencode-acp-login'],
+    ['runtime', 'opencode-acp-retry'],
+    ['runtime', 'opencode-http'],
+    ['opencode-chat', 'selection'],
+    ['runtime', 'acp'],
+    ['runtime', 'acp-member'],
+    ['runtime', 'acp-profiles'],
+    ['runtime', 'acp-setup'],
+    ['runtime', 'acp-setup-remote'],
+    ['preview', 'main'],
+    ['references', 'main'],
+    ['references', 'history'],
     ['skills', 'skills'],
     ['skills', 'search'],
     ['skills', 'error'],
+    ['skills', 'load-error'],
     ['schedules', 'intervals'],
     ['storage', 'cleanup'],
     ['activity', 'retry'],

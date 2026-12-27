@@ -3,7 +3,7 @@ import {
   captureModelResponse,
   modelPromptFields,
   type ModelUsageService,
-} from '@hh/model-usage';
+} from '@hi-harness/model-usage';
 import { createHash, randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
@@ -12,19 +12,23 @@ import { z } from 'zod';
 import {
   ApplicationError,
   dataScopeKey,
+  requireInferenceModel,
+  type OutputService,
   type RequestContext,
+  type SidechatTitleSettings,
   type RuntimeModel,
   type RuntimeModelConfiguration,
   type RuntimeModelSelection,
   type RuntimeModelSettings,
-} from '@hh/contracts';
-import type { StorageService, StorageTransaction, StoredRecord } from '@hh/storage';
-import { createScopedSecretStore, type SecretStore } from '@hh/credentials';
-import type { AccountModelProvider } from '@hh/plugin-sdk';
+} from '@hi-harness/contracts';
+import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
+import { createScopedSecretStore, type SecretStore } from '@hi-harness/credentials';
+import type { AccountModelProvider } from '@hi-harness/plugin-sdk';
 import { observeModelCall } from './model-call-receipt.js';
 import type { RuntimeModelRegistry } from './api.js';
 
 const collection = 'runtime-model-configurations';
+const titleCollection = 'sidechat-title-settings';
 export const managedModelProviderPrefix = 'hh-user-';
 const text = z
   .string()
@@ -61,6 +65,7 @@ const inputSchema = z.strictObject({
     );
   }),
   apiKey: z.string().min(1).max(16384).nullable().optional(),
+  maxOutputTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
 });
 type Saved = {
   principalId: string;
@@ -71,6 +76,7 @@ type Saved = {
   accountProviderId?: string;
   secretRef?: string;
   retiredSecretRefs?: string[];
+  maxOutputTokens?: number;
 };
 type InferenceReference = Pick<RuntimeModelSelection, 'configurationId' | 'accountProviderId'> & {
   model: string;
@@ -83,12 +89,53 @@ const safe = (row: StoredRecord<Saved>): RuntimeModelConfiguration => ({
   protocol: row.value.protocol,
   ...(row.value.baseUrl ? { baseUrl: row.value.baseUrl } : {}),
   ...(row.value.accountProviderId ? { accountProviderId: row.value.accountProviderId } : {}),
+  ...(row.value.maxOutputTokens !== undefined
+    ? { maxOutputTokens: row.value.maxOutputTokens }
+    : {}),
   hasApiKey: Boolean(row.value.secretRef),
 });
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 function protocolsFor(provider: AccountModelProvider, kind: string) {
   return Object.hasOwn(provider.runtimes, kind) ? provider.runtimes[kind] : undefined;
+}
+
+export function createSidechatTitleSettings(
+  storage: StorageService,
+  catalog: OutputService['reviewModels'],
+) {
+  return async (
+    context: RequestContext,
+    update?: SidechatTitleSettings,
+  ): Promise<SidechatTitleSettings> => {
+    if (update?.model)
+      requireInferenceModel(
+        await catalog(context),
+        update.model,
+        'Side chat title model unavailable',
+      );
+    return storage.transaction(context, async (tx) => {
+      const row = await tx.get<SidechatTitleSettings>(titleCollection, context.principalId);
+      if (!update) return row?.value ?? { model: null };
+      // A saved configuration can change between catalog discovery and this write.
+      if (update.model && 'configurationId' in update.model) {
+        const config = await tx.get<Saved>(collection, update.model.configurationId);
+        if (
+          config?.value.principalId !== context.principalId ||
+          config.value.model !== update.model.model
+        )
+          throw new ApplicationError('invalid_request', 'Side chat title model unavailable');
+      }
+      if (update.model)
+        await tx.put(titleCollection, {
+          id: context.principalId,
+          expectedRevision: row?.revision ?? null,
+          value: update,
+        });
+      else if (row) await tx.delete(titleCollection, context.principalId);
+      return update;
+    });
+  };
 }
 
 /** Product settings and private model transport. Never imports a vendor implementation. */
@@ -270,6 +317,11 @@ export function createRuntimeModelSettings(options: {
       if (!parsed.success)
         throw new ApplicationError('invalid_request', 'Invalid model configuration');
       const value = parsed.data;
+      if (value.protocol !== 'responses' && typeof value.maxOutputTokens === 'number')
+        throw new ApplicationError(
+          'invalid_request',
+          'Output token limits require the Responses API protocol',
+        );
       const previous = value.expectedRevision === null ? null : await get(context, value.id);
       if (previous && previous.revision !== value.expectedRevision)
         throw new ApplicationError(
@@ -283,6 +335,14 @@ export function createRuntimeModelSettings(options: {
         protocol: value.protocol,
         baseUrl: value.baseUrl,
       };
+      if (typeof value.maxOutputTokens === 'number') next.maxOutputTokens = value.maxOutputTokens;
+      else if (
+        value.maxOutputTokens === undefined &&
+        value.protocol === 'responses' &&
+        previous?.value.protocol === 'responses' &&
+        previous.value.maxOutputTokens !== undefined
+      )
+        next.maxOutputTokens = previous.value.maxOutputTokens;
       const store = secretStore(context);
       if (typeof value.apiKey === 'string') {
         next.secretRef = randomUUID();
@@ -315,6 +375,13 @@ export function createRuntimeModelSettings(options: {
       await get(context, id);
       await options.assertUnused(context, id);
       const removed = await options.storage.transaction(context, async (tx) => {
+        const title = (await tx.get<SidechatTitleSettings>(titleCollection, context.principalId))
+          ?.value.model;
+        if (title && 'configurationId' in title && title.configurationId === id)
+          throw new ApplicationError(
+            'conflict',
+            'Change the side chat title model before deleting this configuration',
+          );
         const current = await tx.get<Saved>(collection, id);
         if (!current || current.revision !== expectedRevision)
           throw new ApplicationError(
@@ -353,6 +420,90 @@ export function createRuntimeModelSettings(options: {
   };
   const routes = new Map<string, Route>();
   const modelUsage = options.modelUsage;
+  async function routeBinding(
+    context: RequestContext,
+    routeId: string,
+    value: Saved,
+    revision: number,
+    conversationId: string,
+    lifetime?: 'one-shot',
+  ): Promise<{
+    baseUrl: string;
+    apiKey: string;
+    beginRun(runId: string, namespace?: 'direct' | 'side' | 'goal'): void;
+    release?(): void;
+  }> {
+    const baseUrl = await listen();
+    const key =
+      '/models/' +
+      digest([
+        dataScopeKey(context.scope),
+        context.principalId,
+        routeId,
+        revision,
+        value.protocol,
+        conversationId,
+        ...(lifetime === 'one-shot' ? [randomUUID()] : []),
+      ]);
+    let route = routes.get(key);
+    if (!route) {
+      route = {
+        context: structuredClone(context),
+        configurationId: routeId,
+        row: structuredClone(value),
+        conversationId,
+        token: randomBytes(32).toString('base64url'),
+      };
+      routes.set(key, route);
+    }
+    return {
+      baseUrl: baseUrl + key,
+      apiKey: route.token,
+      ...(lifetime === 'one-shot' && {
+        release: () => {
+          routes.delete(key);
+        },
+      }),
+      beginRun: (runId: string, namespace = 'direct') => {
+        route.runId = runId;
+        route.namespace = namespace;
+      },
+    };
+  }
+  async function forwardCustomModel(
+    route: Route,
+    body: Record<string, unknown>,
+    observation:
+      | {
+          onModelRequest(outbound: Record<string, unknown>): void;
+          onModelResponse(
+            response: Response,
+            protocol: 'openai' | 'responses' | 'google',
+          ): Response;
+        }
+      | undefined,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    const key = route.row.secretRef
+      ? await secretStore(route.context).read(route.row.secretRef)
+      : null;
+    if (route.row.secretRef && !key)
+      throw new ApplicationError('unavailable', 'Model credential is missing');
+    const outbound = { ...body, max_output_tokens: route.row.maxOutputTokens };
+    observation?.onModelRequest(outbound);
+    signal.throwIfAborted();
+    const response = await fetch(route.row.baseUrl!.replace(/\/+$/, '') + '/responses', {
+      method: 'POST',
+      redirect: 'error',
+      signal,
+      headers: {
+        'content-type': 'application/json',
+        ...(key ? { authorization: 'Bearer ' + key } : {}),
+      },
+      body: JSON.stringify(outbound),
+    });
+    return observation ? observation.onModelResponse(response, 'responses') : response;
+  }
   let address: string | undefined;
   let listening: Promise<string> | undefined;
   const activeRequests = new Set<Promise<void>>();
@@ -413,42 +564,48 @@ export function createRuntimeModelSettings(options: {
         throw new ApplicationError('invalid_request', 'Invalid model request');
       const retainOutput =
         (await modelUsage?.isPromptRetentionEnabled(route.context).catch(() => false)) ?? false;
-      const upstream = await provider(route.row.accountProviderId!).forward(route.context, {
-        model: route.row.model,
-        protocol: route.row.protocol,
-        conversationId: route.conversationId,
-        runId,
-        namespace,
-        body: body as Record<string, unknown>,
-        ...(modelUsage && {
-          onModelRequest(outbound: Record<string, unknown>) {
-            const capturedAt = new Date().toISOString();
-            const callId = randomUUID();
-            receipt = observeModelCall(callId, capturedAt, retainOutput);
-            inputCapture = modelUsage
-              .capturePrompt(
-                route.context,
-                observationId,
-                'provider_request',
-                () =>
-                  Object.fromEntries(
-                    Object.entries(modelPromptFields(outbound)).map(([key, value]) => [
-                      key,
-                      JSON.stringify(value),
-                    ]),
-                  ),
-                capturedAt,
-                callId,
-              )
-              .catch(() => undefined);
-          },
-          onModelResponse(response: Response, protocol: 'openai' | 'responses' | 'google') {
-            receivedProviderResponse = true;
-            return receipt?.wrap(response, protocol) ?? response;
-          },
-        }),
-        signal: controller.signal,
-      });
+      const request = body as Record<string, unknown>;
+      const observation = modelUsage
+        ? {
+            onModelRequest(outbound: Record<string, unknown>) {
+              const capturedAt = new Date().toISOString();
+              const callId = randomUUID();
+              receipt = observeModelCall(callId, capturedAt, retainOutput);
+              inputCapture = modelUsage
+                .capturePrompt(
+                  route.context,
+                  observationId,
+                  'provider_request',
+                  () =>
+                    Object.fromEntries(
+                      Object.entries(modelPromptFields(outbound)).map(([key, value]) => [
+                        key,
+                        JSON.stringify(value),
+                      ]),
+                    ),
+                  capturedAt,
+                  callId,
+                )
+                .catch(() => undefined);
+            },
+            onModelResponse(response: Response, protocol: 'openai' | 'responses' | 'google') {
+              receivedProviderResponse = true;
+              return receipt?.wrap(response, protocol) ?? response;
+            },
+          }
+        : undefined;
+      const upstream = route.row.accountProviderId
+        ? await provider(route.row.accountProviderId).forward(route.context, {
+            model: route.row.model,
+            protocol: route.row.protocol,
+            conversationId: route.conversationId,
+            runId,
+            namespace,
+            body: request,
+            ...(observation ?? {}),
+            signal: controller.signal,
+          })
+        : await forwardCustomModel(route, request, observation, controller.signal);
       const response = receivedProviderResponse
         ? upstream
         : (receipt?.wrap(upstream, route.row.protocol === 'responses' ? 'responses' : 'openai') ??
@@ -543,7 +700,7 @@ export function createRuntimeModelSettings(options: {
       }
       return [...custom, ...accounts];
     },
-    async resolve(context, target, selection, conversationId) {
+    async resolve(context, target, selection, conversationId, lifetime) {
       let value: Saved;
       let ref: RuntimeModelSelection;
       let routeId: string;
@@ -588,40 +745,48 @@ export function createRuntimeModelSettings(options: {
       const model = await available(context, value, value.protocol);
       if (model) value = { ...value, name: model.name };
       if (value.accountProviderId) {
-        const key =
-          '/models/' +
-          digest([
-            dataScopeKey(context.scope),
-            context.principalId,
-            routeId,
-            revision,
-            value.protocol,
-            conversationId,
-          ]);
-        let route = routes.get(key);
-        if (!route) {
-          route = {
-            context: structuredClone(context),
-            configurationId: routeId,
-            row: structuredClone(value),
-            conversationId,
-            token: randomBytes(32).toString('base64url'),
-          };
-          routes.set(key, route);
-        }
+        const proxy = await routeBinding(
+          context,
+          routeId,
+          value,
+          revision,
+          conversationId,
+          lifetime,
+        );
         return {
           model: {
             id: value.model,
             provider: ref.provider!,
             protocol: value.protocol,
             name: value.name,
-            baseUrl: (await listen()) + key,
-            apiKey: route.token,
+            baseUrl: proxy.baseUrl,
+            apiKey: proxy.apiKey,
           },
-          beginRun: (runId: string, namespace = 'direct') => {
-            route.runId = runId;
-            route.namespace = namespace;
+          ...(proxy.release ? { release: proxy.release } : {}),
+          beginRun: proxy.beginRun,
+        };
+      }
+      if (value.maxOutputTokens !== undefined && value.protocol === 'responses') {
+        const proxy = await routeBinding(
+          context,
+          routeId,
+          value,
+          revision,
+          conversationId,
+          lifetime,
+        );
+        return {
+          model: {
+            id: value.model,
+            provider: ref.provider!,
+            protocol: value.protocol,
+            name: value.name,
+            baseUrl: proxy.baseUrl,
+            apiKey: proxy.apiKey,
+            maxOutputTokens: value.maxOutputTokens,
           },
+          ...(proxy.release ? { release: proxy.release } : {}),
+          beginRun: proxy.beginRun,
         };
       }
       const key = value.secretRef ? await secretStore(context).read(value.secretRef) : null;

@@ -1,7 +1,7 @@
 import { fixtureCapabilities } from './driver-capabilities.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Harness } from '@hh/harness-adapter';
+import { Harness } from '@hi-harness/harness-adapter';
 
 function setup(overrides = {}, observe) {
   const calls = [];
@@ -50,6 +50,48 @@ const extension = (execute = async (input) => input) => ({
       execute,
     },
   ],
+});
+
+test('a guarded fork waits for preparation and durable intent before dispatch', async (t) => {
+  const events = [];
+  const { h, driver } = setup({
+    describeCapabilities: async () =>
+      fixtureCapabilities({
+        'session.fork': {
+          status: 'supported',
+          semantics: { independentConversation: true, forkThroughTurn: true },
+        },
+      }),
+    fork: async () => 'ordinary',
+  });
+  t.after(() => h.dispose());
+  const persist = async () => {
+    await Promise.resolve();
+    events.push('persist');
+  };
+  assert.equal((await h.forkConversation('source')).nativeId, 'ordinary');
+  await assert.rejects(h.forkConversation(undefined, {}, persist), /Missing native fork source/);
+  await assert.rejects(h.forkConversation('source', {}, persist), /preparation unavailable/);
+  driver.prepareFork = async (id, snapshot, turn) => {
+    if (id !== 'source') throw new Error('unknown source');
+    events.push('prepare');
+    return async () => {
+      events.push('dispatch');
+      return turn ?? 'whole';
+    };
+  };
+  await assert.rejects(h.forkConversation('unknown', {}, persist), /unknown source/);
+  assert.deepEqual(events, []);
+  await assert.rejects(
+    h.forkConversation('source', {}, async () => {
+      throw new Error('storage unavailable');
+    }),
+    /storage unavailable/,
+  );
+  assert.deepEqual(events, ['prepare']);
+  const fork = await h.forkConversation('source', { lastTurnId: 'turn-2' }, persist);
+  assert.equal(fork.nativeId, 'turn-2');
+  assert.deepEqual(events, ['prepare', 'prepare', 'persist', 'dispatch']);
 });
 
 test('session environments are validated, copied, and checked when resuming', async (t) => {
@@ -531,4 +573,99 @@ test('session roles reach drivers, separate fingerprints, and reject unsupported
   assert.notEqual(goal.config, side.config);
   await assert.rejects(h.createConversation({ purpose: 'invalid' }), /Invalid session purpose/);
   await h.dispose();
+});
+
+test('readReference enforces capability gate and observation on driver.readHistoryReference', async (t) => {
+  const spans = [];
+  const tracer = {
+    startSpan(name) {
+      const attrs = {};
+      return {
+        setAttribute(k, v) {
+          attrs[k] = v;
+        },
+        setStatus() {},
+        end() {
+          spans.push({ name, outcome: attrs['hh.outcome'] });
+        },
+      };
+    },
+  };
+  let driverCalls = 0;
+  const blocked = setup(
+    {
+      describeCapabilities: async () =>
+        fixtureCapabilities({ 'history.search': { status: 'unavailable', reason: 'not ready' } }),
+      async readHistoryReference() {
+        driverCalls += 1;
+        return { id: 's1', title: 'S1', messages: [] };
+      },
+    },
+    { tracer },
+  );
+  t.after(() => blocked.h.dispose());
+  await assert.rejects(blocked.h.readReference('s1'), { name: 'ActionUnavailableError' });
+  assert.equal(driverCalls, 0);
+  assert.deepEqual(spans, [{ name: 'harness.api.history.readReference', outcome: 'failed' }]);
+
+  spans.length = 0;
+  const allowed = setup(
+    {
+      describeCapabilities: async () =>
+        fixtureCapabilities({ 'history.search': { status: 'supported' } }),
+      async readHistoryReference(nativeId) {
+        driverCalls += 1;
+        return {
+          id: nativeId,
+          title: 'S1',
+          messages: [{ id: 'm1', role: 'user', text: 'Hello' }],
+        };
+      },
+    },
+    { tracer },
+  );
+  t.after(() => allowed.h.dispose());
+  const ref = await allowed.h.readReference('s1');
+  assert.equal(driverCalls, 1);
+  assert.equal(ref.content, '用户：\nHello');
+  assert.deepEqual(spans, [{ name: 'harness.api.history.readReference', outcome: 'completed' }]);
+});
+
+test('transfer and reference keep older pages first even when a turn spans pages', async (t) => {
+  const messages = [
+    { id: 'a', role: 'user', text: 'Use red' },
+    { id: 'b', role: 'assistant', text: 'Red selected' },
+    { id: 'c', role: 'user', text: 'Change to blue' },
+    { id: 'd', role: 'assistant', text: 'Blue selected' },
+  ];
+  const source = setup({
+    describeCapabilities: async () =>
+      fixtureCapabilities({
+        'history.read': { status: 'supported' },
+        'history.search': { status: 'supported' },
+      }),
+    async readHistorySession(nativeSessionId, cursor) {
+      const session = { nativeSessionId, nativeSessionVersion: 'v1', title: 'Decision' };
+      if (!cursor) return { session, messages: messages.slice(3), nextCursor: 'previous' };
+      if (cursor === 'previous')
+        return { session, messages: messages.slice(1, 3), nextCursor: 'first' };
+      assert.equal(cursor, 'first');
+      return { session, messages: messages.slice(0, 1) };
+    },
+  });
+  const target = setup();
+  t.after(async () => {
+    await source.h.dispose();
+    await target.h.dispose();
+  });
+  const transfer = await source.h.transferConversation(target.h, 'thread', {
+    expectedNativeSessionVersion: 'v1',
+  });
+  assert.deepEqual(transfer.copied, { pages: 3, messages: 4 });
+  const prompt = target.calls[0][1].systemPrompt;
+  assert.deepEqual(
+    JSON.parse(prompt.split('\n').at(-1)).messages,
+    messages.map(({ role, text }) => ({ role, text })),
+  );
+  assert.deepEqual((await source.h.readReference('thread')).messages, messages);
 });

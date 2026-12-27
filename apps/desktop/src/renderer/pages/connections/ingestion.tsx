@@ -1,19 +1,19 @@
-import { localizeChannelPresentation } from '@hh/plugin-sdk/browser';
+import { localizeChannelPresentation } from '@hi-harness/plugin-sdk/browser';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { ScrollLoader } from '../../ui/scroll-loader.js';
 import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { desktopBridge, windowsHost } from '../../host/desktop-bridge.js';
-import { desktopLanguage, t } from '../../i18n/locale.js';
+import { desktopLanguage, t, useDesktopLanguage } from '../../i18n/locale.js';
 import type { MessageKey } from '../../i18n/locale-messages.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TextArea } from '@heroui/react/textarea';
 import type {
   ChannelConnectionView,
   EventRecord,
   GoalSummary,
   MessageEventReference,
-} from '@hh/contracts';
-import type { IngestionClient } from '@hh/client-sdk';
+} from '@hi-harness/contracts';
+import type { IngestionClient } from '@hi-harness/client-sdk';
 import { client, ingestionClient } from '../../host/chat-client.js';
 import { trackQuery } from '../../host/analytics.js';
 import { recordMonitoringView } from '../../host/monitoring.js';
@@ -117,7 +117,7 @@ export function IngestionPanel({
   const [cursor, setCursor] = useState<string>();
   const [deliveryReady, setDeliveryReady] = useState(false);
   const [processingMode, setProcessingMode] =
-    useState<import('@hh/contracts').EventProcessingSettings['mode']>();
+    useState<import('@hi-harness/contracts').EventProcessingSettings['mode']>();
   const [mainUnavailable, setMainUnavailable] = useState(false);
   const [decisionReady, setDecisionReady] = useState(false);
   const [error, setError] = useState('');
@@ -133,7 +133,7 @@ export function IngestionPanel({
   const [attentionGoalId, setAttentionGoalId] = useState('');
   const [attentionNote, setAttentionNote] = useState('');
   const [attentionBusy, setAttentionBusy] = useState(false);
-  const [attentionError, setAttentionError] = useState<MessageKey | ''>('');
+  const [attentionError, setAttentionError] = useState<{ key: MessageKey }>();
   const attentionSubmission = useRef<{
     text: string;
     displayText: string;
@@ -146,7 +146,7 @@ export function IngestionPanel({
     setAttentionEvent(record);
     setAttentionGoalId('');
     setAttentionNote('');
-    setAttentionError('');
+    setAttentionError(undefined);
     attentionSubmission.current = undefined;
   }
   async function submitAttention() {
@@ -154,13 +154,13 @@ export function IngestionPanel({
     if (!attentionEvent || !goal || attentionSending.current) return;
     attentionSending.current = true;
     setAttentionBusy(true);
-    setAttentionError('');
+    setAttentionError(undefined);
     try {
       const main = await client.mainConversation();
       if (!attentionSubmission.current) {
         const decisionBatchId = attentionEvent.evaluation?.batchId;
         if (!decisionBatchId) {
-          setAttentionError('settings.ingestion.thisDecisionHasNoSaved');
+          setAttentionError({ key: 'settings.ingestion.thisDecisionHasNoSaved' });
           return;
         }
         const eventReference = {
@@ -192,11 +192,11 @@ export function IngestionPanel({
         submission.eventReference,
       );
     } catch {
-      setAttentionError(
-        attentionSubmission.current
+      setAttentionError({
+        key: attentionSubmission.current
           ? 'settings.ingestion.deliveryIsUnconfirmedCheckMain'
           : 'settings.ingestion.couldNotLoadTheDecision',
-      );
+      });
       return;
     } finally {
       attentionSending.current = false;
@@ -305,7 +305,18 @@ export function IngestionPanel({
       setBusy(false);
     }
   }
-  const connections = new Map(catalog.map((item) => [item.connectionId, item]));
+  const language = useDesktopLanguage();
+  const { connections, names } = useMemo(() => {
+    const connections = new Map(catalog.map((item) => [item.connectionId, item]));
+    const names = new Map<string, string>();
+    for (const item of catalog) {
+      for (const source of localizeChannelPresentation(item.presentation, language).sources) {
+        names.set(source.id, source.name);
+        if (source.eventApp && !names.has(source.eventApp)) names.set(source.eventApp, source.name);
+      }
+    }
+    return { connections, names };
+  }, [catalog, language]);
   const sourceName = (record: EventRecord) => {
     const { app, detail } = record.received.event.client;
     const connection =
@@ -318,17 +329,7 @@ export function IngestionPanel({
         </span>
       );
     }
-    const names = Object.fromEntries(
-      catalog.flatMap((item) =>
-        localizeChannelPresentation(item.presentation, desktopLanguage()).sources.flatMap(
-          (source) => [
-            [source.id, source.name],
-            ...(source.eventApp ? [[source.eventApp, source.name]] : []),
-          ],
-        ),
-      ),
-    );
-    return names[app] ?? (typeof detail?.app_name === 'string' ? detail.app_name : app);
+    return names.get(app) ?? (typeof detail?.app_name === 'string' ? detail.app_name : app);
   };
   const stateLabel = (record: EventRecord) =>
     desktop?.verification &&
@@ -393,6 +394,7 @@ export function IngestionPanel({
         )}
         {records.map((record) => {
           const item = eventContent(record);
+          const source = sourceName(record);
           const decisions =
             record.evaluation?.status === 'decided' ? record.evaluation.decisions : undefined;
           const judgment = decisions
@@ -408,8 +410,8 @@ export function IngestionPanel({
               <span className="event-timeline-node" aria-hidden="true" />
               <div className="event-summary-text">
                 <div className="event-meta">
-                  {item.sender && item.sender !== sourceName(record) && <span>{item.sender}</span>}
-                  <span className="event-source">{sourceName(record)}</span>
+                  {item.sender && item.sender !== source && <span>{item.sender}</span>}
+                  <span className="event-source">{source}</span>
                   <time dateTime={record.received.event.timestamp}>
                     {formatTime(record.received.event.timestamp)}
                   </time>
@@ -577,7 +579,11 @@ export function IngestionPanel({
               <p className="event-attention-hint">
                 {t('settings.ingestion.hhUsesTheFullDecision')}
               </p>
-              {attentionError && <FeedbackToast tone="danger">{t(attentionError)}</FeedbackToast>}
+              {attentionError && (
+                <FeedbackToast event={attentionError} tone="danger">
+                  {t(attentionError.key)}
+                </FeedbackToast>
+              )}
               <div className="event-attention-actions">
                 <button
                   className="pill primary"

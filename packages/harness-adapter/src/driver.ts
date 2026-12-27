@@ -1,4 +1,11 @@
 /** Driver integration protocol. Does not export the domain service. */
+export {
+  fileHistoryDriver,
+  visibleText,
+  visibleReferenceMessages,
+  referenceInput,
+} from './file-history.js';
+export type { HistoryReferenceContent } from './workspace.js';
 export type {
   DriverPort,
   DriverCapabilities,
@@ -16,7 +23,9 @@ export type {
   HookEvent,
   ShellEnvironment,
   CustomModel,
+  CustomModelCompat,
   HarnessModel,
+  HarnessRateLimit,
   ModelSelection,
   HarnessInfo,
   DriverExecution,
@@ -24,6 +33,7 @@ export type {
   RunFailureReason,
   TokenUsage,
   ControlReceipt,
+  SteerOptions,
   ApprovalDecision,
   ApprovalRequest,
   UserInputAnswers,
@@ -52,11 +62,16 @@ export {
   createBridgeToolExtension,
   type BridgeConnection,
 } from './bridge.js';
-export { customModels, customCatalog, nativeModelRef } from './models.js';
+export { customModels, customCatalog, nativeModelRef, ModelSwitchBusyError } from './models.js';
 export { UserInputDeniedError } from './execution.js';
 export { isOrdinaryCommandExit } from './api.js';
 
-export { WorkspaceError } from './workspace.js';
+export {
+  WorkspaceError,
+  formatReferenceTurn,
+  formatReferenceContent,
+  referenceTurnSeparator,
+} from './workspace.js';
 export type {
   HistoryMetadata,
   Workspace,
