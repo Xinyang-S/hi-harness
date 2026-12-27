@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { testDirectory } from '../support/test-directory.mjs';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import { createRuntimeConversationService } from '../../packages/conversations/dist/index.js';
+import { startGateway } from '../../packages/gateway/dist/index.js';
+import { createChatClient, createGatewayClient } from '../../packages/client-sdk/dist/index.js';
 import { compileConversationContext } from '../../packages/context/dist/index.js';
 import { assembleRuntime } from '../../apps/runtime-service/dist/bootstrap/runtime.js';
 import { createUnifiedOutput } from '../../apps/runtime-service/dist/bootstrap/conversations/unified-output.js';
@@ -112,7 +114,7 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
   };
   const runtimes = {
     list: () => [profile],
-    historySources: () => [profile],
+    historySources: () => (state.hideSource ? [] : [profile]),
     acquire: async () => adapter,
     capabilities: adapter.capabilities,
     release: async () => {},
@@ -181,13 +183,13 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
     output,
     handoff,
     mainId,
-    async dispatch(title) {
+    async dispatch(title, prompt = 'Review the change') {
       const result = await tools.invoke(owner, {
         name: 'sidechat_dispatch',
         callId: randomUUID(),
         runId: 'main-run',
         origin: { conversationId: mainId, runId: 'main-run', permission: 'auto' },
-        input: { title, prompt: 'Review the change' },
+        input: { title, prompt },
       });
       return result.output.conversationId;
     },
@@ -223,6 +225,103 @@ async function fixture(t, { loseFirstReceipt = false } = {}) {
   };
 }
 const ref = (handoff) => 'sidechat-result:' + handoff.turnId;
+
+test('desktop review follows the exact dispatched turn through a duplicate title, later work and a cited report', async (t) => {
+  const f = await fixture(t);
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      conversations: f.conversations,
+      services: { conversations: f.chat },
+      authenticate: async () => owner,
+      status: { protocolVersion: 1, persistence: 'sqlite', execution: 'external' },
+    },
+  );
+  t.after(() => gateway.close());
+  const transport = createGatewayClient({ baseUrl: gateway.url, token: 'dispatch-review-test' });
+  const client = createChatClient({
+    request: (path, method = 'GET', body) => transport.request(method, path, body),
+  });
+  f.state.workerText = 'First outcome.';
+  const first = await f.dispatch('Audit', 'Check the input.');
+  const a = await f.status(first, 'received');
+  await f.idle(f.mainId);
+  f.state.workerText = 'Second outcome.';
+  const second = await f.dispatch('Audit', 'Check the output.');
+  const b = await f.status(second, 'received');
+  await f.idle(f.mainId);
+  const right = await client.reviewSidechatDispatch({ conversationId: second, turnId: b.turnId });
+  assert.equal(right.handoff.status, 'received');
+  assert.equal(right.instruction.text, 'Check the output.');
+  assert.equal(right.result.text, 'Second outcome.');
+  assert.equal(right.execution.kind, 'codex');
+  f.state.main = (runId) => f.output(runId, 'Here are the findings.', [ref(a), ref(b)]);
+  await f.ask(f.mainId, 'Compare them.');
+  const report = await f.status(first, 'reported');
+  await f.status(second, 'reported');
+  await f.idle(f.mainId);
+  const main = await client.get(f.mainId, 25);
+  assert.equal(
+    main.messages.find((m) => m.id === report.reportMessageId)?.text,
+    'Here are the findings.',
+  );
+  assert.equal((await f.row(second)).handoff.reportMessageId, report.reportMessageId);
+  f.state.workerText = 'Later answer.';
+  await f.ask(first, 'What about another problem?');
+  await f.idle(first);
+  const input = { conversationId: first, turnId: a.turnId };
+  const left = await client.reviewSidechatDispatch(input);
+  assert.equal(left.handoff.reportMessageId, report.reportMessageId);
+  assert.equal(left.status, 'succeeded');
+  assert.equal(left.instruction.text, 'Check the input.');
+  assert.equal(left.result.text, 'First outcome.');
+  assert.doesNotMatch(
+    JSON.stringify(left),
+    /Later answer|another problem|Second outcome|sidechat-result:|nativeSessionId/,
+  );
+  await assert.rejects(client.reviewSidechatDispatch({ ...input, turnId: b.turnId }), {
+    status: 404,
+  });
+  await assert.rejects(client.reviewSidechatDispatch({ ...input, turnId: '' }), { status: 400 });
+  await assert.rejects(client.reviewSidechatDispatch({ ...input, agentId: 'other' }), {
+    status: 400,
+  });
+  for (const context of [
+    { ...owner, principalId: 'other' },
+    { ...owner, delegationRef: 'different' },
+    { ...owner, scope: { ...owner.scope, agentId: 'different' } },
+  ]) {
+    await assert.rejects(
+      f.chat.reviewSidechatDispatch(context, { action: 'review-dispatch', ...input }),
+      { code: 'not_found' },
+    );
+  }
+  f.state.hideSource = true;
+  await assert.rejects(client.reviewSidechatDispatch(input), { status: 404 });
+  f.state.hideSource = false;
+  await client.manageSidechats({ action: 'archive', conversationId: first, archived: true });
+  await assert.rejects(client.reviewSidechatDispatch(input), { status: 404 });
+});
+
+test('dispatch review strips private instructions and bounds long visible text', async (t) => {
+  const f = await fixture(t);
+  f.state.workerText = '<system-reminder>private</system-reminder>' + 'x'.repeat(7999) + '🧩end';
+  const conversationId = await f.dispatch(
+    'Long result',
+    '<system-reminder>private</system-reminder>Inspect this.',
+  );
+  const { turnId } = await f.status(conversationId, 'received');
+  const review = await f.chat.reviewSidechatDispatch(owner, {
+    action: 'review-dispatch',
+    conversationId,
+    turnId,
+  });
+  assert.equal(review.instruction.text, 'Inspect this.');
+  assert.equal(review.instruction.truncated, false);
+  assert.equal(review.result.text, 'x'.repeat(7999));
+  assert.equal(review.result.truncated, true);
+  assert.doesNotMatch(JSON.stringify(review), /private/);
+});
 
 test('a result whose first Main Chat turn times out stays received until a later turn reports it', async (t) => {
   const f = await fixture(t);
@@ -352,6 +451,16 @@ test('an undelivered result is pending, and an ordinary sidechat has no handoff'
   });
   const pending = await f.handoff(worker.conversationId);
   assert.deepEqual(pending, { status: 'pending' });
+  await f.idle(worker.conversationId);
+  const turnId = (await f.conversations.snapshot(owner, worker.conversationId)).turns[0].turnId;
+  await assert.rejects(
+    f.chat.reviewSidechatDispatch(owner, {
+      action: 'review-dispatch',
+      conversationId: worker.conversationId,
+      turnId,
+    }),
+    { code: 'not_found' },
+  );
   assert.match(sidechatHandoffReminder(pending), /cannot verify/);
 
   const other = { ...owner, scope: { ...owner.scope, accountId: 'bob' }, principalId: 'bob' };

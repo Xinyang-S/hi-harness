@@ -59,6 +59,7 @@ import { messageReferenceMetadata } from './message-references.js';
 import { applyEvent, summarize } from './record.js';
 import { initialSidechatPermission } from './runtime-selection.js';
 import { readSidechatHandoffs } from './sidechat-handoffs.js';
+import { reviewSidechatDispatch } from './sidechat-dispatch-review.js';
 import { snapshotEvents } from './snapshot-events.js';
 import { getRunDetail, putRunDetail } from './run-details.js';
 import {
@@ -3102,6 +3103,12 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         pendingOrigins,
         ...(nextCursor ? { nextCursor } : {}),
       };
+    },
+    async reviewSidechatDispatch(context, input) {
+      const sources = await chat.historySources(context);
+      return options.storage.transaction(context, (tx) =>
+        reviewSidechatDispatch(tx, context, input, sources),
+      );
     },
     async manageSidechats(context, command) {
       await conversations.manageSidechats(context, command);

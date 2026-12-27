@@ -1,6 +1,6 @@
 import { ApplicationError, type MessageView, type SidechatHandoff } from '@hi-harness/contracts';
 import type { StorageTransaction } from '@hi-harness/storage';
-import type { ConversationRows } from './conversation-rows.js';
+import type { ConversationRows, Work } from './conversation-rows.js';
 
 /** One record per sidechat dispatched from Main Chat, keyed by the sidechat's conversation ID. */
 export const sidechatHandoffCollection = 'conversation-sidechat-handoffs';
@@ -22,22 +22,52 @@ export function sidechatHandoffView(record: SidechatHandoffRecord): SidechatHand
   const { turnId } = record;
   const { at: receivedAt } = record.received;
   return record.reported
-    ? { status: 'reported', turnId, receivedAt, reportedAt: record.reported.at }
+    ? {
+        status: 'reported',
+        turnId,
+        receivedAt,
+        reportedAt: record.reported.at,
+        reportMessageId: record.reported.messageId,
+      }
     : { status: 'received', turnId, receivedAt };
 }
 
 // Follow the dispatch, not the latest turn. A user may have already asked
 // another question by the time the watcher polls or retries.
 export async function dispatchedSidechatResult(state: ConversationRows, conversationId: string) {
-  const record = await state.get(sidechatHandoffCollection, conversationId);
+  const saved = await readDispatchedTurn(state.tx, conversationId);
+  if (!saved) return null;
+  const { work, reply } = saved;
+  return {
+    turnId: work.view.turnId,
+    status: work.view.state,
+    replyText: reply?.role === 'assistant' ? reply.text : '',
+  };
+}
+
+export async function readDispatchedTurn(tx: StorageTransaction, conversationId: string) {
+  const record = (await tx.get<SidechatHandoffRecord>(sidechatHandoffCollection, conversationId))
+    ?.value;
   if (!record) return null;
-  const work = await state.get('conversation-work', record.turnId);
-  if (!work || work.view.conversationId !== conversationId || work.phase !== 'settled') return null;
-  const { turnId, state: status, runId } = work.view;
-  const [reply] = runId
-    ? await state.messages({ conversationId, originRunId: runId, latest: true, limit: 1 })
+  const work = (await tx.get<Work>('conversation-work', record.turnId))?.value;
+  if (
+    !work ||
+    work.view.conversationId !== conversationId ||
+    work.view.turnId !== record.turnId ||
+    work.phase !== 'settled'
+  )
+    return null;
+  const { runId } = work.view;
+  const [row] = runId
+    ? await tx.conversationRows<MessageView>({
+        kind: 'messages',
+        conversationId,
+        originRunId: runId,
+        latest: true,
+        limit: 1,
+      })
     : [];
-  return { turnId, status, replyText: reply?.role === 'assistant' ? reply.text : '' };
+  return { record, work, reply: row?.value };
 }
 
 export async function receiveSidechatResult(

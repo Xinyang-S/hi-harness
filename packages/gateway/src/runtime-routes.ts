@@ -17,6 +17,7 @@ import {
   SidechatCommandSchema,
   ForkSidechatSchema,
   SidechatTitleSettingsSchema,
+  ReviewSidechatDispatchSchema,
   MessageQuoteInputSchema,
   MessageEventReferenceSchema,
   type ChatSnapshot,
@@ -1335,6 +1336,12 @@ export async function routeRuntime(
       const fork = ForkSidechatSchema.safeParse(body);
       if (!fork.success) throw new ChannelError('invalid_input');
       send(await conversations.forkSidechat(context, fork.data));
+      return true;
+    }
+    if (body.action === 'review-dispatch') {
+      const review = ReviewSidechatDispatchSchema.safeParse(body);
+      if (!review.success) throw new ChannelError('invalid_input');
+      send(await conversations.reviewSidechatDispatch(context, review.data));
       return true;
     }
     const parsed = SidechatCommandSchema.safeParse(body);

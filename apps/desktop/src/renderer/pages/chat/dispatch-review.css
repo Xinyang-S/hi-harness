@@ -1,0 +1,99 @@
+dialog.drawer.content-dialog.dispatch-review[open] {
+  --hh-dialog-width: 940px;
+}
+.dispatch-review .dispatch-selectors {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dispatch-review .dispatch-selectors > button {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 100%;
+}
+.dispatch-review .dispatch-selectors:empty {
+  display: none;
+}
+.dispatch-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
+  gap: 24px;
+  margin-top: 16px;
+  text-align: left;
+  color: var(--ink);
+  font-size: var(--hh-font-size-base);
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dispatch-column {
+  min-width: 0;
+}
+.dispatch-column h3,
+.dispatch-column p,
+.dispatch-column h4 {
+  margin: 0;
+}
+.dispatch-column h3 {
+  font-size: var(--hh-font-size-md, 16px);
+  font-weight: 600;
+}
+.dispatch-column h4 {
+  font-size: inherit;
+  font-weight: 550;
+  margin-bottom: 4px;
+}
+.dispatch-column small,
+.dispatch-column .dispatch-stats,
+.dispatch-column [role='status'] {
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+.dispatch-column .dispatch-actions,
+.dispatch-column [role='status'],
+.dispatch-column [role='alert'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.dispatch-column .dispatch-actions svg {
+  transform: rotate(-90deg);
+}
+.dispatch-column .dispatch-actions svg,
+.dispatch-column [role='status'] svg {
+  width: 14px;
+  height: 14px;
+}
+.dispatch-column [role='alert'] {
+  color: var(--danger);
+}
+.dispatch-column section .chat-reference-chip {
+  margin: 6px 8px 0 0;
+}
+.dispatch-column section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+@supports (grid-template-rows: subgrid) {
+  @media (min-width: 760px) {
+    .dispatch-column {
+      display: grid;
+      grid-template-rows: subgrid;
+      grid-row: span 5;
+      row-gap: 0;
+      align-items: start;
+    }
+    .dispatch-columns {
+      row-gap: 0;
+    }
+  }
+}
+.dispatch-review .dispatch-column section p {
+  color: var(--ink);
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}

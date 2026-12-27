@@ -48,6 +48,10 @@ export interface ChatService {
     context: RequestContext,
     command: import('@hi-harness/contracts').SidechatCommand,
   ): Promise<void>;
+  reviewSidechatDispatch(
+    context: RequestContext,
+    input: import('@hi-harness/contracts').ReviewSidechatDispatchInput,
+  ): Promise<import('@hi-harness/contracts').SidechatDispatchReview>;
   historySources(
     context: RequestContext,
   ): Promise<readonly { profileId: string; kind: import('@hi-harness/contracts').RuntimeKind }[]>;

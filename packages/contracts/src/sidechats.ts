@@ -51,7 +51,41 @@ export type SidechatHandoff =
   /** The result of `turnId` is saved in Main Chat. No report of it is recorded. */
   | { status: 'received'; turnId: string; receivedAt: string }
   /** Main Chat also wrote an output that reports the result of `turnId`. */
-  | { status: 'reported'; turnId: string; receivedAt: string; reportedAt: string };
+  | {
+      status: 'reported';
+      turnId: string;
+      receivedAt: string;
+      reportedAt: string;
+      /** First Main Chat output that cited this exact worker turn. */
+      reportMessageId?: string;
+    };
+
+export const ReviewSidechatDispatchSchema = z.strictObject({
+  action: z.literal('review-dispatch'),
+  conversationId: id,
+  turnId: id,
+});
+export type ReviewSidechatDispatchInput = z.infer<typeof ReviewSidechatDispatchSchema>;
+export interface SidechatDispatchText {
+  messageId: string;
+  text: string;
+  truncated: boolean;
+}
+export interface SidechatDispatchReview {
+  conversationId: string;
+  handoff: Exclude<SidechatHandoff, { status: 'pending' }>;
+  status: 'succeeded' | 'failed' | 'cancelled' | 'unknown_outcome';
+  instruction?: SidechatDispatchText;
+  result?: SidechatDispatchText;
+  /** Only historical execution data, even if the user later changed Runtime. */
+  execution?: {
+    startedAt: string;
+    endedAt?: string;
+    totalTokens?: number;
+    kind: RuntimeKind;
+    modelId?: string;
+  };
+}
 export interface SidechatSummary {
   conversationId: string;
   canCopy?: true;

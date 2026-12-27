@@ -81,6 +81,14 @@ For a received result, `sidechat_list` returns the exact citation as `resultRef`
 
 The sidechat list excludes native Codex sessions outside hi harness. Opening the list does not scan the Codex history directory.
 
+## Compare the work behind a Main Chat report
+
+On the first Main Chat report that cites a worker result, choose **Review delegated work**. The count shows how many available dispatches the report cited. If it cited several, Desktop opens two together. Choose **From this report** to change the first assignment and **Compare with** to select another result that Main Chat has received. The second result can still be waiting for its first report.
+
+Each column shows the original assignment, worker response, outcome and receipt time. Runtime, model, duration and token usage appear when recorded for that run. **Open side chat** takes you to the source conversation. **Go to report** jumps to the first report of the comparison result. Later questions and identical chat titles do not change which turn is reviewed.
+
+The side chat list includes `handoff.reportMessageId` for a recorded report. Match it to the Main Chat message ID. Send `POST /v1/chat/sidechats` with `{"action":"review-dispatch","conversationId":"<worker-id>","turnId":"<handoff-turn-id>"}` to read one result. Runtime checks the dispatch owner, scope, profile and receipt. Archived, external, pending and mismatched turns are unavailable. Each visible text is limited to 8,000 UTF-16 code units and includes a `truncated` flag. The review uses saved records and makes no model call.
+
 ## Preview an idea
 
 For a prompt, the desktop can request a preview with the same locale and validated selection used for starting the idea. For example, a built-in idea that takes no parameters accepts this call.

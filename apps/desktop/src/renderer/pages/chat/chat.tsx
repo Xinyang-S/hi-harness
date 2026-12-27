@@ -3,6 +3,8 @@ import { useBackdropDismiss } from '../../ui/use-backdrop-dismiss.js';
 import { UiTooltip } from '../../ui/ui-tooltip.js';
 import type { NavigationIntentGuard } from './conversation-search.js';
 import { ForkIcon, useSidechatFork } from './sidechat-fork.js';
+import { dispatchIndex } from './dispatch-index.js';
+import { DispatchReviewButton } from './dispatch-review.js';
 import { SpeechInput } from './speech-input.js';
 import { selectRuntimeModel } from '@hi-harness/contracts/model';
 import type { MessageKey } from '../../i18n/locale-messages.js';
@@ -1951,22 +1953,25 @@ export function ChatView({
   const [mainSidechatIndex, setMainSidechatIndex] = useState<
     readonly import('@hi-harness/contracts').SidechatSummary[]
   >([]);
+  const dispatchReports = useMemo(() => dispatchIndex(mainSidechatIndex), [mainSidechatIndex]);
 
   useEffect(() => {
     if (purpose !== 'main') return;
-    let active = true;
+    let generation = 0;
     const load = () => {
+      const request = ++generation;
       void client
         .sidechats()
         .then((ws) => {
-          if (active) setMainSidechatIndex(ws.sessions.filter((s) => !s.archived && !s.external));
+          if (generation === request)
+            setMainSidechatIndex(ws.sessions.filter((s) => !s.archived && !s.external));
         })
         .catch(() => {});
     };
     load();
     window.addEventListener('hh-sidechats-changed', load);
     return () => {
-      active = false;
+      generation++;
       window.removeEventListener('hh-sidechats-changed', load);
     };
   }, [client, purpose, chat?.messages.length]);
@@ -3661,11 +3666,22 @@ export function ChatView({
                           {purpose === 'main' &&
                           onOpenSidechatById &&
                           mainSidechatIndex.length > 0 ? (
-                            <SidechatDrilldownLinks
-                              text={message.text}
-                              sidechats={mainSidechatIndex}
-                              onOpen={onOpenSidechatById}
-                            />
+                            <>
+                              <SidechatDrilldownLinks
+                                text={message.text}
+                                sidechats={mainSidechatIndex}
+                                onOpen={onOpenSidechatById}
+                              />
+                              {dispatchReports.reports.has(message.id) && (
+                                <DispatchReviewButton
+                                  reportId={message.id}
+                                  index={dispatchReports}
+                                  read={client.reviewSidechatDispatch}
+                                  onOpen={onOpenSidechatById}
+                                  onJump={(id) => void jumpToQuotedMessage(id)}
+                                />
+                              )}
+                            </>
                           ) : null}
                           {queryHints(message.id)}
                         </>

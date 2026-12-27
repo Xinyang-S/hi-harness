@@ -530,6 +530,16 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<ChatSnapshot>('/v1/chat/sidechats', 'POST', { ...input, action: 'fork' }),
     manageSidechats: (command: import('@hi-harness/contracts').SidechatCommand) =>
       request<void>('/v1/chat/sidechats', 'POST', command),
+    reviewSidechatDispatch: (
+      input: Omit<import('@hi-harness/contracts').ReviewSidechatDispatchInput, 'action'>,
+      signal?: AbortSignal,
+    ) =>
+      request<import('@hi-harness/contracts').SidechatDispatchReview>(
+        '/v1/chat/sidechats',
+        'POST',
+        { ...input, action: 'review-dispatch' },
+        signal ? { signal } : undefined,
+      ),
     historySources: () =>
       request<{ profileId: string; kind: import('@hi-harness/contracts').RuntimeKind }[]>(
         '/v1/chat/history-sources',
