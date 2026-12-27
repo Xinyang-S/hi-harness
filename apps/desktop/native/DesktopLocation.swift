@@ -170,6 +170,10 @@ struct DesktopLocation {
                 ) != nil
             }
         }
+        if pathname.range(of: #"^/v1/goal-updates/v2/items/[a-zA-Z0-9_-]{1,128}/metrics$"#, options: .regularExpression) != nil {
+            guard let query else { return true }
+            return query.range(of: #"^cursor=[a-zA-Z0-9_-]{1,512}$"#, options: .regularExpression) != nil
+        }
         if pathname.range(of: #"^/v1/goal-updates/v2/items/[a-zA-Z0-9_-]{1,128}$"#, options: .regularExpression) != nil {
             return query == nil
         }

@@ -676,6 +676,13 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         '/v1/goal-updates/v2/feed' + (search ? '?' + search : ''),
       );
     },
+    goalMetricHistory: (progressId: string, cursor?: string) =>
+      request<import('@hi-harness/contracts').GoalMetricPage>(
+        '/v1/goal-updates/v2/items/' +
+          encodeURIComponent(progressId) +
+          '/metrics' +
+          (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
+      ),
     goalUpdateDetailV2: (progressId: string) =>
       request<import('@hi-harness/contracts').GoalUpdateV2Detail>(
         '/v1/goal-updates/v2/items/' + encodeURIComponent(progressId),

@@ -22,6 +22,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/goal-updates',
     '/v1/goal-updates/v2/feed',
     '/v1/goal-updates/v2/items/:progressId',
+    '/v1/goal-updates/v2/items/:progressId/metrics',
     '/v1/goal-updates/v2/items/:progressId/cover',
     '/v1/goal-updates/v2/items/:progressId/inline-images/:index',
     '/v1/goal-updates/v2/items/:progressId/attachments/:ref/preview',

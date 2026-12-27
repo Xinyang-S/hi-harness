@@ -114,6 +114,9 @@ function isGoalUpdatesV2Route(method, target) {
       ),
     );
   }
+  if (/^\/v1\/goal-updates\/v2\/items\/[a-zA-Z0-9_-]{1,128}\/metrics$/.test(pathname)) {
+    return query === undefined || /^cursor=[a-zA-Z0-9_-]{1,512}$/.test(query);
+  }
   if (/^\/v1\/goal-updates\/v2\/items\/[a-zA-Z0-9_-]{1,128}$/.test(pathname)) {
     return query === undefined;
   }

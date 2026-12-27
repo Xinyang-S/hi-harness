@@ -144,6 +144,23 @@ export interface GoalUpdateV2FeedPage {
   hasMoreNewer?: boolean;
 }
 
+/** One page of published reports matching the selected report's goal, task and card title. */
+export interface GoalMetricPage {
+  updateId: string;
+  goalId: string;
+  taskId?: string;
+  cardTitle: string;
+  examined: number;
+  nextCursor?: string;
+  reports: {
+    updateId: string;
+    seq: number;
+    title: string;
+    publishedAt: string;
+    metrics: ProgressCard['metrics'];
+  }[];
+}
+
 export interface GoalUpdateV2Detail {
   updateId: string;
   seq: number;

@@ -334,6 +334,21 @@ export async function routeRuntime(
         send(await services.updates.getDetail(context, progressId));
         return true;
       }
+      if (parts.length === 6 && parts[5] === 'metrics') {
+        if (
+          !/^[a-zA-Z0-9_-]{1,128}$/.test(progressId) ||
+          (url.search && !/^\?cursor=[a-zA-Z0-9_-]{1,512}$/.test(url.search))
+        )
+          throw new ChannelError('invalid_input');
+        send(
+          await services.updates.metricHistory(
+            context,
+            progressId,
+            url.searchParams.get('cursor') ?? undefined,
+          ),
+        );
+        return true;
+      }
       if (parts.length === 8 && parts[5] === 'attachments' && parts[6] && parts[7] === 'preview') {
         if (url.search) throw new ChannelError('invalid_input');
         send(await services.updates.previewAttachment(context, progressId, parts[6]));

@@ -7,6 +7,7 @@ import {
   type GoalProgress,
   type GoalUpdate,
   type GoalUpdateV2Attachment,
+  type GoalMetricPage,
   type GoalUpdateV2Detail,
   type GoalUpdateV2FeedItem,
   type GoalUpdateV2FeedPage,
@@ -242,6 +243,59 @@ export function createGoalUpdateService(deps: GoalUpdateServiceDeps) {
       return {
         items: await mapPage(page.items, feedItem),
         ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+      };
+    },
+
+    /** The selected report determines the comparison scope, including task membership. */
+    async metricHistory(
+      context: RequestContext,
+      updateId: string,
+      cursor?: string,
+    ): Promise<GoalMetricPage> {
+      const { goalProgress } = deps.storage;
+      const anchor = await goalProgress.getById(context.scope, context.principalId, updateId);
+      if (!anchor?.progress.card || anchor.progress.legacy)
+        throw new ApplicationError('not_found', 'Metric report unavailable');
+      const goalId = anchor.progress.subject.id;
+      const taskId = anchor.meta?.taskId;
+      const cardTitle = anchor.progress.card.title;
+      const page = await goalProgress.feedV2(context.scope, context.principalId, {
+        goalId,
+        limit: 30,
+        days: 14,
+        timezone: 'UTC',
+        ...(cursor && { cursor }),
+      });
+      const reports: GoalMetricPage['reports'] = [];
+      for (const { progress, seq, meta } of page.items) {
+        if (
+          progress.legacy ||
+          progress.subject.id !== goalId ||
+          meta?.taskId !== taskId ||
+          progress.card?.title !== cardTitle
+        )
+          continue;
+        reports.push({
+          updateId: progress.progressId,
+          seq,
+          title: progress.summary,
+          publishedAt: progress.recordedAt,
+          metrics: progress.card.metrics.map(({ label, value, target, note }) => ({
+            label,
+            value,
+            target,
+            note,
+          })),
+        });
+      }
+      return {
+        updateId,
+        goalId,
+        ...(taskId && { taskId }),
+        cardTitle,
+        examined: page.items.length,
+        reports,
+        ...(page.nextCursor && { nextCursor: page.nextCursor }),
       };
     },
 

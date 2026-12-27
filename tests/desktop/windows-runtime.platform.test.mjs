@@ -413,6 +413,8 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ['POST', '/v1/chat/conversations/side-1/approvals'],
     ['GET', '/v1/schedules/plan-1/runs?cursor=schedule%3Aplan-1%3A2026-01-02T09%3A00%3A00.000Z'],
     ['GET', '/v1/tasks/counts'],
+    ['GET', '/v1/goal-updates/v2/items/report_1/metrics'],
+    ['GET', '/v1/goal-updates/v2/items/report_1/metrics?cursor=p_1'],
     ['GET', '/v1/goal-updates/v2/feed?goalId=goal-id&limit=30&afterSeq=4'],
     ['GET', '/v1/tasks?limit=20&worker=agent&section=unfinished'],
     ['GET', '/v1/tasks?limit=20&worker=agent&section=done'],
@@ -444,6 +446,10 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
   );
   for (const route of [
     '/v1/runtime-profiles?profileId=pi',
+    '/v1/goal-updates/v2/items/report_1/metrics?taskId=test',
+    '/v1/goal-updates/v2/items/report_1/metrics?cursor=p&cursor=q',
+    '/v1/goal-updates/v2/items/report_1/metrics?cursor=',
+    '/v1/goal-updates/v2/items/report_1/metrics/extra',
     '/v1/tasks?limit=20&section=unknown',
     '/v1/tasks?limit=20&view=needs_me&worker=agent',
     '/v1/goals/goal-id/attention',

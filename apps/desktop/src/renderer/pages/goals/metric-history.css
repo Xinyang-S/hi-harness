@@ -1,0 +1,94 @@
+.metric-history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hh-space-3);
+  margin-block: var(--hh-space-4);
+  overflow-wrap: anywhere;
+}
+.metric-history .pill {
+  justify-self: start;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--hh-button-height);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.metric-history p {
+  margin: 0;
+  color: var(--muted);
+}
+.metric-history [role='alert'] {
+  color: var(--danger);
+}
+.metric-choices,
+.metric-source,
+.metric-report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hh-space-2);
+}
+.metric-choices .pill[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--overlay);
+}
+.metric-values {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.metric-values li {
+  border-top: var(--hh-divider-width) solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hh-space-2);
+  padding-block: var(--hh-space-3);
+}
+.metric-source {
+  color: var(--muted);
+}
+.metric-source small {
+  font-weight: 600;
+  color: var(--ink);
+}
+.metric-measure {
+  display: flex;
+  gap: var(--hh-space-3);
+  align-items: center;
+  min-width: 0;
+}
+.metric-scale {
+  position: relative;
+  background: var(--surface-secondary);
+  height: 10px;
+  flex: 0 0 55%;
+}
+.metric-measure strong {
+  flex: 1;
+  min-width: 0;
+  text-align: end;
+}
+.metric-scale i {
+  position: absolute;
+  inset-block: 0;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.metric-scale span {
+  position: absolute;
+  inset-block: -2px;
+  width: 1px;
+  background: var(--ink);
+}
+.metric-report {
+  justify-content: space-between;
+}
+.metric-report-text {
+  flex-basis: 100%;
+  white-space: pre-wrap;
+  max-height: 16rem;
+  overflow: auto;
+  padding-inline-start: var(--hh-space-3);
+  border-inline-start: 2px solid var(--line);
+}

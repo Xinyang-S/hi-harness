@@ -161,6 +161,14 @@ With `goalId`, the first history page returns `totalCount` for all goal and task
 - Use `GET /v1/tasks/{taskId}/progress?goalId={goalId}&limit=20` for a single task. Keep filters fixed and return the opaque `nextCursor` unchanged as `cursor`. Sort formal updates by descending recording time, then by descending sequence for ties.
 - For the global feed, start with `GET /v1/goal-updates/v2/feed?tz=Asia%2FShanghai&days=2&limit=30`. Use `afterSeq` with the last processed `latestSeq` for new writes, including backdated entries. Deliver each successful batch to open timelines even if a later request fails. History pagination must not move this watermark.
 
+### Review a metric across reports
+
+In a desktop progress report with a metric card, choose **View metric history**. Choose a metric and use **Check older reports** to extend the range. Each bar shares the same zero and scale. The change compares the earliest and latest loaded matches, including values below the visible rows. A percentage change is shown in percentage points. Review each recorded target and note before drawing conclusions. Choose **Show report text** to read the source.
+
+History starts with the newest published reports for the selected goal, even when you open an older report. The task and card title must match exactly. An overall report only matches other overall reports. A label must occur once in a card. Text, unfamiliar units or mixed units keep their original values without a calculated difference.
+
+The SDK calls `GET /v1/goal-updates/v2/items/{progressId}/metrics` with an optional `cursor`. Each request checks up to 30 reports across 14 reporting dates in UTC. The desktop checks up to four pages. An empty page can have a continuation cursor. Report text requires a separate authorized detail request.
+
 ### Publish and open an update
 
 A Goal agent calls `goals_publish_progress` with its `goalId` and a standalone `summary`. Pass `kind` (`update`, `insight` or `risk`) and one matching `emoji`. Supply `taskId` only for a specific task in this goal. Keep optional Markdown `content` within 800 UTF-16 code units. Attach longer material as Markdown or static HTML. Old entries remain readable.

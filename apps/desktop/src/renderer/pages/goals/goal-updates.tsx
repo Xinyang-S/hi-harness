@@ -28,6 +28,7 @@ import { MessageMarkdown } from '../chat/messages/message-markdown.js';
 import { ArtifactPreviewContent } from '../chat/cards/artifact-cards.js';
 import { EvidenceLinks } from '../chat/followup-links.js';
 import { mergeIncrementalUpdates, mergeUpdates } from './goal-updates-state.js';
+import { MetricHistoryPanel } from './metric-history-panel.js';
 import './goal-updates-grid.css';
 
 // Card-level cover cache avoids flicker across 4s polling; failures are NEVER cached permanently,
@@ -1399,6 +1400,16 @@ export function useProgressOverlays({
                       <UpdateMetrics card={detail.card} />
                     </div>
                   )}
+                  {detail.card &&
+                    !isLegacyMode &&
+                    detail.updateId === selectedItem.updateId &&
+                    detail.goalId === selectedItem.goalId &&
+                    detail.taskId === selectedItem.taskId && (
+                      <MetricHistoryPanel
+                        key={detail.updateId}
+                        anchor={{ ...detail, card: detail.card }}
+                      />
+                    )}
                   {detail.attachments.length > 0 && (
                     <section
                       className="update-detail-attachments"

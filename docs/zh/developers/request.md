@@ -161,6 +161,14 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 - 用 `GET /v1/tasks/{taskId}/progress?goalId={goalId}&limit=20` 读取单个任务的进展。翻页时保持筛选条件不变，把 `nextCursor` 原样作为 `cursor` 传回。正式进展按记录时间倒序，同一时间按序号倒序。
 - 全局进展从 `GET /v1/goal-updates/v2/feed?tz=Asia%2FShanghai&days=2&limit=30` 开始。用上次处理完的 `latestSeq` 作为 `afterSeq` 获取新增和补录记录。即使后续请求失败，也要将成功批次交给已打开的时间线。历史翻页不能推进这个序号。
 
+### 对照多份报告中的指标
+
+在桌面端打开带指标卡的进展报告，点击「查看指标历史」。选择指标后，可用「检查更早的报告」扩展范围。各条形共用同一零点和刻度。差值比较已加载记录中最早和最新的匹配值，包含尚未展开的行。百分比的变化用百分点表示。判断变化前请核对每次记录的目标值和说明。点击「查看报告正文」可查阅原文。
+
+即使从旧报告打开，历史也从该目标最新发布的报告开始检查。事项和卡片标题必须完全相同。目标整体报告只与其他整体报告比较。指标名称在单张卡片里只能出现一次。文本、无法识别的单位和混合单位会保留原值，不计算差值。
+
+SDK 调用 `GET /v1/goal-updates/v2/items/{progressId}/metrics`，可传入 `cursor`。每次最多检查 30 份报告，覆盖 14 个有进展的 UTC 日期，桌面端最多检查四页。没有匹配记录的页面仍可能有下一页。读取报告正文时会单独请求并核对访问权限。
+
 ### 发布与查看进展
 
 目标 Agent 调用 `goals_publish_progress` 时，填写当前 `goalId`、可独立阅读的 `summary`、分类 `kind`（`update`、`insight` 或 `risk`）和单个贴切的 `emoji`。只在进展属于该目标下的某个具体任务时填写 `taskId`。可选的 Markdown 正文 `content` 最长为 800 个 UTF-16 代码单元。更长的材料通过 Markdown 或静态 HTML 附件交付。历史长文仍可读取。
