@@ -10,6 +10,7 @@ import {
   loadItem,
   type Skin,
 } from './catalog.js';
+import { scheduledMode } from './theme-schedule.js';
 import { appearance, updateAppearance } from './preferences.js';
 import { defaultThemeId, chatWallpaper, singleMode, type Mode } from './theme.js';
 
@@ -17,7 +18,11 @@ let active = initialSkin;
 let preview: Skin | undefined;
 export function selectedMode() {
   const skin = selected();
-  return singleMode((skin.source ?? skin).theme) ?? appearance().mode;
+  const { mode, schedule } = appearance();
+  return (
+    singleMode((skin.source ?? skin).theme) ??
+    (mode === 'scheduled' ? scheduledMode(schedule) : mode)
+  );
 }
 export function current() {
   return active;

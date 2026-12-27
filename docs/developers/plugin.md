@@ -278,6 +278,10 @@ The built-in `hh-theme-builder` skill prepares a JSON file for colors alone or a
 
 In Main Chat, ask to import the generated file and apply it, install only, list themes or switch to an installed theme. Name a custom theme to remove it, or say “delete this theme” to remove the current custom theme and restore the default. Built-in themes cannot be removed. The local runtime saves the selection even when the desktop is closed. Colors, wallpapers and decoration settings are saved separately for each local account and theme. Removing a custom theme clears its settings and keeps the original import file.
 
+For a theme with both light and dark modes, choose **Settings → Appearance → Schedule**. Set a different local start time for each mode, review the next switch and select **Apply schedule**. For example, use 07:00 for light and 19:00 for dark. The setting stays on this device, across accounts and app restarts, and is excluded from theme exports. A single-mode theme keeps its own appearance. Choosing a dual-mode theme again resumes the schedule.
+
+The display follows the device clock, including clock changes after sleep or travel. A skipped hour uses the first available local time. A repeated hour follows the same rules again. Select **Light**, **Dark** or **System** to stop scheduled switching and keep your times for later.
+
 ## Add a forward-facing pose to a Pet
 
 Set the optional `pet.lookForward` to a zero-based index in the main atlas or to the path of a standalone PNG or GIF such as `assets/forward.gif`. Include a standalone image in the package with the same canvas size as the Pet. The desktop displays this pose while the pointer is over the center. When the field is omitted in either schema version, the desktop plays the current action.

@@ -9,7 +9,8 @@ import {
   desktopAccent,
   type DesktopAccent,
 } from '../../app/themes/preferences.js';
-import { useId } from 'react';
+import { useId, useState } from 'react';
+import { ThemeScheduleEditor } from './theme-schedule-editor.js';
 import {
   requestWorkbenchMode,
   useDesktopColorMode,
@@ -23,28 +24,47 @@ export function AppearanceSettings({
   onChange = requestWorkbenchMode,
 }: {
   value?: DisplayMode;
-  onChange?: (mode: DisplayMode) => void;
+  onChange?: (mode: Exclude<DisplayMode, 'scheduled'>) => void;
 }) {
   const mode = useDesktopColorMode();
+  const [editing, setEditing] = useState(false);
   const preview = isWorkbenchPagePreview();
   return (
-    <div className="skin-actions appearance-settings">
-      <strong>{t('skin.mode')}</strong>
-      <div className="skin-modes" role="group" aria-label={t('skin.mode')}>
-        {(['light', 'dark', 'system'] as const).map((value) =>
-          preview && value === 'system' ? null : (
+    <>
+      <div className="skin-actions appearance-settings">
+        <strong>{t('skin.mode')}</strong>
+        <div className="skin-modes" role="group" aria-label={t('skin.mode')}>
+          {(['light', 'dark', 'system'] as const).map((value) =>
+            preview && value === 'system' ? null : (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={(selection ?? mode) === value}
+                onClick={() => {
+                  setEditing(false);
+                  onChange(value);
+                }}
+              >
+                {t(`skin.${value}`)}
+              </button>
+            ),
+          )}
+          {!preview && selection !== undefined && (
             <button
-              key={value}
               type="button"
-              aria-pressed={(selection ?? mode) === value}
-              onClick={() => onChange(value)}
+              aria-pressed={selection === 'scheduled'}
+              aria-expanded={editing}
+              onClick={() => setEditing(!editing)}
             >
-              {t(`skin.${value}`)}
+              {t('skin.scheduled')}
             </button>
-          ),
-        )}
+          )}
+        </div>
       </div>
-    </div>
+      {!preview && selection !== undefined && (
+        <ThemeScheduleEditor editing={editing} edit={setEditing} />
+      )}
+    </>
   );
 }
 export function AccentSettings({

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { defaultSchedule, validSchedule, type ThemeSchedule } from './theme-schedule.js';
 export const desktopAccents = {
   theme: ['blue', 'hh-primary-foreground'],
   default: ['black', 'white'],
@@ -15,7 +16,8 @@ export function desktopAccent(value: string | null | undefined): DesktopAccent {
 }
 
 export interface AppearancePreferences {
-  mode: 'light' | 'dark' | 'system';
+  mode: 'light' | 'dark' | 'system' | 'scheduled';
+  schedule: ThemeSchedule;
   legacyColors?: { accent: DesktopAccent; mainChatCardColor: string } | undefined;
 }
 const key = 'hh.desktop.appearance';
@@ -31,8 +33,15 @@ function read(): AppearancePreferences {
   try {
     const stored = JSON.parse(localStorage.getItem(key) ?? 'null') ?? {};
     const rawMode = stored.mode ?? localStorage.getItem('hh.desktop.color-mode');
-    const mode = rawMode === 'dark' || rawMode === 'system' ? rawMode : 'light';
-    if (stored.migrated && !stored.legacyColors) return { mode };
+    const schedule = validSchedule(stored.schedule)
+      ? { light: stored.schedule.light, dark: stored.schedule.dark }
+      : undefined;
+    const mode =
+      rawMode === 'dark' || rawMode === 'system' || (rawMode === 'scheduled' && schedule)
+        ? rawMode
+        : 'light';
+    if (stored.migrated && !stored.legacyColors)
+      return { mode, schedule: schedule ?? defaultSchedule };
     const card =
       stored.legacyColors?.mainChatCardColor ?? localStorage.getItem('hh.mainChatCardColor');
     const accent = desktopAccent(
@@ -41,6 +50,7 @@ function read(): AppearancePreferences {
     const mainChatCardColor = card && /^#[a-f0-9]{6}$/i.test(card) ? card.toLowerCase() : 'default';
     return {
       mode,
+      schedule: schedule ?? defaultSchedule,
       legacyColors:
         accent !== 'theme' || mainChatCardColor !== 'default'
           ? { accent, mainChatCardColor }
@@ -49,18 +59,26 @@ function read(): AppearancePreferences {
   } catch {
     return {
       mode: 'light',
+      schedule: defaultSchedule,
     };
   }
 }
-let preferences: AppearancePreferences = typeof window === 'undefined' ? { mode: 'light' } : read();
+let preferences: AppearancePreferences =
+  typeof window === 'undefined' ? { mode: 'light', schedule: defaultSchedule } : read();
 export function appearance() {
   return preferences;
 }
 export function updateAppearance(patch: Partial<AppearancePreferences>) {
   const next = { ...preferences, ...patch };
+  if (!validSchedule(next.schedule)) throw new Error('Invalid theme schedule');
   localStorage.setItem(
     key,
-    JSON.stringify({ mode: next.mode, legacyColors: next.legacyColors, migrated: true }),
+    JSON.stringify({
+      mode: next.mode,
+      schedule: next.schedule,
+      legacyColors: next.legacyColors,
+      migrated: true,
+    }),
   );
   preferences = next;
   window.dispatchEvent(new Event(change));

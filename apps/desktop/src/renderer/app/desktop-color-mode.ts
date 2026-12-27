@@ -1,10 +1,12 @@
 import {
+  appearance,
   desktopAccent,
   desktopAccents,
   type DesktopAccent,
   systemMode,
   subscribeAppearance,
 } from './themes/preferences.js';
+import { watchThemeSchedule } from './themes/theme-schedule.js';
 import { resolveTheme, type HhTheme } from '@hi-harness/design-tokens';
 import { applyThemeAssets, selected, selectedMode } from './themes/desktop-theme.js';
 import { useSyncExternalStore } from 'react';
@@ -85,9 +87,21 @@ export function initializeDesktopColorMode() {
     applyDesktopAccent(desktopAccent(accent));
     applyDesktopColorMode(mode === 'system' ? systemMode() : mode);
   };
-  subscribeAppearance(render);
+  let stopClock: (() => void) | undefined;
+  function configure() {
+    stopClock?.();
+    const { mode, schedule } = appearance();
+    stopClock = mode === 'scheduled' ? watchThemeSchedule(schedule, render) : undefined;
+    render();
+  }
+  const release = subscribeAppearance(configure);
   document.addEventListener('hh-theme-change', render);
-  render();
+  configure();
+  return () => {
+    release();
+    stopClock?.();
+    document.removeEventListener('hh-theme-change', render);
+  };
 }
 
 export function requestWorkbenchMode(mode: DesktopColorMode | 'system') {

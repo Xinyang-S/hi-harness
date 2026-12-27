@@ -1,0 +1,43 @@
+.theme-time-editor {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.theme-time-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  color: var(--ink);
+}
+.theme-time-fields .settings-time-label {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.theme-time-active {
+  justify-content: space-between;
+}
+.theme-time-summary {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.theme-time-editor .skin-actions {
+  justify-content: flex-end;
+}
+.theme-time-editor .theme-time-save {
+  background: var(--ink);
+  color: var(--app);
+}
+.appearance-settings .skin-modes {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.appearance-settings .skin-modes button {
+  flex: 1 0 auto;
+}
