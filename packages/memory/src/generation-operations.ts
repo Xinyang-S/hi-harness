@@ -18,6 +18,7 @@ import {
 } from './confidence.js';
 import { memorySourceTimeInZone } from './generation-projection.js';
 import { forgetSubject } from './generation-forget.js';
+import { recordPreviousWording } from './generation-history.js';
 import { resolveTimeLiteral } from './time.js';
 
 const date = z.string().nullable();
@@ -471,10 +472,7 @@ export function planOperation(
             batchId: old.batchId,
             createdAt: old.createdAt,
             initialConfidence: old.initialConfidence ?? prior,
-            changes: [
-              ...(old.changes ?? []).slice(-4),
-              { at: now, previousTitle: old.title, previousContent: old.content.slice(0, 1200) },
-            ],
+            changes: recordPreviousWording(old, now, 'preview'),
           }
         : {}),
       updatedAt: now,

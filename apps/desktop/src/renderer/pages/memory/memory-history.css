@@ -1,0 +1,39 @@
+.memory-history li {
+  padding-block: calc(2 * var(--spacing));
+}
+.memory-history li + li {
+  border-top: var(--hh-divider-width) solid var(--line);
+}
+.memory-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--spacing));
+  margin-bottom: var(--spacing);
+}
+.memory-history p,
+.memory-history strong {
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: var(--spacing) 0;
+}
+.memory-history .memory-detail-note {
+  color: var(--muted);
+}
+.memory-wording-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 204px), 1fr));
+  gap: calc(4 * var(--spacing));
+  margin-block: calc(2 * var(--spacing));
+}
+.memory-wording-comparison h3 {
+  margin: 0 0 var(--spacing);
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+}
+.memory-wording-comparison mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}

@@ -16,6 +16,8 @@ import type { MemoryEntry, MemoryEntryCard, MemoryEntryInput } from '@hi-harness
 import { client } from '../../host/chat-client.js';
 import { HeroUIControlIcon, Icon, IconButton } from '../../ui/components.js';
 import { MemoryPanel } from './memory-panel.js';
+import { MemoryHistory } from './memory-history.js';
+import { wordingPatch, type WordingDraft } from './memory-wording.js';
 import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import {
   memoryTypeFilterOptions,
@@ -630,7 +632,8 @@ export function MemoryDetail({
   onClose(): void;
   onChanged(entry: MemoryEntry, action: 'updated' | 'deleted'): void;
 }) {
-  const [editing, setEditing] = useState(initiallyEditing);
+  const [editing, setEditing] = useState<boolean | WordingDraft>(initiallyEditing);
+  const draft = typeof editing === 'object' ? editing : undefined;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
@@ -662,7 +665,8 @@ export function MemoryDetail({
     <>
       {editing ? (
         <MemoryEdit
-          title={t('desktop.memory.edit')}
+          title={draft ? t('memory.history.review') : t('desktop.memory.edit')}
+          draft={draft}
           typeEditable={false}
           initial={{
             type: entry.type,
@@ -673,10 +677,12 @@ export function MemoryDetail({
           onSave={async ({ title, content }) => {
             onBusyChange?.(true);
             try {
-              const updated = await client.updateMemoryEntry(entry.memoryId, entry.revision, {
-                title,
-                content,
-              });
+              const fields = { title, content };
+              const updated = await client.updateMemoryEntry(
+                entry.memoryId,
+                entry.revision,
+                draft ? wordingPatch(entry, draft, fields) : fields,
+              );
               finishEdit();
               onChanged(updated, 'updated');
             } finally {
@@ -699,7 +705,7 @@ export function MemoryDetail({
             <p className="memory-detail-content">{entry.content}</p>
             <div className="memory-detail-context">
               <p className="memory-detail-meta">
-                {certaintyLabels[entry.certainty]} · {scopeLabels[entry.applicability]} ·
+                {certaintyLabels[entry.certainty]} · {scopeLabels[entry.applicability]} ·{' '}
                 {entry.origin === 'user'
                   ? t('desktop.memory.manual')
                   : t('desktop.memory.automatic')}
@@ -718,33 +724,23 @@ export function MemoryDetail({
                 </p>
               )}
               <p className="memory-detail-meta">
-                {t('desktop.memory.created')}
-                {entry.createdAt.slice(0, 16).replace('T', ' ')}
+                {t('desktop.memory.created')}{' '}
+                {new Date(entry.createdAt).toLocaleString(desktopLanguage())}
                 {entry.updatedAt &&
                   t('desktop.memory.updated', {
-                    time: String(entry.updatedAt.slice(0, 16).replace('T', ' ')),
+                    time: new Date(entry.updatedAt).toLocaleString(desktopLanguage()),
                   })}
               </p>
               {entry.wikiPending && <p role="status">{t('desktop.preference.syncing')}</p>}
               {entry.certainty === 'inferred' && entry.profileReason && (
                 <p className="memory-detail-note">{entry.profileReason}</p>
               )}
-              {!!entry.changes?.length && (
-                <details className="memory-sources ui-disclosure">
-                  <summary>{t('desktop.memory.editHistory')}</summary>
-                  <ul>
-                    {entry.changes.map((change) => (
-                      <li key={change.at}>
-                        <time dateTime={change.at}>
-                          {new Date(change.at).toLocaleString(desktopLanguage())}
-                        </time>
-                        <strong>{change.previousTitle}</strong>
-                        <p>{change.previousContent}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
+              <MemoryHistory
+                key={entry.revision}
+                entry={entry}
+                disabled={confirmDelete || deleting}
+                onRestore={setEditing}
+              />
               {entry.sources?.length ? (
                 <details className="memory-sources ui-disclosure">
                   <summary>
@@ -863,6 +859,7 @@ export function MemoryDetail({
 
 function MemoryEdit({
   title,
+  draft,
   initial,
   typeEditable = true,
   onClose,
@@ -870,13 +867,17 @@ function MemoryEdit({
 }: {
   title: string;
   initial: MemoryFields;
+  draft?: WordingDraft | undefined;
   typeEditable?: boolean;
   onClose(): void;
   onSave(input: MemoryFields): Promise<void>;
 }) {
-  const [form, setForm] = useState(initial);
+  const [form, setForm] = useState(() =>
+    draft ? { ...initial, title: draft.title, content: draft.content } : initial,
+  );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [staleDraft, setStaleDraft] = useState(false);
   const content = useRef<HTMLTextAreaElement>(null);
   const changed =
     form.title !== initial.title || form.content !== initial.content || form.type !== initial.type;
@@ -885,6 +886,7 @@ function MemoryEdit({
   }, [typeEditable]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy || staleDraft) return;
     if (!form.title.trim() || !form.content.trim()) {
       setError(t('desktop.memory.requiredFields'));
       return;
@@ -897,13 +899,20 @@ function MemoryEdit({
         title: form.title.trim(),
       });
     } catch (failure) {
-      setError(
-        failure instanceof Error && failure.message.includes('conflict')
-          ? t('desktop.memory.changed')
-          : failure instanceof Error
-            ? failure.message
-            : t('desktop.memory.saveFailed'),
-      );
+      const conflict =
+        failure instanceof Error &&
+        (failure.message.includes('conflict') || failure.message === 'gateway_http_409');
+      if (draft && conflict) {
+        setStaleDraft(true);
+      } else {
+        setError(
+          conflict
+            ? t('desktop.memory.changed')
+            : failure instanceof Error
+              ? failure.message
+              : t('desktop.memory.saveFailed'),
+        );
+      }
       setBusy(false);
     }
   };
@@ -921,6 +930,14 @@ function MemoryEdit({
         />
       </header>
       <div className="memory-dialog-body memory-edit-fields" data-type-editable={typeEditable}>
+        {draft && (
+          <p className="memory-detail-note">
+            {t('memory.history.hint', {
+              time: new Date(draft.at).toLocaleString(desktopLanguage()),
+            })}
+            {initial.content.length > 1200 && <> {t('memory.history.long')}</>}
+          </p>
+        )}
         <label>
           {t('desktop.memory.name')}
           <Input
@@ -965,13 +982,18 @@ function MemoryEdit({
         {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
       </div>
       <footer className="memory-dialog-footer">
+        {staleDraft && (
+          <p className="form-error" role="alert">
+            {t('desktop.memory.changed')}
+          </p>
+        )}
         <button type="button" className="pill" disabled={busy} onClick={onClose}>
           {t('desktop.memory.cancel')}
         </button>
         <button
           type="submit"
           className="pill primary"
-          disabled={busy || (!typeEditable && !changed)}
+          disabled={busy || staleDraft || (!typeEditable && !changed)}
         >
           {busy ? (
             <LoadingLabel>{t('desktop.memory.saving')}</LoadingLabel>

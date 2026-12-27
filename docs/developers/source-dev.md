@@ -172,6 +172,12 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Compare and restore a memory edit
+
+Open a desktop memory with at least one edit. In **Correction history**, select **Compare with current**. Each side highlights the span from the first difference through the last in the title and text. **Edit earlier wording** starts an editable draft. **Cancel** leaves the memory untouched. **Save** submits only changed wording against the version you reviewed. If another session has changed it, the draft remains visible and saving is disabled until you reopen the memory.
+
+The service keeps the last five edits. Manual edits retain up to 1,200 UTF-16 units of the previous text. New history entries indicate whether the text is complete. A shortened passage, or a legacy passage exactly at the limit without a completeness marker, is view-only. This restores wording through the standard editor. It does not roll back source references or scoring.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

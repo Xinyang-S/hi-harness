@@ -114,7 +114,13 @@ export interface MemoryEntry {
   review?: { conflictsWith: string[]; promoted: boolean };
   profileReason?: string;
   evidence?: { sourceId: string; quote: string }[];
-  changes?: { at: string; previousTitle: string; previousContent: string }[];
+  changes?: {
+    at: string;
+    previousTitle: string;
+    previousContent: string;
+    /** Older entries may contain a 1,200-unit prefix with no completeness marker. */
+    previousContentComplete?: boolean;
+  }[];
   /** LLM assessment. Value normalizes the two 0–40 component scores to 0–100. */
   importance?: {
     relevance: number;

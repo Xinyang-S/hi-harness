@@ -14,6 +14,7 @@ import { performance } from 'node:perf_hooks';
 import { z } from 'zod';
 import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import { tokenizeMemoryText } from './chunking.js';
+import { recordPreviousWording } from './generation-history.js';
 import {
   manualSchema,
   adjudicationResultSchema,
@@ -2438,14 +2439,7 @@ export function createMemoryService(
               automaticPreference: rule.policy,
               ...(replace
                 ? {
-                    changes: [
-                      ...(target!.changes ?? []).slice(-4),
-                      {
-                        at: createdAt,
-                        previousTitle: target!.title,
-                        previousContent: target!.content,
-                      },
-                    ],
+                    changes: recordPreviousWording(target!, createdAt, 'full'),
                   }
                 : target?.changes
                   ? { changes: target.changes }
@@ -2950,14 +2944,7 @@ export function createMemoryService(
           await enqueueWiki(tx, memoryId, record.revision);
           return { value: record.value, revision: record.revision, changed: false };
         }
-        next.changes = [
-          ...(record.value.changes ?? []).slice(-4),
-          {
-            at: next.updatedAt!,
-            previousTitle: record.value.title,
-            previousContent: record.value.content.slice(0, 1200),
-          },
-        ];
+        next.changes = recordPreviousWording(record.value, next.updatedAt!, 'preview');
         if (patch.content !== undefined && patch.content !== record.value.content)
           delete next.description;
         delete next.importance;

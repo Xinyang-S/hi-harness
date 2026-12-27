@@ -97,7 +97,13 @@ export interface MemoryDocument extends MemoryCandidate {
   automaticPreference?: AutomaticPreference;
   /** Literal subject of a reusable check in the user's own words. */
   checkScope?: string;
-  changes?: { at: string; previousTitle: string; previousContent: string }[];
+  changes?: {
+    at: string;
+    previousTitle: string;
+    previousContent: string;
+    /** Older entries may contain a 1,200-unit prefix with no completeness marker. */
+    previousContentComplete?: boolean;
+  }[];
 }
 export function isMemoryRecallEligible(record: MemoryDocument): boolean {
   return record.origin === 'user' || record.evidence.length > 0;
