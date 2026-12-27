@@ -4,7 +4,12 @@ import { desktopBridge } from '../../../host/desktop-bridge.js';
 import { t } from '../../../i18n/locale.js';
 import { LoadingLabel } from '../../../ui/loading.js';
 import { useEffect, useState } from 'react';
-import type { MessageReference } from '@hi-harness/contracts';
+import {
+  referenceExcerpt,
+  referenceExcerptLimit,
+  type MessageReference,
+} from '@hi-harness/contracts';
+import { Button } from '@heroui/react/button';
 import { client } from '../../../host/chat-client.js';
 import { desktopIdentity } from '../../../host/account-client.js';
 import { Drawer } from '../../../ui/components.js';
@@ -12,12 +17,20 @@ import { Drawer } from '../../../ui/components.js';
 export function ReferencePreview({
   reference,
   onClose,
+  onExcerpt,
+  busy,
+  error,
 }: {
   reference: MessageReference;
+  onExcerpt?(start: number, end: number): Promise<void>;
+  busy?: boolean;
+  error?: string;
   onClose: () => void;
 }) {
   const [content, setContent] = useState<string>();
   const [failed, setFailed] = useState(false);
+  const [range, setRange] = useState({ start: 0, end: 0 });
+  const passage = content && referenceExcerpt(content, range.start, range.end);
   const [copyState, setCopyState] = useState(t('desktop.referencePreview.copyOriginal'));
   async function copyLink() {
     if (!reference.sourceUrl) return;
@@ -39,7 +52,7 @@ export function ReferencePreview({
     let active = true;
     void client.previewReference(reference.id).then(
       (value) => {
-        if (active) setContent(value.content);
+        if (active) setContent(value.content.replace(/\r\n?/g, '\n'));
       },
       () => {
         if (active) setFailed(true);
@@ -79,6 +92,39 @@ export function ReferencePreview({
           <p role="status">
             <LoadingLabel>{t('desktop.referencePreview.loading')}</LoadingLabel>
           </p>
+        ) : onExcerpt ? (
+          <div className="reference-excerpt">
+            <p>{t('desktop.referencePreview.hint', { limit: referenceExcerptLimit })}</p>
+            <textarea
+              readOnly
+              aria-label={t('desktop.referencePreview.sourceText')}
+              value={content}
+              onSelect={({ currentTarget }) =>
+                setRange({ start: currentTarget.selectionStart, end: currentTarget.selectionEnd })
+              }
+            />
+            <div className="reference-excerpt-actions">
+              <span role="status">
+                {passage
+                  ? t('desktop.referencePreview.count', { count: Array.from(passage).length })
+                  : t(
+                      range.end > range.start
+                        ? 'desktop.referencePreview.invalid'
+                        : 'desktop.referencePreview.whole',
+                    )}
+              </span>
+              <Button
+                size="sm"
+                type="button"
+                variant="primary"
+                isDisabled={!passage || busy === true}
+                onPress={() => void onExcerpt(range.start, range.end)}
+              >
+                {t(busy ? 'desktop.action.processing' : 'desktop.referencePreview.keep')}
+              </Button>
+            </div>
+            {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
+          </div>
         ) : (
           <div className="reference-preview-content">{content}</div>
         )}

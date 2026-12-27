@@ -172,6 +172,12 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Attach one passage from a previous chat
+
+Add a conversation reference to a Desktop draft with **@** or a supported share link. Open the reference in the draft, highlight up to 3,000 characters and choose **Keep selection only**. Reopen the new reference to check the exact text before sending. This replaces every occurrence of that same reference in the draft. Other references and sent messages stay unchanged.
+
+The Runtime checks the source again before extracting the passage. If the text has changed or the source is unavailable, the draft still holds the original reference. Remove it and add the latest version before trying again. The original snapshot remains stored under the same access rules as before. The new reference supplies the selected passage without linking the assistant to the original snapshot or share URL.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

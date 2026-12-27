@@ -411,6 +411,59 @@ export function useSessionReferences(
       },
     );
   }
+  // Sent chips and draft chips can have the same snapshot ID. Only the exact draft object is editable.
+  const editable = references.find(
+    (ref) => ref === preview && !ref.excerptOnly && (ref.sourceItemId || ref.sourceUrl),
+  );
+  async function keepPassage(start: number, end: number) {
+    if (!editable || preparing || disabled) return;
+    const before = currentDraft.current;
+    const session = sessionVersion.current;
+    const version = ++preparation.current;
+    const identity = desktopIdentity();
+    const current = () =>
+      isCurrentSession(session) &&
+      preparation.current === version &&
+      identity === desktopIdentity();
+    onPrepare();
+    setPreparing(true);
+    setError('');
+    try {
+      const replacement = await client.prepareReference({
+        sourceId: editable.sourceId,
+        ...(editable.sourceUrl ? { url: editable.sourceUrl } : { id: editable.sourceItemId! }),
+        selection: { snapshotId: editable.id, start, end },
+      });
+      if (!current()) return;
+      const token = referenceToken(editable.id);
+      if (
+        currentDraft.current !== before ||
+        !before.includes(token) ||
+        !replacement.excerptOnly ||
+        replacement.sourceId !== editable.sourceId ||
+        replacement.id === editable.id ||
+        replacement.sourceUrl ||
+        !/^[a-f0-9]{64}$/.test(replacement.id)
+      )
+        throw new Error('Reference changed');
+      const next = before.replaceAll(token, referenceToken(replacement.id));
+      setReferences((previous) => orderedReferences(next, [...previous, replacement]));
+      replaceDraft(next, before.indexOf(token) + token.length);
+      setPreview(undefined);
+    } catch {
+      if (current()) setError(t('desktop.referencePreview.failed'));
+    } finally {
+      if (current()) setPreparing(false);
+    }
+  }
+  function closePreview() {
+    if (editable && preparing) {
+      preparation.current++;
+      setPreparing(false);
+    }
+    setPreview(undefined);
+    setError('');
+  }
   const showSources = hasSearchableSources || sourceError || sourceLoading;
   const panel = (
     <>
@@ -441,11 +494,12 @@ export function useSessionReferences(
           <ReferencePreview
             key={preview.id}
             reference={preview}
-            onClose={() => setPreview(undefined)}
+            onClose={closePreview}
+            {...(editable && !disabled ? { onExcerpt: keepPassage, busy: preparing, error } : {})}
           />
         )}
       </OverlayPresence>
-      {!library && (error || preparing) && (
+      {!library && !editable && (error || preparing) && (
         <>
           {error ? (
             <FeedbackToast tone="danger">{error}</FeedbackToast>

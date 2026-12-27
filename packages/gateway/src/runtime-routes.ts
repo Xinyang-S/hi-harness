@@ -479,6 +479,7 @@ export async function routeRuntime(
             sourceId: value.data.sourceId,
             ...(value.data.id === undefined ? {} : { id: value.data.id }),
             ...(value.data.url === undefined ? {} : { url: value.data.url }),
+            ...(value.data.selection ? { selection: value.data.selection } : {}),
           }),
         );
       }

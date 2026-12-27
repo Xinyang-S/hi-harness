@@ -503,7 +503,7 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         input,
       ),
-    prepareReference: (input: { sourceId: string; id?: string; url?: string }) =>
+    prepareReference: (input: import('@hi-harness/contracts').SessionReferencePrepareInput) =>
       request<import('@hi-harness/contracts').PreparedSessionReference>(
         '/v1/chat/references/prepare',
         'POST',

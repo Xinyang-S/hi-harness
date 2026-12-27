@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import {
   ApplicationError,
   dataScopeKey,
+  referenceExcerpt,
+  referenceExcerptLimit,
   type RequestContext,
   type SessionReferenceProvider,
   type SessionReferenceService,
@@ -74,33 +76,58 @@ export function createSessionReferenceService(options: {
     },
     async prepare(context, input) {
       const source = await provider(context, input.sourceId);
-      const item = await source.read(input);
+      const { selection, ...request } = input;
+      const item = await source.read(request);
       if (!item.content.trim()) throw new ApplicationError('not_found', '会话没有可引用的正文');
       if (Buffer.byteLength(item.content, 'utf8') > 16_777_216)
         throw new ApplicationError('invalid_request', '会话超过 16 MiB，请选择较小的会话');
-      const id = digest(JSON.stringify([source.id, item.id, item.content]));
+      let id = digest(JSON.stringify([source.id, item.id, item.content]));
+      let { title, content } = item;
+      if (selection) {
+        if (id !== selection.snapshotId)
+          throw new ApplicationError('conflict', 'The reference changed since the preview');
+        const text = referenceExcerpt(
+          content.replace(/\r\n?/g, '\n'),
+          selection.start,
+          selection.end,
+        );
+        if (text === undefined)
+          throw new ApplicationError('invalid_request', 'Invalid reference selection');
+        // A source title may quote an unselected message. Derive the new label only from the passage.
+        const words = Array.from(text.trim().replace(/\s+/g, ' '));
+        title = '“' + words.slice(0, 48).join('') + (words.length > 48 ? '…' : '') + '”';
+        content = text;
+        id = digest(JSON.stringify([source.id, item.id, 'excerpt', content]));
+      }
       const path = snapshotPath(context, id);
-      await writePrivateTextFile(path, item.content);
-      const excerpt = Array.from(item.content).slice(0, 3000).join('');
+      await writePrivateTextFile(path, content);
+      const excerpt = Array.from(content).slice(0, referenceExcerptLimit).join('');
       const prompt = await prompts.render({
         id: 'conversation.reference',
         version: '1.1.0',
         variables: {
           reference: JSON.stringify({
             source: source.label,
-            title: item.title,
-            path,
+            title,
+            ...(!selection ? { path } : {}),
             excerpt,
-            truncated: excerpt.length < item.content.length,
+            truncated: excerpt.length < content.length,
+            ...(selection ? { excerptOnly: true } : {}),
           }),
         },
       });
       return {
         id,
-        title: item.title,
+        title,
         sourceId: source.id,
         sourceLabel: source.label,
-        ...(input.url ? { sourceUrl: input.url } : {}),
+        ...(selection
+          ? { excerptOnly: true as const }
+          : input.url
+            ? { sourceUrl: input.url }
+            : input.id
+              ? { sourceItemId: input.id }
+              : {}),
         ...(source.iconUrl ? { iconUrl: source.iconUrl } : {}),
         contextText: prompt.text.trim(),
       };

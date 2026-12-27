@@ -33,6 +33,10 @@ export interface PreparedSessionReference extends SessionReferenceItem {
   /** Original user-provided URL, for copy/open only; excluded from model materials. */
   sourceUrl?: string;
   iconUrl?: string;
+  /** Only available in a draft. Never included in a sent MessageReference. */
+  sourceItemId?: string;
+  /** The snapshot and its prompt contain only the chosen passage. */
+  excerptOnly?: true;
   /** Frozen, credential-free supplementary model input. */
   contextText: string;
 }
@@ -61,7 +65,7 @@ export interface SessionReferenceService {
   ): Promise<SessionReferenceProjectPage[]>;
   prepare(
     context: RequestContext,
-    input: { sourceId: string; id?: string; url?: string },
+    input: SessionReferencePrepareInput,
   ): Promise<PreparedSessionReference>;
 }
 
@@ -82,11 +86,49 @@ export const SessionReferenceProjectsSchema = z
 export type SessionReferenceProjectsInput = z.infer<typeof SessionReferenceProjectsSchema>;
 type SessionReferenceProjectsQuery = Omit<SessionReferenceProjectsInput, 'sourceId'>;
 
+export interface SessionReferencePrepareInput {
+  sourceId: string;
+  id?: string;
+  url?: string;
+  selection?: { snapshotId: string; start: number; end: number };
+}
+
+export const referenceExcerptLimit = 3000;
+
+/** The offsets use UTF-16 in the same LF-normalized text as a read-only textarea. */
+export function referenceExcerpt(content: string, start: number, end: number) {
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 0 ||
+    start >= end ||
+    end > content.length ||
+    end - start > referenceExcerptLimit * 2
+  )
+    return;
+  const selected = content.slice(start, end);
+  if (
+    !selected.trim() ||
+    /[\uD800-\uDFFF]/u.test(selected) ||
+    Array.from(selected).length > referenceExcerptLimit
+  )
+    return;
+  return selected;
+}
+
 export const SessionReferencePrepareSchema = z
   .strictObject({
     ...sourceInput,
     id: z.string().min(1).max(1000).optional(),
     url: z.string().min(1).max(8192).optional(),
+    selection: z
+      .strictObject({
+        snapshotId: z.string().regex(/^[a-f0-9]{64}$/),
+        start: z.number().int().nonnegative().max(16_777_216),
+        end: z.number().int().positive().max(16_777_216),
+      })
+      .refine(({ start, end }) => end > start && end - start <= referenceExcerptLimit * 2)
+      .optional(),
   })
   .refine((v) => Boolean(v.id) !== Boolean(v.url));
 

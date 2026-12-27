@@ -3807,6 +3807,15 @@ export const zhCN = {
   'desktop.markdown.copyCode': '复制代码',
   'desktop.markdown.codeCopied': '已复制',
   'desktop.markdown.copyCodeFailed': '复制失败，请手动选择复制。',
+  'desktop.referencePreview.hint':
+    '选中最多 {limit} 个字符，即可替换草稿中这段会话的所有引用。助手只会收到所选片段。',
+  'desktop.referencePreview.sourceText': '会话原文',
+  'desktop.referencePreview.count': '已选 {count} 个字符',
+  'desktop.referencePreview.invalid': '请选择更短且包含正文的片段。',
+  'desktop.referencePreview.whole': '当前引用整段会话',
+  'desktop.referencePreview.keep': '仅保留选中片段',
+  'desktop.referencePreview.failed':
+    '替换失败，草稿中仍引用整段会话。请移除引用后重新添加最新内容。',
   'desktop.referencePreview.copyOriginal': '复制原链接',
   'desktop.referencePreview.copied': '已复制',
   'desktop.referencePreview.copyFailed': '复制失败，重试',
@@ -8191,6 +8200,15 @@ export const en = {
   'desktop.markdown.copyCode': 'Copy code',
   'desktop.markdown.codeCopied': 'Copied',
   'desktop.markdown.copyCodeFailed': 'Copy failed. Select and copy manually.',
+  'desktop.referencePreview.hint':
+    'Select up to {limit} characters to replace every copy of this reference in the draft. The assistant will get just that passage.',
+  'desktop.referencePreview.sourceText': 'Conversation text',
+  'desktop.referencePreview.count': '{count} characters selected',
+  'desktop.referencePreview.invalid': 'Select a shorter passage with text.',
+  'desktop.referencePreview.whole': 'Full reference attached',
+  'desktop.referencePreview.keep': 'Keep selection only',
+  'desktop.referencePreview.failed':
+    'Couldn’t replace the reference. The draft still includes the full conversation. Remove it and add the latest version.',
   'desktop.referencePreview.copyOriginal': 'Copy original link',
   'desktop.referencePreview.copied': 'Copied',
   'desktop.referencePreview.copyFailed': 'Copy failed. Try again.',
