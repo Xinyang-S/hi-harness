@@ -172,6 +172,12 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Compare conflicting memory evidence
+
+In the desktop memory graph, open a node, choose **View source**, then select **Check for conflicting claims**. You can also open a memory from the list. For a test, use two indexed notes that affirm and negate the same fact under the same conditions. Use **Next** to review additional pairs and **Show surrounding text** to highlight each quote in its original passage.
+
+The check reads existing graph facts and the selected sources. It does not run a model or change either memory. Compare dates and conditions before deciding which claim applies. A partial result only covers the facts checked. If a source revision or quote has changed, refresh or reopen the source to check again.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

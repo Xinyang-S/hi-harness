@@ -1,0 +1,50 @@
+.memory-conflicts {
+  container-type: inline-size;
+  margin-block: calc(3 * var(--spacing));
+  padding-block-end: calc(3 * var(--spacing));
+  border-block-end: 1px solid var(--line);
+  font-size: var(--hh-font-size-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.memory-conflicts .conflict-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--spacing));
+}
+.memory-conflicts .conflict-controls strong {
+  margin-inline-end: auto;
+}
+.memory-conflicts p {
+  margin-block: calc(2 * var(--spacing));
+}
+.conflict-passages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: calc(2 * var(--spacing));
+  gap: calc(4 * var(--spacing));
+}
+.conflict-passages .conflict-source {
+  color: var(--muted);
+  margin-bottom: var(--spacing);
+}
+.conflict-passages blockquote {
+  border-inline-start: 2px solid var(--line);
+  padding-inline-start: calc(2 * var(--spacing));
+  margin: calc(2 * var(--spacing)) 0;
+  white-space: pre-wrap;
+}
+.conflict-passages mark {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: inherit;
+}
+@container (max-width: 480px) {
+  .conflict-passages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .conflict-passages article + article {
+    padding-block-start: calc(3 * var(--spacing));
+    border-block-start: 1px solid var(--line);
+  }
+}

@@ -30,6 +30,7 @@ import { MessageMarkdown } from '../chat/messages/message-markdown.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { UiTooltip } from '../../ui/ui-tooltip.js';
+import { MemoryConflicts } from './memory-conflicts.js';
 import './memory-panel.css';
 
 const types = {
@@ -1359,6 +1360,11 @@ export function MemoryPanel({
             {t('desktop.graph.version')}
             {document.revision}
           </p>
+          <MemoryConflicts
+            key={JSON.stringify([document.memoryId, document.revision])}
+            document={document}
+            client={memoryClient}
+          />
           <MessageMarkdown text={document.content} />
         </div>
       )}
