@@ -127,6 +127,7 @@ import {
   readSkillDocument,
   setSkillEnabled,
   SkillError,
+  createPersonalSkill,
   skillSummaries,
   prewarmSkillCatalog,
 } from '@hi-harness/skills';
@@ -3106,6 +3107,14 @@ async function startWithProvider(
                     }),
                     authenticateNative,
                     skills: {
+                      create: async (context, name, text) =>
+                        skillCall(async () => {
+                          const workspace = (await agents.getDefinition(context)).workspace;
+                          const created = await createPersonalSkill(workspace, name, text);
+                          if (!created)
+                            throw new ApplicationError('conflict', 'Skill name is already in use');
+                          return { ...created };
+                        }),
                       list: async (context) =>
                         skillCall(async () =>
                           skillSummaries((await agents.getDefinition(context)).workspace),

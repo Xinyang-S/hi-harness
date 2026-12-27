@@ -883,6 +883,18 @@ export async function routeRuntime(
       send({ name: parts[2], text: await skills.read(context, parts[2]!, source ?? undefined) });
       return true;
     }
+    if (parts.length === 4 && request.method === 'POST' && parts[3] === 'create' && skills.create) {
+      const body = await input();
+      if (
+        Object.keys(body).length !== 1 ||
+        typeof body.text !== 'string' ||
+        !/^[a-z0-9][a-z0-9-]{0,63}$/.test(parts[2]!) ||
+        Buffer.byteLength(JSON.stringify(body)) > 128 * 1024
+      )
+        throw new ChannelError('invalid_input');
+      send(await skills.create(context, parts[2]!, body.text));
+      return true;
+    }
     if (parts.length === 4 && request.method === 'POST' && parts[3] === 'enabled') {
       const enabled = (await input()).enabled;
       if (typeof enabled !== 'boolean') throw new ChannelError('invalid_input');

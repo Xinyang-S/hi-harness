@@ -185,6 +185,7 @@ export interface GatewayServices {
 
 /** Skill management for the current Agent's workspace. */
 export interface GatewaySkills {
+  create?(context: RequestContext, name: string, text: string): Promise<JsonValue>;
   list(context: RequestContext): Promise<JsonValue>;
   read(context: RequestContext, name: string, source?: string): Promise<string>;
   setEnabled(context: RequestContext, name: string, enabled: boolean): Promise<void>;

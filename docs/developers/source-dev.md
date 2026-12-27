@@ -172,6 +172,12 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Draft a personal skill from a reply
+
+Right-click an assistant reply in chat and select **Draft skill**. To reuse a smaller excerpt, select text within one reply, right-click it and choose **Draft from selection**. The draft starts with the reply’s Markdown or the selected text. It does not attach files, other messages or the conversation history.
+
+Enter a short name such as `meeting-notes`, describe when to use the skill and edit the instructions. Remove private details and one-off directions. Choose **Preview SKILL.md** to inspect the document. **Copy SKILL.md** copies it without installing anything. **Create personal skill** adds a new skill to the current assistant. If the name is taken, choose **Edit** and rename the draft. Manage the result in **Settings → Skills**.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

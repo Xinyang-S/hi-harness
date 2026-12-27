@@ -1,11 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { observePreparation } from '@hi-harness/observability';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
 import {
+  createPrivateDirectory,
+  DirectoryTargetNotEmptyError,
+  publishStagedPrivateDirectory,
   fileModifiedAt,
   isVisibleDirectoryName,
   listDirectories,
@@ -422,6 +425,48 @@ export async function skillSummaries(workspace: string): Promise<SkillSummary[]>
 
 export async function prewarmSkillCatalog(workspace: string): Promise<void> {
   await Promise.all([cachedCatalog(workspace), cachedEnabledSkills(workspace)]);
+}
+
+/**
+ * Create a standalone personal skill from an explicitly reviewed document.
+ * Return undefined on a name collision. Existing skills are never replaced by this action.
+ */
+export async function createPersonalSkill(workspace: string, id: string, text: string) {
+  // Keep the full header visible to the same bounded reader used by Settings.
+  const metadata = frontmatter(Buffer.from(text).subarray(0, 65_536).toString('utf8'));
+  if (
+    !name.test(id) ||
+    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(id) ||
+    metadata?.['name'] !== id ||
+    !metadata['description'] ||
+    metadata['description'].length > 1024 ||
+    text.includes('\0')
+  )
+    throw new SkillError('invalid_package');
+  const root = path.join(workspace, 'skills');
+  const target = path.join(root, id);
+  if (
+    (await listManagedSkills(workspace, new Set([id]))).length ||
+    (await localFileRevision(target)) !== null
+  )
+    return undefined;
+  const staging = path.join(root, '.skill-' + randomUUID());
+  await createPrivateDirectory(staging);
+  try {
+    await writePrivateTextFile(path.join(staging, 'SKILL.md'), text);
+    try {
+      await publishStagedPrivateDirectory(staging, target, { requireEmptyTarget: true });
+    } catch (error) {
+      if (error instanceof DirectoryTargetNotEmptyError) return undefined;
+      throw error;
+    }
+  } finally {
+    await removeDirectory(staging);
+  }
+  await invalidateSkillSummaries(workspace);
+  return (await skillSummaries(workspace)).find(
+    (skill) => skill.name === id && skill.source === 'workspace',
+  );
 }
 
 export async function setSkillEnabled(

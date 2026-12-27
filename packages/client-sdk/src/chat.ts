@@ -1254,6 +1254,10 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<{ name: string; text: string }>(
         '/v1/chat/skills/' + encodeURIComponent(name) + (source ? '?source=' + source : ''),
       ),
+    createPersonalSkill: (name: string, text: string) =>
+      request<SkillSummary>('/v1/chat/skills/' + encodeURIComponent(name) + '/create', 'POST', {
+        text,
+      }),
     setSkillEnabled: (name: string, enabled: boolean) =>
       request<{ status: 'ok' }>(
         '/v1/chat/skills/' + encodeURIComponent(name) + '/enabled',

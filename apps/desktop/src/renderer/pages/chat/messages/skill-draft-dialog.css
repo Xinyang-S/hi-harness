@@ -1,0 +1,28 @@
+dialog.skill-draft-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+.skill-draft-dialog .settings-form-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.skill-draft-dialog textarea {
+  resize: vertical;
+  height: min(30dvh, 280px);
+}
+.skill-draft-dialog pre {
+  font: 13px/1.55 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  max-height: 48dvh;
+  overflow: auto;
+  border-radius: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+.skill-draft-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}

@@ -15,6 +15,7 @@ import { messageClipboardText } from './message-references.js';
 import { messageTime } from './message-time.js';
 import { EventReference } from '../event-reference.js';
 import { UiTooltip } from '../../../ui/ui-tooltip.js';
+import { SkillDraftDialog } from './skill-draft-dialog.js';
 import './message-quote.css';
 
 export function QuoteBlock({
@@ -148,9 +149,12 @@ export function QuotableMessage({
   children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState<string>();
+  const [created, setCreated] = useState('');
   const [menu, setMenu] = useState<{
     x: number;
     y: number;
+    excerpt?: string | undefined;
     keyboard: boolean;
     image?: ReturnType<typeof imageActions>;
     file?: string | undefined;
@@ -259,10 +263,20 @@ export function QuotableMessage({
         : undefined;
     menuOrigin.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const current =
+      message.role === 'assistant' && !file && !image ? window.getSelection?.() : null;
+    const excerpt =
+      current &&
+      !current.isCollapsed &&
+      body.current?.contains(current.anchorNode) &&
+      body.current.contains(current.focusNode)
+        ? current.toString()
+        : undefined;
     setFileError('');
     setMenu({
       x: Math.min(x, window.innerWidth - 180),
       y: Math.max(8, Math.min(y, window.innerHeight - (file ? 240 : image ? 190 : 150))),
+      excerpt: excerpt?.trim() ? excerpt : undefined,
       keyboard,
       image,
       file,
@@ -279,7 +293,12 @@ export function QuotableMessage({
       onKeyDown={(event) => {
         if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
         const target = event.target;
-        if (!enabled || !(target instanceof Element) || contextMenu.current?.contains(target))
+        if (
+          !enabled ||
+          draft !== undefined ||
+          !(target instanceof Element) ||
+          contextMenu.current?.contains(target)
+        )
           return;
         event.preventDefault();
         const rect = target.getBoundingClientRect();
@@ -444,6 +463,26 @@ export function QuotableMessage({
               <Icon name="copy" />
               {menu.image ? t('desktop.quotes.copyImage') : copyTextLabel}
             </button>
+            {message.role === 'assistant' && !menu.file && !menu.image && message.text.trim() && (
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setMenu(undefined);
+                  setSelection(undefined);
+                  setCreated('');
+                  setDraft(menu.excerpt ?? message.text);
+                }}
+              >
+                <Icon name="memory" />
+                {t(
+                  menu.excerpt
+                    ? 'desktop.skillDraft.fromSelection'
+                    : 'desktop.skillDraft.fromReply',
+                )}
+              </button>
+            )}
             {menu.image && (
               <button
                 type="button"
@@ -460,6 +499,25 @@ export function QuotableMessage({
           </div>
         )}
       </OverlayPresence>
+      {draft !== undefined && (
+        <SkillDraftDialog
+          initialText={draft}
+          onClose={() => setDraft(undefined)}
+          onCreated={(name, enabled) => {
+            setDraft(undefined);
+            setCreated(
+              t(enabled ? 'desktop.skillDraft.created' : 'desktop.skillDraft.createdDisabled', {
+                name,
+              }),
+            );
+          }}
+        />
+      )}
+      {created && (
+        <FeedbackToast tone="default" onDismiss={() => setCreated('')}>
+          {created}
+        </FeedbackToast>
+      )}
       {fileError && <FeedbackToast tone="danger">{fileError}</FeedbackToast>}
       {enabled && selection && (
         <button
