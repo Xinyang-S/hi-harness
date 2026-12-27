@@ -459,6 +459,24 @@ test('main chat reserves automatic recall for durable memory and can search and 
   assert.ok(uses[1].excerpt.includes('Saturday'));
   assert.ok(!inputs.at(-1).includes('documentRevision'));
 
+  // Returning to earlier wording within the deduplication window should produce
+  // one fresh display revision while leaving the first Friday reply unchanged.
+  const restored = await chat.updateMemoryEntry(original.memoryId, updated.revision, {
+    content: 'RX42 deployment checks start on Friday.',
+  });
+  await send(query, 'ask-after-restoring-original-wording');
+  assert.ok(inputs.at(-1).includes('Friday'));
+  assert.doesNotMatch(inputs.at(-1), /documentRevision|passageHash/);
+  await send(query, 'ask-again-without-another-change');
+  const afterRestore = (await chat.get(conversationId)).messages
+    .flatMap((message) => message.recalledMemories ?? [])
+    .filter((item) => item.memoryId === original.memoryId);
+  assert.deepEqual(
+    afterRestore.map(({ documentRevision }) => documentRevision),
+    [original.revision, updated.revision, restored.revision],
+  );
+  assert.equal(afterRestore[2].excerpt, uses[0].excerpt);
+
   // A persisted turn can finish before the native session releases its work.
   await t.waitFor(async () => assert.equal(await service.tryPauseForRestart(), true), {
     timeout: 10_000,
