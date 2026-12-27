@@ -12,6 +12,8 @@ export interface SessionReferenceSource {
   crossProfile?: boolean;
   hasProjects?: boolean;
   searchable?: boolean;
+  /** Explicitly opt in to direct text search using the authorized native transcript reader. */
+  transcriptSearch?: true;
 }
 export interface SessionReferenceItem {
   id: string;
@@ -48,6 +50,10 @@ export interface SessionReferenceProvider extends SessionReferenceSource {
   read(input: { id?: string; url?: string }): Promise<SessionReferenceItem & { content: string }>;
 }
 export interface SessionReferenceService {
+  findTranscript?(
+    context: RequestContext,
+    input: import('./transcript-find.js').TranscriptFindInput,
+  ): Promise<import('./transcript-find.js').TranscriptFindResult>;
   preview(context: RequestContext, id: string): Promise<{ content: string }>;
   sources(context: RequestContext): Promise<SessionReferenceSource[]>;
   list(

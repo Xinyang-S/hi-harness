@@ -9,6 +9,7 @@ import {
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   isRuntimeKind,
+  TranscriptFindSchema,
   isInstallableHarnessKind,
   ChannelError,
   ApplicationError,
@@ -444,6 +445,14 @@ export async function routeRuntime(
     return false;
   }
   if (services.sessionReferences && parts[0] === 'v1' && parts[1] === 'references') {
+    if (parts.length === 3 && parts[2] === 'find-text' && request.method === 'POST') {
+      if (directAccess || !services.sessionReferences.findTranscript) return false;
+      const parsed = TranscriptFindSchema.safeParse(await input());
+      if (!parsed.success || url.search) throw new ChannelError('invalid_input');
+      response.setHeader('Cache-Control', 'private, no-store');
+      send(await services.sessionReferences.findTranscript(context, parsed.data));
+      return true;
+    }
     if (parts.length === 3 && request.method === 'GET') {
       send(await services.sessionReferences.preview(context, parts[2]!));
       return true;

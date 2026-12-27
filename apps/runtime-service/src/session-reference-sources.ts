@@ -261,7 +261,13 @@ export function referenceSource<K extends Driver['kind']>(
       throw error;
     }
   };
-  const source = { id: driver.kind + ':' + profileId, label, iconUrl, searchable: true };
+  const source = {
+    id: driver.kind + ':' + profileId,
+    label,
+    iconUrl,
+    searchable: true,
+    transcriptSearch: true as const,
+  };
   const open: Source['open'] = (context) => registration.open(driver, setup, context);
   if (projects) return { ...source, isAvailable, open };
   const flat = { ...source, profileId, crossProfile: true };

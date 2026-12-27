@@ -658,6 +658,17 @@ test('DSH references freeze visible text from a different project without resumi
   assert.equal(first.nextCursor, 'page-2');
   const second = await client.referenceSessions({ sourceId: source.id, cursor: first.nextCursor });
   assert.equal(second.items[0].project.name, 'archive');
+  assert.equal(source.transcriptSearch, true);
+  const lookup = { sourceId: source.id, id, query: 'end of transcript.' };
+  const found = await client.findTranscript(lookup);
+  assert.equal(found.match, 'End of transcript.');
+  const focus = { revision: found.revision, occurrence: 1 };
+  const passage = await client.findTranscript({ ...lookup, focus });
+  assert.ok(passage.prefix.startsWith('…'));
+  assert.ok(passage.prefix.length > 2000);
+  await assert.rejects(client.findTranscript({ ...lookup, sourceId: 'dsh:private-dsh' }), {
+    status: 404,
+  });
   const filtered = await client.referenceSessions({ sourceId: source.id, query: 'archive' });
   assert.deepEqual(filtered, second);
   assert.equal(second.items[0].id, id);
@@ -668,6 +679,7 @@ test('DSH references freeze visible text from a different project without resumi
   assert.ok(ref.contextText.includes('The original question.'));
   assert.ok(ref.contextText.includes('Historical answer.'));
   assert.ok(!ref.contextText.includes('End of transcript.'));
+  await assert.rejects(client.findTranscript({ ...lookup, focus }), { status: 404 });
   await assert.rejects(client.prepareReference({ sourceId: source.id, id }), { status: 404 });
   assert.equal((await client.get(chat.conversationId)).nativeSessionId, chat.nativeSessionId);
   await assert.rejects(client.prepareReference({ sourceId: source.id, id: 'missing' }), {

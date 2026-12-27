@@ -1,0 +1,88 @@
+.transcript-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  color: var(--ink);
+  font-size: var(--hh-font-size-sm);
+  font-weight: 500;
+  border-radius: var(--hh-menu-item-radius);
+}
+.transcript-open svg {
+  width: 15px;
+  height: 15px;
+}
+.transcript-open:hover,
+.transcript-hits button:hover {
+  background: var(--subtle);
+}
+.transcript-finder {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: var(--hh-font-size-base);
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.transcript-query:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.transcript-query .reference-library-tabs {
+  max-height: 100px;
+  overflow: auto;
+  margin-bottom: 0;
+}
+.transcript-query .reference-library-tabs button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.transcript-finder .search-field {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.transcript-finder :is(p, small) {
+  color: var(--muted);
+  font-size: var(--hh-font-size-sm);
+  margin: 0;
+  line-height: 1.5;
+}
+.transcript-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.transcript-hits {
+  max-height: 39dvh;
+  overflow: auto;
+}
+.transcript-hits button,
+.transcript-passage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 5px;
+  border-radius: var(--hh-menu-item-radius);
+  text-align: start;
+  line-height: 1.55;
+  padding: 10px;
+}
+.transcript-passage {
+  max-height: 64dvh;
+  overflow: auto;
+  margin-top: 12px;
+  user-select: text;
+  background: var(--subtle);
+}
+.transcript-hits button span,
+.transcript-passage span {
+  white-space: pre-wrap;
+}
+.transcript-finder mark {
+  color: inherit;
+  background: color-mix(in srgb, #e7a224 35%, transparent);
+  border-radius: 3px;
+}

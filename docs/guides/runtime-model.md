@@ -79,6 +79,14 @@ When you copy a Codex chat, hi harness checks that the entire history matches wh
 
 If the new chat does not open, you can repeat the original action to retrieve the same branch. **Create another chat** starts a separate request and may create a second copy.
 
+## Find a phrase across native chats
+
+In the desktop composer, open **Reference past chats** and choose **Find in transcripts**. Select an available harness or **All available harnesses**. Optionally enter part of a project name or path. Type a phrase such as `missing output file` and choose **Find text**. Matching ignores case and treats punctuation literally.
+
+Each batch reads up to 10 authorized transcripts through the connected Runtime. Choose **Search next batch** even if one batch has no matches. Use **Stop** to pause between reads. Open a result to recheck the source, read nearby text and step between matches. If the content changed, start over. A project filter skips chats without matching project metadata.
+
+This searches on request without resuming sessions, saving a reference or sending a draft. It uses the text available to the native reader. Unreadable chats or transcripts over 16 MiB can be skipped. The view keeps up to 100 matching chats and shows up to 100 occurrences per chat.
+
 ## Antigravity permissions
 
 The installed CLI enforces the rules in `~/.gemini/antigravity-cli/settings.json`. If you rely on these rules, use a recent CLI. Version 1.5.26 can ignore deny rules in ACP sessions.

@@ -106,6 +106,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/references/list',
     '/v1/references/projects',
     '/v1/references/prepare',
+    '/v1/references/find-text',
     '/v1/sidechats',
     '/v1/sidechat-title/settings',
     '/v1/history-sessions/create',

@@ -89,9 +89,108 @@ test('Pi references read the existing native directory only for its owning profi
     (await provider.read({ id: page.items[0].id })).content,
     '用户：\nRelease plan\n\n助手：\nReady',
   );
+  const search = { sourceId: provider.id, id: page.items[0].id, query: 'ready' };
+  assert.equal((await references.findTranscript(owner, search)).match, 'Ready');
+  assert.deepEqual(await references.findTranscript(owner, { ...search, query: 'hidden' }), {
+    kind: 'absent',
+  });
+  await assert.rejects(references.findTranscript({ ...owner, principalId: 'other' }, search), {
+    code: 'not_found',
+  });
   const [other] = host.referenceProviders({ ...owner, principalId: 'other' });
   assert.deepEqual((await other.list('')).items, []);
   await assert.rejects(other.read({ id: 'pi-native' }), { code: 'not_found' });
+});
+
+test('native transcript search rechecks availability and never prepares a snapshot', async (t) => {
+  const { createChatClient } = await import('../../packages/client-sdk/dist/index.js');
+  const { readdir } = await import('node:fs/promises');
+  const root = await testDirectory('hh-native-find-');
+  const context = {
+    principalId: 'alice',
+    scope: { tenantId: 'local', accountId: 'alice', agentId: 'team' },
+  };
+  let available = true;
+  let withdraw = false;
+  let body = 'x😀' + '字'.repeat(79) + '[Q+1]' + '文'.repeat(79) + '😀x\n[q+1] 中文';
+  let readCount = 0;
+  const provider = {
+    id: 'demo',
+    label: 'Local',
+    searchable: true,
+    transcriptSearch: true,
+    list: async () => ({ items: [] }),
+    isAvailable: async () => available,
+    read: async ({ id }) => {
+      readCount++;
+      if (withdraw) available = false;
+      return { id, title: 'Test', content: body };
+    },
+  };
+  const refs = createSessionReferenceService({
+    root,
+    providers: async (owner) =>
+      owner.principalId === 'alice'
+        ? [provider, { ...provider, id: 'link', transcriptSearch: undefined }]
+        : [],
+  });
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    { authenticate: async () => context, sessionReferences: refs },
+  );
+  const request = async (path, method = 'GET', input) => {
+    const r = await fetch(gateway.url + path, {
+      method,
+      body: JSON.stringify(input),
+      headers: { authorization: 'Bearer test', 'content-type': 'application/json' },
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (method === 'POST') assert.equal(r.headers.get('cache-control'), 'private, no-store');
+    return r.json();
+  };
+  const client = createChatClient({ request });
+  t.after(async () => {
+    client.close();
+    await gateway.close();
+  });
+  assert.equal((await client.referenceSources())[0].transcriptSearch, true);
+  const input = { sourceId: 'demo', id: 'abc', query: '[q+1]' };
+  await assert.rejects(refs.findTranscript({ ...context, principalId: 'bob' }, input), {
+    code: 'not_found',
+  });
+  await assert.rejects(client.findTranscript({ ...input, sourceId: 'link' }), /HTTP 404/);
+  assert.equal(readCount, 0);
+  const hit = await client.findTranscript(input);
+  assert.equal(hit.count, 2);
+  assert.equal(hit.match, '[Q+1]');
+  assert.ok(hit.prefix.startsWith('…😀'));
+  assert.ok(hit.suffix.endsWith('😀…'));
+  const next = { ...input, focus: { revision: hit.revision, occurrence: 2 } };
+  const result = await client.findTranscript(next);
+  assert.equal(result.match, '[q+1]');
+  assert.equal(result.suffix, ' 中文');
+  assert.match(result.prefix, /\[Q\+1\]/);
+  for (const invalid of [
+    { ...input, query: ' ' },
+    { ...input, url: 'file' },
+    { ...input, query: 'a'.repeat(161) },
+    { ...next, focus: { revision: hit.revision, occurrence: 101 } },
+  ])
+    await assert.rejects(client.findTranscript(invalid), /HTTP 400/);
+  await assert.rejects(request('/v1/chat/references/find-text?text=1', 'POST', input), /HTTP 400/);
+  body += ' edited';
+  await assert.rejects(client.findTranscript(next), /HTTP 409/);
+  assert.deepEqual(await client.findTranscript({ ...input, query: 'unknown' }), { kind: 'absent' });
+  body = '[Q+1]'.repeat(101);
+  const capped = await client.findTranscript(input);
+  assert.equal(capped.count, 100);
+  assert.equal(capped.more, true);
+  withdraw = true;
+  await assert.rejects(client.findTranscript(input), /HTTP 404/);
+  const prior = readCount;
+  await assert.rejects(client.findTranscript(input), /HTTP 404/);
+  assert.equal(readCount, prior);
+  assert.deepEqual(await readdir(root), []);
 });
 
 test('Codex references distinguish a missing CLI from a failed reader startup and retry on reopen', async () => {

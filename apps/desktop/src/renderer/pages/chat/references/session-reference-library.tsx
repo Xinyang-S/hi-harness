@@ -1,6 +1,7 @@
 import { FeedbackToast } from '../../../ui/result-toast.js';
 import { referenceDisplayTitle } from '../messages/message-references.js';
 import { desktopLanguage, t } from '../../../i18n/locale.js';
+import { TranscriptFinder } from './transcript-finder.js';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Checkbox } from '@heroui/react/checkbox';
 import type { SessionReferenceSource } from '@hi-harness/contracts';
@@ -43,6 +44,7 @@ export function SessionReferenceLibrary({
   onClose: () => void;
   onInsert: (values: Selection[]) => void;
 }) {
+  const [finding, setFinding] = useState(false);
   const [label, setLabel] = useState(initialLabel);
   const [query, setQuery] = useState(initialQuery);
   const [sections, setSections] = useState<LibrarySection[]>([]);
@@ -60,9 +62,10 @@ export function SessionReferenceLibrary({
   );
   const searchQuery = query.trim();
   useEffect(() => {
+    if (finding) return;
     const frame = requestAnimationFrame(() => search.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [finding]);
   useEffect(() => {
     const version = ++generation.current;
     const matching = sources.filter(
@@ -135,10 +138,34 @@ export function SessionReferenceLibrary({
     });
   }
 
+  const native = available.filter((s) => s.transcriptSearch);
+  if (finding)
+    return (
+      <TranscriptFinder
+        sources={native}
+        initialLabel={label}
+        readSessions={readSessions}
+        onBack={() => setFinding(false)}
+        onClose={onClose}
+      />
+    );
   return (
     <Drawer
       title={t('desktop.referenceLibrary.title')}
       className="reference-library"
+      actions={
+        native.length > 0 && (
+          <button
+            type="button"
+            className="transcript-open"
+            disabled={busy}
+            onClick={() => setFinding(true)}
+          >
+            <Icon name="search" />
+            {t('desktop.transcript.title')}
+          </button>
+        )
+      }
       onClose={onClose}
     >
       <div

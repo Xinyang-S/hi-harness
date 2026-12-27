@@ -62,6 +62,7 @@ export {
 export type * from './attention.js';
 
 export * from './session-reference.js';
+export * from './transcript-find.js';
 export * from './goal-update.js';
 
 export * from './cards.js';

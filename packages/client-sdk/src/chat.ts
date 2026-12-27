@@ -497,6 +497,16 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       request<
         import('@hi-harness/contracts').Page<import('@hi-harness/contracts').SessionReferenceItem>
       >('/v1/chat/references/list', 'POST', input),
+    findTranscript: (
+      input: import('@hi-harness/contracts').TranscriptFindInput,
+      signal?: AbortSignal,
+    ) =>
+      request<import('@hi-harness/contracts').TranscriptFindResult>(
+        '/v1/chat/references/find-text',
+        'POST',
+        input,
+        signal ? { signal } : undefined,
+      ),
     referenceProjects: (input: import('@hi-harness/contracts').SessionReferenceProjectsInput) =>
       request<import('@hi-harness/contracts').SessionReferenceProjectPage[]>(
         '/v1/chat/references/projects',

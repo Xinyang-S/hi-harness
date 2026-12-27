@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { findTranscript } from './transcript-find.js';
 import {
   ApplicationError,
   dataScopeKey,
@@ -40,6 +41,9 @@ export function createSessionReferenceService(options: {
         throw error;
       }
     },
+    findTranscript(context, input) {
+      return findTranscript(input, () => provider(context, input.sourceId));
+    },
     async sources(context) {
       const providers = await options.providers(context);
       const available = await Promise.all(
@@ -48,7 +52,17 @@ export function createSessionReferenceService(options: {
       return providers
         .filter((_, index) => available[index])
         .map(
-          ({ id, label, urlOrigins, iconUrl, projects, searchable, profileId, crossProfile }) => ({
+          ({
+            id,
+            label,
+            urlOrigins,
+            iconUrl,
+            projects,
+            searchable,
+            profileId,
+            crossProfile,
+            transcriptSearch,
+          }) => ({
             id,
             label,
             ...(urlOrigins ? { urlOrigins } : {}),
@@ -57,6 +71,7 @@ export function createSessionReferenceService(options: {
             ...(profileId ? { profileId } : {}),
             ...(crossProfile ? { crossProfile } : {}),
             ...(projects ? { hasProjects: true } : {}),
+            ...(transcriptSearch && { transcriptSearch }),
           }),
         );
     },
