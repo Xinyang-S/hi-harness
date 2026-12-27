@@ -17,6 +17,8 @@ import { UiTooltip } from '../../ui/ui-tooltip.js';
 import { forwardRailWheel, openingScroll } from './chat-scroll.js';
 import { useChatPetOverlap } from './chat-pet-overlap.js';
 import type { ChatNavigationTurn } from './chat-timeline.js';
+import { readingAttributes, useChatReading } from './chat-reading.js';
+import './chat-reading.css';
 import './chat-messages.css';
 
 export interface ChatMessagesHandle {
@@ -50,6 +52,7 @@ export function ChatMessages({
   onReachTop(): void;
   children: ReactNode;
 }) {
+  const reading = useChatReading();
   const layout = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -483,7 +486,7 @@ export function ChatMessages({
               stopJump();
           }}
         >
-          <div ref={track} className="chat-messages-track">
+          <div ref={track} className="chat-messages-track" {...readingAttributes(reading)}>
             {children}
           </div>
         </div>

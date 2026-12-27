@@ -270,6 +270,12 @@ An example response immediately after startup, using the default prompt prefix:
 
 The counters belong to this plugin instance. A changed counter is fine. For a first edit, add an example field to the response body, rebuild, reopen the service and read the same endpoint. Finding the field verifies that the host loaded your change.
 
+## Adjust chat text on this device
+
+In **Settings → Appearance → Chat text**, choose **Adjust** to preview text size, line spacing, the maximum width of a reply and optional wrapping for code blocks. The preview uses sample messages. **Save** applies the choices to Main, Goals and side chats on this device across themes and accounts. **Cancel** leaves the saved values unchanged. Choose **Use defaults**, then **Save** to return to the original layout.
+
+The reply width is a limit. Narrow windows still fit the available space, and wide tables and diagrams retain horizontal scrolling. Line wrapping changes how code appears, leaving the source and copied text intact. Reading preferences stay outside exported themes. If another window saved changes first, reload its settings before editing again.
+
 ## Create a desktop theme
 
 In **Settings → Appearance**, choose **Design a theme**. Describe the style in the editable Main Chat draft, optionally attach a reference image, then send it. For example, ask for a quiet tea garden with sage green chat bubbles and a darker evening version. You can also ask for a custom HH theme directly in Main Chat. To remix an existing theme, export it and attach a copy.

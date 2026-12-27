@@ -29,6 +29,7 @@ import { localizePluginDisplay } from '@hi-harness/plugin-sdk/browser';
 import { chatWallpaper, singleMode, withWallpaper } from './theme.js';
 
 import { desktopIdentity } from '../../host/account-client.js';
+import { ChatReadingSettings } from '../../pages/settings/chat-reading-settings.js';
 import { AppearanceSettings, AccentSettings } from '../../pages/settings/appearance-settings.js';
 import {
   MainChatAppearanceSettings,
@@ -218,6 +219,7 @@ export function ThemePicker({
           );
         })}
       </div>
+      <ChatReadingSettings />
       {!singleMode(base.theme) && (
         <AppearanceSettings
           value={preference.mode}

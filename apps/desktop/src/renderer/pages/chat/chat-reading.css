@@ -1,0 +1,58 @@
+[data-reading-size='16'] {
+  --reading-size: 16px;
+}
+[data-reading-size='18'] {
+  --reading-size: 18px;
+}
+[data-reading-size='20'] {
+  --reading-size: 20px;
+}
+[data-reading-size='22'] {
+  --reading-size: 22px;
+}
+[data-reading-spacing='compact'] {
+  --reading-leading: 1.4;
+}
+[data-reading-spacing='roomy'] {
+  --reading-leading: 1.9;
+}
+[data-reading-size] :is(.user-message-text, .message-markdown:not(.artifact-location)) {
+  font-size: var(--reading-size);
+}
+[data-reading-size] .user-message-text {
+  line-height: 1.5;
+}
+[data-reading-size] .message-markdown:not(.artifact-location) h1 {
+  font-size: 1.43em;
+}
+[data-reading-size] .message-markdown:not(.artifact-location) h2 {
+  font-size: 1.29em;
+}
+[data-reading-size] .message-markdown:not(.artifact-location) h3 {
+  font-size: 1.14em;
+}
+[data-reading-size] .message-markdown:not(.artifact-location) h4 {
+  font-size: 1.07em;
+}
+[data-reading-size] .message-markdown:not(.artifact-location) code {
+  font-size: calc(var(--reading-size) - 2px);
+}
+[data-reading-spacing] :is(.user-message-text, .message-markdown:not(.artifact-location)) {
+  line-height: var(--reading-leading);
+}
+[data-reading-width='focused'] {
+  --reading-width: 540px;
+}
+[data-reading-width='wide'] {
+  --reading-width: 100%;
+}
+[data-reading-width]
+  .message-group
+  .bubble.assistant:has(.message-markdown):not(:has(.markdown-table, .mermaid-diagram)) {
+  max-width: min(var(--reading-width), 100%);
+}
+[data-reading-wrap] .message-markdown .code-block pre,
+[data-reading-wrap] .message-markdown .code-block pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

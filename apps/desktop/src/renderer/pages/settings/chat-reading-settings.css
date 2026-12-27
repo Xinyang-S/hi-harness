@@ -1,0 +1,42 @@
+.reading-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+  font-size: 13px;
+}
+.reading-current {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.reading-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 12px;
+}
+.reading-options .ui-select-field,
+.reading-options .ui-select {
+  min-width: 0;
+  max-width: 100%;
+}
+.reading-options .ui-select {
+  width: 100%;
+}
+.reading-sample {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--navigation);
+  max-height: 360px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reading-sample .bubble.assistant {
+  max-width: min(760px, 100%);
+}
+.reading-settings .reading-save {
+  justify-content: space-between;
+}
