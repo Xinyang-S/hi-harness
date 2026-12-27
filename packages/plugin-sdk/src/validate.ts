@@ -4,6 +4,7 @@ import { readNpmArchive, readPackageAsset } from '@hi-harness/fs';
 import { checkAuthorDependencies, dependencyName } from './author-boundary.js';
 import { checkPermissions, inspectPluginPackage, inspectServerManifest } from './loader.js';
 import { pluginRuntimeApiVersion } from './runtime-compatibility.js';
+import { parsePluginTrialInput, safePath, trialLimits, trialFingerprint } from './local-trial.js';
 import { parseModule, staticManifest } from './static-entry.js';
 
 export { parseModule, staticManifest };
@@ -102,6 +103,48 @@ export async function validatePluginPackage(input: string) {
     (path) => (archive ? Promise.resolve(archive.get(path)) : readPackageAsset(root, path)),
     { directory: !archive },
   );
+}
+
+/** Snapshot the module graph, declared UI and package metadata without loading code.
+ * Archives and folders produce the same file payload. No unrelated entries are sent. */
+export async function collectPluginTrial(input: string) {
+  const root = resolve(input);
+  const archive = root.endsWith('.tgz') ? await readNpmArchive(root, trialLimits) : undefined;
+  const selected = new Map<string, Uint8Array>();
+  let size = 0;
+  const { pluginId, runtimeApi, ...metadata } = await validatePluginFiles(
+    async (path) => {
+      if (!safePath(path)) throw new Error('Invalid trial path');
+      const previous = selected.get(path);
+      if (previous) return previous;
+      const bytes = archive ? archive.get(path) : await readPackageAsset(root, path);
+      if (!bytes) return;
+      size += bytes.length;
+      if (selected.size >= trialLimits.maxFiles || size > trialLimits.maxBytes)
+        throw new Error('Plugin exceeds trial limits');
+      selected.set(path, bytes);
+      return bytes;
+    },
+    { directory: true, trial: true },
+  );
+  const paths = [...selected.keys()].sort();
+  const trial = parsePluginTrialInput({
+    files: paths.map((path) => ({
+      path,
+      data: Buffer.from(selected.get(path)!).toString('base64'),
+    })),
+  });
+  return {
+    trial,
+    review: {
+      ...metadata,
+      ...(pluginId && { pluginId }),
+      ...(runtimeApi && { runtimeApi }),
+      files: paths.map((path) => ({ path, bytes: selected.get(path)!.length })),
+      bytes: size,
+      sourceFingerprint: trialFingerprint(trial),
+    },
+  };
 }
 
 /** The desktop shares the offline CLI checks and executes only self-contained, reviewed files. */

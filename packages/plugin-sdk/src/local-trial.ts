@@ -17,6 +17,11 @@ import { prepareExtension } from './loader.js';
 
 const maxBytes = 8 * 1024 * 1024;
 const maxFiles = 512;
+export const trialLimits = Object.freeze({ maxFiles, maxBytes });
+
+export function trialFingerprint(input: PluginTrialInput) {
+  return createHash('sha256').update(JSON.stringify(input)).digest('hex');
+}
 const encoded = z.string().max(4 * Math.ceil(maxBytes / 3));
 const trialInput = z.union([
   z.strictObject({ archive: encoded.min(1) }),
@@ -32,7 +37,7 @@ function invalid() {
   return new ApplicationError('invalid_request', 'Invalid local plugin package');
 }
 
-function safePath(path: string) {
+export function safePath(path: string) {
   return (
     path.length <= 256 &&
     path
@@ -145,7 +150,7 @@ export async function preparePluginTrial(
       version,
       review.permissions,
     );
-    const sourceFingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const sourceFingerprint = trialFingerprint(input);
     registration.developmentTrial = { sourceFingerprint, removable: true };
     return { registration, cleanup, name, version, metadata };
   } catch (error) {

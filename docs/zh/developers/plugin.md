@@ -123,6 +123,19 @@ pnpm hh plugin validate ./example-clock-1.2.3.tgz
 
 核对目标 Runtime、包信息和权限后，勾选信任并点击 **开始试装**。已有同 ID 插件时会拒绝覆盖。点击 **结束试装** 或重启 Runtime 会清除试装配置、私有记录和凭据。停用后重新启用同一次试装会保留这些数据。结束渠道试装时，Runtime 会等待在途写入完成并释放内存中的状态。再次试装会从空数据开始。插件仍可访问宿主和外部服务，请使用测试账号。
 
+**在终端试装。** 设置 `HH_URL`、`HH_API_TOKEN`，也可以用 `HH_AGENT_ID` 指定助手。在已构建的项目目录中，先核对目标、权限、警告和文件清单。把下方的示例 ID 换成前面命令返回的值。
+
+```sh
+hh plugin trial review .
+hh plugin trial start . --trust '<reviewId>'
+hh plugin info hello-harness
+hh plugin trial stop hello-harness '<installationId>'
+```
+
+检查时只向 Runtime 查询身份，文件留在本机，也不会加载插件。前两条命令也可以将目录换成 npm `.tgz` 压缩包。两种方式都只选取 `package.json`、入口、静态解析到的相对导入和声明过的 UI 资源。请在包的 `files` 列表中包含这些文件，提前打包外部依赖。试装限制为 512 个文件、8 MiB，压缩包解开后也受此限制。
+
+启动和结束试装均需要 Runtime 安装权限。插件拥有 Runtime 进程权限，请只启动可信代码。启动前会核对文件内容、服务地址、租户、账号和助手，核对通过才上传。Runtime 会再次检查清单和权限，然后才激活。内容或目标有变时请重新检查。若响应丢失，试装可能已经启动。重试前请运行 `hh plugin list`，并将 `hh plugin info` 中的 `trial.sourceFingerprint` 与检查结果比对。结束试装需要当前实例的 ID，并会清除试装数据。
+
 **从开发环境启动。**
 
 在公版仓根目录执行以下命令，可用仓内的时钟插件直接试装，无需先发布到 npm。

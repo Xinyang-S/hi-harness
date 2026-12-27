@@ -123,6 +123,19 @@ For a relative CommonJS call like `require('./helper')`, the validator and the d
 
 Check the Runtime, package identity and permissions before confirming trust and selecting **Start trial**. A trial cannot replace an existing ID. **End trial** or restart the Runtime to discard trial settings, private records and credentials. Disabling and enabling the same trial preserves that data. Ending a channel trial drains pending writes and releases its in-memory state. A new trial starts empty. Use test accounts because the plugin can still access the host and external services.
 
+**Try a build from the terminal.** Set `HH_URL`, `HH_API_TOKEN` and optionally `HH_AGENT_ID`. From your built project, review the destination, permissions, warnings and selected files. Replace the example IDs below with the values returned by the preceding commands.
+
+```sh
+hh plugin trial review .
+hh plugin trial start . --trust '<reviewId>'
+hh plugin info hello-harness
+hh plugin trial stop hello-harness '<installationId>'
+```
+
+Review reads the Runtime identity without uploading files or loading the plugin. You can use an npm `.tgz` instead of the directory in both commands. For either input the CLI selects `package.json`, the entry, statically resolved relative imports and declared UI assets. Keep these in the package's `files` list. Bundle external dependencies. The trial limit is 512 files and 8 MiB, including unpacked archive entries.
+
+Starting and stopping trials require Runtime installation privileges. Only start code you trust with Runtime process access. Start checks the same bytes, service origin, tenant, account and assistant before uploading. The Runtime checks the manifest and permissions again before activation. If anything changes, review again. A lost response can leave a trial running. Check `hh plugin list` and compare `trial.sourceFingerprint` in `hh plugin info` with your review before retrying. Stopping discards trial data and requires the current installation ID.
+
 **Start a development Runtime.** From the host checkout, start a development Runtime with one of these commands. The clock fixture works without an npm publication.
 
 ```sh

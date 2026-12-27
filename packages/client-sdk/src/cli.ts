@@ -25,6 +25,9 @@ const usage = `Usage
   hh plugin enable <id>                                    Enable a plugin by manifest ID
   hh plugin disable <id>                                   Disable a plugin by manifest ID
   hh plugin validate [directory|file.tgz]                   Check a built plugin offline (default: current directory)
+  hh plugin trial review <directory|file.tgz>               List selected files and the target without uploading
+  hh plugin trial start <directory|file.tgz> --trust <id>   Start a reviewed build with Runtime process access
+  hh plugin trial stop <plugin-id> <installation-id>         End only this temporary trial and discard trial data
   hh install <package>[@version] [--allow=permission,...]    Install and enable a trusted npm plugin
   hh update [package] [--check] [--allow=permission,...]     Grant new permissions only for a named update
   ${uninstallUsage}           Uninstall by plugin ID or package name
@@ -51,6 +54,13 @@ function required(value: string | undefined, name: string): string {
   return value;
 }
 
+function agentCredentials() {
+  return {
+    token: required(process.env.HH_API_TOKEN, 'HH_API_TOKEN'),
+    ...(process.env.HH_AGENT_ID ? { agentId: process.env.HH_AGENT_ID } : {}),
+  };
+}
+
 function count(value: string, name: string, min: number, max: number): number {
   const number = Number(value);
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(number) || number < min || number > max)
@@ -73,8 +83,7 @@ async function poll<T>(
 function clients() {
   const gateway = createGatewayClient({
     baseUrl: required(process.env.HH_URL, 'HH_URL'),
-    token: required(process.env.HH_API_TOKEN, 'HH_API_TOKEN'),
-    ...(process.env.HH_AGENT_ID ? { agentId: process.env.HH_AGENT_ID } : {}),
+    ...agentCredentials(),
   });
   const transport = {
     request: (path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
@@ -417,6 +426,13 @@ async function pluginCommand(command: string | undefined, args: string[]) {
     const { createPluginProject } = await import('@hi-harness/plugin-sdk/validate');
     return createPluginProject(args[0]);
   }
+  if (command === 'trial') {
+    const { pluginTrial } = await import('./cli-plugin-trial.js');
+    return pluginTrial(args, () => ({
+      baseUrl: required(process.env.HH_URL, 'HH_URL'),
+      ...agentCredentials(),
+    }));
+  }
   if (command === 'list') {
     if (args.length) throw new Error('Usage: hh plugin list');
     return (await clients().chat.plugins()).items.map(pluginSummary);
@@ -434,6 +450,10 @@ async function pluginCommand(command: string | undefined, args: string[]) {
   const { details } = view;
   return {
     ...pluginSummary(view),
+    ...(view.developmentTrial && {
+      trial: view.developmentTrial,
+      installationId: view.installationId,
+    }),
     description: view.manifest.description,
     capabilities: view.manifest.capabilities ?? [],
     configurationSource: view.configurationSource,
