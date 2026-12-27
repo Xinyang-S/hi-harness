@@ -27,6 +27,7 @@ import {
   initialVoiceCallDrafts,
   type VoiceCallDraftState,
 } from './voice-call-drafts.js';
+import { VoiceCallWatches } from './voice-call-watches.js';
 import './voice-call-settings.css';
 
 const delayPresets = [5, 10, 15, 30, 60];
@@ -842,6 +843,14 @@ export function VoiceCallSettings() {
         )}
         {feedback && <FeedbackToast tone={feedback.tone}>{feedback.text}</FeedbackToast>}
       </SettingsFieldGroup>
+
+      <VoiceCallWatches
+        enabled={
+          settings.enabled && settings.phoneNumberVerified && settings.events.approvalPending
+        }
+        busy={busy}
+        refreshRecords={refreshRecords}
+      />
 
       <SettingsFieldGroup
         title={t('settings.voiceCall.historyGroup')}

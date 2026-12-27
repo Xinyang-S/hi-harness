@@ -115,6 +115,30 @@ test('voice call provider discovery, verification, test call, 503 unknown_outcom
   assert.equal(bobSettings.phoneNumber, null);
   assert.deepEqual((await bob.voiceCallRecords()).items, []);
 
+  // Inspect and remove a single saved watch through the SDK, including denied and stale requests.
+  const gateway = createGatewayClient({ baseUrl: service.url, token: accounts[0].token });
+  const endpoint = '/v1/notifications/voice-call/watches';
+  const selection = { conversationId: 'conv-main', scope: 'conversation', delayMinutes: 7 };
+  const before = received.length;
+  await gateway.request('POST', endpoint, selection);
+  const [watch] = (await alice.voiceCallWatches()).items;
+  assert.equal(watch.delayMinutes, 7);
+  assert.deepEqual((await bob.voiceCallWatches()).items, []);
+  await assert.rejects(bob.removeVoiceCallWatch(watch), { status: 409 });
+  await assert.rejects(gateway.request('POST', endpoint + '/remove', { watchId: watch.watchId }), {
+    status: 400,
+  });
+  await assert.rejects(gateway.request('POST', endpoint + '/remove', { ...watch }), {
+    status: 400,
+  });
+  await assert.rejects(alice.voiceCallWatches('bad cursor'), { status: 400 });
+  await gateway.request('POST', endpoint, { ...selection, delayMinutes: 3 });
+  await assert.rejects(alice.removeVoiceCallWatch(watch), { status: 409 });
+  const [current] = (await alice.voiceCallWatches()).items;
+  assert.deepEqual(await alice.removeVoiceCallWatch(current), { cancelledCalls: 0 });
+  assert.deepEqual((await alice.voiceCallWatches()).items, []);
+  assert.equal(received.length, before);
+
   // 6) Restart Runtime Service and verify settings & records persist without leaking secrets.
   await service.stop();
   service = await startRuntimeService(config);

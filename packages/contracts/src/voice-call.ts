@@ -211,6 +211,22 @@ export interface VoiceCallWatch {
   updatedAt: string;
 }
 
+export interface SavedVoiceCallWatch extends VoiceCallWatch {
+  revision: number;
+}
+
+const watchIdSchema = z.string().regex(/^vw_[a-f0-9]{20}$/);
+
+export const VoiceCallWatchPageSchema = z.strictObject({
+  cursor: watchIdSchema.optional(),
+});
+
+export const RemoveVoiceCallWatchSchema = z.strictObject({
+  watchId: watchIdSchema,
+  revision: z.number().int().positive(),
+});
+export type RemoveVoiceCallWatch = z.infer<typeof RemoveVoiceCallWatchSchema>;
+
 export interface VoiceCallListQuery extends Partial<PageQuery> {
   state?: VoiceCallRecordState | 'active';
   conversationId?: string;
@@ -230,6 +246,11 @@ export interface VoiceCallService {
     input: VoiceCallScheduleInput & { triggerSource?: VoiceCallTriggerSource },
   ): Promise<VoiceCallRecord>;
   setWatch(context: RequestContext, input: VoiceCallWatchInput): Promise<VoiceCallWatch>;
+  listWatches(context: RequestContext, cursor?: string): Promise<Page<SavedVoiceCallWatch>>;
+  removeWatch(
+    context: RequestContext,
+    input: RemoveVoiceCallWatch,
+  ): Promise<{ cancelledCalls: number }>;
   cancelWatch(
     context: RequestContext,
     conversationId: string,

@@ -414,6 +414,18 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         {},
       ),
+    voiceCallWatches: (cursor?: string) =>
+      request<
+        import('@hi-harness/contracts').Page<import('@hi-harness/contracts').SavedVoiceCallWatch>
+      >('/v1/notifications/voice-call/watches/list', 'POST', cursor ? { cursor } : {}),
+    removeVoiceCallWatch: ({
+      watchId,
+      revision,
+    }: import('@hi-harness/contracts').RemoveVoiceCallWatch) =>
+      request<{ cancelledCalls: number }>('/v1/notifications/voice-call/watches/remove', 'POST', {
+        watchId,
+        revision,
+      }),
     voiceCallRecords: (query?: import('@hi-harness/contracts').VoiceCallListQuery) => {
       const params = new URLSearchParams();
       if (query?.state) params.set('state', query.state);

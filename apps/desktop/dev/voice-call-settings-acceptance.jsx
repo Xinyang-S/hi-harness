@@ -136,6 +136,25 @@ async function verify(language) {
   client.voiceCallSettings = async () =>
     respond(heldReads, holdReads, structuredClone(savedSettings));
   client.voiceCallRecords = async () => ({ items: [] });
+  const watch = {
+    watchId: 'vw_11111111111111111111',
+    revision: 3,
+    scope: 'run',
+    runId: 'run-a',
+    conversationId: 'conversation-a',
+    delayMinutes: 7,
+    updatedAt: '2026-11-10T12:00:00Z',
+  };
+  let listed = 0;
+  let selected;
+  client.voiceCallWatches = async () => {
+    listed++;
+    return { items: selected ? [] : [watch] };
+  };
+  client.removeVoiceCallWatch = async (input) => {
+    selected = input;
+    return { cancelledCalls: 0 };
+  };
   client.startVoiceCallVerification = async () => ({ maskedPhoneNumber: '+1******0999' });
   client.confirmVoiceCallVerification = async () => {
     savedSettings = { ...savedSettings, phoneNumberVerified: true };
@@ -367,6 +386,34 @@ async function verify(language) {
     }
     if (!document.body.textContent?.includes(t('settings.voiceCall.phoneVerified'))) {
       throw new Error('The confirmed verification is not shown');
+    }
+
+    // A disabled phone setting does not hide saved rules. Verify explicit consent
+    // and that removal reloads the list without writing any settings.
+    const writesBeforeReview = writes.length;
+    if (listed) throw new Error('Rules should be fetched on demand');
+    await act(async () => findButton(t('settings.voiceCall.watch.review')).click());
+    if (!document.body.textContent?.includes(t('settings.voiceCall.watch.run', { minutes: 7 }))) {
+      throw new Error('Missing run scope or delay');
+    }
+    await act(async () => findButton(t('settings.voiceCall.watch.remove')).click());
+    const dialog = document.querySelector('dialog[open]');
+    if (
+      selected ||
+      !dialog?.textContent.includes(watch.runId) ||
+      !dialog.textContent.includes(watch.conversationId)
+    ) {
+      throw new Error('Removal requires confirmation of the selected run and conversation');
+    }
+    await act(async () => dialog.querySelector('button[type="submit"]').click());
+    if (
+      selected?.watchId !== watch.watchId ||
+      selected?.revision !== watch.revision ||
+      writes.length !== writesBeforeReview ||
+      listed !== 2 ||
+      !document.body.textContent?.includes(t('settings.voiceCall.watch.empty'))
+    ) {
+      throw new Error('Removal did not review the selected revision and reload the list');
     }
   } finally {
     await act(async () => root.unmount());

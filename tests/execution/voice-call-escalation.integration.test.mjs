@@ -168,10 +168,12 @@ async function createFixture(t, mockServer, options = {}) {
       statusPollDelaysMs: [50],
       getOutputSettings: async () => harness.outputQuiet,
       resolveRun: async (_ctx, runId) => harness.runMap.get(runId) ?? null,
-      listPendingApprovalsForConversation: async (_ctx, _convId, runId) =>
-        runId
-          ? harness.pendingApprovals.filter((item) => item.runId === runId)
-          : harness.pendingApprovals,
+      listPendingApprovalsForConversation:
+        options.listPendingApprovals ??
+        (async (_ctx, _convId, runId) =>
+          runId
+            ? harness.pendingApprovals.filter((item) => item.runId === runId)
+            : harness.pendingApprovals),
       isConditionStillPending: async () => harness.conditionVerdict,
       onCallOutcome: (_ctx, record) => {
         harness.outcomes.push(record);
@@ -949,6 +951,197 @@ test('P1: status polling binds each call to its original destination fingerprint
       (item) => item.callId === placed.callId,
     ),
   );
+});
+
+test('reviewing a rule cancels only scheduled calls from that exact watch, preserving run precedence and the global delay', async (t) => {
+  const mock = await startMockVoiceServer(t);
+  const fx = await createFixture(t, mock);
+  const settings = await fx.setupVerifiedWebhook();
+  const baseline = mock.state.calls.length;
+  const conv = {
+    conversationId: 'conv-main',
+    scope: 'conversation',
+    category: 'approval_pending',
+    delayMinutes: 5,
+  };
+  const run = { ...conv, scope: 'run', runId: 'run-1', delayMinutes: 2 };
+  await fx.service.setWatch(context, conv);
+  await fx.service.setWatch(context, run);
+  const requireApproval = (runId, ref) =>
+    fx.service.onRunEvent(context, runId, {
+      type: 'approval_required',
+      approvalRef: ref,
+      request: { id: ref, title: 'Private request' },
+    });
+  await requireApproval('run-1', 'first');
+  await requireApproval('run-2', 'second');
+  await fx.service.scheduleCall(context, {
+    category: 'urgent_alert',
+    conversationId: 'conv-main',
+    runId: 'run-2',
+    delayMinutes: 20,
+  });
+  await fx.restart();
+  const { items } = await fx.service.listWatches(context);
+  assert.equal(items.length, 2);
+  const conversation = items.find((w) => w.scope === 'conversation');
+  const selectedRun = items.find((w) => w.scope === 'run');
+  assert.equal(selectedRun.runId, 'run-1');
+  assert.equal(selectedRun.delayMinutes, 2);
+  assert.equal(conversation.delayMinutes, 5);
+  assert.ok(items.every((w) => !('principalId' in w) && !('id' in w)));
+  const other = { ...context, principalId: 'other' };
+  assert.deepEqual(await fx.service.listWatches(other), { items: [] });
+  await assert.rejects(fx.service.removeWatch(other, conversation), { code: 'conflict' });
+  assert.deepEqual(await fx.service.removeWatch(context, conversation), { cancelledCalls: 1 });
+  const calls = (await fx.service.listCalls(context)).items;
+  assert.equal(calls.find((c) => c.approvalId === 'second').state, 'cancelled');
+  assert.equal(calls.find((c) => c.approvalId === 'first').state, 'scheduled');
+  assert.equal(calls.find((c) => c.category === 'urgent_alert').state, 'scheduled');
+  assert.equal(fx.harness.outcomes.filter((o) => o.reason === 'user_cancelled').length, 1);
+  assert.ok(
+    ![...fx.harness.scheduled.keys()].some((k) =>
+      k.endsWith(calls.find((c) => c.approvalId === 'second').callId),
+    ),
+  );
+  assert.deepEqual((await fx.service.listWatches(context)).items, [selectedRun]);
+  assert.deepEqual(await fx.service.removeWatch(context, selectedRun), { cancelledCalls: 1 });
+  await requireApproval('run-2', 'third');
+  const fresh = (await fx.service.listCalls(context)).items.find((c) => c.approvalId === 'third');
+  assert.equal(
+    Date.parse(fresh.scheduledFor),
+    +fx.harness.now + settings.events.approvalDelayMinutes * 60_000,
+  );
+  assert.deepEqual(await fx.service.settings(context), settings);
+  assert.equal(mock.state.calls.length, baseline);
+});
+
+test('rules remain reviewable while disabled, reject stale revisions and never remove a replacement', async (t) => {
+  const mock = await startMockVoiceServer(t);
+  const fx = await createFixture(t, mock);
+  await fx.setupVerifiedWebhook();
+  const rule = {
+    conversationId: 'conv-main',
+    scope: 'conversation',
+    category: 'approval_pending',
+    delayMinutes: 15,
+  };
+  await fx.service.setWatch(context, rule);
+  const [old] = (await fx.service.listWatches(context)).items;
+  // Same virtual clock timestamp, same watch ID, different revision.
+  await fx.service.setWatch(context, { ...rule, delayMinutes: 2 });
+  await assert.rejects(fx.service.removeWatch(context, old), { code: 'conflict' });
+  const [current] = (await fx.service.listWatches(context)).items;
+  assert.equal(current.updatedAt, old.updatedAt);
+  assert.ok(current.revision > old.revision);
+  const results = await Promise.allSettled([
+    fx.service.removeWatch(context, current),
+    fx.service.removeWatch(context, current),
+  ]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  await fx.service.setWatch(context, rule);
+  await fx.service.settings(context, { enabled: false });
+  const [replacement] = (await fx.service.listWatches(context)).items;
+  assert.notEqual(replacement.watchId, old.watchId);
+  await assert.rejects(fx.service.removeWatch(context, old), { code: 'conflict' });
+  assert.deepEqual(await fx.service.removeWatch(context, replacement), { cancelledCalls: 0 });
+  assert.deepEqual(await fx.service.listWatches(context), { items: [] });
+});
+
+test('rule pages never expose another principal or storage cursors and reject a removed anchor', async (t) => {
+  const mock = await startMockVoiceServer(t);
+  const fx = await createFixture(t, mock);
+  await fx.setupVerifiedWebhook();
+  await fx.storage.transaction(context, async (tx) => {
+    for (let i = 0; i < 105; i++) {
+      await tx.put('voice-call-watches', {
+        id: '0:conv:' + i,
+        expectedRevision: null,
+        value: { principalId: '0', watchId: 'other' + i },
+      });
+    }
+  });
+  for (let i = 0; i < 12; i++)
+    await fx.service.setWatch(context, {
+      conversationId: 'conversation-' + i,
+      scope: 'conversation',
+      category: 'approval_pending',
+      delayMinutes: 1,
+    });
+  const page = await fx.service.listWatches(context);
+  assert.equal(page.items.length, 10);
+  assert.equal(page.nextCursor, page.items.at(-1).watchId);
+  const end = await fx.service.listWatches(context, page.nextCursor);
+  assert.equal(end.nextCursor, undefined);
+  const all = [...page.items, ...end.items];
+  assert.equal(new Set(all.map((w) => w.conversationId)).size, 12);
+  assert.ok(all.every((w) => w.conversationId.startsWith('conversation-')));
+  await fx.service.removeWatch(context, page.items.at(-1));
+  await assert.rejects(fx.service.listWatches(context, page.nextCursor), { code: 'conflict' });
+});
+
+test('removing an approval rule leaves dialing and provider-accepted calls untouched', async (t) => {
+  const mock = await startMockVoiceServer(t);
+  const fx = await createFixture(t, mock);
+  await fx.setupVerifiedWebhook();
+  const before = mock.state.calls.length;
+  await fx.service.setWatch(context, {
+    conversationId: 'conv-main',
+    scope: 'conversation',
+    category: 'approval_pending',
+    delayMinutes: 30,
+  });
+  for (const state of ['dialing', 'placed']) {
+    await fx.service.onRunEvent(context, 'run-1', {
+      type: 'approval_required',
+      approvalRef: state,
+      request: { id: state, title: 'Approval' },
+    });
+    const call = (await fx.service.listCalls(context)).items.find((c) => c.approvalId === state);
+    // Model the provider boundary without placing any external calls.
+    await fx.storage.transaction(context, async (tx) => {
+      const row = await tx.get('voice-call-requests', call.callId);
+      await tx.put('voice-call-requests', {
+        id: row.id,
+        expectedRevision: row.revision,
+        value: { ...row.value, state },
+      });
+    });
+  }
+  const [watch] = (await fx.service.listWatches(context)).items;
+  assert.deepEqual(await fx.service.removeWatch(context, watch), { cancelledCalls: 0 });
+  const after = (await fx.service.listCalls(context)).items;
+  assert.equal(after.length, 2);
+  assert.ok(after.every((c) => c.state === c.approvalId));
+  assert.equal(fx.harness.outcomes.length, 0);
+  assert.equal(mock.state.calls.length, before);
+});
+
+test('removal while a pending approval lookup is in flight cannot resurrect a saved call', async (t) => {
+  const mock = await startMockVoiceServer(t);
+  const waiting = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const fx = await createFixture(t, mock, {
+    listPendingApprovals() {
+      started.resolve();
+      return waiting.promise;
+    },
+  });
+  await fx.setupVerifiedWebhook();
+  const write = fx.service.setWatch(context, {
+    conversationId: 'conv-main',
+    runId: 'run-1',
+    scope: 'run',
+    category: 'approval_pending',
+    delayMinutes: 3,
+  });
+  await started.promise;
+  const [row] = (await fx.service.listWatches(context)).items;
+  await fx.service.removeWatch(context, row);
+  waiting.resolve([{ runId: 'run-1', approvalId: 'pending', approvalRef: 'ref' }]);
+  await assert.rejects(write, { code: 'conflict' });
+  assert.deepEqual((await fx.service.listCalls(context)).items, []);
+  assert.equal(fx.harness.scheduled.size, 0);
 });
 
 test('P1: conversation watch updates and cancellations preserve run-level watch precedence', async (t) => {

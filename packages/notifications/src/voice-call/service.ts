@@ -7,6 +7,7 @@ import {
   type Page,
   type RequestContext,
   type RuntimeEvent,
+  type SavedVoiceCallWatch,
   type VoiceCallEventCategory,
   type VoiceCallListQuery,
   type VoiceCallLocale,
@@ -24,7 +25,7 @@ import {
   type VoiceCallWatchScope,
 } from '@hi-harness/contracts';
 import { createLogger } from '@hi-harness/observability';
-import type { StorageService, StorageTransaction } from '@hi-harness/storage';
+import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import {
   createTwilioVoiceCallProvider,
   createVoiceCallProviderRegistry,
@@ -656,52 +657,80 @@ export function createVoiceCallService(
     return watched;
   }
 
-  async function loadActivePrincipalRecords(context: RequestContext): Promise<StoredCallRecord[]> {
-    return tx(context, async (t) => {
-      const indexRow = await t.get<CallIdIndex>(ACTIVE_INDEX_COLLECTION, context.principalId);
-      if (!indexRow) {
-        // Fallback for any records persisted before the active index existed.
-        const settingsRow = await t.get<StoredVoiceCallSettings>(
-          SETTINGS_COLLECTION,
-          context.principalId,
-        );
-        const settings = normalizeSettings(settingsRow?.value);
-        const currentTimeMs = +now();
-        const recovered: StoredCallRecord[] = [];
-        let cursor: string | undefined;
-        for (;;) {
-          const page = await t.list<StoredCallRecord>(REQUESTS_COLLECTION, {
-            limit: 100,
-            ...(cursor ? { cursor } : {}),
-          });
-          for (const item of page.items) {
-            if (item.value.principalId !== context.principalId) continue;
-            if (
-              item.value.state === 'scheduled' ||
-              item.value.state === 'dialing' ||
-              canPollRecordWithSettings(item.value, settings, currentTimeMs)
-            ) {
-              recovered.push(item.value);
-            }
-          }
-          if (!page.nextCursor) break;
-          cursor = page.nextCursor;
-        }
-        if (recovered.length) {
-          await t.put<CallIdIndex>(ACTIVE_INDEX_COLLECTION, {
-            id: context.principalId,
-            expectedRevision: null,
-            value: { ids: recovered.map((r) => r.callId) },
-          });
-        }
-        return recovered;
+  // Storage cursors can include other principals' internal keys. Only expose a
+  // watch ID from this principal, and only scan the collection of live watches.
+  async function* ownedWatches(t: StorageTransaction, principalId: string) {
+    let cursor: string | undefined;
+    do {
+      const page = await t.list<StoredWatch>(WATCHES_COLLECTION, {
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const row of page.items) {
+        if (row.value.principalId === principalId) yield row;
       }
-      if (indexRow.value.ids.length === 0) return [];
-      const rows = await t.getMany<StoredCallRecord>(REQUESTS_COLLECTION, indexRow.value.ids);
-      return rows
-        .map((row) => row.value)
-        .filter((record) => record.principalId === context.principalId);
-    });
+      cursor = page.nextCursor;
+    } while (cursor);
+  }
+
+  async function requireCurrentWatch(t: StorageTransaction, expected: StoredRecord<StoredWatch>) {
+    const row = await t.get<StoredWatch>(WATCHES_COLLECTION, expected.id);
+    if (row?.revision !== expected.revision || row.value.watchId !== expected.value.watchId) {
+      throw new ApplicationError('conflict', 'The approval call rule changed');
+    }
+  }
+
+  async function loadActivePrincipalRecords(context: RequestContext): Promise<StoredCallRecord[]> {
+    return tx(context, (t) => activeRecordsInTx(t, context));
+  }
+
+  async function activeRecordsInTx(
+    t: StorageTransaction,
+    context: RequestContext,
+  ): Promise<StoredCallRecord[]> {
+    const indexRow = await t.get<CallIdIndex>(ACTIVE_INDEX_COLLECTION, context.principalId);
+    if (!indexRow) {
+      // Fallback for any records persisted before the active index existed.
+      const settingsRow = await t.get<StoredVoiceCallSettings>(
+        SETTINGS_COLLECTION,
+        context.principalId,
+      );
+      const settings = normalizeSettings(settingsRow?.value);
+      const currentTimeMs = +now();
+      const recovered: StoredCallRecord[] = [];
+      let cursor: string | undefined;
+      for (;;) {
+        const page = await t.list<StoredCallRecord>(REQUESTS_COLLECTION, {
+          limit: 100,
+          ...(cursor ? { cursor } : {}),
+        });
+        for (const item of page.items) {
+          if (item.value.principalId !== context.principalId) continue;
+          if (
+            item.value.state === 'scheduled' ||
+            item.value.state === 'dialing' ||
+            canPollRecordWithSettings(item.value, settings, currentTimeMs)
+          ) {
+            recovered.push(item.value);
+          }
+        }
+        if (!page.nextCursor) break;
+        cursor = page.nextCursor;
+      }
+      if (recovered.length) {
+        await t.put<CallIdIndex>(ACTIVE_INDEX_COLLECTION, {
+          id: context.principalId,
+          expectedRevision: null,
+          value: { ids: recovered.map((r) => r.callId) },
+        });
+      }
+      return recovered;
+    }
+    if (indexRow.value.ids.length === 0) return [];
+    const rows = await t.getMany<StoredCallRecord>(REQUESTS_COLLECTION, indexRow.value.ids);
+    return rows
+      .map((row) => row.value)
+      .filter((record) => record.principalId === context.principalId);
   }
 
   async function cancelMatchingScheduled(
@@ -720,7 +749,7 @@ export function createVoiceCallService(
     context: RequestContext,
     predicate: (record: StoredCallRecord) => boolean,
     delayMinutes: number,
-    patch?: { triggerSource?: VoiceCallTriggerSource; watchScope?: VoiceCallWatchScope },
+    watch?: StoredRecord<StoredWatch>,
   ): Promise<void> {
     const active = await loadActivePrincipalRecords(context);
     const targets = active.filter(
@@ -734,18 +763,19 @@ export function createVoiceCallService(
         (Number.isFinite(baseMs) ? baseMs : currentMs) + delayMinutes * 60_000,
       ).toISOString();
       const updated = await tx(context, async (t) => {
+        if (watch) await requireCurrentWatch(t, watch);
         const row = await t.get<StoredCallRecord>(REQUESTS_COLLECTION, target.callId);
         if (
           !row ||
           row.value.principalId !== context.principalId ||
-          row.value.state !== 'scheduled'
+          row.value.state !== 'scheduled' ||
+          !predicate(row.value)
         ) {
           return null;
         }
         const next: StoredCallRecord = {
           ...row.value,
-          ...(patch?.triggerSource ? { triggerSource: patch.triggerSource } : {}),
-          ...(patch?.watchScope ? { watchScope: patch.watchScope } : {}),
+          ...(watch ? { triggerSource: 'agent_request', watchScope: watch.value.scope } : {}),
           scheduledFor: nextScheduledFor,
           updatedAt: now().toISOString(),
         };
@@ -770,6 +800,29 @@ export function createVoiceCallService(
     }
   }
 
+  async function transitionScheduledInTx(
+    t: StorageTransaction,
+    context: RequestContext,
+    callId: string,
+    state: 'cancelled' | 'skipped',
+    reason: string,
+  ): Promise<StoredCallRecord | null> {
+    const row = await t.get<StoredCallRecord>(REQUESTS_COLLECTION, callId);
+    if (!row || row.value.principalId !== context.principalId) return null;
+    if (row.value.state !== 'scheduled') return row.value;
+    const timestamp = now().toISOString();
+    const next: StoredCallRecord = {
+      ...row.value,
+      state,
+      reason,
+      updatedAt: timestamp,
+      completedAt: timestamp,
+    };
+    await t.put(REQUESTS_COLLECTION, { id: callId, expectedRevision: row.revision, value: next });
+    await updateIndexesInTx(t, context.principalId, callId, false, false);
+    return next;
+  }
+
   async function transitionScheduledToTerminal(
     context: RequestContext,
     callId: string,
@@ -777,22 +830,9 @@ export function createVoiceCallService(
     reason: string,
   ): Promise<VoiceCallRecord | null> {
     cancelTimer(context, timerKey(context, callId));
-    const updated = await tx(context, async (t) => {
-      const row = await t.get<StoredCallRecord>(REQUESTS_COLLECTION, callId);
-      if (!row || row.value.principalId !== context.principalId) return null;
-      if (row.value.state !== 'scheduled') return row.value;
-      const timestamp = now().toISOString();
-      const next: StoredCallRecord = {
-        ...row.value,
-        state,
-        reason,
-        updatedAt: timestamp,
-        completedAt: timestamp,
-      };
-      await t.put(REQUESTS_COLLECTION, { id: callId, expectedRevision: row.revision, value: next });
-      await updateIndexesInTx(t, context.principalId, callId, false, false);
-      return next;
-    });
+    const updated = await tx(context, (t) =>
+      transitionScheduledInTx(t, context, callId, state, reason),
+    );
     if (!updated) return null;
     if (updated.state === state && updated.reason === reason) {
       await notifyOutcomeSafely(context, toPublicRecord(updated));
@@ -1108,7 +1148,7 @@ export function createVoiceCallService(
     input: VoiceCallScheduleInput & {
       triggerSource?: VoiceCallTriggerSource;
       approvalRef?: string;
-      watchScope?: VoiceCallWatchScope;
+      watch?: StoredRecord<StoredWatch>;
       reopenCancelled?: boolean;
       rescheduleExisting?: boolean;
     },
@@ -1153,11 +1193,13 @@ export function createVoiceCallService(
     const createdAt = new Date(createdMs).toISOString();
     const scheduledFor = new Date(createdMs + delayMinutes * 60_000).toISOString();
 
+    const watchScope = input.watch?.value.scope;
     const { record, shouldArm } = await tx(context, async (t) => {
+      if (input.watch) await requireCurrentWatch(t, input.watch);
       const existing = await t.get<StoredCallRecord>(REQUESTS_COLLECTION, callId);
       if (existing) {
         // Never allow a conversation-scoped update to override a run-scoped watch escalation.
-        if (input.watchScope === 'conversation' && existing.value.watchScope === 'run') {
+        if (watchScope === 'conversation' && existing.value.watchScope === 'run') {
           return { record: existing.value, shouldArm: false };
         }
         // Only explicit user rescheduling (e.g. setWatch) may reopen a cancelled escalation or adjust an active deadline.
@@ -1173,7 +1215,7 @@ export function createVoiceCallService(
             ...(input.runId ? { runId: input.runId } : {}),
             ...(input.approvalId ? { approvalId: input.approvalId } : {}),
             ...(input.approvalRef ? { approvalRef: input.approvalRef } : {}),
-            ...(input.watchScope ? { watchScope: input.watchScope } : {}),
+            ...(watchScope ? { watchScope } : {}),
             ...(input.itemRef ? { itemRef: input.itemRef } : {}),
             scheduledFor,
             createdAt,
@@ -1198,12 +1240,12 @@ export function createVoiceCallService(
           if (
             existing.value.scheduledFor !== nextScheduledFor ||
             existing.value.triggerSource !== triggerSource ||
-            (input.watchScope && existing.value.watchScope !== input.watchScope)
+            (watchScope && existing.value.watchScope !== watchScope)
           ) {
             const rescheduled: StoredCallRecord = {
               ...existing.value,
               triggerSource,
-              ...(input.watchScope ? { watchScope: input.watchScope } : {}),
+              ...(watchScope ? { watchScope } : {}),
               scheduledFor: nextScheduledFor,
               updatedAt: createdAt,
             };
@@ -1229,7 +1271,7 @@ export function createVoiceCallService(
         ...(input.runId ? { runId: input.runId } : {}),
         ...(input.approvalId ? { approvalId: input.approvalId } : {}),
         ...(input.approvalRef ? { approvalRef: input.approvalRef } : {}),
-        ...(input.watchScope ? { watchScope: input.watchScope } : {}),
+        ...(watchScope ? { watchScope } : {}),
         ...(input.itemRef ? { itemRef: input.itemRef } : {}),
         scheduledFor,
         createdAt,
@@ -1759,12 +1801,11 @@ export function createVoiceCallService(
           createdAt: row?.value.createdAt ?? timestamp,
           updatedAt: timestamp,
         };
-        await t.put(WATCHES_COLLECTION, {
+        return t.put(WATCHES_COLLECTION, {
           id,
           expectedRevision: row?.revision ?? null,
           value,
         });
-        return value;
       });
 
       const pending = deps.listPendingApprovalsForConversation
@@ -1805,7 +1846,7 @@ export function createVoiceCallService(
               record.watchScope !== 'run' &&
               (!record.runId || !runWatchedIds.has(record.runId)),
         input.delayMinutes,
-        { triggerSource: 'agent_request', watchScope: scope },
+        stored,
       );
 
       // If an approval is already waiting in this conversation/run, schedule (or reopen if cancelled) its escalation.
@@ -1819,7 +1860,7 @@ export function createVoiceCallService(
           runId: approval.runId,
           approvalId: approval.approvalId,
           approvalRef: approval.approvalRef,
-          watchScope: scope,
+          watch: stored,
           dedupeKey: `approval:${input.conversationId}:${approval.runId}:${approval.approvalRef}`,
           triggerSource: 'agent_request',
           reopenCancelled: true,
@@ -1827,8 +1868,68 @@ export function createVoiceCallService(
         });
       }
 
-      const { principalId: _principalId, ...view } = stored;
+      const { principalId: _principalId, ...view } = stored.value;
       return view;
+    },
+
+    async listWatches(context, cursor) {
+      return tx(context, async (t) => {
+        const items: SavedVoiceCallWatch[] = [];
+        let afterCursor = !cursor;
+        for await (const row of ownedWatches(t, context.principalId)) {
+          const { principalId: _principalId, ...watch } = row.value;
+          if (!afterCursor) {
+            afterCursor = watch.watchId === cursor;
+            continue;
+          }
+          if (items.length === 10) return { items, nextCursor: items[items.length - 1]!.watchId };
+          items.push({ ...watch, revision: row.revision });
+        }
+        if (!afterCursor)
+          throw new ApplicationError('conflict', 'The approval call rule list changed');
+        return { items };
+      });
+    },
+
+    async removeWatch(context, input) {
+      const cancelled = await tx(context, async (t) => {
+        for await (const row of ownedWatches(t, context.principalId)) {
+          const watch = row.value;
+          if (watch.watchId !== input.watchId) continue;
+          if (row.revision !== input.revision) break;
+          const stopped: StoredCallRecord[] = [];
+          // Keep selection, removal and cancellation in one transaction. A
+          // provider handoff that already claimed a call must never be undone.
+          await t.delete(WATCHES_COLLECTION, row.id);
+          for (const record of await activeRecordsInTx(t, context)) {
+            if (
+              record.state !== 'scheduled' ||
+              record.category !== 'approval_pending' ||
+              record.conversationId !== watch.conversationId ||
+              record.watchScope !== watch.scope ||
+              (watch.scope === 'run' && record.runId !== watch.runId)
+            )
+              continue;
+            const updated = await transitionScheduledInTx(
+              t,
+              context,
+              record.callId,
+              'cancelled',
+              'user_cancelled',
+            );
+            if (updated?.state === 'cancelled') stopped.push(updated);
+          }
+          return stopped;
+        }
+        throw new ApplicationError('conflict', 'The approval call rule changed');
+      });
+      for (const record of cancelled) {
+        cancelTimer(context, timerKey(context, record.callId));
+      }
+      for (const record of cancelled) {
+        await notifyOutcomeSafely(context, toPublicRecord(record));
+      }
+      return { cancelledCalls: cancelled.length };
     },
 
     async cancelWatch(context, conversationId, options) {
@@ -1988,8 +2089,8 @@ export function createVoiceCallService(
             ),
           ]),
         );
-        const watch = runWatch?.value ?? convWatch?.value;
-        const delayMinutes = watch?.delayMinutes ?? settings.events.approvalDelayMinutes;
+        const watch = runWatch ?? convWatch;
+        const delayMinutes = watch?.value.delayMinutes ?? settings.events.approvalDelayMinutes;
         await scheduleCallInternal(context, {
           category: 'approval_pending',
           delayMinutes,
@@ -1997,7 +2098,7 @@ export function createVoiceCallService(
           runId,
           approvalId: event.request.id,
           approvalRef: event.approvalRef,
-          ...(watch ? { watchScope: watch.scope } : {}),
+          ...(watch ? { watch } : {}),
           dedupeKey: `approval:${resolved.conversationId}:${runId}:${event.approvalRef}`,
           triggerSource: watch ? 'agent_request' : 'policy',
         });

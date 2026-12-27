@@ -9,6 +9,8 @@ import {
   VoiceCallSettingsUpdateSchema,
   VoiceCallVerificationConfirmSchema,
   VoiceCallScheduleInputSchema,
+  RemoveVoiceCallWatchSchema,
+  VoiceCallWatchPageSchema,
   VoiceCallWatchInputSchema,
   voiceCallRecordStates,
   type OutputSettings,
@@ -796,6 +798,20 @@ export class ConversationController {
   @HttpCode(200)
   cancelVoiceCall(@Req() request: GatewayRequest, @Param('callId') callId: string) {
     return this.voiceCalls().cancelCall(request.context, callId, 'user_cancelled');
+  }
+  @Post('notifications/voice-call/watches/list')
+  @HttpCode(200)
+  async listVoiceCallWatches(@Req() request: GatewayRequest) {
+    const parsed = VoiceCallWatchPageSchema.safeParse(await body(request));
+    if (!parsed.success) throw new ApplicationError('invalid_request', 'Invalid watch cursor');
+    return this.voiceCalls().listWatches(request.context, parsed.data.cursor);
+  }
+  @Post('notifications/voice-call/watches/remove')
+  @HttpCode(200)
+  async removeVoiceCallWatch(@Req() request: GatewayRequest) {
+    const parsed = RemoveVoiceCallWatchSchema.safeParse(await body(request));
+    if (!parsed.success) throw new ApplicationError('invalid_request', 'Invalid watch selection');
+    return this.voiceCalls().removeWatch(request.context, parsed.data);
   }
   @Post('notifications/voice-call/watches')
   @HttpCode(200)

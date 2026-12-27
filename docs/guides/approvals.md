@@ -37,3 +37,11 @@ You can also ask in chat—for example, _"If this task needs my approval and I h
 - Spoken prompts stay brief and omit sensitive task content, including when a call reaches voicemail.
 - Answering a phone call never approves a task; details and approval controls remain in the original conversation.
 - If a call fails or goes unanswered, the original notification stays available and the call outcome is recorded under **Recent phone calls**.
+
+### Review a saved call rule
+
+In **Urgent phone calls**, select **Custom approval calls → Review rules**. Each entry shows the conversation ID, any run ID, how long the approval must wait, and when the rule changed. A run rule takes priority over a conversation rule. Conversation rules stay saved across runs, even while calls are off.
+
+To stop a rule, choose **Remove rule**, check the IDs and delay, then confirm. This cancels only calls still scheduled under that rule. A call already dialing cannot be recalled. Review the refreshed list if someone changed the rule while you were reading it.
+
+Future requests can still trigger another rule or the global approval delay. To cancel one pending call and keep the rule, use **Recent phone calls**. Neither action answers the approval request.
