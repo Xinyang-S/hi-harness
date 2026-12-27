@@ -23,6 +23,8 @@ export interface RuntimeProfile {
   reportsChildSessions?: boolean;
   /** Native history can list both product conversations and external sessions. */
   useConversationTranscript?: boolean;
+  /** This profile accepts only its harness's own models. Omitted preserves mixed catalogs. */
+  nativeModelsOnly?: boolean;
   modelProtocols?: readonly import('@hi-harness/contracts').RuntimeModelProtocol[];
   /** Derived product default; omitted preserves an explicit native profile policy. */
   defaultPermission?: import('@hi-harness/contracts').RuntimePermission;

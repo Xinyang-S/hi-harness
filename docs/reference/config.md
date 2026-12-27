@@ -15,6 +15,23 @@ Use the setting owned by the component you want to change. For example, changing
 
 For file path resolution and supported overrides, inspect `apps/runtime-service/src/config-paths.js`. For default build settings, start with `distributions/public/distribution.json`. Model and source credentials belong to the corresponding settings flow. Avoid copying credentials into exported configuration examples or bug reports.
 
+## Keep a profile on native models
+
+Use `nativeModelsOnly` in the profiles file selected by `runtimeConfigPath` or `HH_RUNTIME_CONFIG`. For example, keep one Codex profile on the harness’s own account and allow another to use service, saved and account-provided models.
+
+```json
+{
+  "profiles": [
+    { "profileId": "personal", "kind": "codex", "cwd": ".", "nativeModelsOnly": true },
+    { "profileId": "team", "kind": "codex", "cwd": "." }
+  ]
+}
+```
+
+Restart the Runtime after changing this file. The restricted profile skips configured providers at launch and exposes only the harness’s native catalog. Names beginning with `hh-` are reserved for service providers. The model list can be empty if the harness has no native choices available. In desktop conversation settings, look for **Native models only**.
+
+If an existing chat still selects a configured model, select a native model or switch profiles before sending another message. The Runtime rejects a stale selection without silently redirecting the request. Setting the option to `false` or removing it restores normal discovery. This leaves saved models, local sign-in and the harness’s own settings intact. The option applies to all users of this profile. Separate inference settings for features such as memory and output review are unchanged.
+
 ## Runtime installation administrators
 
 In a standalone Runtime, set `manageHarnesses` on a provisioned credential in `hh.json` or `HH_ACCOUNTS_JSON` to allow downloads, Codex updates, executable selection and access to machine-specific Codex login status. For example, configure the following entry in `accounts`, replacing the token with a private random value.

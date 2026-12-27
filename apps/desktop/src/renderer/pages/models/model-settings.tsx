@@ -30,6 +30,7 @@ const failure = (error: unknown) => {
 };
 export function RuntimeConversationModels({
   goalTitle,
+  nativeModelsOnly,
   kind,
   onModelsChanged,
   label,
@@ -43,6 +44,7 @@ export function RuntimeConversationModels({
   onSave,
 }: {
   goalTitle: string | undefined;
+  nativeModelsOnly: boolean;
   kind: string;
   onModelsChanged(): void;
   label: string;
@@ -57,8 +59,8 @@ export function RuntimeConversationModels({
 }) {
   const [editing, setEditing] = useState(false);
   const { showToast, toast } = useResultToast();
-  const supportsCustomModels = kind === 'codex' || kind === 'pi';
-  if (!goalTitle && !supportsCustomModels) return null;
+  const supportsCustomModels = !nativeModelsOnly && (kind === 'codex' || kind === 'pi');
+  if (!goalTitle && !supportsCustomModels && !nativeModelsOnly) return null;
   const selected = goalTitle && options.find((option) => option.value === value);
   const customTitle = t('settings.modelSettings.customModels');
   return (
@@ -87,6 +89,12 @@ export function RuntimeConversationModels({
           }
         />
       )}
+      {nativeModelsOnly && (
+        <SettingsFormRow
+          label={t('settings.modelSettings.nativeOnly')}
+          description={t('settings.modelSettings.nativeOnlyHint')}
+        />
+      )}
       {supportsCustomModels && (
         <Button
           variant="ghost"
@@ -100,7 +108,7 @@ export function RuntimeConversationModels({
       )}
       {goalTitle && error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
       <OverlayPresence>
-        {editing && (
+        {supportsCustomModels && editing && (
           <SettingsFormDialog title={customTitle} onClose={() => setEditing(false)}>
             <ModelSettingsPanel
               protocols={kind === 'codex' ? ['responses'] : ['responses', 'chat-completions']}

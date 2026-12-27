@@ -3,6 +3,8 @@ import type { SteeringDelivery } from './conversation.js';
 export interface ChatProfile {
   profileId: string;
   hostId: string;
+  /** This profile accepts only its harness's own models. Omitted preserves mixed catalogs. */
+  nativeModelsOnly?: boolean;
   modelProtocols?: readonly import('./model.js').RuntimeModelProtocol[];
   kind: RuntimeKind;
   availability: 'ready' | 'unavailable';

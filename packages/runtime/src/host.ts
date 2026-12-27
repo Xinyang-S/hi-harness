@@ -22,6 +22,8 @@ import type {
   RequestContext,
   ChatProfile,
   RuntimeCapabilities,
+  RuntimeModel,
+  RuntimeModelSelection,
   SessionReferenceProjectsInput,
   RuntimeAdapter,
   RuntimeRunHandle,
@@ -82,6 +84,21 @@ class DesktopStartupError extends Error {
 }
 
 const startupLog = createLogger('runtime-host');
+
+// Static service providers use hh-<name>. Saved and account providers use hh-user-<id>.
+// A native harness can retain these names after the service configuration changes.
+function configuredModel(model: Omit<RuntimeModelSelection, 'id'>) {
+  return !!(model.configurationId || model.accountProviderId || model.provider?.startsWith('hh-'));
+}
+
+function nativeModel(model: RuntimeModel) {
+  return model.source === 'native' && !configuredModel(model);
+}
+
+function checkModelSource(profile: RuntimeProfile, model?: Omit<RuntimeModelSelection, 'id'>) {
+  if (profile.nativeModelsOnly && model && configuredModel(model))
+    throw new ApplicationError('forbidden', 'Choose a native model for this runtime profile');
+}
 
 function productHistorySession({
   nativeSessionId,
@@ -145,7 +162,8 @@ export function createRuntimeHost(
     profileId: p.profileId,
     hostId: p.hostId,
     kind: p.kind,
-    modelProtocols: p.modelProtocols ?? [],
+    ...(p.nativeModelsOnly && { nativeModelsOnly: true }),
+    modelProtocols: p.nativeModelsOnly ? [] : (p.modelProtocols ?? []),
     ...(p.useConversationTranscript && { useConversationTranscript: true }),
     ...(p.hostTools === false ? { hostTools: false } : {}),
     ...(p.deferSessionCreation && { deferSessionCreation: true }),
@@ -613,6 +631,7 @@ export function createRuntimeHost(
     const profile = authorized(context, requested.profileId);
     if (requested.kind !== profile.kind || requested.hostId !== profile.hostId)
       throw new Error('runtime_profile_mismatch');
+    checkModelSource(profile, selection?.model);
     const selected =
       selection?.model?.configurationId || selection?.model?.accountProviderId
         ? await options.modelRegistry?.resolve(
@@ -863,6 +882,7 @@ export function createRuntimeHost(
     async runEventDispatch(context, input) {
       const profile = authorized(context, input.profileId);
       const selection = input.model;
+      checkModelSource(profile, selection);
       const managed = Boolean(selection?.configurationId || selection?.accountProviderId);
       const resolved =
         managed && selection
@@ -929,6 +949,7 @@ export function createRuntimeHost(
       const profile = authorized(context, profileId);
       input.signal.throwIfAborted();
       const { model } = input;
+      checkModelSource(profile, model);
       if (!profile.sidechatTitleInference) {
         if (
           profile.inference &&
@@ -970,13 +991,17 @@ export function createRuntimeHost(
     },
     async nativeInferenceModels(context, profileId) {
       const profile = authorized(context, profileId);
-      if (profile.inference) return profile.inference.models?.(context) ?? [];
+      if (profile.inference) {
+        const models = (await profile.inference.models?.(context)) ?? [];
+        return profile.nativeModelsOnly ? models.filter(nativeModel) : models;
+      }
       if (!profile.nativeInference) return [];
       const { harness } = await connectionFor(context, profile);
       if (!harness.canListModels) return [];
-      return (await harness.listModels()).filter(
-        (model) =>
-          model.source === 'native' && !model.provider?.startsWith(managedModelProviderPrefix),
+      return (await harness.listModels()).filter((model) =>
+        profile.nativeModelsOnly
+          ? nativeModel(model)
+          : model.source === 'native' && !model.provider?.startsWith(managedModelProviderPrefix),
       );
     },
     async checkInference(context, profileId) {
@@ -992,6 +1017,7 @@ export function createRuntimeHost(
         return options.defaultInference(context, input);
       }
       const profile = authorized(context, profileId);
+      checkModelSource(profile, input);
       if (profile.inference)
         return profile.inference.complete(context, {
           ...(input.model ? { model: input.model } : {}),
@@ -1367,13 +1393,16 @@ export function createRuntimeHost(
       const connected = performance.now();
       const native = connection.harness.canListModels ? await connection.harness.listModels() : [];
       const nativeReady = performance.now();
-      const registered = (await options.modelRegistry?.list(context, modelTarget(profile))) ?? [];
+      const registered = profile.nativeModelsOnly
+        ? []
+        : ((await options.modelRegistry?.list(context, modelTarget(profile))) ?? []);
       options.onModelDiscovery?.(id, {
         requestId: context.requestId,
         connectionMs: connected - start,
         nativeMs: nativeReady - connected,
         registryMs: performance.now() - nativeReady,
       });
+      if (profile.nativeModelsOnly) return native.filter(nativeModel);
       return [
         // The native server can remember previously installed account models. Only the hi harness
         // registry can expose those with their current configuration and permissions.

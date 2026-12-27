@@ -78,11 +78,12 @@ test('the output token limit field explains the Responses limit and disables it 
 });
 
 test('model settings keep custom management and goal choices without conversation defaults', () => {
-  const render = (kind: string, goalTitle?: string) =>
+  const render = (kind: string, goalTitle?: string, nativeModelsOnly = false) =>
     renderToStaticMarkup(
       <settings.RuntimeConversationModels
         kind={kind}
         goalTitle={goalTitle}
+        nativeModelsOnly={nativeModelsOnly}
         onModelsChanged={() => {}}
         label="Goal choice"
         value="example"
@@ -98,6 +99,10 @@ test('model settings keep custom management and goal choices without conversatio
   for (const locale of ['en', 'zh-CN'] as const) {
     initializeLanguageFor(locale);
     for (const kind of ['codex', 'pi']) {
+      const restricted = render(kind, 'Example goal', true);
+      assert.match(restricted, /Native models only|仅使用原生模型/);
+      assert.doesNotMatch(restricted, /settings-navigation-row/);
+      assert.match(restricted, /Example goal/);
       const main = render(kind);
       assert.match(main, /Custom models|自定义模型/);
       assert.doesNotMatch(

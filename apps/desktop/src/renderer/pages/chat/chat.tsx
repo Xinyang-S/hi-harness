@@ -3410,6 +3410,7 @@ export function ChatView({
             key={chat?.conversationId + ':' + profileId}
             goalTitle={goal ? t('settings.App.goalModelTitle', { title: goal.title }) : undefined}
             kind={selectedProfile?.kind ?? chat?.kind ?? ''}
+            nativeModelsOnly={selectedProfile?.nativeModelsOnly === true}
             onModelsChanged={() => setCatalogRevision((n) => n + 1)}
             label={modelAccessibleLabel}
             value={selectedModelKey}

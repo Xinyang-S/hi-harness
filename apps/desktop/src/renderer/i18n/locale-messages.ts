@@ -1591,6 +1591,9 @@ export const zhCN = {
   'settings.modelSettings.checkTheModelNameProtocol': '请检查模型名称、协议和服务地址。',
   'settings.modelSettings.theActionIsUnconfirmedReopen': '操作结果未确认，请重新打开模型设置核对。',
   'settings.modelSettings.customModels': '自定义模型',
+  'settings.modelSettings.nativeOnly': '仅使用原生模型',
+  'settings.modelSettings.nativeOnlyHint':
+    '此配置只允许使用执行器自带的模型。若要使用自定义模型或账号模型，请切换配置。',
   'settings.modelSettings.setupDescription': '添加模型或导入 GPT 模型，供主聊使用。',
   'settings.modelSettings.manageModels': '管理模型',
   'settings.modelSettings.addModel': '添加模型',
@@ -5782,6 +5785,9 @@ export const en = {
   'settings.modelSettings.theActionIsUnconfirmedReopen':
     'Couldn’t confirm the change. Reopen Models to check before trying again.',
   'settings.modelSettings.customModels': 'Custom models',
+  'settings.modelSettings.nativeOnly': 'Native models only',
+  'settings.modelSettings.nativeOnlyHint':
+    'The Runtime limits this profile to models from the harness itself. Switch profiles to use a custom or account-provided model.',
   'settings.modelSettings.setupDescription':
     'Add a model or import GPT models to use in Main Chat.',
   'settings.modelSettings.manageModels': 'Manage models',

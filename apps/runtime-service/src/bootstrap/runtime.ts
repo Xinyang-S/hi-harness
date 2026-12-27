@@ -92,6 +92,10 @@ const sessionConfiguration = z.strictObject({
   toolNames: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/)).optional(),
   cwd: filePath.optional(),
 });
+const profileIdentity = {
+  profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+  nativeModelsOnly: z.boolean().optional(),
+};
 const schema = z.strictObject({
   sessions: z
     .strictObject({
@@ -103,7 +107,7 @@ const schema = z.strictObject({
   profiles: z.array(
     z.union([
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('dsh'),
         scope: scope.optional(),
         cwd: filePath,
@@ -111,13 +115,13 @@ const schema = z.strictObject({
         commandArgs: z.array(z.string()).optional(),
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('pi'),
         scope: scope.optional(),
         cwd: filePath,
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('antigravity'),
         scope: scope.optional(),
         cwd: filePath,
@@ -126,7 +130,7 @@ const schema = z.strictObject({
         commandArgs: z.array(z.string()).optional(),
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('gemini'),
         scope: scope.optional(),
         cwd: filePath,
@@ -135,7 +139,7 @@ const schema = z.strictObject({
         commandArgs: z.array(z.string()).optional(),
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('qwen-code'),
         scope: scope.optional(),
         cwd: filePath,
@@ -144,7 +148,7 @@ const schema = z.strictObject({
         commandArgs: z.array(z.string()).optional(),
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('claude-code'),
         scope: scope.optional(),
         cwd: filePath,
@@ -153,7 +157,7 @@ const schema = z.strictObject({
         commandArgs: z.array(z.string()).optional(),
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('codex'),
         requireConnection: z.boolean().optional(),
         scope: scope.optional(),
@@ -177,7 +181,7 @@ const schema = z.strictObject({
         approvalPolicy: z.enum(['never', 'on-request']).optional(),
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('opencode'),
         transport: z.literal('acp'),
         scope,
@@ -187,7 +191,7 @@ const schema = z.strictObject({
         commandArgs: z.array(z.string()).optional(),
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('opencode'),
         scope: scope.optional(),
         transport: z.literal('http').optional(),
@@ -197,7 +201,7 @@ const schema = z.strictObject({
         username: z.string().min(1).optional(),
       }),
       z.strictObject({
-        profileId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+        ...profileIdentity,
         kind: z.literal('openclaw'),
         scope: scope.optional(),
         nativeAgentId: z.string().min(1).optional(),
@@ -364,7 +368,7 @@ export async function assembleRuntime(
           : {}),
     });
   }
-  const customModels = Object.values(integration?.models?.providers ?? {}).flatMap((model) => {
+  const configuredModels = Object.values(integration?.models?.providers ?? {}).flatMap((model) => {
     const protocol = ['responses', 'openai-responses'].includes(model.protocol)
       ? ('responses' as const)
       : ['chat-completions', 'openai-compatible', 'openai-completions'].includes(model.protocol)
@@ -390,7 +394,9 @@ export async function assembleRuntime(
   });
   const profiles: RuntimeProfileConfiguration[] = [];
   for (const profile of config.profiles) {
+    const customModels = profile.nativeModelsOnly ? [] : configuredModels;
     const common = {
+      ...(profile.nativeModelsOnly && { nativeModelsOnly: true }),
       sidechat:
         profile.kind === 'codex' ||
         profile.kind === 'pi' ||

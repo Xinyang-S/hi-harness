@@ -15,6 +15,23 @@
 
 文件路径解析和可覆盖项见 `apps/runtime-service/src/config-paths.js`。构建默认值从 `distributions/public/distribution.json` 开始查看。模型和来源凭据应通过相应的设置流程录入；导出配置示例或提交问题报告前移除凭据。
 
+## 让指定配置仅使用原生模型
+
+在 `runtimeConfigPath` 或 `HH_RUNTIME_CONFIG` 指定的配置文件中设置 `nativeModelsOnly`。下面的例子让个人配置使用 Codex 自身的账号，团队配置仍可使用服务端配置、手动保存和账号提供的模型。
+
+```json
+{
+  "profiles": [
+    { "profileId": "personal", "kind": "codex", "cwd": ".", "nativeModelsOnly": true },
+    { "profileId": "team", "kind": "codex", "cwd": "." }
+  ]
+}
+```
+
+修改后重启运行服务。受限配置启动时会跳过服务配置的供应商，只列出执行器自身的模型。`hh-` 是服务供应商的保留前缀。执行器没有可用的原生模型时，列表可能为空。桌面端的对话设置会显示**仅使用原生模型**。
+
+如果已有对话仍选用了受限的模型，请在发送下一条消息前选择原生模型或切换配置。运行服务会拒绝旧选择，避免自动改用其他模型。将此选项设为 `false` 或删除即可恢复正常发现。已保存的模型、本机登录状态和执行器自身的设置保持原样。此选项对该配置的所有用户生效。记忆、输出审核等功能独立配置的推理模型不受影响。
+
 ## Runtime 安装管理权限
 
 独立部署时，在 `hh.json` 的 `accounts` 或 `HH_ACCOUNTS_JSON` 中给运维凭据设置 `manageHarnesses`，可以下载安装、更新 Codex、选择执行入口和查看本机 Codex 登录状态。例如，添加下面这条账号配置，并将 token 替换为私有随机值。

@@ -72,6 +72,13 @@ function configureRuntimeProfile(
     (!profile.scope?.agentId || (configured.kind === 'openclaw' && !configured.options.agentId))
   )
     throw new Error(configured.kind + '_agent_binding_required');
+  if (
+    profile.nativeModelsOnly &&
+    configured.kind !== 'registered' &&
+    'customModels' in configured.options &&
+    configured.options.customModels?.length
+  )
+    throw new Error('native_profile_with_custom_models');
   const nativeHistory = profile.nativeHistory ?? profile.historySidechat === true;
   const openCodeAcp =
     configured.kind === 'opencode' && configured.options.transport === 'acp'
@@ -164,7 +171,10 @@ function configureRuntimeProfile(
       entry,
       installations: options.harnessInstallations,
     });
-  const protocols = configured.kind === 'registered' ? [] : harnessModelProtocols(configured.kind);
+  const protocols =
+    profile.nativeModelsOnly || configured.kind === 'registered'
+      ? []
+      : harnessModelProtocols(configured.kind);
   const sidechatForks =
     configured.kind === 'registered' ? registeredForks : harnessSidechatForks(configured.kind);
   return {
