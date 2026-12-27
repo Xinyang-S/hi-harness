@@ -122,6 +122,23 @@ const { draft } = await client.previewIdea(idea, crypto.randomUUID(), {}, 'zh-CN
 
 服务以 `wake: next` 将变更作为平台事件发给主聊和所属目标会话。保存不会启动执行。保存成功后，若返回的 `notificationUnconfirmed` 非空，列出的会话尚未确认收到通知。保留已保存的版本号，避免重复提交。
 
+## 在终端检查动态投递回执
+
+设置 `HH_URL` 和 `HH_API_TOKEN`，需要指定助理时设置 `HH_AGENT_ID`。可从列表取得已保存的事件 ID，也可通过最后一条命令从标准输入读取已知的来源请求 ID。
+
+```sh
+hh activity list --limit 30 --issues-only
+hh activity list --limit 30 --issues-only --cursor NEXT_CURSOR
+hh activity show --event EVENT_ID
+hh activity show --request-id-stdin < request-id.txt
+```
+
+- 一次列表查询只读一页，默认 30 条，可选 1 至 100 条。`scanned` 和 `withIssues` 分别统计该页检查的事件数和异常事件数。`--issues-only` 保留判断待处理、判断已舍弃或回执未确认的事件。筛选后即使没有匹配项，也可传入 `nextCursor` 继续查询，直到其值为 `null`。
+- `show` 接受事件 ID，或从标准输入读取一行 UTF-8 请求 ID。输入上限为 4,096 字节，允许结尾有一个 LF 或 CRLF。详情接口需要有权访问渠道事件的连接。
+- 请分别查看判断结果、记忆判断、过期时间和投递状态。判断结果可能保留之前针对其他目标的判断。只有标记为 `do` 的目标才显示交接状态。命令优先采用该目标的单独回执。多目标批次只有整体待处理状态时，没有单独证据的目标标为 `unknown`。旧版未确认回执标为 `unconfirmed`。接收回执仅表示已收到事件，执行仍可能尚未完成。
+
+命令不会重试、重新投递或读取模型请求。现有接口会向 CLI 传输已保存的事件。输出的 JSON 省略正文、上下文、来源请求 ID 和客户端详情。事件 ID、来源应用、目标 ID 和游标仍可能涉及隐私。含控制字符或过长的显示标签会显示为 `null`。
+
 ## 选择要读的记录
 
 | 记录     | 标识和关键字段                                                        | 客户端可以据此判断什么                                   |

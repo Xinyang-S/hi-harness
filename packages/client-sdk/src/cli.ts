@@ -31,6 +31,8 @@ const usage = `Usage
                                                             Keep plugin-owned local data unless --purge is set
   hh memory generate --profile ID --text TEXT [--request-id ID] [--wait-seconds SECONDS]
   hh memory recall --query TEXT [--mode hybrid|keyword|vector|graph] [--top-k COUNT]
+  hh activity list [--issues-only] [--limit 1..100] [--cursor TOKEN]
+  hh activity show (--event ID | --request-id-stdin)
   hh chat send --text TEXT [--profile ID | --conversation ID] [--request-id ID] [--wait-seconds SECONDS]
   hh account register --username EMAIL --password-stdin [--transfer-guest]
   hh account login --username EMAIL --password-stdin
@@ -80,7 +82,7 @@ function clients() {
     request: (path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
       gateway.request(method, path, body),
   };
-  return { chat: createChatClient(transport), memory: createMemoryClient(transport) };
+  return { transport, chat: createChatClient(transport), memory: createMemoryClient(transport) };
 }
 
 const stringOption = { type: 'string' } as const;
@@ -473,6 +475,11 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'plugin') {
     console.log(JSON.stringify(await pluginCommand(command, args)));
+    return;
+  }
+  if (group === 'activity') {
+    const { activityCommand } = await import('./activity-command.js');
+    console.log(JSON.stringify(await activityCommand(command, args, () => clients().transport)));
     return;
   }
   if (group === 'update') {

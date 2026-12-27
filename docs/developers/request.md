@@ -122,6 +122,23 @@ A changed form advances the revision once. On HTTP 409, keep the draft and fetch
 
 The service delivers the changes as platform context to Main and the owning goal conversation with `wake: next`. Saving does not start a run. A successful response with a nonempty `notificationUnconfirmed` lists the destinations whose delivery is uncertain. Keep the saved revision and avoid resubmitting the edit.
 
+## Inspect Activity receipts in the terminal
+
+Set `HH_URL`, `HH_API_TOKEN` and optionally `HH_AGENT_ID`. Find a saved event ID in the list or pipe a known source request ID to the last command.
+
+```sh
+hh activity list --limit 30 --issues-only
+hh activity list --limit 30 --issues-only --cursor NEXT_CURSOR
+hh activity show --event EVENT_ID
+hh activity show --request-id-stdin < request-id.txt
+```
+
+- Each list call reads one page of 1 to 100 events, default 30. `scanned` and `withIssues` count records in that page. `--issues-only` keeps pending or discarded evaluations and unconfirmed receipts. A page can be empty after filtering. Pass `nextCursor` until it is null.
+- `show` accepts an event ID or a single UTF-8 request ID on stdin, up to 4,096 bytes. One final LF or CRLF is ignored. The detail endpoint requires an authorized connection with access to channel events.
+- Read the evaluation, memory decision, expiration time and delivery separately. Decisions can include earlier target judgments. Only `do` targets receive a handoff status. The CLI prefers the target’s own receipt and reports `unknown` if a mixed batch has no per-target evidence. Older unconfirmed receipts stay `unconfirmed`. Acceptance confirms receipt. Execution can still be pending.
+
+These commands never retry, redeliver or fetch the model request. The existing APIs transfer saved events to the CLI. Its JSON omits bodies, context, source request IDs and client details. Event IDs, source app names, target IDs and cursors can still be sensitive. Unsafe or unusually long display labels appear as null.
+
 ## Know which record to read
 
 | Record   | Fields that identify it                                               | What a client can conclude                                                             |
