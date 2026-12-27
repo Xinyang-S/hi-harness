@@ -2,6 +2,22 @@
 
 以周五发布为例，跟踪一次请求怎样经过客户端、网关和执行器。产品服务维护目标和进展，运行时驱动连接实际执行工作的智能体。
 
+## 在终端审阅主聊助手指令
+
+通过 `hh persona` 检查并替换指定助手的 `AGENT.md`。设置 `HH_URL` 和 `HH_API_TOKEN`，并用 `HH_AGENT_ID` 明确指定助手。这些指令会影响后续主聊运行，输出可能包含私人信息，请妥善保管。
+
+```sh
+hh persona show
+hh persona preview --text-stdin < proposed.md
+hh persona apply --review REVIEW_ID --text-stdin < proposed.md
+```
+
+1. 核对账号和助手 ID。`show` 返回现有文本，文件尚未创建时返回产品模板。`hasSeparateInstructions` 表示是否还有单独配置的指令文件，命令会省略其内容。
+2. 用 UTF-8 Markdown 准备完整替换文本，最多 8,000 个 UTF-16 单元。命令会移除开头的 UTF-8 BOM、保留换行符并拒绝空白输入。从 `firstLine` 到最后一处修改都在预览范围内，其中包含多处修改之间的未变行。输入完全相同时，`review` 为 `null`。
+3. 将预览中的 `review` 值填入最后一条命令，再传入同一份文档。预览绑定 Runtime 的 URL 源、登录身份、所选助手、原文与替换文本。预览失效后需要重新审阅。若无法确认保存结果，请先运行 `hh persona show` 核对。
+
+写入时 Runtime 会再次检查原文。命令只更新 `AGENT.md`，保留 `USER.md`、外部指令和已有会话。
+
 ## 远程请求怎样进入同一个网关
 
 客户端 SDK 的目标、对话和附件接口可通过直连或 Hub 访问同一个 Runtime。两条加密路径共用受限 Gateway。Runtime 校验设备密钥、设备授权和账号会话。Hub 只转发加密数据。

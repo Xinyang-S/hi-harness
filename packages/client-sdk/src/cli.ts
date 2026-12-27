@@ -43,6 +43,12 @@ const usage = `Usage
   hh device revoke <deviceId>
 
 Set HH_URL and HH_API_TOKEN to connect. Set HH_AGENT_ID to select an Agent.
+
+Assistant instructions (requires HH_AGENT_ID)
+  hh persona show
+  hh persona preview --text-stdin
+  hh persona apply --review ID --text-stdin
+
 For multi-device commands, set HH_ACCOUNT_TOKEN for the formal account session and HH_API_TOKEN for the host credential.
 Commands print JSON. Set --wait-seconds 0 to return after message acceptance.`;
 
@@ -80,7 +86,7 @@ function clients() {
     request: (path: string, method: 'GET' | 'POST' = 'GET', body?: unknown) =>
       gateway.request(method, path, body),
   };
-  return { chat: createChatClient(transport), memory: createMemoryClient(transport) };
+  return { gateway, chat: createChatClient(transport), memory: createMemoryClient(transport) };
 }
 
 const stringOption = { type: 'string' } as const;
@@ -508,7 +514,11 @@ async function main([group, command, ...args]: string[]) {
   }
   let result;
   if (group === 'memory' && command === 'generate') result = await generate(args);
-  else if (group === 'chat' && command === 'send') result = await send(args);
+  else if (group === 'persona') {
+    const { personaCommand, personaJson } = await import('./persona-command.js');
+    console.log(personaJson(await personaCommand(command, args, clients)));
+    return;
+  } else if (group === 'chat' && command === 'send') result = await send(args);
   else throw new Error('Unknown command. Run hh --help for usage.');
 
   console.log(JSON.stringify(result));

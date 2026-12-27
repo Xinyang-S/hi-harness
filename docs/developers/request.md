@@ -2,6 +2,22 @@
 
 Use the Friday release goal to follow a request across the client, the gateway and the executor. The product owns the goal and its progress. A runtime driver owns the connection to the agent doing the work.
 
+## Review Main Chat instructions in the terminal
+
+Use `hh persona` to review and replace the selected assistant's `AGENT.md`. Set `HH_URL`, `HH_API_TOKEN` and an explicit `HH_AGENT_ID`. Keep the output private. The document can contain personal instructions that affect future Main Chat runs.
+
+```sh
+hh persona show
+hh persona preview --text-stdin < proposed.md
+hh persona apply --review REVIEW_ID --text-stdin < proposed.md
+```
+
+1. Check the account and assistant IDs. `show` returns the current text or the product template when no file exists. An additional configured instructions file is indicated by `hasSeparateInstructions`. Its contents are omitted.
+2. Prepare the complete replacement in UTF-8 Markdown. Use at most 8,000 UTF-16 units. The CLI strips a leading UTF-8 BOM, preserves line endings and rejects blank input. Review the changed range from `firstLine` through the last changed line. Unchanged lines between edits stay in the range. Identical input gives a null `review`.
+3. Copy the `review` value into the last command and supply the same document. The review depends on the Runtime URL origin, signed-in identity, selected assistant, original text and replacement. A stale review requires another preview. If a save cannot be confirmed, run `hh persona show` before retrying.
+
+The Runtime checks the original text during the write. The command only updates `AGENT.md`. It leaves `USER.md`, external instructions and existing conversations untouched.
+
 ## Follow a remote request to the same Gateway
 
 The SDK sends goals, conversations and attachments to the same Runtime over Direct or Hub. Both encrypted paths enter the restricted Gateway. The Runtime checks the device key, grant and account session. The Hub relays ciphertext.
