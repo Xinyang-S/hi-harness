@@ -147,6 +147,7 @@ export function QuotableMessage({
   extraAction?: ReactNode;
   children: ReactNode;
 }) {
+  const playbackHost = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{
     x: number;
@@ -329,6 +330,7 @@ export function QuotableMessage({
         <div className="message-actions" aria-label={t('desktop.quotes.messageActions')}>
           {message.role === 'assistant' && (
             <SpeechOutput
+              playbackHost={playbackHost}
               text={message.text}
               getText={() => body.current?.innerText || message.text}
             />
@@ -369,6 +371,7 @@ export function QuotableMessage({
           {extraAction}
         </div>
       )}
+      {enabled && message.role === 'assistant' && <div ref={playbackHost} />}
       <OverlayPresence>
         {menu && (
           <div

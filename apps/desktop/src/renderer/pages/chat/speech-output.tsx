@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { playSpeechClip, speechRates } from './speech-playback.js';
+import { SpeechPlayer, type SpeechProgress } from './speech-player.js';
 import { t } from '../../i18n/locale.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { speechRequest, useSpeechCapabilities } from './speech-client.js';
@@ -26,13 +29,21 @@ export function speechSegments(text: string) {
 type Playback = {
   cancelled: boolean;
   id?: string | undefined;
-  audio?: HTMLAudioElement | undefined;
-  url?: string | undefined;
-  release?: (() => void) | undefined;
+  clip?: ReturnType<typeof playSpeechClip> | undefined;
+  rate: number;
 };
-export function SpeechOutput({ text, getText }: { text: string; getText?: () => string }) {
+export function SpeechOutput({
+  text,
+  getText,
+  playbackHost,
+}: {
+  text: string;
+  getText?: () => string;
+  playbackHost: RefObject<HTMLDivElement | null>;
+}) {
   const { tts } = useSpeechCapabilities();
-  const [state, setState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [progress, setProgress] = useState<SpeechProgress>();
+  const state = !progress ? 'idle' : progress.position ? 'playing' : 'loading';
   const [error, setError] = useState('');
   const operation = useRef<Playback | undefined>(undefined);
   function stop() {
@@ -40,11 +51,16 @@ export function SpeechOutput({ text, getText }: { text: string; getText?: () => 
     if (!op) return;
     op.cancelled = true;
     operation.current = undefined;
-    op.audio?.pause();
-    op.release?.();
-    if (op.url) URL.revokeObjectURL(op.url);
+    op.clip?.stop();
     if (op.id) void speechRequest('openai-tts', '/speech/cancel', { id: op.id }).catch(() => {});
-    setState('idle');
+    setProgress(undefined);
+  }
+  function changeRate(rate: number) {
+    const op = operation.current;
+    if (!op || !speechRates.includes(rate)) return;
+    op.rate = rate;
+    op.clip?.setRate(rate);
+    setProgress((current) => current && { ...current, rate });
   }
   useEffect(() => {
     const other = (event: Event) => {
@@ -77,13 +93,15 @@ export function SpeechOutput({ text, getText }: { text: string; getText?: () => 
       return;
     }
     setError('');
-    const op: Playback = { cancelled: false };
+    const op: Playback = { cancelled: false, rate: 1 };
     operation.current = op;
     window.dispatchEvent(new CustomEvent('hh-speech-output-start', { detail: op }));
     try {
-      for (const part of speechSegments(getText?.() ?? text)) {
+      const parts = speechSegments(getText?.() ?? text);
+      for (const [index, part] of parts.entries()) {
         if (op.cancelled) return;
-        setState('loading');
+        const segment = { part: index + 1, total: parts.length };
+        setProgress({ ...segment, rate: op.rate });
         op.id = crypto.randomUUID();
         await speechRequest('openai-tts', '/speech/start', { id: op.id, text: part });
         if (op.cancelled) {
@@ -104,22 +122,20 @@ export function SpeechOutput({ text, getText }: { text: string; getText?: () => 
           if (result.done) break;
         }
         op.id = undefined;
-        op.url = URL.createObjectURL(new Blob(chunks, { type: 'audio/wav' }));
-        op.audio = new Audio(op.url);
-        setState('playing');
-        await new Promise<void>((resolve, reject) => {
-          op.release = resolve;
-          op.audio!.onended = resolve as () => void;
-          op.audio!.onerror = () => reject(new Error('audio_playback_failed'));
-          void op.audio!.play().catch(reject);
-        });
-        URL.revokeObjectURL(op.url);
-        op.url = undefined;
-        op.audio = undefined;
+        const url = URL.createObjectURL(new Blob(chunks, { type: 'audio/wav' }));
+        try {
+          op.clip = playSpeechClip(new Audio(url), op.rate, (position) => {
+            if (operation.current === op) setProgress({ ...segment, rate: op.rate, position });
+          });
+          await op.clip.done;
+        } finally {
+          op.clip = undefined;
+          URL.revokeObjectURL(url);
+        }
       }
       if (!op.cancelled) {
         operation.current = undefined;
-        setState('idle');
+        setProgress(undefined);
       }
     } catch {
       if (!op.cancelled) {
@@ -159,6 +175,18 @@ export function SpeechOutput({ text, getText }: { text: string; getText?: () => 
           <Icon name="stop" />
         )}
       </button>
+      {progress &&
+        playbackHost.current &&
+        createPortal(
+          <SpeechPlayer
+            progress={progress}
+            onStop={stop}
+            onToggle={() => operation.current?.clip?.toggle()}
+            onRate={changeRate}
+            onSeek={(seconds) => operation.current?.clip?.seek(seconds)}
+          />,
+          playbackHost.current,
+        )}
       {error && (
         <FeedbackToast tone="danger" blocking onDismiss={() => setError('')}>
           {error}
