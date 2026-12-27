@@ -137,6 +137,112 @@ test('legacy desktop previews cut through an emoji are safe in both attention an
   assert.equal((await f.service.get(context, r.requestId)).expression.conversation, text);
 });
 
+test('task reminder changes through the Gateway preserve unrelated mutes and preferences', async (t) => {
+  const { randomUUID } = await import('node:crypto');
+  const { startGateway } = await import('../../packages/gateway/dist/index.js');
+  const { createChatClient, createGatewayClient } = await import(
+    '../../packages/client-sdk/dist/index.js'
+  );
+  const f = await fixture(t);
+  const token = randomUUID();
+  const gateway = await startGateway(
+    { host: '127.0.0.1', port: 0 },
+    {
+      status: { ready: true },
+      outputs: f.service,
+      conversations: {},
+      authenticate: async (value) => {
+        assert.equal(value, token);
+        return context;
+      },
+    },
+  );
+  t.after(() => gateway.close());
+  const api = createGatewayClient({ baseUrl: gateway.url, token });
+  const chat = createChatClient({
+    request: (path, method, body) => api.request(method, path, body),
+  });
+  const before = await chat.saveOutputSettings({
+    mutedItems: ['goal:t1', 'event:t1'],
+    cooldownMinutes: 19,
+  });
+  const save = (taskId, muted = true) =>
+    chat.saveOutputSettings({ taskReminder: { taskId, muted } });
+  await Promise.all([save('t1'), save('t2')]);
+  const settings = await save('t1');
+  assert.deepEqual(settings.mutedItems.slice().sort(), [
+    'event:t1',
+    'goal:t1',
+    'task:t1',
+    'task:t2',
+  ]);
+  assert.deepEqual((await f.service.settings({ ...context, principalId: 'bob' })).mutedItems, []);
+  for (const change of [
+    { taskReminder: { taskId: '', muted: false } },
+    { taskReminder: { taskId: 't1', muted: 'false' } },
+    { taskReminder: { taskId: 'task:t2', muted: true } },
+    { taskReminder: { taskId: 'a'.repeat(252), muted: true } },
+    { taskReminder: { taskId: 't2', muted: true, principalId: 'other' } },
+    { taskReminder: { taskId: 't1', muted: false }, mutedItems: [] },
+  ])
+    await assert.rejects(chat.saveOutputSettings(change), { code: 'invalid_request' });
+  assert.deepEqual(await chat.outputSettings(), settings);
+  assert.deepEqual(await save('t1', false), {
+    ...before,
+    mutedItems: [...before.mutedItems, 'task:t2'],
+  });
+  assert.deepEqual(await save('t2', false), before);
+});
+
+test('a full mute list accepts repeated writes and removals without dropping another item', async (t) => {
+  const f = await fixture(t);
+  const mutedItems = Array.from({ length: 1000 }, (_, index) => 'task:t' + index);
+  await f.service.settings(context, { mutedItems });
+  const save = (taskId, muted) => f.service.setTaskMute(context, { taskId, muted });
+  await assert.rejects(save('another', true), { code: 'too_large' });
+  assert.deepEqual((await save('t1', true)).mutedItems, mutedItems);
+  await save('t1', false);
+  assert.equal((await save('another', true)).mutedItems.length, 1000);
+});
+
+test('task mute persists across restart, suppresses pending desktop offers and preserves direct replies', async (t) => {
+  const f = await fixture(t);
+  const pending = await settled(f.service, (await f.request('initial')).requestId);
+  await f.service.setTaskMute(context, { taskId: 't1', muted: true });
+  assert.deepEqual(await f.service.claim(context, pending.requestId, 'desktop_notification'), {});
+  const stored = await f.service.get(context, pending.requestId);
+  assert.ok(stored.deliveries.some((d) => d.state === 'suppressed' && d.reason === 'item_muted'));
+  await f.service.close();
+  const service = f.create();
+  const request = async (text, source = origin) =>
+    settled(
+      service,
+      (await service.request(context, input(text), { origin: source, callId: text })).requestId,
+    );
+  const suppressed = await request('silent');
+  assert.equal(suppressed.status, 'suppressed');
+  assert.equal(suppressed.reason, 'item_muted');
+  const direct = await request('direct', {
+    ...origin,
+    trigger: { kind: 'human', sourceId: 'u', summary: 'u' },
+  });
+  assert.equal(direct.status, 'written');
+  await service.setTaskMute(context, { taskId: 't1', muted: false });
+  f.state.time = new Date(+f.state.time + 600000);
+  assert.equal((await request('restored')).status, 'written');
+  assert.equal((await service.get(context, suppressed.requestId)).status, 'suppressed');
+});
+
+test('a pending digest respects a task muted after the first review', async (t) => {
+  const f = await digestFixture(t);
+  const pending = await f.queue('task follow-up');
+  await f.service.setTaskMute(context, { taskId: 't1', muted: true });
+  f.state.time = new Date(pending.nextReviewAt);
+  await digestTimer(f, pending.requestId)();
+  assert.equal((await f.service.get(context, pending.requestId)).reason, 'item_muted');
+  assert.deepEqual(f.messages, []);
+});
+
 async function digestFixture(t) {
   const f = await fixture(t);
   f.state.decision = 'digest';

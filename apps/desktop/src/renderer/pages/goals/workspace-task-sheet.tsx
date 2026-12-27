@@ -9,6 +9,7 @@ import { t } from '../../i18n/locale.js';
 import { Icon, IconButton } from '../../ui/components.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { UiSelect } from '../../ui/ui-select.js';
+import { TaskReminder } from './task-reminder.js';
 import { PetAvatar } from '../pets/pet-avatar.js';
 import { taskFields, taskInput, taskEditFailure, type TaskFields } from './task-fields.js';
 import type { TaskActions, TaskSaveResult } from './goal-task-editor.js';
@@ -402,6 +403,7 @@ export function WorkspaceTaskSheet({
               onChange={(dependsOn) => change({ dependsOn })}
             />
           </div>
+          {task && !draft && <TaskReminder task={task} />}
           <section className="sheet-writing">
             {!renderLayout && <h4>{t('desktop.task.sheetDescription')}</h4>}
             {!draft && description ? (

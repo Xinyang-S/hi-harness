@@ -5,6 +5,7 @@ import { Icon } from '../../ui/components.js';
 import { formatDayDividerLabel, formatUpdateClock } from './goal-updates.js';
 import { taskStatusLabel } from './task-status.js';
 import { MessageMarkdown } from '../chat/messages/message-markdown.js';
+import { TaskReminder } from './task-reminder.js';
 import { PetAvatar } from '../pets/pet-avatar.js';
 
 export function TaskDeadline({ task, detail }: { task: Task; detail?: boolean }) {
@@ -61,6 +62,7 @@ export function TaskReview({
         </span>
         {(task.dueAt || task.checkAt) && <TaskDeadline task={task} detail />}
       </div>
+      <TaskReminder task={task} />
       {confirmation}
       {task.description && task.description !== task.confirmation?.context && (
         <>

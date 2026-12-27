@@ -18,6 +18,8 @@ import {
   type OutputChannel,
   type OutputChannelDeclaration,
   defaultOutputQuietHours,
+  maxMutedOutputItems,
+  TaskReminderMuteSchema,
   requireInferenceModel,
   type OutputSettings,
   type ToolOrigin,
@@ -2432,6 +2434,30 @@ export function createOutputService(deps: OutputDependencies): OutputService {
         }
       }
       return value;
+    },
+    async setTaskMute(context, input) {
+      const parsed = TaskReminderMuteSchema.safeParse(input);
+      if (!parsed.success)
+        throw new ApplicationError('invalid_request', 'Invalid task reminder setting');
+      const { taskId, muted } = parsed.data;
+      const key = 'task:' + taskId;
+      return tx(context, async (t) => {
+        const row = await t.get<Partial<OutputSettings>>('output-settings', context.principalId);
+        const previous = storedSettings(row?.value);
+        if (previous.mutedItems.includes(key) === muted) return previous;
+        if (muted && previous.mutedItems.length >= maxMutedOutputItems)
+          throw new ApplicationError('too_large', 'Muted item limit reached');
+        const mutedItems = muted
+          ? [...previous.mutedItems, key]
+          : previous.mutedItems.filter((item) => item !== key);
+        // Preserve the saved cooldown marker and all unrelated preferences.
+        await t.put('output-settings', {
+          id: context.principalId,
+          expectedRevision: row?.revision ?? null,
+          value: { ...row?.value, mutedItems },
+        });
+        return { ...previous, mutedItems };
+      });
     },
     async attention(context, snapshot) {
       const { records, remaining } = await tx(context, (t) =>

@@ -1,0 +1,10 @@
+.muted-task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hh-space-3);
+  padding-block: var(--hh-space-2);
+}
+.muted-task-row > button {
+  flex: none;
+}

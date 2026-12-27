@@ -265,6 +265,7 @@ export interface OutputService {
     call: { origin: ToolOrigin; callId: string },
   ): Promise<OutputResult>;
   get(context: RequestContext, requestId: string): Promise<OutputResult>;
+  setTaskMute(context: RequestContext, input: TaskReminderMute): Promise<OutputSettings>;
   reviewModels(context: RequestContext): Promise<OutputReviewModelCatalog>;
   channels(context: RequestContext): Promise<OutputChannelDeclaration[]>;
   observePresence(context: RequestContext, presence: OutputPresence): void;
@@ -289,6 +290,17 @@ export interface OutputService {
   close(): Promise<void>;
 }
 
+// A task change is a separate operation so two clients never have to replace
+// each other's list of muted items. The stored keys still use "task:<id>".
+export const maxMutedOutputItems = 1000;
+export const TaskMuteIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,251}$/);
+export const TaskReminderMuteSchema = z.strictObject({
+  taskId: TaskMuteIdSchema,
+  muted: z.boolean(),
+});
+export type TaskReminderMute = z.infer<typeof TaskReminderMuteSchema>;
+export type OutputSettingsChange = Partial<OutputSettings> | { taskReminder: TaskReminderMute };
+
 export const OutputSettingsUpdateSchema = z.strictObject({
   reviewModel: OutputReviewModelSchema.nullable().optional(),
   dailyLimit: z.number().int().min(0).max(100).optional(),
@@ -298,8 +310,11 @@ export const OutputSettingsUpdateSchema = z.strictObject({
   quietEndMinute: z.number().int().min(0).max(59).optional(),
   quietStart: z.number().int().min(0).max(23).optional(),
   quietEnd: z.number().int().min(0).max(23).optional(),
-  mutedItems: z.array(z.string().min(1).max(256)).max(1000).optional(),
+  mutedItems: z.array(z.string().min(1).max(256)).max(maxMutedOutputItems).optional(),
 });
+export const OutputSettingsChangeSchema = OutputSettingsUpdateSchema.or(
+  z.strictObject({ taskReminder: TaskReminderMuteSchema }),
+);
 export const OutputReceiptSchema = z.strictObject({
   deliveryId: z.string().min(1),
   state: z.enum(['accepted', 'failed', 'unknown_outcome']),

@@ -4,6 +4,7 @@ import { I18nProvider } from '@heroui/react/rac';
 import {
   defaultOutputQuietHours,
   outputReviewModelKey,
+  type OutputSettingsChange,
   type OutputReviewModelOption,
   type OutputSettings,
 } from '@hi-harness/contracts';
@@ -11,6 +12,8 @@ import { desktopIdentity } from '../../host/account-client.js';
 import { client } from '../../host/chat-client.js';
 import { Button } from '@heroui/react/button';
 import { SettingsChoice } from './settings-choice.js';
+import { publishTaskMutes, watchTaskMutes } from './task-mute-updates.js';
+import { MutedTaskSettings } from './muted-task-settings.js';
 import { SettingsFieldGroup } from './settings-field-group.js';
 import { Switch } from '@heroui/react/switch';
 import { desktopLanguage, t } from '../../i18n/locale.js';
@@ -40,6 +43,13 @@ let pendingWrite:
 
 export function OutputRulesSettings() {
   const [settings, setSettings] = useState<OutputSettings>();
+  useEffect(
+    () =>
+      watchTaskMutes(({ mutedItems }) =>
+        setSettings((current) => current && { ...current, mutedItems }),
+      ),
+    [],
+  );
   const [invalidHours, setInvalidHours] = useState<QuietHours>();
   const [models, setModels] = useState<OutputReviewModelOption[]>([]);
   const [catalogFailed, setCatalogFailed] = useState(false);
@@ -107,13 +117,14 @@ export function OutputRulesSettings() {
       : [...cooldownPresets, settings.cooldownMinutes].sort((a, b) => a - b)
     : cooldownPresets;
 
-  async function apply(change: Partial<OutputSettings>) {
+  async function apply(input: OutputSettingsChange) {
+    const change = 'taskReminder' in input ? {} : input;
     setSettings((current) => current && { ...current, ...change });
     setSaveUnconfirmed(false);
     const identity = desktopIdentity();
     const write = () => {
       if (identity !== desktopIdentity()) throw new Error('identity_changed');
-      return client.saveOutputSettings(change);
+      return client.saveOutputSettings(input);
     };
     // Ordered writes let the controls stay responsive while earlier changes are in flight.
     const request =
@@ -123,6 +134,7 @@ export function OutputRulesSettings() {
     pendingWrite = { identity, request };
     try {
       const confirmed = await request;
+      if ('taskReminder' in input && desktopIdentity() === identity) publishTaskMutes(confirmed);
       if (pendingWrite?.request === request) setSettings(confirmed);
     } catch {
       needsRefresh.current = true;
@@ -260,6 +272,10 @@ export function OutputRulesSettings() {
             title={t('settings.output.remindersGroup')}
             cardClassName="settings-form-group settings-rows-card"
           >
+            <MutedTaskSettings
+              mutedItems={settings.mutedItems}
+              onRestore={(taskId) => apply({ taskReminder: { taskId, muted: false } })}
+            />
             <SettingsFormRow
               className="output-cooldown"
               label={t('settings.output.cooldown')}

@@ -1,0 +1,26 @@
+.task-reminder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hh-space-3);
+  margin-block: var(--hh-space-3);
+  overflow-wrap: anywhere;
+}
+.task-reminder > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  line-height: 1.5;
+}
+.task-reminder strong {
+  font-size: var(--hh-font-size-base);
+  font-weight: 500;
+  color: var(--ink);
+}
+.task-reminder small {
+  font-size: var(--hh-font-size-sm);
+  color: var(--muted);
+}
+.task-reminder > button {
+  flex: none;
+}

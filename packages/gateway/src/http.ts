@@ -3,7 +3,7 @@ import {
   MobileReminderSettingsSchema,
   PushRegistrationSchema,
   ReplyStyleChangeSchema,
-  OutputSettingsUpdateSchema,
+  OutputSettingsChangeSchema,
   OutputPresenceSchema,
   OutputReceiptSchema,
   VoiceCallSettingsUpdateSchema,
@@ -843,8 +843,10 @@ export class ConversationController {
     return this.outputs().settings(request.context);
   }
   @Post('outputs/settings') async updateOutputSettings(@Req() request: GatewayRequest) {
-    const input = OutputSettingsUpdateSchema.safeParse(await body(request));
+    const input = OutputSettingsChangeSchema.safeParse(await body(request));
     if (!input.success) throw new ApplicationError('invalid_request', 'Invalid output settings');
+    if ('taskReminder' in input.data)
+      return this.outputs().setTaskMute(request.context, input.data.taskReminder);
     return this.outputs().settings(request.context, input.data as Partial<OutputSettings>);
   }
   @Post('outputs/presence')

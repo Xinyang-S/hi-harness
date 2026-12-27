@@ -32,6 +32,12 @@ Select **Request changes** to write feedback, then **Send feedback** to submit i
 
 If you confirmed work before a restart, the assistant can pick up the saved decision in the original conversation. For example, one stalled goal no longer holds up all the other goals waiting for their decisions.
 
+### Mute reminders for one task
+
+On desktop, open an unfinished task in **Tasks** or in its goal. Turn on **Mute reminders for this task** in the details view. This applies to proactive messages explicitly linked to this task for your account and assistant, including pending digest entries. It leaves deadlines, scheduled work, direct replies and approval requests in place. Messages linked to the broader goal or other tasks can still arrive.
+
+Turn the switch off to resume future reminders. You can also open **Settings → Output rules → Muted tasks** and select **Manage**. Use the title and task ID to distinguish similar tasks. If the task is unavailable, you can still remove its mute by ID. Previously suppressed reminders are not replayed.
+
 ## Work in a goal conversation
 
 Select a goal and use **Tasks** to review the work or **Conversation** to read the discussion. Both tabs share the same message box. Sending from **Tasks** opens the conversation for that goal. If you switch goals before sending, return to the original goal to continue its draft.
