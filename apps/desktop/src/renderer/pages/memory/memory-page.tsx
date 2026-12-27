@@ -618,12 +618,14 @@ function MemoryEntries() {
 }
 
 export function MemoryDetail({
+  recallContext,
   initiallyEditing = false,
   onBusyChange,
   entry,
   onClose,
   onChanged,
 }: {
+  recallContext?: ReactNode;
   initiallyEditing?: boolean;
   onBusyChange?(busy: boolean): void;
   entry: MemoryEntry;
@@ -696,6 +698,7 @@ export function MemoryDetail({
             <IconButton icon="close" label={t('desktop.memory.close')} onClick={onClose} />
           </header>
           <div className="memory-dialog-body">
+            {recallContext}
             <p className="memory-detail-content">{entry.content}</p>
             <div className="memory-detail-context">
               <p className="memory-detail-meta">

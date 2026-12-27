@@ -437,6 +437,28 @@ test('main chat reserves automatic recall for durable memory and can search and 
     },
   ]);
 
+  // Save the revision used by each reply, including after editing the same document.
+  const original = await chat.createMemoryEntry({
+    type: 'observation',
+    title: 'RX42 delivery check',
+    content: 'RX42 deployment checks start on Friday.',
+  });
+  await send(query, 'ask-before-correction');
+  const updated = await chat.updateMemoryEntry(original.memoryId, original.revision, {
+    content: 'RX42 deployment checks start on Saturday.',
+  });
+  await send(query, 'ask-after-correction');
+  const uses = (await chat.get(conversationId)).messages
+    .flatMap((message) => message.recalledMemories ?? [])
+    .filter((item) => item.memoryId === original.memoryId);
+  assert.deepEqual(
+    uses.map(({ documentRevision }) => documentRevision),
+    [original.revision, updated.revision],
+  );
+  assert.ok(uses[0].excerpt.includes('Friday'));
+  assert.ok(uses[1].excerpt.includes('Saturday'));
+  assert.ok(!inputs.at(-1).includes('documentRevision'));
+
   // A persisted turn can finish before the native session releases its work.
   await t.waitFor(async () => assert.equal(await service.tryPauseForRestart(), true), {
     timeout: 10_000,

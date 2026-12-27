@@ -17,6 +17,27 @@
   cursor: var(--cursor-interactive);
 }
 
+.recalled-version {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.recalled-version blockquote {
+  margin: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--line);
+  white-space: pre-wrap;
+  user-select: text;
+}
+.recalled-version .recalled-current {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: var(--hh-divider-width) solid var(--line);
+}
+
 .recalled-memories-toggle:hover {
   color: var(--ink);
 }

@@ -52,7 +52,11 @@ import {
   codexRecallProvider,
   createChatMemoryAssessor,
 } from './memory/memory-recall-decision.js';
-import type { MemoryContextAssessor } from './memory/memory-context.js';
+import {
+  localRecallItem,
+  type LocalMemoryRecall,
+  type MemoryContextAssessor,
+} from './memory/memory-context.js';
 import { createDecisionModelSettings } from './decisions/decision-settings.js';
 import { createManagedThemes, createManagedPets } from '@hi-harness/plugin-sdk';
 import { join, resolve } from 'node:path';
@@ -161,7 +165,6 @@ import {
   type BackgroundAdmission,
   type HarnessInstallationStatus,
   type DataScope,
-  type PromptMemoryRecall,
   type RequestContext,
   type AccountRequestContext,
   type AccountView,
@@ -1059,7 +1062,7 @@ async function startWithProvider(
         input: ConversationCompileInput,
         eventQuery?: string,
       ) => Promise<
-        { recall: PromptMemoryRecall; residentMemory?: ResidentMemorySnapshot } | undefined
+        { recall: LocalMemoryRecall; residentMemory?: ResidentMemorySnapshot } | undefined
       >)
     | undefined;
   let scopedPreferenceRules:
@@ -2685,16 +2688,7 @@ async function startWithProvider(
             source: 'pa',
             partial: result.partial,
             ...(reason ? { reason } : {}),
-            items: items.map((item) => {
-              const occurredAt = item.source.factOccurredAt ?? item.source.occurredAt;
-              return {
-                ...(item.title ? { title: item.title } : {}),
-                content: item.content,
-                ...(item.confidence === undefined ? {} : { confidence: item.confidence }),
-                memoryId: item.memoryId,
-                ...(occurredAt ? { occurredAt: occurredAt.slice(0, 10) } : {}),
-              };
-            }),
+            items: items.map((item) => localRecallItem(item, Boolean(projection))),
           },
         };
       } catch (error) {

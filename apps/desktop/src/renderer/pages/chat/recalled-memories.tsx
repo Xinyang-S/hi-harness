@@ -12,7 +12,39 @@ import {
   recalledMemorySourceLabel,
   recalledMemoryTriggerLabel,
 } from './recalled-memories-format.js';
+import { canInspectRecall, recallRevision, type RecalledDocument } from './recalled-document.js';
 import './recalled-memories.css';
+
+function RecalledVersion({ item, entry }: { item: RecalledDocument; entry?: MemoryEntry }) {
+  const status = entry && recallRevision(item, entry);
+  return (
+    <div className="recalled-version">
+      <p className="memory-detail-meta">
+        {item.documentRevision !== undefined &&
+        Number.isSafeInteger(item.documentRevision) &&
+        item.documentRevision > 0
+          ? t('recalledVersion.atReply', { revision: item.documentRevision })
+          : t('recalledVersion.excerpt')}
+      </p>
+      {item.title && item.title !== entry?.title && <strong>{item.title}</strong>}
+      <blockquote>{item.excerpt}</blockquote>
+      {entry && (
+        <>
+          <p className="memory-detail-note" role="status">
+            {status === 'same'
+              ? t('recalledVersion.same')
+              : status === 'revised'
+                ? t('recalledVersion.revised')
+                : t('recalledVersion.legacy')}
+          </p>
+          <strong className="recalled-current">
+            {t('recalledVersion.current', { revision: entry.revision })}
+          </strong>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function RecalledMemories({
   memories,
@@ -23,7 +55,7 @@ export function RecalledMemories({
 }) {
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState<{
-    item: RecalledMemorySummary & { memoryId: string };
+    item: RecalledDocument;
     trigger: HTMLButtonElement;
   }>();
   const [detail, setDetail] = useState<MemoryEntry>();
@@ -42,25 +74,22 @@ export function RecalledMemories({
   }
 
   function openMemory(item: RecalledMemorySummary, trigger: HTMLButtonElement) {
-    if (!item.memoryId) return;
-    setSelection({ item: { ...item, memoryId: item.memoryId }, trigger });
-    void loadDetail(item.memoryId);
+    if (!canInspectRecall(item)) return;
+    setSelection({ item, trigger });
+    void loadDetail(item);
   }
 
-  async function loadDetail(memoryId: string) {
+  async function loadDetail(item: RecalledDocument) {
     const request = ++opening.current;
     setDetail(undefined);
     setDetailError('');
     try {
-      const full = await client.memoryEntry(memoryId);
-      if (request === opening.current) setDetail(full);
-    } catch (reason) {
-      if (request === opening.current)
-        setDetailError(
-          reason instanceof Error && reason.message
-            ? reason.message
-            : t('desktop.memory.readFailed'),
-        );
+      const full = await client.memoryEntry(item.memoryId);
+      if (request !== opening.current) return;
+      if (recallRevision(item, full) === 'unavailable') throw new Error();
+      setDetail(full);
+    } catch {
+      if (request === opening.current) setDetailError(t('recalledVersion.unavailable'));
     }
   }
 
@@ -113,7 +142,7 @@ export function RecalledMemories({
                 key={item.memoryId ?? item.path ?? `${item.source}:${index}`}
                 className="recalled-memory-item"
               >
-                {item.memoryId ? (
+                {canInspectRecall(item) ? (
                   <button
                     type="button"
                     className="recalled-memory-card recalled-memory-button"
@@ -143,10 +172,14 @@ export function RecalledMemories({
           {detail ? (
             <MemoryDetail
               entry={detail}
+              recallContext={<RecalledVersion item={selection.item} entry={detail} />}
               onClose={closeDetail}
               onChanged={(updated, action) => {
                 if (action === 'deleted') closeDetail();
-                else setDetail(updated);
+                else if (recallRevision(selection.item, updated) === 'unavailable') {
+                  setDetail(undefined);
+                  setDetailError(t('recalledVersion.unavailable'));
+                } else setDetail(updated);
               }}
             />
           ) : (
@@ -158,6 +191,7 @@ export function RecalledMemories({
                 <IconButton icon="close" label={t('desktop.memory.close')} onClick={closeDetail} />
               </header>
               <div className="memory-dialog-body">
+                <RecalledVersion item={selection.item} />
                 {detailError ? (
                   <>
                     <p role="alert">{detailError}</p>
@@ -166,7 +200,7 @@ export function RecalledMemories({
                       variant="secondary"
                       onPress={() => {
                         detailHeading.current?.focus({ preventScroll: true });
-                        void loadDetail(selection.item.memoryId);
+                        void loadDetail(selection.item);
                       }}
                     >
                       {t('desktop.chat.recalledMemories.retry')}

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   DecisionProviderError,
+  type MemoryRecallItem,
   type MemoryContextWindow,
   type MemoryContextWindowEntry,
   type PromptMemoryRecall,
@@ -8,6 +9,7 @@ import {
   type RequestContext,
 } from '@hi-harness/contracts';
 import { clipMemoryPreview, findHanPreviewAnchor, type MemoryReranker } from '@hi-harness/memory';
+import { generatedMemoryIdPrefix, generatedMemorySourceKind } from '@hi-harness/memory/generation';
 
 export interface MemoryContextAssessor {
   assess?(
@@ -106,7 +108,36 @@ const withinBudget = (text: string) =>
 const fingerprint = (text: string) =>
   createHash('sha256').update(text.normalize('NFC').replace(/\r\n?/g, '\n').trim()).digest('hex');
 
+type LocalItem = PromptMemoryRecall['items'][number] & { documentRevision?: number };
+export type LocalMemoryRecall = Omit<PromptMemoryRecall, 'items'> & {
+  items: readonly LocalItem[];
+};
+
+// The index revision and the memory document revision are independent. Only
+// use the source version checked by the host's generation projection.
+export function localRecallItem(item: MemoryRecallItem, projected: boolean): LocalItem {
+  const occurredAt = item.source.factOccurredAt ?? item.source.occurredAt;
+  const version = item.source.version;
+  const revision = Number(version);
+  const verified =
+    projected &&
+    item.source.kind === generatedMemorySourceKind &&
+    item.memoryId.startsWith(generatedMemoryIdPrefix) &&
+    Number.isSafeInteger(revision) &&
+    revision > 0 &&
+    String(revision) === version;
+  return {
+    ...(item.title ? { title: item.title } : {}),
+    content: item.content,
+    ...(item.confidence === undefined ? {} : { confidence: item.confidence }),
+    memoryId: item.memoryId,
+    ...(occurredAt ? { occurredAt: occurredAt.slice(0, 10) } : {}),
+    ...(verified ? { documentRevision: revision } : {}),
+  };
+}
+
 type Candidate = PromptMemoryRecall['items'][number] & {
+  documentRevision: number | undefined;
   source: string;
   hash: string;
 };
@@ -131,7 +162,7 @@ async function assessWithTimeout<T>(assess: (signal: AbortSignal) => Promise<T>)
 }
 
 const memoryExcerptMaxChars = 160;
-const generatedMemoryPrefix = 'generated:';
+
 const memoryExcerpt = (text: string) => {
   const normalized = text.replace(/\s+/g, ' ').trim();
   const chars = Array.from(normalized);
@@ -200,6 +231,8 @@ export async function compileMemoryInjection(
     /** Trigger time; recalled memories are dated relative to its local day. */
     now?: string;
     context?: string;
+    /** Host-filtered documents only. Plugin metadata cannot attest to a local revision. */
+    local?: LocalMemoryRecall;
     recalls: readonly PromptMemoryRecall[];
     /** Memory IDs already resident in USER.md for this turn; excluded before assessment and TopK. */
     excludeMemoryIds?: ReadonlySet<string>;
@@ -234,16 +267,19 @@ export async function compileMemoryInjection(
     windowMs,
   );
   const activeHashes = new Set(activeEntries.map((entry) => entry.hash));
-  const statuses = input.recalls.map(({ source, partial, reason }) => ({
+  const recalls = input.local ? [input.local, ...input.recalls] : input.recalls;
+  const statuses = recalls.map(({ source, partial, reason }) => ({
     source,
     partial,
     reason,
   }));
   const excludedIds = input.excludeMemoryIds;
-  const candidates: Candidate[] = input.recalls
+  const candidates: Candidate[] = recalls
     .flatMap((recall) =>
-      recall.items.map((item) => ({
+      recall.items.map((item, index) => ({
         ...item,
+        documentRevision:
+          recall === input.local ? input.local.items[index]?.documentRevision : undefined,
         source: recall.source === 'pa' ? 'local' : recall.source,
         readPath:
           recall.source === 'pa' || recall.source === 'local'
@@ -419,12 +455,13 @@ export async function compileMemoryInjection(
         const raw = selected[index]!;
         emitted.push(raw.hash);
         const wikiId =
-          raw.source === 'local' && raw.memoryId?.startsWith(generatedMemoryPrefix)
-            ? raw.memoryId.slice(generatedMemoryPrefix.length)
+          raw.source === 'local' && raw.memoryId?.startsWith(generatedMemoryIdPrefix)
+            ? raw.memoryId.slice(generatedMemoryIdPrefix.length)
             : undefined;
         summaries.push({
           source: raw.source,
           ...(wikiId ? { memoryId: wikiId } : {}),
+          ...(wikiId && raw.documentRevision ? { documentRevision: raw.documentRevision } : {}),
           ...(raw.readPath ? { path: raw.readPath } : {}),
           ...(raw.title ? { title: raw.title } : {}),
           ...(raw.occurredAt ? { occurredAt: raw.occurredAt } : {}),

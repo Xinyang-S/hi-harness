@@ -39,6 +39,8 @@ export interface RecalledMemorySummary {
   memoryId?: string;
   path?: string;
   title?: string;
+  /** Local document revision at recall time. Absent for older runs and non-document sources. */
+  documentRevision?: number;
   /** Local date (YYYY-MM-DD) when the remembered matter happened or was mentioned. */
   occurredAt?: string;
   excerpt: string;

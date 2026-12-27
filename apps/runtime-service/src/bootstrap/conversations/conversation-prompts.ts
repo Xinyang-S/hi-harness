@@ -12,6 +12,7 @@ import type { PluginHost } from '@hi-harness/plugin-sdk';
 import {
   compileMemoryInjection,
   memoryInjectionTopK,
+  type LocalMemoryRecall,
   type MemoryContextAssessor,
 } from '../memory/memory-context.js';
 import type { RecalledMemoryTags } from '../memory/recalled-tags.js';
@@ -69,7 +70,7 @@ export async function transformConversationPrompt(
   pack: ContextPack,
   memory: {
     followup?: { query: string; reminder: string } | undefined;
-    local?: PromptMemoryRecall | Promise<PromptMemoryRecall | undefined> | undefined;
+    local?: LocalMemoryRecall | Promise<LocalMemoryRecall | undefined> | undefined;
     residentMemory?:
       | ResidentMemorySnapshot
       | Promise<ResidentMemorySnapshot | undefined>
@@ -118,7 +119,8 @@ export async function transformConversationPrompt(
       compileMemoryInjection(context, {
         query: effectiveQuery,
         now: input.trigger.createdAt,
-        recalls: [...(dedupedLocal ? [dedupedLocal] : []), ...pluginRecalls],
+        ...(dedupedLocal ? { local: dedupedLocal } : {}),
+        recalls: pluginRecalls,
         excludeMemoryIds,
         ...(recent ? { context: recent } : {}),
         ...(previousMemory ? { previous: previousMemory } : {}),

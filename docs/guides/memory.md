@@ -38,7 +38,9 @@ Main checks a limited set of direct questions, saved checks and confirmed event 
 
 When Main chat adds memories to a reply's context, **Memories in context** appears below the reply with the entry count. Expand it to see titles and excerpts. **Local memory** comes from the connected Runtime's memory store. **Remote memory** comes from a connected memory backend. Memories already injected in the same conversation are deduplicated within a sliding window (recent 6 turns and 30 minutes) across restarts and session changes, and become eligible again once the window expires, the memory content changes, or the conversation context compacts.
 
-An arrow marks entries you can open in the memory library. If a detail fails to load, select **Retry** in the dialog to reload it.
+Open a local entry marked with an arrow. **Excerpt at reply time** shows the saved context. **Current memory** shows the document returned by the connected Runtime. If you corrected the memory after the reply, the two revision numbers can differ even when the excerpt looks the same. The excerpt can be shortened and does not preserve the full document.
+
+Older replies may have no saved revision. In that case an excerpt alone cannot establish whether the document changed. If the current memory is unavailable, the saved excerpt stays visible. Select **Retry** to check again.
 
 ## Get suggestions from recent memories
 

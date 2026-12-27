@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compileMemoryInjection } from '../dist/bootstrap/memory/memory-context.js';
+import {
+  compileMemoryInjection,
+  localRecallItem,
+} from '../dist/bootstrap/memory/memory-context.js';
 
 const context = {
   scope: { tenantId: 't', accountId: 'a', agentId: 'g' },
@@ -120,4 +123,49 @@ test('compileMemoryInjection returns display summaries for emitted memories and 
   assert.equal(expired.recalledMemories.length, 1);
   assert.equal(expired.recalledMemories[0].memoryId, 'mem-rsi');
   assert.deepEqual(expired.initialRecalledMemories, expired.recalledMemories);
+});
+
+test('only a host-filtered generated document supplies a revision, even when a plugin uses the same name', async () => {
+  const source = { kind: 'generated-memory', version: '23' };
+  const item = {
+    memoryId: 'generated:local',
+    revision: 84,
+    content: 'A saved schedule',
+    confidence: 0.92,
+    source,
+  };
+  const local = localRecallItem(item, true);
+  assert.equal(local.documentRevision, 23);
+  assert.equal(localRecallItem(item, false).documentRevision, undefined);
+  for (const version of [undefined, '023', '0', '2.1', '9007199254740992']) {
+    assert.equal(
+      localRecallItem({ ...item, source: { ...source, version } }, true).documentRevision,
+      undefined,
+    );
+  }
+  assert.equal(
+    localRecallItem({ ...item, source: { kind: 'custom', version: '1' } }, true).documentRevision,
+    undefined,
+  );
+  const trusted = { source: 'pa', partial: false, items: [local] };
+  const compile = (options) =>
+    compileMemoryInjection(context, { query: 'schedule', recalls: [], ...options });
+  const current = await compile({ local: trusted });
+  assert.equal(current.recalledMemories[0].documentRevision, 23);
+  const old = await compile({ recalls: [trusted] });
+  assert.equal(old.recalledMemories[0].documentRevision, undefined);
+  assert.equal(current.text, old.text);
+  assert.equal(current.initialText, old.initialText);
+  assert.deepEqual(current.hashes, old.hashes);
+  const plugin = {
+    source: 'local',
+    partial: false,
+    items: [{ ...local, confidence: 0.98, documentRevision: 55 }],
+  };
+  const replaced = await compile({ local: trusted, recalls: [plugin] });
+  assert.equal(replaced.recalledMemories.length, 1);
+  assert.equal(replaced.recalledMemories[0].documentRevision, undefined);
+  const remote = await compile({ recalls: [{ ...plugin, source: 'remote' }] });
+  assert.equal(remote.recalledMemories[0].memoryId, undefined);
+  assert.equal(remote.recalledMemories[0].documentRevision, undefined);
 });
