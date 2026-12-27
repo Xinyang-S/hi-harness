@@ -47,13 +47,23 @@ export function traceRows(trace: DebugTrace) {
   return rows;
 }
 
-/** Execution trees stay visible while periodic snapshots/reconciliation remain inspectable below. */
-export function isExecutionTrace(trace: DebugTrace): boolean {
+export const duration = (ms: number) =>
+  ms < 1000 ? `${ms.toFixed(1)} ms` : `${(ms / 1000).toFixed(2)} s`;
+
+// Native timings can be grouped by session when no unique dispatch owns
+// them. Those groups remain available in the tree but are not individual runs.
+export function isRunTrace(trace: DebugTrace) {
   return trace.spans.some(
     (span) =>
-      span.name.startsWith('harness.native.codex.') ||
-      ['conversation.context.compile', 'conversation.execution.submit', 'harness.run'].includes(
-        span.name,
-      ),
+      span.name === 'conversation.context.compile' ||
+      span.name === 'conversation.execution.submit' ||
+      span.name === 'harness.run',
+  );
+}
+
+/** Execution trees stay visible while periodic snapshots/reconciliation remain inspectable below. */
+export function isExecutionTrace(trace: DebugTrace): boolean {
+  return (
+    isRunTrace(trace) || trace.spans.some((span) => span.name.startsWith('harness.native.codex.'))
   );
 }

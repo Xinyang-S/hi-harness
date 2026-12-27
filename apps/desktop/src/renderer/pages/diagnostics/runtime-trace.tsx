@@ -1,16 +1,22 @@
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { DebugTrace } from '@hi-harness/observability';
 import { client } from '../../host/chat-client.js';
-import { isExecutionTrace, traceRows } from './runtime-trace-layout.js';
+import { duration, isExecutionTrace, traceRows } from './runtime-trace-layout.js';
+import { TraceComparison } from './trace-comparison-panel.js';
 import './runtime-trace.css';
 
-const duration = (ms: number) =>
-  ms < 1000 ? `${ms.toFixed(1)} ms` : `${(ms / 1000).toFixed(2)} s`;
-
-function TraceGroup({ trace, open = false }: { trace: DebugTrace; open?: boolean }) {
+function TraceGroup({
+  trace,
+  open = false,
+  id,
+}: {
+  trace: DebugTrace;
+  open?: boolean;
+  id?: string;
+}) {
   const [ranked, setRanked] = useState(false);
   const rows = traceRows(trace);
   const firstText = trace.spans.find(
@@ -47,7 +53,7 @@ function TraceGroup({ trace, open = false }: { trace: DebugTrace; open?: boolean
   if (ranked) rows.sort((a, b) => b.uncovered - a.uncovered);
   const hasMissingParent = rows.some(({ depth, span }) => depth === 0 && span.parentId);
   return (
-    <details className="runtime-trace-group" open={open}>
+    <details id={id} className="runtime-trace-group" open={open}>
       <summary>
         <span>
           {new Date(trace.startTime).toLocaleTimeString(desktopLanguage())} ·{' '}
@@ -190,6 +196,7 @@ function TraceGroup({ trace, open = false }: { trace: DebugTrace; open?: boolean
 }
 
 export function RuntimeTracePanel() {
+  const groupPrefix = useId();
   const [traces, setTraces] = useState<DebugTrace[]>();
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -226,8 +233,25 @@ export function RuntimeTracePanel() {
         </p>
       )}
       {traces && executions.length === 0 && <p role="status">{t('desktop.trace.empty')}</p>}
+      {!error && executions.length > 0 && (
+        <TraceComparison
+          executions={executions}
+          onInspect={(traceId) => {
+            const group = document.getElementById(groupPrefix + traceId);
+            if (!(group instanceof HTMLDetailsElement)) return;
+            group.open = true;
+            group.querySelector('summary')?.focus({ preventScroll: true });
+            group.scrollIntoView({ block: 'start' });
+          }}
+        />
+      )}
       {executions.map((trace, index) => (
-        <TraceGroup key={trace.traceId} trace={trace} open={index === 0} />
+        <TraceGroup
+          key={trace.traceId}
+          id={groupPrefix + trace.traceId}
+          trace={trace}
+          open={index === 0}
+        />
       ))}
       {other.length > 0 && (
         <details className="runtime-trace-group">

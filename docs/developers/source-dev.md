@@ -172,6 +172,15 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Compare two execution traces
+
+In the desktop app, press **Ctrl + Shift + P** (**Cmd + Shift + P** on macOS). In **Developer tools**, choose **Runtime trace** and **Compare executions**. The two latest executions appear first, with the older one as the baseline. Pick a different pair from the latest 50 executions or swap the sides to reverse the change column. To investigate a change, use **Inspect baseline** or **Inspect comparison** to jump to its call tree. If an execution leaves the in-memory trace buffer, select another.
+
+- Change is the comparison value minus the baseline. The observed window covers the earliest visible start through the latest visible finish. Time to first text starts at the same point and ends at the first confirmed text.
+- Dispatch to confirmed run start measures the adapter's acknowledgement. CLI launch, protocol initialization and server processing cannot be isolated from this interval.
+- Repeated calls show a count. Overlapping time counts once within each row, including for parallel tools. Rows can overlap, so adding them can overstate elapsed time. The tool breakdown shows up to ten names with the longest observed time on either side.
+- Only finished spans from the current trace view contribute. A dash marks a missing measurement. Missing parents or an unfinished run can make the comparison partial. Unlinked native records remain in the call tree. The comparison collects no additional data or prompts.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

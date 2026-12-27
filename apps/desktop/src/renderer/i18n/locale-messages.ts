@@ -3954,6 +3954,27 @@ export const zhCN = {
   'desktop.trace.codexWait':
     'Codex 接纳后到首文本的等待包含原生内部工作及通信。结合下方工具调用查看已覆盖动作，服务端内部耗时仍需对端证据。',
   'desktop.trace.nativeRequest': 'Codex 原生请求阶段',
+  'trace.compare.open': '对比两次执行',
+  'trace.compare.close': '关闭对比',
+  'trace.compare.swap': '交换两次执行',
+  'trace.compare.inspectBaseline': '查看基准调用树',
+  'trace.compare.inspectComparison': '查看对比调用树',
+  'trace.compare.baseline': '基准执行',
+  'trace.compare.comparison': '对比执行',
+  'trace.compare.change': '差值',
+  'trace.compare.window': '观测时间跨度',
+  'trace.compare.fork': '分叉原生会话',
+  'trace.compare.accept': '派发至适配器确认运行',
+  'trace.compare.tools': '工具调用',
+  'trace.compare.errors': '出错的调用数',
+  'trace.compare.namedTools': '按任一侧耗时列出最长的 10 个具名工具',
+  'trace.compare.scope':
+    '从最近 50 次执行中选择。只显示当前可见的已结束调用，未关联执行的原生记录不参与对比。',
+  'trace.compare.wait': '请再运行一次，然后选择另一条执行记录。',
+  'trace.compare.choose': '请选择两条当前可用的执行记录。',
+  'trace.compare.hint':
+    '差值为对比执行减去基准执行。首文本从最早观测到的操作开始计时。“—”表示没有记录。× 表示调用次数，同一行内重叠时间只计一次，不同行的耗时可能重叠。',
+  'trace.compare.partial': '有执行缺少父调用或已结束的运行记录，结果可能只涵盖部分过程。',
   'desktop.trace.nativeRequestHint':
     '本地原生 OTel 时间，按会话和运行窗口关联。请求发送与首响应属于不同边界。服务端接纳时刻尚无确认事件。',
   'desktop.trace.relativeStart': '· 相对开始',
@@ -8351,6 +8372,28 @@ export const en = {
   'desktop.trace.codexWait':
     'The wait between Codex acceptance and the first text includes native work and communication. The tool calls below show observed actions. Server-side timing requires server traces.',
   'desktop.trace.nativeRequest': 'Native Codex request phases',
+  'trace.compare.open': 'Compare executions',
+  'trace.compare.close': 'Close comparison',
+  'trace.compare.swap': 'Swap executions',
+  'trace.compare.inspectBaseline': 'Inspect baseline',
+  'trace.compare.inspectComparison': 'Inspect comparison',
+  'trace.compare.baseline': 'Baseline',
+  'trace.compare.comparison': 'Comparison',
+  'trace.compare.change': 'Change',
+  'trace.compare.window': 'Observed window',
+  'trace.compare.fork': 'Fork native session',
+  'trace.compare.accept': 'Dispatch to confirmed run start',
+  'trace.compare.tools': 'Tool calls',
+  'trace.compare.errors': 'Spans with errors',
+  'trace.compare.namedTools': 'Up to 10 named tools with the longest observed time on either side',
+  'trace.compare.scope':
+    'Choose from the latest 50 executions. Only visible, finished spans count. Unlinked native records stay in the call tree.',
+  'trace.compare.wait': 'Run another request to select a second execution.',
+  'trace.compare.choose': 'Choose two executions still available in the trace list.',
+  'trace.compare.hint':
+    'Change is comparison minus baseline. First text starts at the earliest observed action. A dash means unavailable and × gives the call count. Overlap counts once per row. Rows may overlap.',
+  'trace.compare.partial':
+    'A parent or finished run span is missing. These measurements may cover only part of an execution.',
   'desktop.trace.nativeRequestHint':
     'Local OpenTelemetry timing is grouped by chat and run. Sending the request and receiving the first response are separate events. Server acceptance has no confirmed event.',
   'desktop.trace.relativeStart': '· Relative start',

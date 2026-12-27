@@ -1,0 +1,51 @@
+.trace-comparison {
+  display: grid;
+  gap: calc(2 * var(--spacing));
+  margin-top: calc(2 * var(--spacing));
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--hh-font-size-sm);
+}
+.trace-comparison .runtime-trace-controls {
+  flex-wrap: wrap;
+}
+.trace-comparison-pickers {
+  display: grid;
+  gap: calc(3 * var(--spacing));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.trace-comparison-pickers .ui-select-field {
+  min-width: 0;
+}
+.trace-comparison-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hh-font-size-sm);
+  line-height: 1.5;
+}
+.trace-comparison-table th,
+.trace-comparison-table td {
+  border-bottom: var(--hh-divider-width) solid var(--line);
+  padding: calc(2 * var(--spacing));
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.trace-comparison-table th {
+  font-weight: 500;
+}
+.trace-comparison-table th:first-child {
+  min-width: 9em;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.trace-comparison-table td {
+  white-space: nowrap;
+}
+.trace-comparison-table small,
+.trace-comparison-table th[scope='rowgroup'],
+.trace-comparison-table thead {
+  color: var(--muted);
+}
+.trace-comparison-table th[scope='rowgroup'] {
+  padding-top: calc(4 * var(--spacing));
+}
