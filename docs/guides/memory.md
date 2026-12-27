@@ -20,6 +20,17 @@ _The entry describes how to present future updates. The release’s current chec
 
 A new assistant starts with an `AGENT.md` persona in the app display language, with English as the fallback. Later edits follow your communication habits. For example, with an English interface, say “Please use Simplified Chinese from now on” to get Chinese replies and newly generated Tasks. Changing the display language preserves your existing persona.
 
+## Merge concurrent profile edits
+
+If the desktop tells you the assistant’s profile (`AGENT.md`) or your profile (`USER.md`) changed while you were editing, choose **Load latest version**. Your draft stays open. If the editable text differs, choose **Review changes**.
+
+1. Check the preselected edits. For example, a new delivery time in your draft can sit alongside new formatting instructions in the saved version.
+2. Where both sides changed the same lines, choose **My draft** or **Latest version**. **Show original** reveals the common starting point. For a very large rewrite you may need to choose one whole document.
+3. Read the merged preview and choose **Use in editor**. You can still adjust the text. **Undo merge** restores your earlier draft until your next edit.
+4. Choose **Save**. If another change arrived during review, load the latest version again.
+
+**Replace with my draft** is still available if you want to overwrite all the changes shown by the latest version. Editing your profile leaves the original entries in the memory library.
+
 ## Change a memory from chat
 
 With Memory enabled, you can ask the assistant in main chat or a side chat to save, correct, or forget an entry in its local memory library. For example, say “Remember that my release updates should start with open checks.” Later, say “Change my release update preference to list blockers first” or “Forget my release update preference.” If several saved entries match, specify which one you mean.

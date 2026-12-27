@@ -5,6 +5,7 @@ import { TextArea } from '@heroui/react/textarea';
 import type { AgentView } from '@hi-harness/contracts';
 import { userMemoryTemplate } from '@hi-harness/prompts/user-memory';
 import { archiveDocumentContent } from './archive-document-content.js';
+import { ProfileMerge } from './profile-merge.js';
 import { client } from '../../host/chat-client.js';
 import { Icon, IconButton } from '../../ui/components.js';
 import { desktopAgentName, t } from '../../i18n/locale.js';
@@ -84,7 +85,7 @@ export function PartnerArchive({
             <Icon name="chevron" />
           </button>
         </div>
-        <div className="archive-card">
+        <div className="archive-card" key={JSON.stringify([agent.accountId, agent.agentId])}>
           <ArchiveDocument
             file="agent"
             title={t('settings.memory.agentTitle', { agent: agentName })}
@@ -408,8 +409,10 @@ function ArchiveDocumentEditor({
     text: string;
     base: string;
     original: string;
-    replacesNewerText?: boolean;
+    compareFrom?: string;
   }>({ text: editable, base: doc.text, original: editable });
+  const [reviewing, setReviewing] = useState(false);
+  const [beforeMerge, setBeforeMerge] = useState<typeof draft>();
   const [error, setError] = useState<
     'settings.memory.saveFailed' | 'settings.memory.saveConflict' | 'settings.memory.reloadFailed'
   >();
@@ -424,20 +427,26 @@ function ArchiveDocumentEditor({
 
   const needsReload = error !== undefined && error !== 'settings.memory.saveFailed';
   const dirty = draft.text !== draft.original;
-  const canSave = !busy && !needsReload && dirty;
+  const over = draft.text.length > maxLength;
+  const canSave = !busy && !needsReload && dirty && !over;
+  const comparing = dirty && draft.compareFrom !== undefined;
 
   const reloadLatest = async () => {
     setBusy(true);
     try {
       const latest = await client.memory(file);
       const updated = archiveDocumentContent(file, latest.text, userMemoryTemplate);
+      // Preserve the first base across repeated stale writes until the user reconciles the draft.
+      const ancestor = draft.compareFrom ?? draft.original;
       setDraft({
         text: dirty ? draft.text : updated.editable,
         base: latest.text,
         original: updated.editable,
-        replacesNewerText:
-          dirty && (updated.editable !== draft.original || Boolean(draft.replacesNewerText)),
+        ...(dirty &&
+          draft.text !== updated.editable &&
+          ancestor !== updated.editable && { compareFrom: ancestor }),
       });
+      setBeforeMerge(undefined);
       onDocumentChange(latest);
       setError(undefined);
       editor.current?.focus({ preventScroll: true });
@@ -447,6 +456,24 @@ function ArchiveDocumentEditor({
       setBusy(false);
     }
   };
+
+  if (reviewing && draft.compareFrom !== undefined)
+    return (
+      <ProfileMerge
+        title={title}
+        original={draft.compareFrom}
+        draft={draft.text}
+        latest={draft.original}
+        limit={maxLength}
+        onCancel={() => setReviewing(false)}
+        onApply={(text) => {
+          setBeforeMerge(draft);
+          setDraft({ text, base: draft.base, original: draft.original });
+          setReviewing(false);
+          setError(undefined);
+        }}
+      />
+    );
 
   return (
     <SettingsFormDialog
@@ -469,9 +496,7 @@ function ArchiveDocumentEditor({
       }
       busy={busy}
       submitDisabled={!canSave}
-      submitLabel={t(
-        draft.replacesNewerText && dirty ? 'settings.memory.saveDraft' : 'settings.memory.save',
-      )}
+      submitLabel={t(comparing ? 'settings.memory.saveDraft' : 'settings.memory.save')}
       onClose={onClose}
       onSubmit={async () => {
         if (!canSave) return;
@@ -492,6 +517,39 @@ function ArchiveDocumentEditor({
         }
       }}
     >
+      {!needsReload && comparing && (
+        <div className="profile-review">
+          <p role="status">{t('settings.profileMerge.notice')}</p>
+          <button className="pill" type="button" disabled={busy} onClick={() => setReviewing(true)}>
+            {t('settings.profileMerge.compare')}
+          </button>
+        </div>
+      )}
+      {!needsReload && beforeMerge && (
+        <div className="profile-review">
+          <p role="status">
+            {t(dirty ? 'settings.profileMerge.merged' : 'settings.profileMerge.current')}
+          </p>
+          <button
+            className="pill"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setDraft(beforeMerge);
+              setBeforeMerge(undefined);
+              setError(undefined);
+              editor.current?.focus();
+            }}
+          >
+            {t('settings.profileMerge.undo')}
+          </button>
+        </div>
+      )}
+      {over && (
+        <p role="alert" className="profile-review-error">
+          {t('settings.profileMerge.limit', { count: draft.text.length, limit: maxLength })}
+        </p>
+      )}
       <label className="settings-form-field">
         <TextArea
           variant="secondary"
@@ -506,6 +564,7 @@ function ArchiveDocumentEditor({
           value={draft.text}
           onChange={(event) => {
             setDraft({ ...draft, text: event.target.value });
+            setBeforeMerge(undefined);
             if (error === 'settings.memory.saveFailed') setError(undefined);
           }}
         />

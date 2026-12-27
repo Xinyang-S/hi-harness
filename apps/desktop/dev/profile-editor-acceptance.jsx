@@ -78,6 +78,69 @@ async function verify(language) {
     if (profile !== marker + 'My draft') throw Error('Draft replacement failed');
     await open();
     await click('desktop.action.cancel');
+
+    // Merge a local change, a remote one and an overlap with the real profile editor.
+    await open();
+    await input('Title\n\nStyle\n\nReport');
+    await click('settings.memory.save');
+    await open();
+    const local = 'Title edited\n\nStyle\n\nLocal report';
+    const remote = 'Title\n\nNew style\n\nRemote report';
+    await input(local);
+    profile = marker + remote;
+    await click('settings.memory.save');
+    await click('settings.memory.reloadLatest');
+    await click('settings.profileMerge.compare');
+    const dialog = () => document.querySelector('.profile-merge-dialog');
+    if (
+      !dialog() ||
+      dialog().textContent.includes('French') ||
+      dialog().textContent.includes('hh-memory')
+    )
+      throw Error('Review should show only editable text');
+    if (!dialog().querySelector('button[type="submit"]').disabled)
+      throw Error('Unresolved overlapping edits cannot be applied');
+    await click('settings.profileMerge.back');
+    if (editor().value !== local || document.activeElement !== editor())
+      throw Error('Cancel lost draft or focus');
+    const review = async () => {
+      await click('settings.profileMerge.compare');
+      const changes = dialog().querySelectorAll('.profile-change');
+      if (changes.length !== 3) throw Error('Expected three separate changes');
+      await act(async () => changes[2].querySelectorAll('button')[1].click());
+      await click('settings.profileMerge.apply');
+    };
+    await review();
+    const merged = 'Title edited\n\nNew style\n\nRemote report';
+    if (editor().value !== merged || profile !== marker + remote)
+      throw Error('Merge should only update the draft');
+    await click('settings.profileMerge.undo');
+    if (editor().value !== local) throw Error('Undo lost original draft');
+    await review();
+    profile += '\nAnother edit';
+    await click('settings.memory.save');
+    await click('settings.memory.reloadLatest');
+    await click('settings.profileMerge.compare');
+    await click('settings.profileMerge.apply');
+    if (editor().value !== merged + '\nAnother edit') throw Error('Second concurrent update lost');
+    await click('settings.memory.save');
+    if (profile !== marker + merged + '\nAnother edit')
+      throw Error('Save lost text or hidden language');
+
+    // Two valid versions can combine into an invalid document.
+    await open();
+    await input('x'.repeat(4050) + '\n\nNew style\n\nRemote report\nAnother edit');
+    profile = marker + merged + '\n' + 'y'.repeat(4050);
+    await click('settings.memory.save');
+    await click('settings.memory.reloadLatest');
+    await click('settings.profileMerge.compare');
+    if (
+      !dialog().querySelector('button[type="submit"]').disabled ||
+      !dialog().querySelector('[role="alert"]')
+    )
+      throw Error('Oversized draft must stay in preview');
+    await click('settings.profileMerge.back');
+    await click('desktop.action.cancel');
   } finally {
     await act(async () => root.unmount());
   }
