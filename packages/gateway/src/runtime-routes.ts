@@ -987,6 +987,10 @@ export async function routeRuntime(
     : undefined;
   if (parts.length === 4 && parts[0] === 'v1' && parts[1] === 'goals') {
     const goalId = parts[2]!;
+    if (parts[3] === 'blockers' && request.method === 'GET' && goals?.blockers) {
+      send(await goals.blockers(goalId));
+      return true;
+    }
     if (parts[3] === 'edit-draft' && request.method === 'GET' && services.goalDraft) {
       send(await services.goalDraft(context, goalId));
       return true;

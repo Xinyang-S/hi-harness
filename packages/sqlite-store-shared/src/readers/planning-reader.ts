@@ -803,6 +803,31 @@ export function createSqlitePlanningReader(
       };
     },
 
+    async goalDependencies(scope, goalId, limit) {
+      const db = resolveDb(scope);
+      if (!db) return [];
+      if (!Number.isInteger(limit) || limit < 1 || limit > 501)
+        throw new RangeError('Invalid dependency snapshot size');
+      const rows = prepareCached(
+        db,
+        `
+        SELECT t.task_id,t.title,t.worker,t.state,t.due_at,t.revision, ${BLOCKED_BY_EXPR} AS blocked_by
+        FROM tasks t WHERE t.tenant_id=? AND t.account_id=? AND t.agent_id=? AND t.goal_id=?
+          AND t.state <> 'done'
+        ORDER BY t.task_id LIMIT ?
+      `,
+      ).all(...scopeValues(scope), goalId, limit);
+      return rows.map((row) => ({
+        taskId: String(row['task_id']),
+        title: String(row['title']),
+        worker: row['worker'] as Task['worker'],
+        state: row['state'] as Task['state'],
+        dueAt: row['due_at'] === null ? null : String(row['due_at']),
+        revision: Number(row['revision']),
+        blockedBy: JSON.parse(String(row['blocked_by'])) as string[],
+      }));
+    },
+
     async listGoalTasksAll(scope: GoalStorageScope, goalId: string): Promise<Task[]> {
       const db = resolveDb(scope);
       if (!db) return [];

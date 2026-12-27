@@ -980,6 +980,8 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
           (batchId ? '?batchId=' + encodeURIComponent(batchId) : ''),
       ),
     task: (taskId: string) => request<Task>('/v1/tasks/' + encodeURIComponent(taskId)),
+    goalBlockers: (goalId: string) =>
+      request<import('@hi-harness/contracts').GoalBlockerReport>(goalPath(goalId) + '/blockers'),
     taskCounts: (goalId?: string) =>
       request<{ items: import('@hi-harness/contracts').TaskGroupCount[] }>(
         goalId ? goalPath(goalId) + '/tasks/counts' : '/v1/tasks/counts',

@@ -94,6 +94,7 @@ export function createDesktopGoals(
     return result;
   }
   return (context: RequestContext) => ({
+    blockers: (goalId: string) => ops.blockers(context, goalId),
     taskCounts: (goalId?: string) => ops.taskCounts(context, goalId),
     versions: () => ops.versions(context),
     createGoal: checked(desktopCreateInput, async (data) => {

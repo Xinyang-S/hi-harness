@@ -421,6 +421,7 @@ test('Windows client bridge forwards Runtime, approval, task and Goal draft requ
     ['GET', '/v1/tasks/task-id'],
     ['POST', '/v1/schedules/plan-1/edit'],
     ['GET', '/v1/goals/goal-id/edit-draft'],
+    ['GET', '/v1/goals/goal-id/blockers'],
     ['POST', '/v1/goals/goal-id/edit'],
     ['POST', '/v1/goals/goal-id/attention'],
   ]) {

@@ -1,3 +1,4 @@
+import { dependencyLimit, goalBlockers } from './task-blockers.js';
 import { observeGoalEffect } from './mutation-effects.js';
 import {
   agentTaskLimits,
@@ -247,6 +248,16 @@ export function createGoalTaskService(storage: Pick<SqliteStorageHandle, 'goals'
       await requireWritableGoal(context, before.goalId);
       const result = await storage.tasks.delete(context.scope, input, context.principalId);
       return result.status === 'deleted' ? { ...result, before } : result;
+    },
+    async blockers(context: RequestContext, goalId: string) {
+      if (!(await getGoal(context, goalId)))
+        throw new ApplicationError('not_found', 'Goal not found');
+      if (!storage.tasks.dependencies)
+        throw new ApplicationError('invalid_request', 'Dependency snapshots unavailable');
+      return goalBlockers(
+        goalId,
+        await storage.tasks.dependencies(context.scope, goalId, dependencyLimit + 1),
+      );
     },
     taskCounts: (context: RequestContext, goalId?: string) =>
       storage.tasks.counts(context.scope, context.principalId, goalId),

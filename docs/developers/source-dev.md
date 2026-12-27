@@ -172,6 +172,14 @@ On macOS, drop the sync connection while a notification request is in flight. Re
 
 For two routine background text updates classified as `digest` before 18:00 on the Runtime host, check that both appear together in Main Chat at 18:00 without a popup. Quiet hours postpone delivery. Direct replies still arrive immediately.
 
+## Explore task blockers
+
+Open a Goal and select **Explore blockers** in its task list. The option appears when a visible task has unmet prerequisites or more tasks are available. The report separates your work and decisions from work assigned to the assistant and closed prerequisites.
+
+Select an item to see the tasks waiting only for it and those with other prerequisites. Follow a dependent to see those other prerequisites. If two paths reach the same task, the total counts it once. A closed prerequisite still blocks a dependent until the link is removed or the prerequisite is completed.
+
+**Reload** takes a new snapshot. **Open task** checks the revision before opening the task details. The report is read-only and works across pages. For goals with more than 500 tasks in states other than done, use individual task details.
+
 ## Verify profile edits
 
 Open the user profile in the desktop archive with a test account that has a learned preference. Edit the preference and add a note in the same Markdown field. Save and reopen the profile. Check that both changes persist. If another writer changes the file, reload and verify that your draft survives until you explicitly replace the newer version or cancel.

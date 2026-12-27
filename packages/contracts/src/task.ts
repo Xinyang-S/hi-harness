@@ -49,6 +49,21 @@ export type TaskGroupCount = Pick<Task, 'worker' | 'state'> & { count: number };
 /** Task 归属，由宿主按调用来源绑定，模型不能指定。 */
 export type TaskOwner = { goalId: string } | { conversationId: string };
 
+/** Minimal snapshot for exploring unfinished dependencies in one Goal. */
+export type GoalDependency = Pick<
+  Task,
+  'taskId' | 'title' | 'worker' | 'state' | 'dueAt' | 'revision' | 'blockedBy'
+>;
+export type GoalBlocker = GoalDependency & {
+  /** Distinct downstream tasks across every branch. */
+  affectedCount: number;
+  /** Direct dependents with no other unmet prerequisite. */
+  soleCount: number;
+};
+export type GoalBlockerReport =
+  | { status: 'ready'; goalId: string; blockedCount: number; items: GoalBlocker[] }
+  | { status: 'too_large'; goalId: string; limit: number };
+
 /** 人类待办的未完成软上限：超过时不拒绝，回执与上下文提示整理。 */
 export const humanTaskLimits = { perOwner: 7, total: 16 } as const;
 

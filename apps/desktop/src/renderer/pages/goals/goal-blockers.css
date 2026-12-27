@@ -1,0 +1,88 @@
+.goal-detail-tasks .goal-blocker-trigger {
+  margin: 6px 0 10px;
+  font-size: var(--hh-font-size-sm);
+}
+dialog.drawer.content-dialog.goal-blockers[open] {
+  width: min(500px, var(--hh-dialog-available-width));
+  height: fit-content;
+}
+.goal-blockers > .detail-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 82vh;
+  height: auto;
+  padding: 20px;
+}
+.goal-blocker-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+.goal-blocker-body p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 8px 0;
+}
+.goal-blocker-body h3 {
+  font-size: 14px;
+  margin: 18px 0 4px;
+  font-weight: 600;
+}
+.goal-blocker-body ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.goal-blocker-body li + li {
+  border-top: 1px solid var(--line);
+}
+.goal-blocker-body li button {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 8px;
+  gap: 12px;
+  background: transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.goal-blocker-body li button span {
+  min-width: 0;
+  white-space: normal;
+}
+.goal-blocker-body li button:hover {
+  background: var(--hover);
+}
+.goal-blocker-body li svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  transform: rotate(-90deg);
+}
+.goal-blocker-info {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  line-height: 1.5;
+  font-size: var(--hh-font-size-sm);
+}
+.goal-blocker-info strong {
+  color: var(--ink);
+  font-weight: 550;
+  font-size: 15px;
+}
+.goal-blocker-body > .goal-blocker-info {
+  margin-bottom: 12px;
+}
+.goal-blocker-impact {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink);
+  font-size: var(--hh-font-size-sm);
+}

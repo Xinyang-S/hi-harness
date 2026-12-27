@@ -9,6 +9,7 @@ import {
   orderedGoalTasks,
   taskProgressPreview,
 } from './task-status.js';
+import { GoalBlockers } from './goal-blockers.js';
 import { TaskStatusChip } from './task-status-chip.js';
 import { TaskConfirmationPanel } from '../chat/cards/task-confirmation.js';
 import { useEffect, useRef, useState } from 'react';
@@ -280,7 +281,15 @@ export function GoalTaskPreviewList({
   onSelectTask(task: Task, scrollTop: number): void;
   restoreTask?: { taskId: string; scrollTop: number; seq: number } | undefined;
 }) {
+  const [exploring, setExploring] = useState(false);
+  const goalId = tasks[0]?.goalId;
   const sectionRef = useRef<HTMLElement>(null);
+  function openTask(task: Task) {
+    setExploring(false);
+    const scroller = findScrollParent(sectionRef.current);
+    const scrollTop = scroller === window ? window.scrollY : (scroller as HTMLElement).scrollTop;
+    onSelectTask(task, scrollTop);
+  }
   const restoredSeqRef = useRef(0);
 
   useEffect(() => {
@@ -317,6 +326,29 @@ export function GoalTaskPreviewList({
             </span>
           )}
         </div>
+      )}
+      {goalId &&
+        (hasMore ||
+          tasks.some(
+            (item) => item.blockedBy.length && item.state !== 'done' && item.state !== 'closed',
+          )) && (
+          <button
+            type="button"
+            className="pill goal-blocker-trigger"
+            aria-haspopup="dialog"
+            onClick={() => setExploring(true)}
+          >
+            {t('desktop.blockers.title')}
+          </button>
+        )}
+      {exploring && goalId && (
+        <GoalBlockers
+          key={goalId}
+          goalId={goalId}
+          agentName={agentName}
+          onClose={() => setExploring(false)}
+          onOpen={openTask}
+        />
       )}
       {loading && tasks.length === 0 ? (
         <p role="status">
@@ -370,12 +402,7 @@ export function GoalTaskPreviewList({
                   aria-current={selectedId === task.taskId || undefined}
                   data-goal-task-row={task.taskId}
                   data-state={task.state}
-                  onClick={() => {
-                    const scroller = findScrollParent(sectionRef.current);
-                    const scrollTop =
-                      scroller === window ? window.scrollY : (scroller as HTMLElement).scrollTop;
-                    onSelectTask(task, scrollTop);
-                  }}
+                  onClick={() => openTask(task)}
                 >
                   <span className="goal-task-row-main">
                     <span className="goal-task-row-top">

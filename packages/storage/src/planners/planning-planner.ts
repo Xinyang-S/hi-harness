@@ -564,6 +564,24 @@ export function createPlanningPlanners(deps: PlanningPlannerDeps): PlannedPlanni
       return readGateway.reader.planning.listAllTasks(scope, query);
     },
 
+    async dependencies(scope, goalId, limit) {
+      assertDataScope(scope);
+      const reader = readGateway.reader.planning;
+      if (reader.goalDependencies) return reader.goalDependencies(scope, goalId, limit);
+      return (await reader.listGoalTasksAll(scope, goalId))
+        .filter((task) => task.state !== 'done')
+        .slice(0, limit)
+        .map(({ taskId, title, worker, state, dueAt, revision, blockedBy }) => ({
+          taskId,
+          title,
+          worker,
+          state,
+          dueAt,
+          revision,
+          blockedBy,
+        }));
+    },
+
     listTiming(scope, query) {
       assertDataScope(scope);
       return readGateway.reader.planning.listTaskTiming(scope, query);

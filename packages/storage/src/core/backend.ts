@@ -226,6 +226,11 @@ export interface PlanningBackendReader {
   getTask(scope: GoalStorageScope, taskId: string): Promise<Task | null>;
   listTasks(scope: GoalStorageScope, goalId: string, query: PageQuery): Promise<Page<Task>>;
   listAllTasks(scope: GoalStorageScope, query: ListStoredTasksQuery): Promise<Page<Task>>;
+  goalDependencies?(
+    scope: GoalStorageScope,
+    goalId: string,
+    limit: number,
+  ): Promise<readonly import('@hi-harness/contracts').GoalDependency[]>;
   /** Read the completion facts without loading every task body or resolving its dependencies. */
   goalTaskStatus?(
     scope: GoalStorageScope,

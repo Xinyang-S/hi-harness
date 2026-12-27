@@ -196,7 +196,7 @@ struct DesktopLocation {
                 ) != nil
             }
         }
-        if pathname.range(of: #"^/v1/goals/[a-zA-Z0-9_-]{1,128}/tasks/counts$"#, options: .regularExpression) != nil {
+        if pathname.range(of: #"^/v1/goals/[a-zA-Z0-9_-]{1,128}/(?:tasks/counts|blockers)$"#, options: .regularExpression) != nil {
             return query == nil
         }
         if pathname.range(of: #"^/v1/goals/[a-zA-Z0-9_-]{1,128}/progress$"#, options: .regularExpression) != nil {

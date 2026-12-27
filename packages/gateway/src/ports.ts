@@ -9,6 +9,7 @@ import type { ChannelHost } from '@hi-harness/channel-host';
 
 type GoalReply = Promise<{ isError: boolean; output: JsonValue }>;
 export interface DesktopGoals {
+  blockers?(goalId: string): Promise<import('@hi-harness/contracts').GoalBlockerReport>;
   taskCounts?(goalId?: string): Promise<import('@hi-harness/contracts').TaskGroupCount[]>;
   versions?(): { goalsVersion: string; tasksVersion: string };
   createGoal(input: Record<string, JsonValue>): GoalReply;

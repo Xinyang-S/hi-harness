@@ -619,6 +619,12 @@ export interface TaskStore {
   list(scope: GoalStorageScope, goalId: string, query: PageQuery): Promise<Page<Task>>;
   /** 按主体列出任务；可按归属、驱动者、状态过滤。按未完成、人类驱动、新建优先排序。 */
   listAll(scope: GoalStorageScope, query: ListStoredTasksQuery): Promise<Page<Task>>;
+  /** One bounded dependency snapshot, including closed prerequisites. */
+  dependencies?(
+    scope: GoalStorageScope,
+    goalId: string,
+    limit: number,
+  ): Promise<readonly import('@hi-harness/contracts').GoalDependency[]>;
   /** Bounded lightweight pages ordered by task ID; no description or dependency reads. */
   listTiming(
     scope: GoalStorageScope,

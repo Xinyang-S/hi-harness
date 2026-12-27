@@ -54,6 +54,7 @@ const routes: Record<string, readonly string[]> = {
     '/v1/goals/:goalId',
     '/v1/goals/:goalId/conversation',
     '/v1/goals/:goalId/tasks',
+    '/v1/goals/:goalId/blockers',
     '/v1/goals/:goalId/progress',
     '/v1/goals/:goalId/edit-draft',
     '/v1/tasks',
