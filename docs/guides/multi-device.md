@@ -44,6 +44,12 @@ You can get alerts for unread messages initiated by hi bot, goal updates, and ne
 
 The Mac app comes with push notifications configured. If you run the Runtime Service separately, [set up iPhone notifications](../developers/source-dev.md#set-up-iphone-notifications) first.
 
+## Inspect tool activity on your phone
+
+Choose a run in **Run history**. Search step names, inputs and outputs together, or select **Failed** or **Unresolved** to narrow the list. Unresolved calls have no matching result in the loaded steps. They may still be running or the record may be incomplete. Counts apply to the steps matching your search. Search uses literal text and ignores case.
+
+Tap a step to inspect its available input and output. The labels show which fields match. **Next match** cycles through matches in the selected field. Use **Earlier text** and **Later text** to read long results beyond the first screen. The phone searches only the steps it received. A host can omit or shorten details.
+
 ## Web
 
 Open [hi harness Web](https://web.hi-harness.com/). Check that the address is `https://web.hi-harness.com/` before pairing.
