@@ -15,6 +15,7 @@ import {
 import { createChatClient } from './chat.js';
 import { createGatewayClient, GatewayClientError } from './client.js';
 import { createDeviceClient } from './device.js';
+import { skillCommand } from './skill-cli.js';
 import { createMemoryClient } from './memory.js';
 
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
@@ -25,6 +26,9 @@ const usage = `Usage
   hh plugin enable <id>                                    Enable a plugin by manifest ID
   hh plugin disable <id>                                   Disable a plugin by manifest ID
   hh plugin validate [directory|file.tgz]                   Check a built plugin offline (default: current directory)
+  hh skill list [--source ID] [--state enabled|disabled|overridden] [--query TEXT] [--duplicates]
+  hh skill show <name> [--source ID]                        Read SKILL.md from a specific copy
+  hh skill compare <name> --from ID --to ID                 Compare SKILL.md from two sources
   hh install <package>[@version] [--allow=permission,...]    Install and enable a trusted npm plugin
   hh update [package] [--check] [--allow=permission,...]     Grant new permissions only for a named update
   ${uninstallUsage}           Uninstall by plugin ID or package name
@@ -469,6 +473,10 @@ async function main([group, command, ...args]: string[]) {
   }
   if (group === 'device') {
     console.log(JSON.stringify(await deviceCommand(command, args)));
+    return;
+  }
+  if (group === 'skill') {
+    console.log(await skillCommand(command, args, () => clients().chat));
     return;
   }
   if (group === 'plugin') {

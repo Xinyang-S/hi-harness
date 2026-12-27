@@ -218,6 +218,21 @@ Generation opens a sidechat and waits for background extraction to produce a rec
 
 Commands print JSON. Recall includes the server's partial-result status. Generation waits up to 20 minutes by default and Chat waits up to 2 minutes. Use `--wait-seconds 0` to return after submission, or pass `--request-id` to reuse the same submission identity on a retry. Timing out leaves the server-side work running.
 
+### Review installed skills
+
+Use a Runtime connection that offers skill management for the selected assistant. These commands read its managed catalog and `SKILL.md` files. They do not install, enable or execute skills. Direct device connections lack this management API.
+
+```sh
+./hh skill list --duplicates
+./hh skill list --state overridden --source workspace --query release
+./hh skill show release-checks --source workspace
+./hh skill compare release-checks --from workspace --to builtin
+```
+
+Replace `release-checks` and the source IDs with values from your list. `--query` matches the name, display name or description. Each row shows the total number of copies and the preferred source before filtering. `overridden` means another copy has priority. The preferred copy may itself be `disabled`. Filter by `enabled` to see the available copies.
+
+`show` requires a source for duplicate names. `compare` reads two copies in sequence and reports changed lines with one-based positions and original line endings. Documents are limited to 1 MiB each for comparison. Large rewrites return one changed range (`detail: "range"`), which may include unchanged lines. The two reads can observe different moments during a sync. Review the JSON as text and keep redirected output private, since skill instructions can contain sensitive information.
+
 ## Package a macOS disk image
 
 On Apple silicon, use the official standalone Node.js 22.x distribution (22.22.3 or later), Xcode Command Line Tools, and Swift 6.2 or later on your path. Run `pnpm package:mac:unsigned` for a local build. The DMG and SHA-256 checksum are written to `.runtime/macos-dist/unsigned/`. This package includes the desktop client, Runtime Service, local launcher, and Node.js. Local and Developer ID builds both bundle JavaScript dependencies and plugins before signing to reduce the DMG size.

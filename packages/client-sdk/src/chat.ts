@@ -1252,7 +1252,9 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
     skills: () => request<{ items: SkillSummary[] }>('/v1/chat/skills'),
     skill: (name: string, source?: SkillSummary['source']) =>
       request<{ name: string; text: string }>(
-        '/v1/chat/skills/' + encodeURIComponent(name) + (source ? '?source=' + source : ''),
+        '/v1/chat/skills/' +
+          encodeURIComponent(name) +
+          (source ? '?source=' + encodeURIComponent(source) : ''),
       ),
     setSkillEnabled: (name: string, enabled: boolean) =>
       request<{ status: 'ok' }>(

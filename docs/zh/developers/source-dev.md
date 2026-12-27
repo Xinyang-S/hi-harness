@@ -218,6 +218,21 @@ Windows 安装包启动本机 Runtime Service。首次启动时，填写称呼�
 
 命令以 JSON 输出结果。召回保留服务端的部分结果状态。生成默认最多等待 20 分钟，Chat 默认最多等待 2 分钟。使用 `--wait-seconds 0` 可在提交后立即返回，重试时可通过 `--request-id` 复用同一提交标识。客户端超时后，服务端继续执行。
 
+### 审阅已安装的技能
+
+使用支持管理当前助手技能的运行服务连接。以下命令只读取助手管理的技能目录和 `SKILL.md` 文件，不会安装、启用或执行技能。设备直连不提供这组管理接口。
+
+```sh
+./hh skill list --duplicates
+./hh skill list --state overridden --source workspace --query release
+./hh skill show release-checks --source workspace
+./hh skill compare release-checks --from workspace --to builtin
+```
+
+请把 `release-checks` 和来源 ID 换成目录中实际列出的值。`--query` 匹配名称、显示名称或描述。每一行都显示筛选前同名副本总数和优先来源。`overridden` 表示另一份同名技能优先，优先副本本身也可能已停用（`disabled`）。筛选 `enabled` 可查看可用副本。
+
+存在多个同名副本时，`show` 必须指定来源。`compare` 依次读取两个副本，列出变化的行，保留原始换行符，行号从 1 开始。参与对比的每份文档最大为 1 MiB。改写范围较大时，结果会把变化合并为一个区间（`detail: "range"`），其中可能夹有未改动的行。同步期间两次读取的时间点可能不同。技能说明可能含敏感信息，请把 JSON 作为文本审阅，妥善保管重定向保存的输出。
+
 ## 制作 macOS 安装包
 
 在 Apple 芯片的 Mac 上准备官方独立版 Node.js 22.x（22.22.3 或更高版本）、Xcode Command Line Tools，以及 PATH 中的 Swift 6.2 或更高版本。运行 `pnpm package:mac:unsigned` 构建本地验证包。DMG 和 SHA-256 校验文件位于 `.runtime/macos-dist/unsigned/`。安装包包含桌面端、运行服务、本地启动器和 Node.js。本地验证包和 Developer ID 签名包都在签名前合并 JavaScript 依赖和插件，以缩小 DMG 体积。
