@@ -83,6 +83,13 @@ export function getMobileDatabase(): SQLite.SQLiteDatabase {
         updated_at TEXT NOT NULL,
         PRIMARY KEY (scope_key, conversation_id)
       );
+      CREATE TABLE IF NOT EXISTS scoped_pending_forks (
+        scope_key TEXT NOT NULL,
+        conversation_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        PRIMARY KEY (scope_key, conversation_id, message_id)
+      );
       CREATE TABLE IF NOT EXISTS scoped_snapshots (
         scope_key TEXT NOT NULL,
         conversation_id TEXT NOT NULL,
@@ -398,6 +405,7 @@ export function clearScopedStorageForAccount(runtimeId: string, accountId: strin
     const db = getMobileDatabase();
     const prefix = `${runtimeId}::${accountId}::`;
     db.runSync('DELETE FROM scoped_drafts WHERE instr(scope_key, ?) = 1', [prefix]);
+    db.runSync('DELETE FROM scoped_pending_forks WHERE instr(scope_key, ?) = 1', [prefix]);
     db.runSync('DELETE FROM scoped_snapshots WHERE instr(scope_key, ?) = 1', [prefix]);
   } catch {
     // Best-effort cleanup

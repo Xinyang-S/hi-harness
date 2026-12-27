@@ -1,6 +1,12 @@
 import { syncDelivered } from './push-inbox';
 import { lastSidechatUpdate, sendFirstTurn, type FirstTurn } from '../features/chat/sidechats';
 import {
+  canForkReply,
+  forkFailure,
+  forkReply,
+  type ForkResult,
+} from '../features/chat/sidechat-fork';
+import {
   createContext,
   useCallback,
   useContext,
@@ -110,6 +116,7 @@ export interface ChatCoordinatorValue {
     input: FirstTurn,
     isActive: () => boolean,
   ): Promise<{ conversationId: string; title: string } | undefined>;
+  forkSidechat(messageId: string, isActive: () => boolean): Promise<ForkResult | undefined>;
   manageSidechats(command: SidechatCommand): Promise<void>;
   fetchRunDetail(runId: string, conversationId?: string): Promise<ConversationRun | null>;
   loadReferenceSources(): Promise<SessionReferenceSource[]>;
@@ -986,6 +993,55 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
     [appState, client, checkError, refreshSidechats, session],
   );
 
+  const forkSidechat = useCallback<ChatCoordinatorValue['forkSidechat']>(
+    async (messageId, isActive) => {
+      const source = snapshotRef.current;
+      if (
+        !source ||
+        !client ||
+        !session ||
+        !currentScopeKey ||
+        isOfflineBrowsing ||
+        target.kind !== 'conversation' ||
+        target.conversationId !== source.conversationId ||
+        !canForkReply(source, messageId, profilesRef.current)
+      )
+        return { kind: 'unavailable' };
+      const current = () =>
+        isActive() &&
+        appState.isEpochCurrent(session.epoch) &&
+        targetRef.current === target &&
+        snapshotRef.current?.conversationId === source.conversationId;
+      if (!current()) return;
+      try {
+        const result = await forkReply(
+          client,
+          currentScopeKey,
+          source.conversationId,
+          messageId,
+          current,
+        );
+        if (result.kind === 'created' && appState.isEpochCurrent(session.epoch))
+          void refreshSidechats();
+        if (current()) return result;
+      } catch (error) {
+        if (!current()) return;
+        checkError(error);
+        return forkFailure(error);
+      }
+    },
+    [
+      appState,
+      checkError,
+      client,
+      currentScopeKey,
+      isOfflineBrowsing,
+      refreshSidechats,
+      session,
+      target,
+    ],
+  );
+
   const manageSidechats = useCallback(
     async (command: SidechatCommand) => {
       const c = clientRef.current;
@@ -1103,6 +1159,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       submitCard,
       selectRuntime,
       createSidechat,
+      forkSidechat,
       manageSidechats,
       fetchRunDetail,
       loadReferenceSources,
@@ -1144,6 +1201,7 @@ export function ChatCoordinatorProvider({ children }: { children: ReactNode }) {
       submitCard,
       selectRuntime,
       createSidechat,
+      forkSidechat,
       manageSidechats,
       fetchRunDetail,
       loadReferenceSources,

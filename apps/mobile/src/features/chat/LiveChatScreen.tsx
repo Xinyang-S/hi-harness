@@ -36,6 +36,8 @@ import { MessageList, type MessageListHandle } from './MessageList';
 import { PermissionPickerSheet } from './PermissionPickerSheet';
 import { RunStepsBottomSheet } from './RunStepsTimeline';
 import { ReferenceChatSheet } from './SidechatSheets';
+import { canForkReply } from './sidechat-fork';
+import { ForkReplySheet } from './ForkReplySheet';
 import {
   derivePendingApprovals,
   deriveRunHistory,
@@ -106,6 +108,7 @@ export function LiveChatScreen({
     respondApproval,
     respondUserInput,
     selectRuntime,
+    forkSidechat,
     fetchRunDetail,
     loadReferenceSources,
     listReferenceSessions,
@@ -114,6 +117,7 @@ export function LiveChatScreen({
 
   const messageListRef = useRef<MessageListHandle>(null);
   const [actionMessage, setActionMessage] = useState<ChatMessage | null>(null);
+  const [forkMessage, setForkMessage] = useState<ChatMessage | null>(null);
   const [activeQuote, setActiveQuote] = useState<{
     input: MessageQuoteInput;
     previewText: string;
@@ -182,6 +186,15 @@ export function LiveChatScreen({
       : undefined;
   const project = currentThread && projectFor(currentThread, projectsFor(sidechats));
   const sideChat = snapshot?.purpose === 'history' || !!currentThread;
+  const canFork = (message: ChatMessage) =>
+    !readOnly &&
+    !loading &&
+    !isOfflineBrowsing &&
+    isNetworkOnline &&
+    Boolean(client) &&
+    target.kind === 'conversation' &&
+    target.conversationId === snapshot?.conversationId &&
+    canForkReply(snapshot, message.id, profiles);
   const sourceName = currentThread
     ? sidechatSource(currentThread, sidechats)
     : snapshot?.kind && harnessName(snapshot.kind);
@@ -244,6 +257,7 @@ export function LiveChatScreen({
     !covered &&
     !imageOpen &&
     !actionMessage &&
+    !forkMessage &&
     !addSheetOpen &&
     !refSheetOpen &&
     !optionsSheetOpen &&
@@ -585,6 +599,7 @@ export function LiveChatScreen({
         <ListRow
           title={t('chat.sheet.copyText')}
           icon="copy"
+          showDivider={Boolean(actionMessage && canFork(actionMessage))}
           onPress={() => {
             if (actionMessage) {
               void Clipboard.setStringAsync(actionMessage.text);
@@ -593,7 +608,35 @@ export function LiveChatScreen({
             setActionMessage(null);
           }}
         />
+        {actionMessage && canFork(actionMessage) ? (
+          <ListRow
+            title={t('chat.fork.action')}
+            icon="fork"
+            showChevron
+            onPress={() => {
+              setForkMessage(actionMessage);
+              setActionMessage(null);
+            }}
+          />
+        ) : null}
       </AppBottomSheet>
+
+      {forkMessage ? (
+        <ForkReplySheet
+          message={forkMessage}
+          sourceTitle={currentThread?.title || headerTitle}
+          available={canFork(forkMessage)}
+          hasPendingItems={Boolean(
+            activeQuote || references.length || pendingAttachments.length || uploadingAttachment,
+          )}
+          fork={forkSidechat}
+          onClose={() => setForkMessage(null)}
+          onOpen={(id, title) => {
+            setForkMessage(null);
+            openConversation(id, title);
+          }}
+        />
+      ) : null}
 
       {/* Composer + Add Sheet */}
       <AppBottomSheet

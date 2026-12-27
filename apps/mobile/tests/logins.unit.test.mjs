@@ -4,6 +4,7 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { createServer } from 'node:https';
 import { DatabaseSync } from 'node:sqlite';
 import { createChatClient, createDeviceClient } from '@hi-harness/client-sdk';
+import { ForkSidechatSchema } from '@hi-harness/contracts';
 import { formatHubPairingUri } from '@hi-harness/secure-transport/client';
 import { connectHostToHub } from '../../../packages/secure-transport/dist/index.js';
 import { startHubRelayServer } from '../../../apps/hub/dist/index.js';
@@ -23,6 +24,8 @@ test(
     const db = new DatabaseSync(':memory:');
     t.after(() => db.close());
     installTestStorage(t, db);
+    const { forkReply } = await import('../dist/features/chat/sidechat-fork.js');
+    const forkRoutes = new Set();
     const {
       listSavedLogins,
       listSavedProfiles,
@@ -40,7 +43,7 @@ test(
     const relay = await startHubRelayServer({ host: '127.0.0.1', port: 0, tls });
     const accounts = new Map();
     const host = await createTestHost({
-      async dispatchRpc({ deviceId, path }) {
+      async dispatchRpc({ deviceId, method, path, body }) {
         const { runtimeId, accountId } = accounts.get(deviceId);
         if (path === '/v1/auth/session')
           return {
@@ -52,6 +55,13 @@ test(
               { transport: 'direct-e2ee', directUrl, tlsFingerprintSha256: pin },
             ],
           };
+        if (path === '/v1/chat/sidechats') {
+          assert.equal(method, 'POST');
+          const input = ForkSidechatSchema.parse(body);
+          assert.equal(input.conversationId, 'side');
+          assert.equal(input.messageId, 'reply');
+          return { purpose: 'history', conversationId: [runtimeId, accountId, 'copy'].join('/') };
+        }
         assert.equal(path, '/v1/chat/conversations/main');
         return { conversationId: [runtimeId, accountId, 'main'].join('/') };
       },
@@ -115,8 +125,20 @@ test(
         const bound = { ...bindEncryptedProfile(profile, session), isActive: true };
         assert.equal(await commitLogin(bound, identity, () => true, !!profile.keyId), true);
         app.activateScope({ ...bound, lastAgentId: 'a' });
-        const main = await createChatClient(transport).mainConversation();
+        const client = createChatClient(transport);
+        const main = await client.mainConversation();
         assert.equal(main.conversationId, [bound.runtimeId, bound.accountId, 'main'].join('/'));
+        if (!forkRoutes.has(profile.transportKind)) {
+          const copy = await forkReply(
+            client,
+            [bound.runtimeId, bound.accountId, 'a'].join('::'),
+            'side',
+            'reply',
+            () => true,
+          );
+          assert.equal(copy.conversationId, [bound.runtimeId, bound.accountId, 'copy'].join('/'));
+          forkRoutes.add(profile.transportKind);
+        }
         return bound;
       } finally {
         transport.close();
@@ -261,5 +283,6 @@ test(
       await connect(p, await loadCredential(p));
       assert.equal(app.getDraft('main'), p.accountId);
     }
+    assert.deepEqual(forkRoutes, new Set(['direct-e2ee', 'hub']));
   },
 );

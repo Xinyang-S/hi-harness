@@ -160,6 +160,26 @@ const enMessages = {
   'chat.sheet.messageActions': 'Message actions',
   'chat.sheet.quoteMessage': 'Quote message',
   'chat.sheet.copyText': 'Copy text',
+  'chat.fork.action': 'Fork from here',
+  'chat.fork.explain':
+    'Create a separate side chat with the history through this reply. Later messages and your draft stay out of the copy. This leaves the original chat unchanged and sends no message.',
+  'chat.fork.create': 'Create side chat',
+  'chat.fork.creating': 'Creating side chat…',
+  'chat.fork.created': 'Side chat created',
+  'chat.fork.open': 'Open new side chat',
+  'chat.fork.stay': 'Stay in this chat',
+  'chat.fork.pending':
+    'Opening another chat clears unsent quotes, references and attachments. Stay here to keep them.',
+  'chat.fork.retry': 'Retry same request',
+  'chat.fork.uncertain':
+    'A copy may already exist. Check Side chats or retry the same request to recover it.',
+  'chat.fork.unavailable':
+    'This reply cannot be forked right now. Check your connection and refresh the chat.',
+  'chat.fork.history':
+    'The saved history differs from the Runtime session. Refresh the chat before trying again.',
+  'chat.fork.busy': 'Wait for the side chat to finish, then retry.',
+  'chat.fork.storage':
+    'The phone could not save a retry ID. No request was sent. Check available storage.',
   'chat.sheet.addToMessage': 'Add to message',
   'chat.sheet.choosePhoto': 'Choose photo',
   'chat.sheet.chooseFile': 'Choose file',
@@ -611,6 +631,21 @@ const zhMessages: Record<MobileMessageKey, string> = {
   'chat.sheet.messageActions': '消息操作',
   'chat.sheet.quoteMessage': '引用消息',
   'chat.sheet.copyText': '复制内容',
+  'chat.fork.action': '从这里分支',
+  'chat.fork.explain':
+    '新旁聊将保留截至这条回复的聊天记录，不包含后续消息和草稿。原旁聊保持不变，创建分支不会发送消息。',
+  'chat.fork.create': '创建旁聊',
+  'chat.fork.creating': '正在创建旁聊…',
+  'chat.fork.created': '旁聊已创建',
+  'chat.fork.open': '打开新旁聊',
+  'chat.fork.stay': '留在当前旁聊',
+  'chat.fork.pending': '打开其他会话将清除尚未发送的引用和附件。要保留这些内容，请留在当前旁聊。',
+  'chat.fork.retry': '重试原请求',
+  'chat.fork.uncertain': '新旁聊可能已经创建。请查看旁聊列表，或重试原请求以找回分支。',
+  'chat.fork.unavailable': '暂时无法从这条回复创建分支。请检查连接并刷新旁聊。',
+  'chat.fork.history': '已保存的记录和执行器中的会话不一致。请刷新旁聊后重试。',
+  'chat.fork.busy': '请等待旁聊执行完毕后重试。',
+  'chat.fork.storage': '手机无法保存重试标识，因此没有发送请求。请检查可用存储空间。',
   'chat.sheet.addToMessage': '添加到消息',
   'chat.sheet.choosePhoto': '选择照片',
   'chat.sheet.chooseFile': '选择文件',

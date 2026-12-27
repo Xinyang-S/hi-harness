@@ -208,3 +208,11 @@ For an idle sidechat, choose a profile from `ChatSnapshot.sidechatRuntimeIds` an
 The thread and its saved messages stay together. When the latest native session belongs to another profile or driver, the next turn starts a fresh session with up to 36,000 characters of recent saved chat. For longer histories, the Runtime also supplies a read-only snapshot under its data directory, limited to the latest 1,000,000 characters. Returning to a previously used profile after a turn elsewhere starts another fresh session.
 
 Native copy and fork actions are unavailable when the saved thread spans multiple Runtimes. A single native session cannot verify the full timeline.
+
+## Fork a side chat from your phone
+
+In a connected side chat, long-press an eligible assistant reply and choose **Fork from here**. Review the source chat and reply, then tap **Create side chat**. The new chat includes history through that reply. It excludes later messages and your draft. Creating a branch does not start a turn. Open the copy or stay in the source chat to keep unsent attachments and quotes.
+
+The phone checks the saved reply's `canFork` flag and the Runtime's capabilities. The action is unavailable for external read-only sessions, Main Chat and Goal chats. Both Direct and Relay Hub use the existing authenticated `POST /v1/chat/sidechats` action with the source conversation ID, message ID and request ID.
+
+If the response is lost, use **Retry same request** or return to the same reply and try again. The phone reuses the request ID for that reply under the same Runtime, account and assistant. If the Runtime still cannot confirm the copy, check your side chats. The phone does not automatically retry.

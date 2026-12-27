@@ -1564,6 +1564,7 @@ test('direct_access allows sidechat draft creation while blocking host history d
   );
   // B1: sidechat draft creation allowed; host history discovery/sources/resume remain blocked
   assert.equal(isDirectAccessRouteAllowed('POST', '/v1/chat/history-sessions/create'), true);
+  assert.equal(isDirectAccessRouteAllowed('POST', '/v1/chat/sidechats'), true);
   assert.equal(isDirectAccessRouteAllowed('GET', '/v1/chat/history-sources'), false);
   assert.equal(isDirectAccessRouteAllowed('GET', '/v1/chat/history-sessions'), false);
   assert.equal(isDirectAccessRouteAllowed('POST', '/v1/chat/history-sessions/resume'), false);
@@ -1578,10 +1579,13 @@ test('direct_access allows sidechat draft creation while blocking host history d
   assert.equal(isDirectAccessRouteAllowed('POST', '/v1/notifications/read'), true);
 
   const directory = await mkdtemp(join(tmpdir(), 'hh-b6-notifications-'));
-  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
-
-  const storage = await openSqliteStorage({ dataRoot: directory });
-  t.after(() => storage.close());
+  let storage;
+  t.after(async () => {
+    // Windows keeps SQLite files locked until the connection has closed.
+    await storage?.close();
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+  });
+  storage = await openSqliteStorage({ dataRoot: directory });
   const scope = { tenantId: 'b6-test', accountId: 'acct-1', agentId: 'agent-1' };
   const ownerCtx = { scope, principalId: 'principal-1', requestId: 'req-seed', traceId: 'tr-seed' };
   const conversationId = 'conv-b6';

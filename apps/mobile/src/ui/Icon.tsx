@@ -29,6 +29,7 @@ export type MobileIconName =
   | 'photo'
   | 'file'
   | 'reference-chat'
+  | 'fork'
   | 'model'
   | 'harness'
   | 'stop'
@@ -269,6 +270,16 @@ export function MobileIcon({
         <Svg width={size} height={size} viewBox="0 0 24 24">
           <Path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" {...stroke} />
           <Polyline points="14 3 14 8 19 8" {...stroke} />
+        </Svg>
+      );
+    case 'fork':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24">
+          <Circle cx="6" cy="5" r="2.5" {...stroke} />
+          <Circle cx="18" cy="5" r="2.5" {...stroke} />
+          <Circle cx="6" cy="19" r="2.5" {...stroke} />
+          <Line x1="6" y1="7.5" x2="6" y2="16.5" {...stroke} />
+          <Path d="M18 7.5C18 14 6 10 6 16.5" {...stroke} />
         </Svg>
       );
     case 'reference-chat':
