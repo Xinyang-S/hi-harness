@@ -8,9 +8,9 @@ import { parseModule, staticManifest } from './static-entry.js';
 
 export { parseModule, staticManifest };
 
-export async function createPluginProject(name: string) {
+export async function createPluginProject(name: string, kind?: 'extension' | 'channel') {
   const { createPluginProject } = await import('./create.js');
-  return createPluginProject(name);
+  return createPluginProject(name, kind);
 }
 
 function checkFiles(files: unknown, path: string) {

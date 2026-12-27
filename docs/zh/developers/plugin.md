@@ -99,6 +99,23 @@ hh plugin validate example-hello-harness-0.1.0.tgz
 
 编辑 `ui/index.js` 后，执行 `npm run build` 更新文件摘要，再重新校验、打包。可以用下文的桌面试装流程检查压缩包。
 
+### 创建离线渠道插件
+
+使用 `--kind=channel` 生成可搜索的发布笔记示例。省略类型时，`hh plugin create` 默认生成上面的问候语扩展。两种方式都在新目录中创建项目，可以离线运行。
+
+```sh
+hh plugin create @example/release-notes --kind=channel
+cd release-notes
+npm test
+hh plugin validate .
+npm pack --ignore-scripts
+hh plugin validate example-release-notes-0.1.0.tgz
+```
+
+按下文的本地试装步骤选择目录或压缩包。核对唯一请求的权限 `channel:register`，启用插件后，依次选择**设置 → 连接 → 添加连接 → release-notes**。请助手找出增加离线搜索的那次发布，并读取对应笔记。示例先用 `find_notes` 返回 ID 和标题，再用 `read_note` 获取选中的正文。断开连接后，渠道停止接受调用。
+
+`notes.js` 的示例内容会随包分发，请勿放入私人数据。接入自己的数据源时，请替换 `index.js` 中的查询逻辑，校验输入参数，向请求传递适配器的取消信号，并更新 `plugin.test.js`。
+
 ### 发布前校验插件
 
 在存放编译产物的机器上执行 `hh plugin validate [目录或文件.tgz]`，省略路径时检查当前目录。在已构建的公版仓中可以用时钟示例验证。

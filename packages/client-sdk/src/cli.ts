@@ -20,6 +20,7 @@ import { createMemoryClient } from './memory.js';
 const uninstallUsage = 'hh uninstall <target> [--id|--package] [--purge]';
 const usage = `Usage
   hh plugin create <name>                                  Create a new local extension project (name or @scope/name)
+  hh plugin create <name> --kind=channel                   Create a read-only channel with two example tools
   hh plugin list                                           List plugins for the selected assistant
   hh plugin info <id>                                      Inspect a plugin by manifest ID
   hh plugin enable <id>                                    Enable a plugin by manifest ID
@@ -413,9 +414,15 @@ async function pluginCommand(command: string | undefined, args: string[]) {
     return validatePluginPackage(args[0] ?? '.');
   }
   if (command === 'create') {
-    if (args.length !== 1 || !args[0]) throw new Error('Usage: hh plugin create <name>');
+    const [name, option] = args;
+    if (
+      !name ||
+      args.length > 2 ||
+      (option !== undefined && option !== '--kind=extension' && option !== '--kind=channel')
+    )
+      throw new Error('Usage: hh plugin create <name> [--kind=extension|channel]');
     const { createPluginProject } = await import('@hi-harness/plugin-sdk/validate');
-    return createPluginProject(args[0]);
+    return createPluginProject(name, option === '--kind=channel' ? 'channel' : 'extension');
   }
   if (command === 'list') {
     if (args.length) throw new Error('Usage: hh plugin list');

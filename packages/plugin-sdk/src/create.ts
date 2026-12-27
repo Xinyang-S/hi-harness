@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { pluginPackageSpec } from '@hi-harness/contracts';
 import { createPrivateDirectory, writePrivateTextFile } from '@hi-harness/fs';
+import { channelProject } from './create-channel.js';
 import { pluginRuntimeApiVersion } from './runtime-compatibility.js';
 
 const version = '0.1.0';
@@ -111,23 +112,46 @@ The page receives only the greeting. Keep credentials out of this configuration.
 `;
 
 /** Create a single new project directory in the caller's working directory. */
-export async function createPluginProject(name: string) {
+export async function createPluginProject(
+  name: string,
+  kind: 'extension' | 'channel' = 'extension',
+) {
+  if (kind !== 'channel' && kind !== 'extension') throw new Error('Expected extension or channel');
   const id = name.slice(name.lastIndexOf('/') + 1);
   if (pluginPackageSpec(name)?.name !== name || !/^[a-z][a-z0-9-]{0,63}$/.test(id))
     throw new Error(
       'Expected an optional npm scope and a plugin ID of 1–64 lowercase letters, digits or hyphens, starting with a letter',
     );
   const directory = resolve(id);
+  const project = kind === 'channel' ? channelProject(id, version) : extensionProject(id);
   const pkg = {
     name,
     version,
     type: 'module',
-    files: ['index.js', 'ui'],
-    scripts: { build: 'node build.mjs', test: 'node --test' },
+    files: project.files,
+    scripts: project.scripts,
     hhPlugin: {
-      kind: 'extension',
+      kind,
       entry: 'index.js',
       runtimeApi: '^' + pluginRuntimeApiVersion,
+      ...project.definition,
+    },
+  };
+  await createPrivateDirectory(directory, { exclusive: true });
+  for (const [path, text] of Object.entries({
+    ...project.contents,
+    'README.md': '# ' + name + '\n\n' + project.guide,
+    'package.json': JSON.stringify(pkg, null, 2) + '\n',
+  }))
+    await writePrivateTextFile(join(directory, path), text);
+  return { name, pluginId: id, version, directory };
+}
+
+function extensionProject(id: string) {
+  return {
+    files: ['index.js', 'ui'],
+    scripts: { build: 'node build.mjs', test: 'node --test' },
+    definition: {
       ui: {
         contractVersion: 1,
         defaultLocale: 'en',
@@ -145,17 +169,12 @@ export async function createPluginProject(name: string) {
         files: [{ path: 'index.js', sha256: createHash('sha256').update(ui).digest('hex') }],
       },
     },
+    contents: {
+      'index.js': entry(id),
+      'ui/index.js': ui,
+      'build.mjs': build,
+      'plugin.test.js': test,
+    },
+    guide,
   };
-
-  await createPrivateDirectory(directory, { exclusive: true });
-  for (const [path, text] of Object.entries({
-    'index.js': entry(id),
-    'ui/index.js': ui,
-    'build.mjs': build,
-    'plugin.test.js': test,
-    'README.md': '# ' + name + '\n\n' + guide,
-    'package.json': JSON.stringify(pkg, null, 2) + '\n',
-  }))
-    await writePrivateTextFile(join(directory, path), text);
-  return { name, pluginId: id, version, directory };
 }

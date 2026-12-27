@@ -1,5 +1,7 @@
 # @hi-harness/client-sdk
 
+`hh plugin create @example/release-notes --kind=channel` 生成只读渠道项目。运行 `npm test` 后用 `hh plugin validate .` 检查目录。安装时仅需 `channel:register` 权限。连接后可以搜索示例发布笔记，并按 ID 读取正文。
+
 `hh plugin create @example/hello-harness` 在当前目录新建 `hello-harness/`。也可省略 npm 作用域。目录名和插件 ID 相同，支持小写字母开头、最多 64 位的小写字母、数字和连字符。路径已存在时拒绝写入。生成的扩展包含可配置的问候语、双语设置页和测试，无需安装依赖或连接 Runtime。
 
 ```sh

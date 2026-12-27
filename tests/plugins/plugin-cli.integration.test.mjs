@@ -62,6 +62,70 @@ test('an offline project includes a working test, UI integrity rebuild and valid
   );
 });
 
+test('an offline channel project validates, packs and exposes its read tools only while connected', async (t) => {
+  const root = await testDirectory('hh-create-channel-');
+  const name = '@example/release-notes';
+  const run = commands(root);
+  for (const options of [
+    ['--kind=unknown'],
+    ['--kind=channel', '--kind=extension'],
+    ['--kind=channel', '--force'],
+  ])
+    await assert.rejects(run('create', name, ...options), /Usage: hh plugin create/);
+  assert.deepEqual(await readdir(root), []);
+  const { pluginId, version } = await run('create', name, '--kind=channel');
+  assert.equal(pluginId, 'release-notes');
+  await assert.rejects(run('create', name, '--kind=channel'), /EEXIST/);
+  const cwd = join(root, pluginId);
+  const local = commands(cwd);
+  const metadata = await local('validate');
+  assert.equal(metadata.kind, 'channel');
+  assert.deepEqual(metadata.warnings, []);
+  assert.deepEqual(metadata.permissions, ['channel:register']);
+  await exec(process.execPath, ['--test'], { cwd });
+  const [cmd, args] = pnpmCommand(['pack', '--pack-destination', root]);
+  await exec(cmd, args, { cwd });
+  assert.deepEqual(
+    await local('validate', join(root, 'example-release-notes-' + version + '.tgz')),
+    metadata,
+  );
+
+  const service = await runtime(t, async (spec, target) => {
+    assert.equal(spec, name);
+    await cp(cwd, join(target, 'node_modules', spec), { recursive: true });
+  });
+  const chat = service.chat();
+  const review = await chat.installPluginWithReview(name);
+  assert.equal(review.state, 'approval_required');
+  assert.deepEqual(review.requiredPermissions, ['channel:register']);
+  await chat.installPlugin(name, review.requiredPermissions);
+  const app = (await chat.channelApplications({ search: pluginId })).applications.find(
+    (item) => item.pluginId === pluginId,
+  );
+  const { connectionId } = await chat.addChannel(app);
+  assert.equal((await chat.connectChannel(connectionId)).status, 'connected');
+  const capabilities = await chat.channelCapabilities(connectionId, {
+    kind: 'tools',
+    id: 'find_notes',
+  });
+  assert.deepEqual(capabilities.items[0].parameters.required, ['query']);
+  const discover = () =>
+    service.invoke('connections_discover', { kind: 'tools', connectionId, query: 'notes' });
+  const call = (id, input) =>
+    service.invoke('connections_execute', { connectionId, id, arguments: input });
+  assert.deepEqual(
+    (await discover()).output.map((item) => item.id),
+    ['find_notes', 'read_note'],
+  );
+  const search = await call('find_notes', { query: 'offline' });
+  assert.deepEqual(search.output.items, [{ id: 'friday', title: 'Friday release' }]);
+  await service.restart();
+  const read = await call('read_note', { id: search.output.items[0].id });
+  assert.match(read.output.note.text, /offline search/);
+  await service.chat().disconnectChannel(connectionId);
+  assert.equal((await call('read_note', { id: 'friday' })).isError, true);
+});
+
 test('CLI manages the generated extension by exact ID without printing private configuration', async (t) => {
   const root = await testDirectory('hh-cli-');
   const name = '@example/example-panel';

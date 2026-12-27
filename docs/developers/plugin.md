@@ -99,6 +99,23 @@ hh plugin validate example-hello-harness-0.1.0.tgz
 
 After editing `ui/index.js`, run `npm run build` to refresh its digest before validating and packing again. Use the steps below to try the archive.
 
+### Create an offline channel
+
+Use `--kind=channel` to start with a searchable release notebook. Without a kind, `hh plugin create` generates the greeting extension above. Both commands create a new directory and work offline.
+
+```sh
+hh plugin create @example/release-notes --kind=channel
+cd release-notes
+npm test
+hh plugin validate .
+npm pack --ignore-scripts
+hh plugin validate example-release-notes-0.1.0.tgz
+```
+
+Try the directory or archive using the local trial steps below. Review the single `channel:register` permission. Enable the plugin and choose **Settings → Connections → Add connection → release-notes**. Ask the assistant to find the release that added offline search and read the note. The sample uses `find_notes` to return IDs and titles, then `read_note` to read the selected entry. Disconnect the channel to stop accepting calls.
+
+The examples in `notes.js` ship with the package. Keep private data out of this file. To adapt the channel, replace the lookup in `index.js`, check incoming arguments, pass the adapter’s abort signal to any requests and update `plugin.test.js`.
+
 ### Validate a plugin before publishing
 
 Run `hh plugin validate [directory|file.tgz]` on the machine that holds the built files. Omitting the path checks the current directory. In a built host checkout, try the bundled fixture.
