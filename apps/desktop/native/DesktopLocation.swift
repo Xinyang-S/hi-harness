@@ -93,6 +93,10 @@ struct DesktopLocation {
             return validEncodedSkillName(subpath)
         }
         guard verb == "POST", query == nil else { return false }
+        if subpath.hasSuffix("/create") {
+            // Personal drafts use the same lowercase name as the Gateway, never a synced path.
+            return subpath.range(of: #"\A[a-z0-9][a-z0-9-]{0,63}/create\z"#, options: .regularExpression) != nil
+        }
         if subpath.hasSuffix("-sync") {
             let source = String(subpath.dropLast("-sync".count))
             return source.range(of: sourceId, options: .regularExpression) != nil

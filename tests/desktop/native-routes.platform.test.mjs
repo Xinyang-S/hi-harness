@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 
 test(
-  'native harness installation routes allow status, install and cancellation together',
+  'native routes allow harness setup and named personal skill creation',
   { skip: process.platform !== 'darwin', timeout: 60_000 },
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), 'hh-native-routes-'));
