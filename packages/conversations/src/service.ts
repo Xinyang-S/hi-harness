@@ -75,8 +75,11 @@ import {
   writeRuntimeSelection,
 } from './runtime-selection.js';
 import {
+  pendingSidechatHandoff,
   receiveSidechatResult,
+  recordSidechatDispatch,
   reportSidechatResults,
+  sidechatDispatchToContinue,
   sidechatHandoffCollection,
   sidechatHandoffView,
   sidechatResultRef,
@@ -353,6 +356,9 @@ function deliveryFingerprint(
     ...(input.references === undefined ? [] : [input.references]),
     ...(input.eventReference === undefined ? [] : [input.eventReference]),
     ...(input.sidechatDispatch ? ['sidechat-dispatch'] : []),
+    ...(input.sidechatDispatch && input.sidechatDispatch !== true
+      ? [input.sidechatDispatch.title, input.sidechatDispatch.harness]
+      : []),
     ...(input.sidechatResult
       ? ['sidechat-result', input.sidechatResult.conversationId, input.sidechatResult.turnId]
       : []),
@@ -1138,7 +1144,11 @@ export function createManagedConversationService(
             : 'The system pause interrupted the previous run. Resume the last user request. Verify completed steps and tool outcomes first, then do only the remaining work.',
           displayText: '',
         });
-        await enqueue(
+        const dispatch =
+          conversation.purpose === 'history'
+            ? await sidechatDispatchToContinue(state, work.view)
+            : undefined;
+        const continuation = await enqueue(
           state,
           work.origin,
           {
@@ -1158,6 +1168,7 @@ export function createManagedConversationService(
           undefined,
           work.dispatchPermission,
         );
+        if (dispatch) dispatch.continuationTurnId = continuation.turnId;
       }
       if (restartInterrupted || result.state === 'unknown_outcome') return;
       const recoveredReply =
@@ -2949,13 +2960,24 @@ export function createManagedConversationService(
               : input.eventAdmission.runId === null);
           if (!eligible) throw new ApplicationError('conflict', 'event_target_busy');
         }
+        const userQuestion =
+          input.wake === 'now' &&
+          (!input.trigger || input.trigger.kind === 'human') &&
+          !input.sourceRef &&
+          !input.cardResponse;
         const runId =
           input.steer !== false &&
           backgroundAllowed &&
           canSteerInput(delivery.trigger, work?.trigger) &&
           !work?.background &&
           work?.phase === 'submitted' &&
-          ['running', 'awaiting_approval'].includes(work.view.state)
+          ['running', 'awaiting_approval'].includes(work.view.state) &&
+          // A new question must not become the answer delivered to Main Chat.
+          !(
+            userQuestion &&
+            target.purpose === 'history' &&
+            (await pendingSidechatHandoff(state, work.view))
+          )
             ? work.view.runId
             : undefined;
         await input.bindAttachments?.(state.tx);
@@ -3000,9 +3022,7 @@ export function createManagedConversationService(
             ? await enqueue(state, context, delivery, message, undefined, pause, dispatchPermission)
             : undefined;
         if (input.sidechatDispatch && turn)
-          await state.insert(sidechatHandoffCollection, input.conversationId, {
-            turnId: turn.turnId,
-          });
+          await recordSidechatDispatch(state, context, turn, input.sidechatDispatch);
         if (runId) await admitSteer(state, requestKey, context.principalId, message, runId);
         return {
           duplicate: false,
