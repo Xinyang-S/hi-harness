@@ -120,13 +120,42 @@ async function binary(root: string, signal: AbortSignal, report?: ReportProgress
   }
 }
 
-async function platformRequest(path: string, headers: Record<string, string>) {
+export class RetryAfterError extends ChannelError {
+  constructor(readonly retryAt: number) {
+    super('unavailable');
+  }
+}
+
+function retryTime(reply: Response) {
+  if (reply.status !== 429 && reply.status !== 503) return;
+  const value = reply.headers.get('retry-after');
+  if (!value) return;
+  if (/^\d+$/.test(value)) {
+    const time = Date.now() + Number(value) * 1000;
+    return Number.isSafeInteger(time) ? time : undefined;
+  }
+  const date = new Date(value);
+  return date.toUTCString() === value ? date.getTime() : undefined;
+}
+
+async function platformRequest(
+  path: string,
+  headers: Record<string, string>,
+  signal = AbortSignal.timeout(30000),
+) {
   const reply = await fetch(api + path, {
     headers,
-    signal: AbortSignal.timeout(30000),
+    signal,
     redirect: 'error',
   });
-  if (!reply.ok)
+  if (!reply.ok) {
+    try {
+      await reply.body?.cancel();
+    } catch {
+      // Cleanup of a broken stream must not hide the HTTP error.
+    }
+    const retryAt = retryTime(reply);
+    if (retryAt !== undefined && retryAt > Date.now()) throw new RetryAfterError(retryAt);
     throw new ChannelError(
       reply.status === 401
         ? 'unauthorized'
@@ -134,20 +163,31 @@ async function platformRequest(path: string, headers: Record<string, string>) {
           ? 'insufficient_scope'
           : 'unavailable',
     );
-  return reply.json() as Promise<unknown>;
+  }
+  // Keep cancellation attached to the stream even after fetch resolves at headers.
+  const body = reply.body?.pipeThrough(new TransformStream(), { signal });
+  return new Response(body).json() as Promise<unknown>;
 }
 type ProjectBinding = z.infer<typeof projectBinding>;
 export async function readProject(directory: string) {
   const file = await readOptionalTextFile(join(directory, 'project.json'));
   return file ? projectBinding.parse(JSON.parse(file)) : undefined;
 }
-export async function projectRequest(directory: string, project: ProjectBinding, path: string) {
-  try {
-    return await platformRequest(path, {
+// A background trigger refresh must not clear the shared project binding on a 401.
+export function fetchProjectData(project: ProjectBinding, path: string, signal?: AbortSignal) {
+  return platformRequest(
+    path,
+    {
       'x-user-api-key': project.userKey,
       'x-org-id': project.org,
       'x-project-id': project.id,
-    });
+    },
+    signal,
+  );
+}
+export async function projectRequest(directory: string, project: ProjectBinding, path: string) {
+  try {
+    return await fetchProjectData(project, path);
   } catch (error) {
     if (error instanceof ChannelError && error.code === 'unauthorized') {
       await updatePrivateTextFile(join(directory, 'project.json'), (current) => {
