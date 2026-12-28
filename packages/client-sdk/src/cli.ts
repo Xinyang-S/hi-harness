@@ -294,15 +294,20 @@ async function send(args: string[]) {
 
   const deadline = Date.now() + waitSeconds * 1000;
   let snapshot = accepted;
-  const run = await poll(deadline, async () => {
+  const resolvedRun = () => {
     const active = snapshot.runs
       ?.filter(({ trigger }) => trigger.kind === 'human' && trigger.messageId === message.id)
       .at(-1);
     if (active && active.status !== 'starting' && active.status !== 'running') return active;
     if (active && snapshot.userInputRequests?.some(({ runId }) => runId === active.runId))
       return { ...active, status: 'awaiting_input' as const };
-    snapshot = await chat.get(conversationId);
-  });
+  };
+  const run =
+    resolvedRun() ??
+    (await poll(deadline, async () => {
+      snapshot = await chat.get(conversationId);
+      if (Date.now() < deadline) return resolvedRun();
+    }));
   if (!run) return { status: 'timed_out', ...receipt };
   const runReceipt = { ...receipt, runId: run.runId };
   if (run.status === 'awaiting_input') return { status: run.status, ...runReceipt };
@@ -449,6 +454,7 @@ async function accountLogin(args: string[]) {
 
 async function deviceCommand(command: string | undefined, args: string[]) {
   if (command === 'status') {
+    if (args.length) throw new Error('Usage: hh device status');
     return deviceClient({ requireHostCredential: false }).directAccessStatus();
   }
   if (command === 'enable') {
@@ -471,6 +477,7 @@ async function deviceCommand(command: string | undefined, args: string[]) {
     return deviceClient({ requireHostCredential: true }).updateDirectAccess(update);
   }
   if (command === 'disable') {
+    if (args.length) throw new Error('Usage: hh device disable');
     return deviceClient({ requireHostCredential: true }).updateDirectAccess({ enabled: false });
   }
   if (command === 'pair') {
@@ -483,13 +490,17 @@ async function deviceCommand(command: string | undefined, args: string[]) {
     );
   }
   if (command === 'clear-pairing') {
+    if (args.length) throw new Error('Usage: hh device clear-pairing');
     return deviceClient({ requireAccountToken: true, requireHostCredential: true }).clearPairing();
   }
   if (command === 'list') {
+    if (args.length) throw new Error('Usage: hh device list');
     return deviceClient({ requireAccountToken: true }).listDevices();
   }
   if (command === 'revoke') {
-    const deviceId = required(args[0], '<deviceId>');
+    const [deviceId] = args;
+    if (args.length !== 1 || !deviceId?.trim() || deviceId.startsWith('-'))
+      throw new Error('Usage: hh device revoke <deviceId>');
     return deviceClient({ requireAccountToken: true, requireHostCredential: true }).revokeDevice(
       deviceId,
     );
