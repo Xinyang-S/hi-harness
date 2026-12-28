@@ -573,7 +573,9 @@ function ModelForm({
             setBusy(false);
           }
         }}
-        submitDisabled={invalidWorkspace || !key.trim() || !url.trim() || Boolean(ids && !model) || limitInvalid}
+        submitDisabled={
+          invalidWorkspace || !key.trim() || !url.trim() || Boolean(ids && !model) || limitInvalid
+        }
         submitLabel={
           ids
             ? t('settings.modelSettings.saveModel')

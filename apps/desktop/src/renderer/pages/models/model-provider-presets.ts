@@ -1,4 +1,4 @@
-import type { RuntimeModelProtocol } from '@hh/contracts';
+import type { RuntimeModelProtocol } from '@hi-harness/contracts';
 import type { MessageKey } from '../../i18n/locale-messages.js';
 
 export interface ModelProviderEndpoint {
