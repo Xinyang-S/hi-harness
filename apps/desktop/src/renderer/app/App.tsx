@@ -1657,7 +1657,7 @@ function PersonalAgentApp({
     reviewOnly?: boolean;
   }>();
   const [pendingIdeaKey, setPendingIdeaKey] = useState('');
-  const [ideaStartError, setIdeaStartError] = useState('');
+  const [ideaStartError, setIdeaStartError] = useState<{ text: () => string }>();
   const ideaStartSeq = useRef(0);
   const selectedIdea = ui.ideas.find(
     (idea) =>
@@ -1949,7 +1949,7 @@ function PersonalAgentApp({
     );
   }
   async function activateIdea(idea: IdeaView, close?: () => void) {
-    setIdeaStartError('');
+    setIdeaStartError(undefined);
     if (idea.action?.kind === 'navigate') {
       close?.();
       navigate(idea.action.target);
@@ -1971,7 +1971,8 @@ function PersonalAgentApp({
       close?.();
       composeMainDraft(result.draft);
     } catch {
-      if (seq === ideaStartSeq.current) setIdeaStartError(t('desktop.ideas.draftUnavailable'));
+      if (seq === ideaStartSeq.current)
+        setIdeaStartError({ text: () => t('desktop.ideas.draftUnavailable') });
     } finally {
       if (seq === ideaStartSeq.current) setPendingIdeaKey('');
     }
@@ -2035,7 +2036,7 @@ function PersonalAgentApp({
           id: groupId,
           count: items.length,
           content: (
-            <Fragment key={`${locale}:${groupId}`}>
+            <Fragment key={groupId}>
               {items.map((idea) => renderIdeaItem(idea, placement, selectors, close))}
             </Fragment>
           ),
@@ -2055,7 +2056,7 @@ function PersonalAgentApp({
       const groups = groupedIdeaSections('inspiration', close);
       const showHeaders = groups.length > 1;
       return (
-        <Fragment key={locale}>
+        <>
           {featureOptions(oldSlot)}
           {groups.map((group) => (
             <div key={group.id} className="idea-menu-group">
@@ -2065,15 +2066,15 @@ function PersonalAgentApp({
               {group.content}
             </div>
           ))}
-        </Fragment>
+        </>
       );
     }
     const options = sortedIdeas(placement);
     return (
-      <Fragment key={locale}>
+      <>
         {featureOptions(oldSlot)}
         {options.map((idea) => renderIdeaItem(idea, placement, selectors, close))}
-      </Fragment>
+      </>
     );
   }
   function goalActions(goal: GoalSummary, inDetail = false) {
@@ -2689,9 +2690,7 @@ function PersonalAgentApp({
           goals={goals}
           onMore={goalPage.cursor ? goalPage.more : undefined}
           loaded={goalsLoaded}
-          error={
-            goalsError || ideaStartError || (!endingGoalId && !selectedGoal ? goalActionError : '')
-          }
+          error={goalsError || (!endingGoalId && !selectedGoal ? goalActionError : '')}
           onCreate={
             manualGoal
               ? () => setSelectedIdea({ idea: manualGoal, scope: connectionScope })
@@ -2712,11 +2711,22 @@ function PersonalAgentApp({
           starters={ideaChoices('starters')}
         />
       )}
+      {(page === 'goals' || page === 'ideas') && ideaStartError && (
+        <FeedbackToast
+          tone="danger"
+          event={ideaStartError}
+          onDismiss={() =>
+            setIdeaStartError((current) => (current === ideaStartError ? undefined : current))
+          }
+        >
+          {ideaStartError.text()}
+        </FeedbackToast>
+      )}
       {page === 'ideas' && (
         <IdeasPanel
           groups={groupedIdeaSections('ideas')}
           extra={featureOptions('ideas.options')}
-          error={ideaStartError}
+          error=""
         />
       )}
     </>
@@ -3153,11 +3163,7 @@ function PersonalAgentApp({
               }
             }}
           >
-            <p>
-              {t('settings.App.end')}
-              {endingGoal.title}
-              {t('settings.App.andStopFollowingItIts')}
-            </p>
+            <p>{t('settings.App.endGoalDescription', { title: endingGoal.title })}</p>
             {goalActionError && <FeedbackToast tone="danger">{goalActionError}</FeedbackToast>}
             <div className="detail-actions">
               <button
