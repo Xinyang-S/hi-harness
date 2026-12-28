@@ -33,6 +33,8 @@ export interface RuntimeModel extends RuntimeModelSelection {
   levelLabel?: string;
   vendor?: string;
   consumptionLabel?: string;
+  /** Configured total token capacity, omitted when unknown. */
+  contextWindow?: number;
 }
 
 /** Keep display metadata out of the conversation's persisted execution selection. */
@@ -82,6 +84,8 @@ export interface RuntimeModelConfiguration {
   baseUrl?: string;
   accountProviderId?: string;
   hasApiKey: boolean;
+  /** Total input and output capacity declared by the user. */
+  contextWindow?: number;
   /** Optional output token limit sent as max_output_tokens to Responses API providers. */
   maxOutputTokens?: number;
 }
@@ -94,6 +98,8 @@ export interface SaveRuntimeModelConfiguration {
   baseUrl: string;
   /** Omitted preserves the saved key; null removes it. Never returned. */
   apiKey?: string | null;
+  /** Omitted preserves the context window. Null restores the runtime default. */
+  contextWindow?: number | null;
   /** Omitted preserves the saved limit; null removes it. Responses API providers only. */
   maxOutputTokens?: number | null;
 }

@@ -65,6 +65,7 @@ const inputSchema = z.strictObject({
     );
   }),
   apiKey: z.string().min(1).max(16384).nullable().optional(),
+  contextWindow: z.number().int().min(2).max(Number.MAX_SAFE_INTEGER).nullable().optional(),
   maxOutputTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
 });
 type Saved = {
@@ -77,6 +78,7 @@ type Saved = {
   secretRef?: string;
   retiredSecretRefs?: string[];
   maxOutputTokens?: number;
+  contextWindow?: number;
 };
 type InferenceReference = Pick<RuntimeModelSelection, 'configurationId' | 'accountProviderId'> & {
   model: string;
@@ -89,6 +91,7 @@ const safe = (row: StoredRecord<Saved>): RuntimeModelConfiguration => ({
   protocol: row.value.protocol,
   ...(row.value.baseUrl ? { baseUrl: row.value.baseUrl } : {}),
   ...(row.value.accountProviderId ? { accountProviderId: row.value.accountProviderId } : {}),
+  ...(row.value.contextWindow !== undefined ? { contextWindow: row.value.contextWindow } : {}),
   ...(row.value.maxOutputTokens !== undefined
     ? { maxOutputTokens: row.value.maxOutputTokens }
     : {}),
@@ -374,6 +377,16 @@ export function createRuntimeModelSettings(options: {
         previous.value.maxOutputTokens !== undefined
       )
         next.maxOutputTokens = previous.value.maxOutputTokens;
+      const window =
+        value.contextWindow === undefined ? previous?.value.contextWindow : value.contextWindow;
+      if (window != null) {
+        if (next.maxOutputTokens !== undefined && next.maxOutputTokens >= window)
+          throw new ApplicationError(
+            'invalid_request',
+            'The output limit must leave room for input in the context window',
+          );
+        next.contextWindow = window;
+      }
       const store = secretStore(context);
       if (typeof value.apiKey === 'string') {
         next.secretRef = randomUUID();
@@ -712,6 +725,7 @@ export function createRuntimeModelSettings(options: {
           name: row.value.name,
           source: 'custom' as const,
           sourceName: '自定义服务',
+          ...(row.value.contextWindow !== undefined && { contextWindow: row.value.contextWindow }),
           ...(row.value.baseUrl && { vendor: new URL(row.value.baseUrl).hostname }),
         }));
       const accounts: RuntimeModel[] = [];
@@ -815,6 +829,7 @@ export function createRuntimeModelSettings(options: {
             baseUrl: proxy.baseUrl,
             apiKey: proxy.apiKey,
             maxOutputTokens: value.maxOutputTokens,
+            ...(value.contextWindow !== undefined && { contextWindow: value.contextWindow }),
           },
           ...(proxy.release ? { release: proxy.release } : {}),
           beginRun: proxy.beginRun,
@@ -830,6 +845,7 @@ export function createRuntimeModelSettings(options: {
           protocol: value.protocol,
           name: value.name,
           baseUrl: value.baseUrl!,
+          ...(value.contextWindow !== undefined && { contextWindow: value.contextWindow }),
           ...(key ? { apiKey: key } : {}),
         },
       };
@@ -872,6 +888,7 @@ export function createRuntimeModelSettings(options: {
           id: row.model,
           configurationId: row.id,
           name: row.name,
+          ...(row.contextWindow !== undefined && { contextWindow: row.contextWindow }),
           source: 'custom' as const,
         })),
       );
@@ -889,6 +906,13 @@ export function createRuntimeModelSettings(options: {
               })),
           ),
       ];
+    },
+    /** Read only the scoped metadata. Budget planning must not load a model credential. */
+    async contextWindow(context: RequestContext, configurationId: string, model: string) {
+      const row = await get(context, configurationId);
+      if (row.value.model !== model)
+        throw new ApplicationError('conflict', 'model_configuration_changed');
+      return row.value.contextWindow;
     },
     async checkInference(context: RequestContext, input: InferenceReference): Promise<void> {
       await inferenceTarget(context, input);

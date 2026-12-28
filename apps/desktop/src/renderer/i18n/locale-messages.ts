@@ -1703,6 +1703,12 @@ export const zhCN = {
   'settings.modelSettings.modelApiKey': '模型 API Key',
   'settings.modelSettings.saving': '正在保存…',
   'settings.modelSettings.saveModel': '保存模型',
+  'settings.modelSettings.contextWindow': '上下文窗口（Token）',
+  'settings.modelSettings.contextWindowSummary': '上下文 {count} Token',
+  'settings.modelSettings.contextWindowPlaceholder': '使用运行时默认值',
+  'settings.modelSettings.contextWindowInvalid': '请输入大于 1 且高于输出上限的整数，或留空。',
+  'settings.modelSettings.contextWindowHelp':
+    '请填写供应商公布的输入和输出总容量。支持此设置的运行时和记忆生成会据此规划输入。',
   'settings.modelSettings.maxOutputTokens': '输出 Token 上限',
   'settings.modelSettings.maxOutputTokensPlaceholder': '使用供应商默认值',
   'settings.modelSettings.maxOutputTokensHelp':
@@ -5988,6 +5994,13 @@ export const en = {
   'settings.modelSettings.modelApiKey': 'Model API key',
   'settings.modelSettings.saving': 'Saving…',
   'settings.modelSettings.saveModel': 'Save model',
+  'settings.modelSettings.contextWindow': 'Context window (tokens)',
+  'settings.modelSettings.contextWindowSummary': 'Context {count} tokens',
+  'settings.modelSettings.contextWindowPlaceholder': 'Runtime default',
+  'settings.modelSettings.contextWindowInvalid':
+    'Enter a whole number above 1 and above the output limit, or leave this blank.',
+  'settings.modelSettings.contextWindowHelp':
+    'Use the provider’s total input and output capacity. Compatible runtimes and memory generation use it to plan input.',
   'settings.modelSettings.maxOutputTokens': 'Max output tokens',
   'settings.modelSettings.maxOutputTokensPlaceholder': 'Provider default',
   'settings.modelSettings.maxOutputTokensHelp':

@@ -45,6 +45,7 @@ test('a saved custom model reappears only in its owner’s settings after restar
     protocol: 'responses',
     baseUrl: 'https://model.example.test/v1',
     apiKey,
+    contextWindow: 32768,
     maxOutputTokens: 4096,
   });
   const model = { configurationId: id, model: 'my-model' };
@@ -62,6 +63,7 @@ test('a saved custom model reappears only in its owner’s settings after restar
     })),
     [{ id, name: 'Team assistant', hasApiKey: true, maxOutputTokens: 4096 }],
   );
+  assert.equal(listing[0].contextWindow, 32768);
   assert.ok(!JSON.stringify(listing).includes(apiKey));
   assert.deepEqual(await client(accounts[1]).request('GET', route), []);
   assert.deepEqual(await chat(accounts[0]).sidechatTitleSettings(), { model });

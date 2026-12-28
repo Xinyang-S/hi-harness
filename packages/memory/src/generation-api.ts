@@ -226,6 +226,8 @@ export interface PreparedBatch {
 export interface MemoryModel {
   model: string;
   contextWindow: number;
+  /** Resolve a scoped budget without mutating the shared model. */
+  contextWindowFor?(context: RequestContext): Promise<number>;
   /** Extra instructions and protocol framing injected by the model adapter. */
   inputTokenReserve?: number;
   /** context 是请求作用域，模型设置类实现按它解析凭据与配置。 */

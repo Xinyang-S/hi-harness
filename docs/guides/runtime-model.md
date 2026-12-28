@@ -39,6 +39,10 @@ The saved example below shows the model ID and protocol for a custom compatible 
 
 _Check the model ID and protocol on the saved row. A saved row alone does not test connectivity._
 
+After choosing a custom model, enter its **Context window (tokens)** if you know the combined capacity for input and output. For example, a model with a 32,768-token window and a 4,096-token output limit shares that total with its instructions, tools and conversation. The window must exceed the output limit. Clear it to restore the runtime default.
+
+Pi, OpenCode and OpenClaw use this setting when loading custom models. Codex uses it when starting a process for the selected custom provider. This leaves the native subscription configuration unchanged. Other drivers may use their native limits. Memory generation using the saved model reserves space for its response and framing before splitting batches. Very small windows may leave too little room for a memory request.
+
 Optionally set **Max output tokens** to cap how many tokens each request may generate. Responses API models receive the limit as `max_output_tokens` on every request; leave it empty to use the provider default. Chat Completions providers cannot honor this limit, so the field is disabled for that protocol. The saved limit appears on the model row.
 
 ## Change the next run

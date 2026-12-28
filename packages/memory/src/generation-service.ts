@@ -536,6 +536,7 @@ async function adjudicateCandidate(
   candidate: MemoryCandidate & { key: string },
   similar: MemoryRecord[],
   userContext: NonNullable<NonNullable<MemoryRequest['adjudication']>['userContext']>,
+  contextWindow: number,
   signal?: AbortSignal,
 ): Promise<MemoryAdjudicationResult | undefined> {
   signal?.throwIfAborted();
@@ -566,7 +567,7 @@ async function adjudicateCandidate(
     ) as Record<string, unknown>,
     adjudication: { candidate, similar, userContext },
   };
-  const budget = memoryInputBudget(model.contextWindow) - (model.inputTokenReserve ?? 0);
+  const budget = memoryInputBudget(contextWindow) - (model.inputTokenReserve ?? 0);
   if (estimateMemoryInputTokens(request) > budget) return undefined;
   signal?.throwIfAborted();
   const generated = await model.generate(context, request, signal ? { signal } : undefined);
@@ -647,7 +648,7 @@ export function createMemoryService(
     try {
       if (
         estimateMemoryInputTokens(request) + (model.inputTokenReserve ?? 0) >
-        memoryInputBudget(model.contextWindow)
+        memoryInputBudget((await model.contextWindowFor?.(context)) ?? model.contextWindow)
       )
         throw Error('memory_index_over_budget');
       const { memory_paths: paths } = schema.parse((await model.generate(context, request)).output);
@@ -1430,7 +1431,18 @@ export function createMemoryService(
         related,
       );
       const boundedContext = compactedInitial.context;
-      const { batches, filtered } = await prepareMemoryBatches(input, model, boundedContext);
+      const contextWindow = (await model.contextWindowFor?.(context)) ?? model.contextWindow;
+      const { batches, filtered } = await prepareMemoryBatches(
+        input,
+        {
+          model: model.model,
+          contextWindow,
+          ...(model.inputTokenReserve !== undefined && {
+            inputTokenReserve: model.inputTokenReserve,
+          }),
+        },
+        boundedContext,
+      );
       log.info('memory_generation.started', {
         eventCount: parsedInput.events?.length ?? 0,
         sessionCount: parsedInput.sessions?.length ?? 0,
@@ -1496,7 +1508,7 @@ export function createMemoryService(
         const refreshedTokens =
           estimateMemoryInputTokens(refreshedRequest) + (model.inputTokenReserve ?? 0);
         // A commit earlier in this sweep can grow the context after the batch was packed.
-        const useRefreshedContext = refreshedTokens <= memoryInputBudget(model.contextWindow);
+        const useRefreshedContext = refreshedTokens <= memoryInputBudget(contextWindow);
         const request = useRefreshedContext
           ? refreshedRequest
           : { ...batch.request, existingContext: boundedContext };
@@ -1925,6 +1937,7 @@ export function createMemoryService(
                   ),
               )
               .map(({ type, certainty, content }) => ({ type, certainty, content })),
+            contextWindow,
             signal,
           );
           if (!adjudication) {

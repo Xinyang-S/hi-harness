@@ -2119,6 +2119,7 @@ async function startWithProvider(
 
     const rawMemoryModel = createLlmMemoryModel({
       resolve: resolveGenerationModel,
+      configuredWindow: modelSettings.contextWindow,
       complete(context, input) {
         return modelSettings.complete(context, { ...input, model: input.model! });
       },
