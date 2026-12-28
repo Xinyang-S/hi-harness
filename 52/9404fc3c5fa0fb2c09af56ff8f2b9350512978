@@ -1,0 +1,67 @@
+apps/desktop/dev/accounts.mjs
+  s_8cc84325b436aa::t_4661463b478824 849
+apps/desktop/dev/dsh-reference-acceptance.jsx
+  s_8cc84325b436aa::t_53a04943d63b8e 13,21,58-59,123-124,126-130
+apps/desktop/dev/model-settings-errors-acceptance.jsx
+  s_8cc84325b436aa::t_f55860a6ebc950 160,195-196,206-207
+apps/desktop/native/DesktopWindow.swift
+  s_8cc84325b436aa::t_8481d688853d5e 1666
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  s_8cc84325b436aa::t_e75d3df1d9fca0 3319-3332,7718-7734
+apps/desktop/src/renderer/pages/chat/chat-timeline.ts
+  s_8cc84325b436aa::t_a307cd0a22a775 148-167
+apps/desktop/src/renderer/pages/chat/chat-timeline.unit.test.ts
+  s_8cc84325b436aa::t_d988af866b7aa5 13,25-40
+apps/desktop/src/renderer/pages/chat/chat.tsx
+  s_8cc84325b436aa::t_a70b7d9be85e2c 7,127,1694,1705-1708,2242,2300-2304,2315,2345-2347,3978-3993,4065-4069,4214-4218,4221-4225,4235
+apps/desktop/src/renderer/pages/chat/follow-up-queue.css
+  s_8cc84325b436aa::t_9c85ae76388f7d 1-41
+apps/desktop/src/renderer/pages/chat/follow-up-queue.tsx
+  s_8cc84325b436aa::t_3f8b89b6dd2f93 1-100
+docs/developers/source-dev.md
+  s_8cc84325b436aa::t_74e337b9d20e59 133-140
+docs/zh/developers/source-dev.md
+  s_8cc84325b436aa::t_fbce5b3b35db91 133-140
+packages/client-sdk/src/chat.ts
+  s_8cc84325b436aa::t_465d104055feb2 956-976
+packages/contracts/src/chat.ts
+  s_8cc84325b436aa::t_16b58aff9b9939 142-143
+packages/contracts/src/conversation.ts
+  s_8cc84325b436aa::t_f3b78cbbada426 75-76
+packages/conversations/src/api.ts
+  s_8cc84325b436aa::t_bb471c2dcd3cb6 86-87,275-278
+packages/conversations/src/chat-api.ts
+  s_8cc84325b436aa::t_25ccb3563e42f4 12,147
+packages/conversations/src/conversation-rows.ts
+  s_8cc84325b436aa::t_26c73e1869372d 38-39
+packages/conversations/src/runtime.ts
+  s_8cc84325b436aa::t_7f5d9fc339248d 1844-1849,2324,2871,3411
+packages/conversations/src/service.ts
+  s_8cc84325b436aa::t_12c2927cdedf86 349,649,661,795-800,804-809,910-934,2101-2197,2945-2954,3176,3187,3193,3195-3199,3545-3549,3684-3773
+packages/gateway/src/route-template.ts
+  s_8cc84325b436aa::t_c4c10bfc19f033 138-139
+packages/gateway/src/runtime-routes.ts
+  s_8cc84325b436aa::t_e9a5040177ea69 1675,1735,1748-1759
+packages/gateway/src/server.ts
+  s_8cc84325b436aa::t_31ae9500e54601 51
+tests/conversations/steering-state-machine.integration.test.mjs
+  s_8cc84325b436aa::t_98f0bd0e30160a 16-17,124-129,186-425,719-722
+tests/desktop/desktop-analytics.platform.test.mjs
+  s_8cc84325b436aa::t_ac3718604abe47 58,91-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "529404fc3c5fa0fb2c09af56ff8f2b9350512978",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}

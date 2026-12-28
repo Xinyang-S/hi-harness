@@ -1,0 +1,20 @@
+PHASE3_PROGRESS.md
+  s_d040bfccbcf61d::t_e894a96fb35c30 181-201
+  s_d040bfccbcf61d::t_229152e87f4cdd 176-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "581c984f9a4ec160199ade88e35f4ef8d94180d5",
+  "prompts": {},
+  "sessions": {
+    "s_d040bfccbcf61d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267a4-de0c-7433-82a2-dea48724422e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

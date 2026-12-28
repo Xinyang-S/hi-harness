@@ -1,0 +1,49 @@
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  s_8cc84325b436aa::t_ecb9e39f3716cc 1706-1711,5997-6003
+apps/desktop/src/renderer/pages/models/model-settings.tsx
+  s_8cc84325b436aa::t_19c029373f8658 274-278,383-426,486-488,509-519,529,540-543,597,672,692,716,722,811
+apps/desktop/src/renderer/pages/models/model-settings.unit.test.tsx
+  s_8cc84325b436aa::t_bf5e0b99922a6e 56-72
+apps/runtime-service/src/bootstrap/application.ts
+  s_8cc84325b436aa::t_47470b52a0c992 2122
+docs/guides/runtime-model.md
+  s_8cc84325b436aa::t_a1fee5e4741dee 42-45
+docs/zh/guides/runtime-model.md
+  s_8cc84325b436aa::t_cd9db767c5618f 42-45
+packages/contracts/src/model.ts
+  s_8cc84325b436aa::t_c6d3170aeb8f36 36-37,87-88,101-102
+packages/harness-driver-codex/src/adapters/codex.ts
+  s_8cc84325b436aa::t_b4a80dafdf85a9 352-355
+packages/harness-driver-codex/tests/custom-context-window.integration.test.mjs
+  s_8cc84325b436aa::t_99d5292f3b1e3e 1-52
+packages/memory/src/generation-api.ts
+  s_8cc84325b436aa::t_96398232dce6a8 229-230
+packages/memory/src/generation-llm.ts
+  s_8cc84325b436aa::t_8cb6cfe9382577 60-64,69-79,83-86,96-99
+packages/memory/src/generation-service.ts
+  s_8cc84325b436aa::t_8e3792d81177b2 539,570,651,1434-1445,1511,1940
+packages/runtime/src/model-settings.ts
+  s_8cc84325b436aa::t_ded2620ede083c 68,81,94,380-389,728,832,848,891,910-916
+tests/accounts/account-model-settings.e2e.test.mjs
+  s_8cc84325b436aa::t_60ed6fa018cf1c 48,66
+tests/memory/memory-generation-commit.integration.test.mjs
+  s_8cc84325b436aa::t_84f7a792f5ed2d 7-10,46-108
+tests/models/runtime-model-output-limit.integration.test.mjs
+  s_8cc84325b436aa::t_9c08f136b5092e 68-129,132-135,151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "954e133a040c61d34b279f6ed9f2b98e19ff235d",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}

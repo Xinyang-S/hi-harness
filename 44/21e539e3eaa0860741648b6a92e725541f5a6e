@@ -1,0 +1,41 @@
+apps/desktop/dev/model-provider-presets-acceptance.jsx
+  s_8cc84325b436aa::t_e4463e72e7fbe1 1-383
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  s_8cc84325b436aa::t_64f72344990134 1633-1668,5917-5952
+apps/desktop/src/renderer/pages/models/gpt-model-import.tsx
+  s_8cc84325b436aa::t_e33534f467e126 11,48
+apps/desktop/src/renderer/pages/models/model-discovery-error.ts
+  s_8cc84325b436aa::t_bacbc11c3ce535 1-9
+apps/desktop/src/renderer/pages/models/model-provider-presets.ts
+  s_8cc84325b436aa::t_56967e8495590f 1-428
+apps/desktop/src/renderer/pages/models/model-provider-presets.unit.test.ts
+  s_8cc84325b436aa::t_bd5d55c5880a8f 1-306
+apps/desktop/src/renderer/pages/models/model-settings.tsx
+  s_8cc84325b436aa::t_515fdfa01990a6 11,18-25,427-428,432-436,444-446,448-454,458-465,505-506,511,523-526,530,532-534,536-537,539,543-586,590-591
+docs/guides/runtime-model.md
+  s_8cc84325b436aa::t_0993b134041d27 28-36
+docs/zh/guides/runtime-model.md
+  s_8cc84325b436aa::t_a692ef36911e35 28-36
+packages/runtime/src/model-settings.ts
+  s_8cc84325b436aa::t_536a46812ac660 103-132,280-283,285-293,296-298
+tests/desktop/desktop-model-provider-presets.platform.test.mjs
+  s_8cc84325b436aa::t_16b2edbd7cb2e0 1-53
+tests/models/model-catalog-discovery.unit.test.mjs
+  s_8cc84325b436aa::t_88a200ed3e6573 1-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4421e539e3eaa0860741648b6a92e725541f5a6e",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}

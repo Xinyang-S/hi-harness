@@ -1,0 +1,335 @@
+packages/plugin-sdk/src/trial.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-72
+packages/memory/src/generation-api.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 313-356
+packages/plugin-sdk/src/index.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 6-7,18-23
+packages/prompts/templates/memory/extract.v2.2.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 5
+packages/memory/evals/mab-factconsolidation/mab_bridge.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-613
+packages/client-sdk/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3-18,62,144-146
+  s_d040bfccbcf61d::t_d7df6e1391808f 147
+apps/runtime-service/src/install/npm-bootstrap.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-45
+apps/desktop/src/renderer/app/App.tsx
+  s_d040bfccbcf61d::t_24adee1fffdbc7 106,1076,2170-2176
+packages/plugin-sdk/npm/build.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-2,30-46
+packages/plugin-sdk/package.json
+  s_d040bfccbcf61d::t_24adee1fffdbc7 18-21,42-44
+packages/contracts/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3-8,156
+tests/plugins/dev-local-plugins.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-411
+packages/memory/src/generation-service.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 13,16,28-29,202-245,249,251-262,265-271,279,281-289,291-297,299-306,308,310-311,313-371,479-482,487-489,801,1145-1179,1181,1185,1187,1225-1243,1246,1258-1279,1329-1346,1690,1693-1694,1714-1716,1723-1731,1735-1749,1979,1990-2003,2774
+scripts/dev/desktop-local-plugins/runtime.js
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-5
+apps/runtime-service/src/bootstrap/memory/memory-context.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 264
+tests/plugins/plugin-cli.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-117
+packages/harness-driver-antigravity/src/adapters/acp.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 30,252-254,305-318,321
+apps/runtime-service/src/install/harness-tools.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 2,12,47,103-118,126-130,135-151,154,173-209,211,213-228,238-239,258
+apps/desktop/native-windows/HH.Desktop.Windows/InstalledRequestBody.cs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-49
+packages/plugin-sdk/src/create.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-161
+packages/storage/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 9-10
+packages/client-sdk/tsconfig.json
+  s_d040bfccbcf61d::t_24adee1fffdbc7 14-16
+packages/plugin-sdk/src/runtime-compatibility.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-32
+packages/plugin-sdk/npm/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 28-31
+packages/plugin-sdk/src/local-trial.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-155
+packages/harness-driver-antigravity/src/adapters/antigravity.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 8,19,32-52,72-74,76,83-133,386,395-396,691-696,725,728-731,740-743,786-789,808-811,833,889-928,989,1006-1147
+  s_d040bfccbcf61d::t_d55a62e13cbaa9 1148
+packages/conversations/src/ports.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 21,64
+packages/contracts/src/plugin.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 119-154,156-160,241-244,252-281,283-287,289-292,302-311,314,328-329,333-381,384,404,408-409,419-427,431-436,442,466,468-479
+tests/plugins/npm-lifecycle.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3,31-37,39,43,137-142,169-172,193-197,202-210,340-403,549-555,557-564,566-569,650-1200
+packages/memory/evals/mab-factconsolidation/select_probe10.py
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-265
+packages/memory/src/graph-recall.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 30-36
+scripts/dev/runtime-local-plugins.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-58
+scripts/build/memory-model.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 6-8,11-13,15-17,20-25,73-75,77-90
+apps/desktop/src/renderer/pages/plugins/plugin-details.css
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-53
+apps/runtime-service/src/plugins/install-command.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 12,20-50,52-61,91-92,94-100,119-120,122-135,142-149
+packages/client-sdk/src/cli.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 12,20,22-27,30-31,393-453,474-477,487-490
+packages/plugin-sdk/src/trial-manager.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-74
+scripts/dev/desktop-local-plugins/desktop.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-15
+packages/contracts/src/index.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 13,15,17-19
+tests/channels/channel-package-state.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-294
+docs/developers/adapter.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 36-37
+docs/zh/developers/plugin.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 25-26,32,61-142,152-156,160-182
+  s_d040bfccbcf61d::t_3323a60245df77 183
+packages/memory/src/generation.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 2,4-8
+packages/plugin-sdk/src/ports.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 19-21,27-28,30-31,50
+packages/fs/src/private-files.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 246-250,252
+packages/harness-adapter/driver-api.html
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1260,1263-1264,1269-1270
+packages/memory/tests/graph-evidence.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 149-207
+distributions/public/src/index.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3-12
+packages/plugin-sdk/src/loader.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 2,13,253-254,256,264-266,268,641,684-686,691,716-718,720-725,727-728,731-732,735-738,745,747-801,805,822,847,851,853,881
+packages/execution/src/api.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 8,27
+packages/memory/src/retrieval.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 84-109,210,214-216,218,220,386,392,394,397,414-416,419-421
+distributions/public/package.json
+  s_d040bfccbcf61d::t_24adee1fffdbc7 37-38
+distributions/public/src/desktop.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3-9
+distributions/public/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 11-12
+apps/runtime-service/src/bootstrap/application.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 7,56,726-732,736,743-747,749,752-764,802-805
+packages/plugin-sdk/src/api.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 288-291,323,332,334-357,365,367-368
+packages/harness-driver-antigravity/tests/driver.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 5,19-25,34-35,252-531
+apps/runtime-service/src/bootstrap/events/ingestion.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 256-258
+packages/fs/src/npm-archive.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-52
+packages/memory/evals/mab-factconsolidation/run_probe10.py
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-336
+packages/harness-adapter/src/execution.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 7,51-58,128-170,173-180
+packages/storage/src/planners/transaction-recorder.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 659-675
+packages/client-sdk/package.json
+  s_d040bfccbcf61d::t_24adee1fffdbc7 20-21
+apps/desktop/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 9-14
+tests/plugins/npm-install.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 19,40,42,51,62-66,83-86,90,99-100,363,438-441,518-569
+packages/harness-adapter/src/api.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 397,472-475,517-522
+packages/channel-host/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3-4,54-55
+packages/fs/tests/npm-archive.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-53
+packages/plugin-sdk/tests/optional-tools.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-39
+packages/harness-adapter/src/driver.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 28
+packages/plugin-sdk/src/package-management.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-79
+apps/runtime-service/src/api.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 19,126
+packages/harness-driver-antigravity/tests/fixtures/mock-acp.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 6-11,16,18,40,45-54,153-474,477-519,536,582,596,654,704,731,748
+packages/memory/src/config.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 106
+tests/plugins/plugin-uninstall.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-144
+apps/desktop/dev/plugin-permissions-acceptance.jsx
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-620
+packages/harness-adapter/src/harness.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 42,757,789-790,794,800-804,807-815,818-837,839-840,1342
+packages/harness-adapter/tests/execution.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 215-322
+packages/memory/src/service.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 30,73,731
+packages/plugin-sdk/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 5-12,130-133,143-144
+apps/website/src/debug.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 495,498-504
+packages/channel-host/src/host.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 22-27,65,77-91,95-96,208-217,239,426-437,447,464-465,481,515-526,760-784,789,799,826-832,840,938,1186-1188,1192-1193,1328-1330,1355,1417,1426,1430,1432,1449,1451,1478-1479,1582-1585,1741,1788,1855-1860
+packages/memory/evals/mab-factconsolidation/probe10.json
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-402
+scripts/dev/local-plugins.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-264
+apps/runtime-service/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 228-232
+scripts/dev/check-workspace.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 5-8,28-63,67-79,211
+scripts/build/assets/gte-model-notice.txt
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1,3-7,9-10
+apps/desktop/src/renderer/pages/plugins/plugin-updates.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-99
+packages/gateway/src/plugin-commands.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-121
+packages/plugin-sdk/src/static-entry.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-239
+packages/channel-host/src/ports.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 17
+packages/contracts/src/runtime.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 208-212,231-235,314-318
+  s_d040bfccbcf61d::t_4a22e6d3a03f8b 207
+distributions/public/tsconfig.json
+  s_d040bfccbcf61d::t_24adee1fffdbc7 76-78
+packages/storage/src/api.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 256-261
+scripts/dev/dev-stack.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 19-33,36-38,55-98,102,133-137
+scripts/dev/runtime.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 22,29,107-113,115-123,126,138
+tests/conversations/steering-state-machine.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-466
+tests/plugins/local-plugin-trial.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-295
+packages/gateway/src/http.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 2,10,1215-1216,1285-1296,1301,1306
+tests/plugins/plugin-management.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-262
+distributions/public/src/runtime.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 2-10
+packages/memory/src/graph-extraction.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 370-373
+apps/desktop/dev/accounts.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 550-555,567-568
+tests/desktop/windows-runtime.platform.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 15,116-157,165,167-171,194-207
+apps/desktop/src/renderer/pages/plugins/plugins.tsx
+  s_d040bfccbcf61d::t_24adee1fffdbc7 2-3,11,14-16,25,35-41,45,47-73,75-88,90-107,119,125-128,130-132,134-136,138,140-143,145-157,159,164,167,170,173-180,192-210,214,216,224-228,230,239,243-244,256,262-286,289,302,314-319,321-333,335-352,374,376-383,400,402-414,421-424,427-436,442-448,454,456-462,479-493,497-498,503,507,509-511,518-573,577-578,582,590,592-593,601,609,613-630,637-651
+tests/plugins/plugin-validate.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-239
+apps/desktop/src/renderer/pages/plugins/plugin-commands.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-176
+tests/support/npm-runtime.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 10,34-38
+scripts/dev/watch.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 164,171-174
+apps/desktop/native-windows/HH.Desktop.Windows/InstalledTransport.cs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 157-158,160-162
+apps/desktop/dev/local-plugin-trial-acceptance.jsx
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-115
+packages/conversations/src/api.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 206-215
+apps/desktop/src/renderer/pages/plugins/local-plugin-trial.tsx
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-217
+apps/desktop/src/renderer/pages/plugins/trial-files.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-67
+packages/fs/package.json
+  s_d040bfccbcf61d::t_24adee1fffdbc7 24-25
+packages/execution/src/harness-runtime.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 581-589,620,622
+packages/plugin-sdk/src/package-updates.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-205
+tests/plugins/npm-bootstrap.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-103
+tests/runtime/runtime-incremental-build.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 59
+packages/plugin-sdk/src/author-boundary.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-64
+packages/gateway/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3-8,146
+  s_d040bfccbcf61d::t_fbde9fb937c26a 147
+packages/plugin-sdk/src/plugin-permissions.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-64
+packages/memory/src/generation-operations.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 6,252,300,302-303,306-314,321-329,332-340,374-380
+tests/desktop/desktop-plugin-permissions.platform.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-62
+apps/runtime-service/src/launch/embedding-component.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 27,64,120,122-129,151,153,176-181
+packages/client-sdk/src/chat.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 40-46,624,628-672,687,691,702-707,711
+packages/execution/src/service.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 191,198
+packages/memory/evals/mab-factconsolidation/hh_memory_bridge.py
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-109
+packages/plugin-sdk/src/package-manager.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-451
+packages/fs/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3-4,37
+  s_d040bfccbcf61d::t_9027f94dcca738 38
+packages/memory/evals/mab-factconsolidation/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-29
+scripts/dev/dev.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 3-8,10-14,17-20,52-57,64
+tests/plugins/desktop-trial.integration.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-199
+docs/zh/developers/adapter.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 36-37
+packages/conversations/src/runtime.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 701-711,1237,1263
+packages/fs/src/index.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 90
+packages/runtime/src/host.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 759
+apps/runtime-service/tests/chat-memory-injection.unit.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 271,277-295
+  s_d040bfccbcf61d::t_d46ce31b7d0b17 296-297
+packages/memory/src/generation-projection.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 301-304
+packages/plugin-sdk/src/plugin-instance.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-88
+packages/harness-adapter/api.html
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1306,1308-1310,1312-1314
+packages/channel-host/src/api.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 31-32,34-35
+packages/harness-driver-antigravity/README.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 9
+packages/memory/evals/mab-factconsolidation/mab_bridge.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-183
+packages/plugin-sdk/src/host.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-7,16,42,108,133-136,142,145,151-155,170-173,182-184,188-189,224-233,238,271-274,276-286,297,300-301,304-312,319,333-335,346,477-478,491-492,503-504,554-555,560-564,566-567,571,584-586,637-640,656,663-669,686-702,704,746-747,749-751,753-756,759-775,777-779,784,789-790,811-812,881,927-929,946-951,971,1072,1074,1093,1095,1101,1103,1106-1107,1120-1133,1273-1277,1501,1516-1520,1528-1530
+tests/desktop/windows-request-body.cs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-36
+tests/harness/harness-installation-authorization.e2e.test.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 167,174,181
+apps/desktop/src/renderer/pages/plugins/plugin-details.tsx
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-253
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 761-765,795-859,863-866,871-885,887-911,919-921,4157-4158,4160-4162,4164-4165,4197-4263,4267-4270,4275-4295,4297-4323,4331-4333
+packages/conversations/src/conversation-rows.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 9,22-29,35-40,42-48,82,197
+docs/developers/plugin.md
+  s_d040bfccbcf61d::t_24adee1fffdbc7 25-26,32,61-140,150-154,158-180
+  s_d040bfccbcf61d::t_d05ed9a12033b3 181
+packages/plugin-sdk/src/validate.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 1-187
+packages/conversations/src/service.ts
+  s_d040bfccbcf61d::t_24adee1fffdbc7 36,70-76,387,397,408-410,422,432,446,450-594,2571-2579,2585,2612-2613,2656-2657,2665,2669,2686-2693,3113,3177,3207,3218-3219,3223-3225,3228-3241,3243-3250,3253-3264,3268-3274
+apps/desktop/dev/windows.mjs
+  s_d040bfccbcf61d::t_24adee1fffdbc7 27-31,37-41,50,53,67-69,76,114,120,174-175,212,220
+pnpm-lock.yaml
+  s_d040bfccbcf61d::t_e1b9ecd1256d01 460-462,516-518,687-689,1136-1141,2855,3985-3993,4298,5804,5808,7078,9809-9814
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b8ac31b20f74c1c3e36e8c4709f2d02d320e29fb",
+  "prompts": {},
+  "sessions": {
+    "s_d040bfccbcf61d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267a4-de0c-7433-82a2-dea48724422e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

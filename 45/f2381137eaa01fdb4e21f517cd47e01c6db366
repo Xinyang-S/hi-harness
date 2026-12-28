@@ -1,0 +1,51 @@
+website/assets/blog/personal-agent-year-one/01-timeline-en.svg
+  s_fcffb9a51dbc20::t_588c5e9ac79aac 1-418
+website/assets/blog/personal-agent-year-one/02-openclaw-en.svg
+  s_fcffb9a51dbc20::t_4cc4b7fa0e2925 1-255
+website/assets/blog/personal-agent-year-one/03-ecosystem-en.svg
+  s_fcffb9a51dbc20::t_23dd6b47220b62 1-218
+website/assets/blog/personal-agent-year-one/14-triggers-en.svg
+  s_fcffb9a51dbc20::t_2777b7e61159b0 1-224
+website/assets/blog/personal-agent-year-one/15-quiet-hours-en.svg
+  s_fcffb9a51dbc20::t_423f630b44d651 1-216
+website/assets/blog/personal-agent-year-one/16-goals-en.svg
+  s_fcffb9a51dbc20::t_8e94232432211c 1-231
+website/assets/blog/personal-agent-year-one/17-delegation-en.svg
+  s_fcffb9a51dbc20::t_b67afa511b2fc9 1-248
+website/assets/blog/personal-agent-year-one/18-lindy-en.svg
+  s_fcffb9a51dbc20::t_04255e4f4e9a3e 1-216
+website/assets/blog/personal-agent-year-one/19-skills-en.svg
+  s_fcffb9a51dbc20::t_59045e6e90b2ac 1-219
+website/assets/blog/personal-agent-year-one/20-environments-en.svg
+  s_fcffb9a51dbc20::t_97823f0086ffea 1-225
+website/assets/blog/personal-agent-year-one/21-vivo-en.svg
+  s_fcffb9a51dbc20::t_be100b32b8ec2d 1-218
+website/assets/blog/personal-agent-year-one/22-muse-en.svg
+  s_fcffb9a51dbc20::t_cb0cd79d73710e 1-220
+website/assets/blog/personal-agent-year-one/23-reuse-en.svg
+  s_fcffb9a51dbc20::t_7f3e6024cd9a3f 1-232
+website/assets/blog/personal-agent-year-one/24-responsibilities-en.svg
+  s_fcffb9a51dbc20::t_3089e4db8d1976 1-251
+website/blog/personal-agent-year-one/en.md
+  s_fcffb9a51dbc20::t_0d388b8520cae7 1-398
+website/blog/personal-agent-year-one/zh.md
+  s_fcffb9a51dbc20::t_0fc13aec3f5fdf 1-556
+website/blog/posts.json
+  s_fcffb9a51dbc20::t_46795d9950240c 2-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "45f2381137eaa01fdb4e21f517cd47e01c6db366",
+  "prompts": {},
+  "sessions": {
+    "s_fcffb9a51dbc20": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25f02-dc56-7ea1-9dd9-d34aa8a40cb7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+apps/mobile/src/features/chat/AttachmentView.tsx
+  s_d040bfccbcf61d::t_be929c275317cf 10,15-17,21-23,27,29,39,44,46-47
+  s_d040bfccbcf61d::t_6e7cff56737a9d 30-32,34-35
+apps/mobile/src/features/chat/image-preview-cache.ts
+  s_d040bfccbcf61d::t_be929c275317cf 1-24
+apps/mobile/src/features/artifacts/export-filename.ts
+  s_d040bfccbcf61d::t_6e7cff56737a9d 10-13
+  s_d040bfccbcf61d::t_be929c275317cf 1-9,14-32
+apps/mobile/tests/chat-projection.unit.test.mjs
+  s_d040bfccbcf61d::t_be929c275317cf 3-4,555-576,581
+  s_d040bfccbcf61d::t_6e7cff56737a9d 577-580
+apps/mobile/src/features/artifacts/ArtifactPreviewScreen.tsx
+  s_d040bfccbcf61d::t_be929c275317cf 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "73b2aead82dd42cf8589549592178a6a195c9d13",
+  "prompts": {},
+  "sessions": {
+    "s_d040bfccbcf61d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267a4-de0c-7433-82a2-dea48724422e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

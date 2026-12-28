@@ -1,0 +1,79 @@
+docs/site/navigation.json
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 2-7,9-10,19-20
+docs/zh/developers/runtime-service.md
+  s_fd67c9bacc3ee6::t_e29e981858e3fd 20,27-28,69
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 23-24,47
+  s_fd67c9bacc3ee6::t_4447c5c8ee9723 1-19,21-22,25-26,29-46,48-68,70-73
+docs/README.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 10,14-15,25-26
+docs/zh/developers/source-dev.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 31-32,111
+  s_fd67c9bacc3ee6::t_45051f360c2db7 112
+docs/developers/source-dev.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 31-32,111
+  s_fd67c9bacc3ee6::t_4615111b0c20df 112
+docs/reference/config.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 35-36
+docs/zh/guides/multi-device.md
+  s_fd67c9bacc3ee6::t_306ee12c0a9a5e 1-8,15-18,20-25
+  s_fd67c9bacc3ee6::t_e29e981858e3fd 19
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 9-14
+docs/zh/reference/config.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 30-31
+README.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 97-98,130
+docs/zh/developers/hub.md
+  s_fd67c9bacc3ee6::t_847086e093b042 1-2,4-33
+  s_fd67c9bacc3ee6::t_e29e981858e3fd 3,34
+docs/guides/multi-device.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 9-14
+  s_fd67c9bacc3ee6::t_306ee12c0a9a5e 1-8,15-18,20-25
+  s_fd67c9bacc3ee6::t_e29e981858e3fd 19
+README.zh-CN.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 97-98,136
+docs/guides/install.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 7-8
+docs/zh/guides/mobile.md
+  s_fd67c9bacc3ee6::t_847086e093b042 1-6,11-25,27-32
+  s_fd67c9bacc3ee6::t_e29e981858e3fd 26
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 7-10
+docs/site/strings.json
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 66-73
+docs/guides/mobile.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 7-10
+  s_fd67c9bacc3ee6::t_847086e093b042 1-6,11-25,28-32
+  s_fd67c9bacc3ee6::t_e29e981858e3fd 26-27
+docs/developers/runtime-service.md
+  s_fd67c9bacc3ee6::t_4447c5c8ee9723 1-19,21-22,25-26,29-46,48-68,70-73
+  s_fd67c9bacc3ee6::t_e29e981858e3fd 20,27-28,69
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 23-24,47
+docs/site/overview.html
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 39-45
+docs/zh/guides/web.md
+  s_fd67c9bacc3ee6::t_306ee12c0a9a5e 1-27
+docs/zh/guides/install.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 7-8
+docs/guides/web.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 7
+  s_fd67c9bacc3ee6::t_306ee12c0a9a5e 1-6,8-27
+docs/developers/hub.md
+  s_fd67c9bacc3ee6::t_96cf35d1fe13c1 27
+  s_fd67c9bacc3ee6::t_847086e093b042 1-2,4-26,28-33
+  s_fd67c9bacc3ee6::t_e29e981858e3fd 3,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "2cd7fed829a0c7a0f125358c4c34743566473cd9",
+  "prompts": {},
+  "sessions": {
+    "s_fd67c9bacc3ee6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a274d3-d614-7d93-8bf3-0b06c9530970",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

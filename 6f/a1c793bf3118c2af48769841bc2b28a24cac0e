@@ -1,0 +1,31 @@
+apps/runtime-service/README.md
+  s_84d74b5a68653e::t_4dc09fc71b8988 187
+apps/runtime-service/src/bootstrap/memory/memory-context.ts
+  s_84d74b5a68653e::t_d160d0ec8a71f1 21-111,311-312
+apps/runtime-service/src/bootstrap/memory/memory-read.ts
+  s_84d74b5a68653e::t_d4bbbe8eb19d51 263,444,447-465,560
+apps/runtime-service/tests/chat-memory-injection.unit.test.mjs
+  s_84d74b5a68653e::t_f3ade877da0568 274-275,277,281-292,294
+packages/memory/evals/longmemeval-s/codex-reader.mjs
+  s_84d74b5a68653e::t_e3fb92aac70153 35-127,129,132-136,139,144-147,169-171,178
+packages/memory/evals/longmemeval-s/memory-mcp-server.mjs
+  s_84d74b5a68653e::t_fdd230f98000db 158,171,199-212,216,220-224,243,259
+packages/memory/evals/longmemeval-s/run.mjs
+  s_84d74b5a68653e::t_abb4eeb5332d3c 379-395,937,993,1031,1062
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6fa1c793bf3118c2af48769841bc2b28a24cac0e",
+  "prompts": {},
+  "sessions": {
+    "s_84d74b5a68653e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278f3-836e-7141-8fc6-788380fcc5ff",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

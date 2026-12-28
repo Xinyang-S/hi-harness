@@ -1,0 +1,58 @@
+tests/conversations/chat-attachments.e2e.test.mjs
+  s_d040bfccbcf61d::t_2d221ebf934a1d 3,482-503,527
+  s_d040bfccbcf61d::t_7ed3785b579aef 528
+packages/gateway/src/server.ts
+  s_d040bfccbcf61d::t_2d221ebf934a1d 2,138-141,145,151-153,183,566-570,572-574,576-578
+  s_d040bfccbcf61d::t_52183e9387d18a 135,137,142-144,147,565,571,575
+apps/runtime-service/src/bootstrap/chat-attachments.ts
+  s_d040bfccbcf61d::t_2d221ebf934a1d 276-278,297-299
+  s_d040bfccbcf61d::t_216a95c43b7ce0 300
+apps/mobile/src/features/chat/image-preview-cache.ts
+  s_d040bfccbcf61d::t_2d221ebf934a1d 1-24
+apps/mobile/tests/chat-projection.unit.test.mjs
+  s_d040bfccbcf61d::t_2d221ebf934a1d 3-4,555-581
+packages/gateway/src/api.ts
+  s_d040bfccbcf61d::t_52183e9387d18a 161
+  s_d040bfccbcf61d::t_2d221ebf934a1d 157-160,162
+apps/runtime-service/src/bootstrap/direct-access.ts
+  s_d040bfccbcf61d::t_7fdb557dafd0e2 512
+  s_d040bfccbcf61d::t_2d221ebf934a1d 242,303-310,334-343,346-351,353-354,361,370-371,381,393,566,570-571,573
+  s_d040bfccbcf61d::t_52183e9387d18a 352,479,513,531-532,537
+apps/mobile/src/features/chat/SidechatSheets.tsx
+  s_d040bfccbcf61d::t_2d221ebf934a1d 1,134,138-139,141-148,153-182,194-202,210,218,223-228,235,246-248,259,268,307-316,318-325,331,333-334,336-339,344,346-348,351-368,373,375-381,383-385,390,393,398-400,402-405,410-415,430
+tests/accounts/direct-access.e2e.test.mjs
+  s_d040bfccbcf61d::t_2d221ebf934a1d 975-976,978-993,1031-1054
+  s_d040bfccbcf61d::t_feb99a2acf2cc1 1055
+apps/mobile/src/features/chat/AttachmentView.tsx
+  s_d040bfccbcf61d::t_2d221ebf934a1d 10,15-17,21-23,27,29-32,34-35,39,44,46-47
+apps/mobile/src/ui/AppBottomSheet.tsx
+  s_d040bfccbcf61d::t_2d221ebf934a1d 17,23,70-72,137,144,150
+apps/mobile/src/session/chat-coordinator.tsx
+  s_d040bfccbcf61d::t_2d221ebf934a1d 919
+apps/mobile/src/features/settings/SettingsScreen.tsx
+  s_d040bfccbcf61d::t_2d221ebf934a1d 84,117-121,123,127-130,353-362,373,379,404,422,428,439-446,454-457,466,487,506-508,522-525,527,538-545
+apps/mobile/src/features/artifacts/export-filename.ts
+  s_d040bfccbcf61d::t_2d221ebf934a1d 1-32
+apps/mobile/modules/hh-direct-tls/ios/HhDirectTlsModule.swift
+  s_d040bfccbcf61d::t_2d221ebf934a1d 253-254,307,313,323,555,558,587
+apps/mobile/src/features/artifacts/ArtifactPreviewScreen.tsx
+  s_d040bfccbcf61d::t_2d221ebf934a1d 21
+apps/mobile/src/i18n/locale.tsx
+  s_d040bfccbcf61d::t_2d221ebf934a1d 11,356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "dadb09a706fabe884f342dd5b0318439353e6a03",
+  "prompts": {},
+  "sessions": {
+    "s_d040bfccbcf61d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267a4-de0c-7433-82a2-dea48724422e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

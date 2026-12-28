@@ -1,0 +1,67 @@
+apps/runtime-service/src/bootstrap/application.ts
+  s_8cc84325b436aa::t_9120b6a509a380 128,1218-1224
+apps/runtime-service/src/bootstrap/goals/goal-context.ts
+  s_8cc84325b436aa::t_ab885a48ee8e60 2-3,32-34,36-43
+docs/developers/request.md
+  s_8cc84325b436aa::t_592a05830087c6 35-40
+docs/zh/developers/request.md
+  s_8cc84325b436aa::t_9ac7d87930a41e 35-40
+packages/context/README.md
+  s_8cc84325b436aa::t_371a8afd9518ab 57
+packages/context/src/active-goals.ts
+  s_8cc84325b436aa::t_05534880448093 1-28
+packages/context/src/conversation.ts
+  s_8cc84325b436aa::t_c13de3fbaaa3a6 4-5,13,208-209,863-864
+packages/context/src/index.ts
+  s_8cc84325b436aa::t_4af55055f1b83b 9
+packages/context/src/skill-inventory.ts
+  s_8cc84325b436aa::t_30a626f76b936f 1-55
+packages/context/tests/conversation-provenance.unit.test.mjs
+  s_8cc84325b436aa::t_c526393d7e678e 31-60
+packages/context/tests/skill-inventory.unit.test.mjs
+  s_8cc84325b436aa::t_1235a8a3fd96af 1-83
+packages/prompts/src/manifest.ts
+  s_8cc84325b436aa::t_5a7534c31f1299 708,710,715,717
+packages/prompts/templates/conversation/active-goals.v1.2.md
+  s_8cc84325b436aa::t_207d60b5011277 5
+packages/prompts/templates/conversation/skills.v1.6.md
+  s_8cc84325b436aa::t_3549da404ae270 5-6
+packages/skills/src/index.ts
+  s_8cc84325b436aa::t_548f94dc2fcd43 288-325
+packages/skills/tests/host-skill-access.unit.test.mjs
+  s_8cc84325b436aa::t_1271326bb81a97 6,28-34,36
+packages/skills/tests/installed-skill-access.unit.test.mjs
+  s_8cc84325b436aa::t_36bd6a275fc7e0 17,33-63
+packages/sqlite-store-shared/src/readers/planning-reader.ts
+  s_8cc84325b436aa::t_945ec80ca2da2f 674-702,711,722,729
+packages/storage/src/api.ts
+  s_8cc84325b436aa::t_fa8c829be1fa13 431-432,437-442
+packages/storage/src/core/backend.ts
+  s_8cc84325b436aa::t_4841b04d3e8b6c 48,215
+packages/storage/src/planners/planning-planner.ts
+  s_8cc84325b436aa::t_7967f6cdecc1bb 329-332
+packages/tools/src/goal-definitions.ts
+  s_8cc84325b436aa::t_5777df3d400098 111-117
+packages/tools/src/skill-tools.ts
+  s_8cc84325b436aa::t_baa9d41540c70d 19-34,44-51,56-61,71-73,81-93
+packages/tools/tests/skill-tools.unit.test.mjs
+  s_8cc84325b436aa::t_847c2156002128 1-68
+tests/conversations/active-goals.integration.test.mjs
+  s_8cc84325b436aa::t_a1ef56f0d909df 1-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "69a5fd5e306479a4d581a2efa836119b9e26cd96",
+  "prompts": {},
+  "sessions": {
+    "s_8cc84325b436aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1b6-b20b-7550-bdf1-42322039a211",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Xinyang Sun <xinyang.sun@foxmail.com>"
+    }
+  }
+}

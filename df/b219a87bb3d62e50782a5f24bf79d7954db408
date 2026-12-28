@@ -1,0 +1,23 @@
+tests/conversations/chat-attachments.e2e.test.mjs
+  s_d040bfccbcf61d::t_2ef2369d6d7047 3,482-503,527
+  s_d040bfccbcf61d::t_043578783f4e44 528
+apps/runtime-service/src/bootstrap/chat-attachments.ts
+  s_d040bfccbcf61d::t_2ef2369d6d7047 276-278,297-299
+  s_d040bfccbcf61d::t_b82dc9dff5a8d5 300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "dfb219a87bb3d62e50782a5f24bf79d7954db408",
+  "prompts": {},
+  "sessions": {
+    "s_d040bfccbcf61d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267a4-de0c-7433-82a2-dea48724422e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

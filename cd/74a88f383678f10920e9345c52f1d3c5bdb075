@@ -1,0 +1,32 @@
+apps/mobile/src/ui/AppBottomSheet.tsx
+  s_d040bfccbcf61d::t_cc6165e343fed4 17,23,70-72,137,144,150
+apps/mobile/src/features/settings/SettingsScreen.tsx
+  s_d040bfccbcf61d::t_6e7cff56737a9d 425-432,492-494,524-531
+  s_d040bfccbcf61d::t_cd6797cec21df0 78,111-115,117,121-124,339-348,359,365,390,408,414,440-443,452,473,508-511,513
+apps/mobile/src/i18n/locale.tsx
+  s_d040bfccbcf61d::t_17eb1c49dda8c5 11,326
+apps/mobile/src/session/chat-coordinator.tsx
+  s_d040bfccbcf61d::t_17eb1c49dda8c5 917
+apps/mobile/src/features/chat/SidechatSheets.tsx
+  s_d040bfccbcf61d::t_6e7cff56737a9d 196-199,223-228,246-248,354-368
+  s_d040bfccbcf61d::t_cc6165e343fed4 176-181,210,218,259,268,375,377-379
+  s_d040bfccbcf61d::t_17eb1c49dda8c5 1,134,138-139,141-148,153-174,194-195,200-202,235,307-316,318-325,331,333-334,336-339,344,346-348,351-353,373,376,380-381,383-385,390,393,398-400,402-405,430
+  s_d040bfccbcf61d::t_d6dc52c0eb5948 410-415
+  s_d040bfccbcf61d::t_280de91ce35bd2 175,182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "cd74a88f383678f10920e9345c52f1d3c5bdb075",
+  "prompts": {},
+  "sessions": {
+    "s_d040bfccbcf61d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267a4-de0c-7433-82a2-dea48724422e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

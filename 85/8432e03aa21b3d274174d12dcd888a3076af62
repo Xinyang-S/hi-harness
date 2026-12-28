@@ -1,0 +1,482 @@
+plugins/extensions/hi-harness-chrome/src/activity.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-101
+apps/runtime-service/tests/deferred-startup.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 3,301-302,334-368
+  s_d040bfccbcf61d::t_94d665998b0902 369
+tests/memory/memory-operations.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 174-189
+packages/prompts/templates/conversation/event-checks.v1.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1
+apps/desktop/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 17,242
+  s_d040bfccbcf61d::t_a40842de308c82 243
+website/assets/blog/personal-agent-year-one/20-environments-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-225
+website/assets/contributors.js
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-196
+packages/notifications/src/progress-inline-images.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-491
+apps/desktop/src/renderer/pages/chat/messages/message-markdown.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 171,249,281,286,293-295
+website/contributors.html
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-91
+packages/memory/tests/generation-input.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 4-9,16-66
+  s_d040bfccbcf61d::t_92862210356497 67
+packages/tools/src/goal-tool-service.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 8,12,15-16,21-28,123,129-164,215-220,253-304,371-389,392-405,409-410,412,421-446,449-572,576-577,582-586,591-594,597-631,634,636-646,650-664
+packages/gateway/src/runtime-routes.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 183-279,1077-1085,1089-1093,1099-1109,1425-1430,1493-1494,1547,1556-1561,1612-1618
+packages/client-sdk/src/index.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 11
+packages/client-sdk/tests/device-client.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 422-440
+packages/client-sdk/src/runtime-compat.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 3-7
+packages/harness-adapter/src/api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 400-405
+apps/desktop/native-windows/HH.Desktop.Windows/PetApproval.cs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-87
+packages/harness-driver-opencode/src/adapters/opencode.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 14,25-26,252-253,255-257,278-281,299-304,316-345
+packages/notifications/package.json
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 24-27
+packages/conversations/src/api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 123,126-131,157-169,174
+packages/sqlite-store-shared/src/readers/planning-reader.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-2,9-11,17-20,27-28,34,206-209,211-324,340-346,354-460,487-497,512-616,973-977,981-1022,1040,1055-1070,1080-1114,1132-1379,1403-1405
+plugins/extensions/hi-harness-chrome/src/index.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 4,29-30
+tests/runtime/sidechat-title-inference.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 65-66
+apps/desktop/native/CompanionView.swift
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 135,138,149-154,160,167-175,177,183-186,275,285
+docs/zh/guides/runtime-model.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 15-16,33-36,39
+apps/desktop/native/DesktopCompanion.swift
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 55-63,204,240,286,290-292,640-722,741,752
+packages/conversations/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 49-50
+apps/desktop/tests/sidechats-async.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 144-278
+packages/memory/src/generation-service.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 8,157-197,884-962
+  s_d040bfccbcf61d::t_e729ca00d3b425 963
+packages/memory/src/time.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1,256-304,324-330
+apps/desktop/src/renderer/pages/chat/sidechat-create.unit.test.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 23,32-35,37-38,43,53,70,87,108,112-114,141,156-319
+  s_d040bfccbcf61d::t_5f79a79ec2f70a 320
+plugins/extensions/hi-harness-chrome/src/local.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1,10,28,47,49-53,90-92,96-99
+packages/context/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 11
+apps/runtime-service/src/launch/managed-harnesses.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 225,272
+packages/client-sdk/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 8-9
+apps/desktop/src/renderer/pages/goals/goal-detail.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 4,7,14,206-342,404,441-443
+packages/memory/src/generation-operations.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 23,55-59,80,86-89,270-281,341
+packages/memory/src/generation-api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 96-97,242-254
+scripts/build/browser-extension.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-31
+website/assets/blog/personal-agent-year-one/19-skills-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-219
+apps/desktop/src/renderer/pages/chat/cards/artifact-cards.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 139-165
+apps/runtime-service/src/harnesses.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 4,82,99,149-177,180
+apps/runtime-service/src/api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 61-62,65,75-80,87,120
+apps/desktop/native/DesktopWindow.swift
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1419,1425
+packages/channel-host/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 21-22
+packages/skills/builtin/hh-goal/playbooks/event-investigation.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 18-19
+apps/desktop/src/renderer/pages/connections/connections-home.css
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 30-104
+plugins/storage/sqlite/src/migrator/v1-to-v2.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 16,1824
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 118-137,140,309-310,312,2312-2323,2359-2385,2997-3007,3015-3016,3124-3131,3423-3447,3450,3631-3634,3636,5841-5853,5893-5920,6581-6595,6603-6604,6716-6728
+docs/zh/guides/memory.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 29-36
+packages/fs/src/index.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 25,28-30
+website/assets/blog/personal-agent-year-one/15-quiet-hours-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-216
+docs/zh/developers/adapter.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 15-18
+apps/browser-extension/README.zh-CN.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 7-8
+website/assets/blog/personal-agent-year-one/22-muse-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-220
+website/assets/blog/personal-agent-year-one/21-vivo-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-218
+website/assets/home.css
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1864,1876,1885-1887
+  s_d040bfccbcf61d::t_dccef2d7d0f9c1 1888-1890
+apps/desktop/native/DesktopLocation.swift
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 105-163
+apps/desktop/src/renderer/pages/goals/goal-updates.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 3,5-18,20,22-23,26-27,29,32-443,454-524,530-531,535-536,539-547,556,561-568,570,573-608,610-622,624-695,698,700-704,707-711,715-728,734-736,738-740,744,746-774,777,782-788,804,807,811-812,814-815,820-1494,1504-1517,1519-1525,1527-1608,1610,1620-1622,1624,1631,1633-1642,1644-1657,1661-1666,1668-1672,1674-1679,1681-1689,1693-1701,1707-1708
+apps/runtime-service/src/bootstrap/events/event-routing.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 7,15,60,99-100,105-117,134,140
+packages/harness-driver-opencode/tests/session.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 3,39-90
+  s_d040bfccbcf61d::t_027843aae25855 91
+packages/memory/src/retrieval.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 22,63,451-454,473,663-666,683-688,741-800
+tests/conversations/conversation-runtime.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 289-307,315,764-809
+  s_d040bfccbcf61d::t_08e292ba5937de 810
+apps/runtime-service/src/bootstrap/events/main-followups.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-157
+website/assets/blog/personal-agent-year-one/17-delegation-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-248
+website/blog/personal-agent-year-one/en.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-398
+website/blog/posts.json
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 3-14
+  s_d040bfccbcf61d::t_60aa094ac03747 2
+packages/storage/src/planners/planning-planner.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 4,9,12,22-23,32,859-886,900-901,906-916,922-970,992-998,1001-1011,1013,1023-1031,1042-1048,1051-1054,1056-1103,1105-1110,1112-1115,1121-1126,1131-1136
+website/build.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 29,50-51,64-73
+PHASE3_PROGRESS.md
+  s_d040bfccbcf61d::t_03b0af22d2b64d 202-219
+apps/runtime-service/src/main.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 313,315,333
+tests/events/event-acceptance.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 211-263
+packages/prompts/templates/memory/organize.v1.21.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-170
+packages/contracts/src/index.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 59
+packages/sqlite-store-shared/src/schema.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 309-327
+apps/desktop/native-windows/HH.Desktop.Windows/WindowsNotifications.cs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 62,107,155-158,166-167,196-199,205-206
+tests/conversations/sidechat-management.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 17-27,38-42,121-132,198-272,333-441
+packages/memory/src/prepare.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 19
+packages/memory/package.json
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 28,38-39
+plugins/storage/sqlite/src/layout.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 19,499-501
+packages/prompts/templates/runtime/artifacts.v1.2.4.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1
+plugins/storage/sqlite/src/migrator/v2-to-v2.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 16,303-304
+  s_d040bfccbcf61d::t_4d79458f21d04b 305
+tests/conversations/main-term-lookup-and-followup.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 64,70-72,353-468,470
+  s_d040bfccbcf61d::t_ab314c036e6d2d 469,471
+packages/prompts/templates/conversation/system.v1.27.0.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-228
+packages/contracts/src/goal-update.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-4,21-148
+apps/desktop/src/renderer/pages/chat/chat.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1116
+tests/desktop/native-companion-transport.swift
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 191-202
+docs/zh/developers/request.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 42-63
+packages/runtime/src/host.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 633-635,704-705,782-784,786,982-987
+  s_d040bfccbcf61d::t_0c6d7987f4f638 988
+plugins/extensions/hi-harness-chrome/src/extension-folder.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-128
+packages/client-sdk/src/cli.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 273-274
+website/assets/blog/personal-agent-year-one/14-triggers-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-224
+docs/guides/runtime-model.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 15-16,33-36,39
+docs/developers/request.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 42-63
+packages/events/src/dispatch.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 108-115
+plugins/extensions/hi-harness-chrome/package.json
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 11-14
+tests/conversations/steering-idempotency.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 86-87
+packages/contracts/src/conversation-artifact.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 42-53,61
+website/assets/blog/personal-agent-year-one/23-reuse-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-232
+packages/prompts/templates/conversation/event-followups.v1.1.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-6
+tests/events/main-followups.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-321
+packages/contracts/src/goal.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 24-25,97-98,100-101,111-116
+apps/desktop/src/renderer/pages/goals/task-progress-timeline.css
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-424
+packages/goals/src/workspace.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 87-97
+apps/desktop/src/renderer/app/App.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 64-72,74,88,91,266-318,321,323,327-332,335,337,341-346,348,351-377,395,397,399-420,422-483,485,487,489-519,521-559,563-674,692-702,705-706,709-719,724-765,767-864,893-894,907,909,911-915,917,919-921,923-931,1275-1277,1281,1287,1313-1323,1378-1381,1457,1467,1486,2222,2234-2243,2499,2502-2521,2523-2536,2540,2543,2546-2572
+packages/memory/tests/stored-fact-recall.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 171-204
+packages/prompts/templates/decision/main-checks.v1.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1
+packages/harness-adapter/driver-api.html
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1105,1117-1125
+tests/desktop/desktop-companion-bubble.native.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 24,29,58-85,118,253
+apps/desktop/src/renderer/pages/goals/task-status.unit.test.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 4,41-51
+  s_d040bfccbcf61d::t_f94a64ff1258b2 52
+website/blog/personal-agent-year-one/zh.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-556
+apps/desktop/src/renderer/pages/chat/sidechat-create.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 2,7,12-64,68,86,89,92-103,107,110-116
+packages/gateway/src/ports.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 38
+packages/conversations/src/artifacts.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 4-5,14-75,84-95,119,142-143,201-205
+website/assets/blog/personal-agent-year-one/02-openclaw-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-255
+apps/runtime-service/src/bootstrap/runtime.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 10,323-331,557-560,599-642,708,714,955
+apps/desktop/src/renderer/pages/chat/sidechats.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 25,38-40,100,223,232-233,243-246,255-260,267,269-309,802-804,809,813-815,871-875,1003-1007,1013-1021
+packages/channel-host/src/api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 15,83-92,99-105
+website/copy.json
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 34-69
+apps/desktop/src/renderer/host/chat-client.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 69-101,124,142-176
+packages/conversations/src/index.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 6
+packages/harness-adapter/src/harness.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1040-1047
+website/assets/blog/personal-agent-year-one/18-lindy-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-216
+apps/desktop/native-windows/HH.Desktop.Windows/CompanionWindow.cs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 9-10,46-48,124-125,127,142,345,347-350,352-390,424-425,427-428,441-458,461-465,623,726-730
+apps/desktop/dev/accounts.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 60-117,632-642,651,710-712,716
+apps/desktop/native-windows/HH.Desktop.Windows/WindowsPets.cs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 7,61-69,92,95-96,115-165,178-180,213,215,281,285,290,292,294,297-298,300
+docs/guides/approvals.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 22-23
+packages/client-sdk/src/client.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 52,63,78,80-81,84-86,88
+packages/conversations/src/service.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 54,1553-1578,1580-1583,1604,1607-1611,2087-2108,2111,2133-2137,2141-2145,2151,2153-2154
+packages/prompts/templates/goal/updates.v1.5.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-22
+apps/desktop/src/renderer/pages/goals/goal-updates-grid.css
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 2,10-95,97,99,104,106-107,111-120,122-123,126-128,131,134-139,144,149,151,158-159,163-164,166-181,183,187-226,228,231-232,234,241-242,244-287,294-510,516,551-731,733-800,806-1106
+packages/storage/src/planners/transaction-recorder.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1686-1688,1748-1750
+tests/desktop/desktop-analytics.platform.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 19-20,62-76,98-121,161,166,184,197,202-217
+  s_d040bfccbcf61d::t_f67b3d682e12af 218
+tests/desktop/windows-pet-approval.cs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-45
+apps/runtime-service/src/bootstrap/artifacts.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1,7-11,13-27,136-141,200-204,209-357,360-508
+scripts/dev/runtime.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1,16-21,35-36,45,89-99
+apps/desktop/src/renderer/pages/connections/connections.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-2,38,150-160,165,177,181-192,197,203,207-210,226,231-242,244-246,254,257,266-270,272,274-319,346-352,365-368,377,380-381,383-438
+apps/desktop/src/renderer/pages/goals/items-page.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 324-330,353-355
+tests/runtime/sidechat-history-decoupling.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-266
+website/navigation.html
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 8-10
+packages/gateway/src/routes.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 582-583
+website/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 9-14
+apps/desktop/src/renderer/pages/goals/task-status.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 14-18
+apps/runtime-service/tests/chat-memory-injection.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 305-321
+apps/runtime-service/tests/main-followups.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-156
+apps/runtime-service/src/bootstrap/goals/desktop-goals.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 90-121
+docs/developers/adapter.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 15-18
+packages/prompts/src/manifest.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 118,120,720-733,994-1007,1039,1041,1103,1105,1132,1134
+docs/zh/guides/goals.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 9-10
+plugins/extensions/hi-harness-chrome/src/connection.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-228
+packages/runtime/src/capabilities.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 14
+packages/notifications/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 5,19
+packages/context/src/conversation.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 679,781,807
+apps/runtime-service/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 30-31
+docs/guides/goals.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 9-10
+apps/desktop/src/renderer/ui/components.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 105-106,190-191,200-201,212-219,228-266,274-285
+apps/desktop/src/renderer/pages/chat/references/session-reference-pages.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 48-70,75-103,114,131-132,240-241
+packages/contracts/src/chat.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 87-90
+apps/browser-extension/build.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 3,5-22,24
+packages/sqlite-store-shared/src/index.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 21,25-26
+apps/desktop/src/renderer/app/styles.css
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 6357,6364-6372
+apps/desktop/src/renderer/pages/chat/references/session-reference-pages.unit.test.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 6,8,21,35,74-104
+packages/context/src/goal-text.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 67-77,122-130,283-285
+tests/harness/reference-runtime.integration.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-61
+website/assets/blog/personal-agent-year-one/01-timeline-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-418
+tests/desktop/windows-runtime.platform.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 2,90-115,159-160,183-184
+website/assets/blog/personal-agent-year-one/16-goals-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-231
+packages/gateway/src/http.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 135,137-138
+tests/harness/sidechat-runtimes.e2e.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-547
+apps/runtime-service/src/bootstrap/application.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 123,981,986,1000-1003,1008-1010,1074,1105-1111,1118,1120,1196,1589,1610-1612,1651-1660,1662,1664-1678,2405-2414,2539-2542
+apps/runtime-service/src/bootstrap/memory/memory-recall-decision.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 115-116,119,122-123
+packages/gateway/src/route-template.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 23-28,46
+packages/memory/src/ports.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 88-89,92-121,171-172,187-193,198-204
+packages/runtime/src/api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 63-70,226-228
+website/assets/blog/personal-agent-year-one/24-responsibilities-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-251
+packages/contracts/src/runtime.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 61-62
+apps/desktop/src/renderer/pages/goals/goal-updates-state.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-151
+packages/tools/src/goal-definitions.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 53-72,147-162,166,168-174,176,178-187,230-233,292,305,339,341
+apps/desktop/native-windows/HH.Desktop.Windows/InstalledRuntime.cs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 126-130
+packages/conversations/src/chat-api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 117-121,148-152,158
+packages/skills/builtin/hh-goal/reference/entities.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 112,114-115,117,119-120,122-123,125-218
+distributions/public/src/browser-connection.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-5
+packages/gateway/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 27-28,58
+  s_d040bfccbcf61d::t_c9f344a982ac5c 59
+packages/harness-adapter/tests/opencode-plugin.native.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 151-154,223-226,282,287-304
+apps/desktop/native-windows/HH.Desktop.Windows/Program.cs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 365,466-470,478,771
+packages/tools/src/api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 2-9,12-17,32-46
+website/assets/blog/personal-agent-year-one/03-ecosystem-en.svg
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-218
+packages/client-sdk/src/chat.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 12,61-66,69-72,191-196,198,219-264,572-622,762,784,949-966
+packages/notifications/src/index.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 3-15
+website/assets/contributors.css
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-447
+docs/guides/memory.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 29-36
+packages/channel-host/src/host.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 9,33,55,1253-1259,1267-1270,1319-1321,1356,1465-1471,1487-1491,1603-1609
+  s_d040bfccbcf61d::t_8912a5fc90ed1d 1610
+apps/desktop/src/renderer/pages/goals/task-progress-timeline.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-482
+plugins/extensions/hi-harness-chrome/src/operations.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 17,29,32,47,231-257,259-260,263-264,522-524
+packages/prompts/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 7-8,13
+  s_d040bfccbcf61d::t_ff2bf7509b2cfc 14
+packages/prompts/templates/decision/main-followups.v1.1.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-3
+docs/zh/guides/approvals.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 22-23
+apps/desktop/native/DesktopAccounts.swift
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 136-137,203-206
+packages/contracts/src/errors.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 13,15-16
+packages/memory/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 9,29-31
+  s_d040bfccbcf61d::t_f597fe7d64a99b 32
+apps/desktop/dev/windows.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 17,82-90
+apps/browser-extension/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 9-10
+apps/runtime-service/src/bootstrap/conversations/conversation-prompts.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 50,73,164-168,172
+packages/notifications/src/goal-updates.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-2,4-6,9-12,14,17-34,36-38,55-100,102-195,206-482,485
+plugins/extensions/hi-harness-chrome/README.md
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 3,5,9
+distributions/public/plugin-packages.json
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 31-34,95
+  s_d040bfccbcf61d::t_231d3a9e905947 30
+apps/desktop/src/renderer/pages/chat/references/session-reference-library.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 113
+packages/fs/src/workspace-read.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 76-98,102,121,134-396
+plugins/extensions/hi-harness-chrome/src/actions.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 5,43,95-96
+apps/desktop/native/CompanionState.swift
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 68-119
+scripts/build/runtime.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 21,201-209
+plugins/extensions/hi-harness-chrome/src/companion.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 13,120,354-357,359-362,384,436,485,487,555-557
+packages/events/src/ports.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 1-6,38-43
+apps/runtime-service/src/bootstrap/memory/memory-context.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 126,133
+apps/desktop/src/renderer/pages/chat/references/session-references.tsx
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 32-33,35,58,85,118-127,133-136,178,187-188,219,308-312,507-509,555-563,566,570-573,575-602,610-614
+packages/storage/src/api.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 570-575,578-584,586-615,633-634,638-644,647-670
+packages/storage/src/core/backend.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 273-278,284-303
+packages/memory/tests/temporal-query.unit.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 79-129
+packages/conversations/src/runtime.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 30,147-161,164-169,252-259,261-265,279,361,596-606,679-680,1464,1915-1935,2196-2223,2289,2299,2302,2315-2350,2564,2603-2620,2637-2639
+apps/runtime-service/src/bootstrap/events/local-ingestion.ts
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 174-192
+tests/conversations/chat-attachments.e2e.test.mjs
+  s_d040bfccbcf61d::t_07d06ec7a9f1a8 12,330-344,346-355,377-382
+pnpm-lock.yaml
+  s_d040bfccbcf61d::t_c636c9d2ec85ca 1059-1061,1133-1141,4393-4396,10314-10315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "858432e03aa21b3d274174d12dcd888a3076af62",
+  "prompts": {},
+  "sessions": {
+    "s_d040bfccbcf61d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267a4-de0c-7433-82a2-dea48724422e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

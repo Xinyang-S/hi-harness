@@ -1,0 +1,19 @@
+apps/mobile/modules/hh-direct-tls/ios/HhDirectTlsModule.swift
+  s_d040bfccbcf61d::t_49b175c2727844 253-254,307,313,323,551,554,583
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "b62169ff95fa15e3348aa0486e8c110d1f644f65",
+  "prompts": {},
+  "sessions": {
+    "s_d040bfccbcf61d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a267a4-de0c-7433-82a2-dea48724422e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}
