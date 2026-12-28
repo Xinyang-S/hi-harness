@@ -1,7 +1,8 @@
 import { observePreparation, observePreparationSync } from '@hi-harness/observability';
 import { trace, SpanStatusCode, type Span } from '@opentelemetry/api';
 import { createHash, randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { skillInventory } from './skill-inventory.js';
 import { goalEventMaterial } from './event-material.js';
 import { prepareAgentWorkspace, readLocalConfigText, readOptionalTextFile } from '@hi-harness/fs';
 import { createPromptService } from '@hi-harness/prompts';
@@ -9,6 +10,7 @@ import { enabledSkills, type Skill } from '@hi-harness/skills';
 import { ensureMemory, isCurrentAgentDefault, memoryFiles, memoryMaxChars } from './memory.js';
 import { readEnterpriseContext } from './enterprise-context.js';
 import { reminderLiteral, restoredHistoryWithSteering, writeTranscript } from './transcript.js';
+import { activeGoalText } from './active-goals.js';
 import { goalEditNotice } from './goal-edit-notice.js';
 import {
   goalContextSnapshot,
@@ -203,19 +205,8 @@ export async function compileConversationContext(
       ? observeAction('compile.active_goals', () =>
           createPromptService().render({
             id: 'conversation.active-goals',
-            version: '1.1.0',
-            variables: {
-              goals: activeGoalList.length
-                ? activeGoalList
-                    .map((goal) => {
-                      const description = Array.from(
-                        [goal.title, goal.description].join(' — ').replace(/\s+/g, ' '),
-                      );
-                      return `- ${goal.goalId}: ${description.slice(0, 200).join('')}${description.length > 200 ? '… (truncated)' : ''}`;
-                    })
-                    .join('\n')
-                : 'No active Goals.',
-            },
+            version: '1.2.0',
+            variables: { goals: activeGoalText(activeGoalList) },
           }),
         )
       : undefined,
@@ -867,23 +858,10 @@ function messageSource(message: MessageView): 'human' | 'event' | 'session' | 'p
 
 async function skillPrompt(skills: Skill[]) {
   if (!skills.length) return undefined;
-  const groups = new Map<string, string[]>();
-  for (const skill of skills) {
-    const parent = dirname(skill.directory);
-    const entries = groups.get(parent) ?? [];
-    entries.push(
-      `- ${skill.name}: ${skill.description} (version ${skill.contentHash.slice(0, 12)})`,
-    );
-    groups.set(parent, entries);
-  }
   return createPromptService().render({
     id: 'conversation.skills',
-    version: '1.5.0',
-    variables: {
-      skills: [...groups]
-        .map(([parent, entries]) => [`Directory: ${parent}`, ...entries].join('\n'))
-        .join('\n\n'),
-    },
+    version: '1.6.0',
+    variables: { skills: skillInventory(skills) },
   });
 }
 
