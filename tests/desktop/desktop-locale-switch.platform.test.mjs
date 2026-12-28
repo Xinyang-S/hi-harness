@@ -52,6 +52,7 @@ onunhandledrejection = e => { document.querySelector('#result').textContent = St
     ['runs', 'completion'],
     ['tasks', 'toast'],
     ['tasks', 'confirmation'],
+    ['dingtalk', 'accounts'],
     ['runtime', 'error'],
     ['runtime', 'antigravity'],
     ['runtime', 'claude-code'],

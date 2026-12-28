@@ -59,7 +59,7 @@ export function accountsPanel(element, context) {
     ],
     dingtalk_logout_failed: [
       '解除授权失败，请检查账号状态。',
-      'Could not revoke authorization. Check the account status.',
+      'Could not sign out. Check the account status.',
     ],
     dingtalk_install_failed: [
       '未能安装连接组件，请重试。',
@@ -275,7 +275,7 @@ export function accountsPanel(element, context) {
             'channel-disconnect',
           ),
           button(
-            text('确认退出', 'Confirm sign-out'),
+            text('确认退出', 'Yes, sign out'),
             () => run('signOut', account.id),
             'channel-disconnect',
           ),
@@ -283,7 +283,7 @@ export function accountsPanel(element, context) {
       else
         actions.append(
           button(
-            text('解除授权', 'Revoke authorization'),
+            text('解除授权', 'Sign out'),
             () => {
               confirming = account.id;
               render();
