@@ -302,3 +302,41 @@ test('localized provider rows distinguish input-only capacity from total context
     switchLanguage('en');
   }
 });
+
+test('compatibility badges restrict bearer anthropic-messages endpoints to Claude Code', () => {
+  const bearerProvider: ConfiguredModelProvider = {
+    ...saved,
+    endpoints: [
+      {
+        protocol: 'anthropic-messages',
+        baseUrl: 'https://anthropic.example.org',
+        authHeader: 'authorization',
+      },
+    ],
+  };
+  const html = renderToStaticMarkup(
+    <ui.ProviderSettings
+      providers={[bearerProvider]}
+      presets={[]}
+      profiles={[
+        {
+          profileId: 'claude',
+          kind: 'claude-code',
+          hostId: 'h',
+          availability: 'ready',
+          modelProtocols: ['anthropic-messages'],
+        },
+        {
+          profileId: 'pi',
+          kind: 'pi',
+          hostId: 'h',
+          availability: 'ready',
+          modelProtocols: ['responses', 'chat-completions', 'anthropic-messages', 'gemini'],
+        },
+      ]}
+      onChanged={async () => {}}
+    />,
+  );
+  assert.match(html, /title="claude" data-compatible="true"/);
+  assert.match(html, /title="pi" data-compatible="false"/);
+});

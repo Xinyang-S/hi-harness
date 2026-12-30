@@ -30,8 +30,6 @@ export function ModelCompatibilityBadges({
   metadata?: ResolvedModelMetadata | undefined;
   profiles: readonly ChatProfile[];
 }) {
-  const supported = endpoints.map(driverProtocol);
-
   return (
     <div className="provider-badges">
       {(['contextWindow', 'maxInputTokens', 'maxOutputTokens'] as const).map((field) => {
@@ -54,6 +52,7 @@ export function ModelCompatibilityBadges({
       <small>{t('providers.compatible')}</small>
       {profiles.map((profile) => {
         const native = profile.externalProviderMode === 'native-only';
+        const supported = endpoints.map((endpoint) => driverProtocol(endpoint, profile.kind));
         const compatible = !native && profile.modelProtocols?.some((p) => supported.includes(p));
         return (
           <span key={profile.profileId} title={profile.profileId} data-compatible={!!compatible}>

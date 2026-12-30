@@ -62,13 +62,16 @@ export function modelEndpoints(provider: ConfiguredModelProvider, model: Configu
   );
 }
 
-export function driverProtocol({
-  protocol,
-  authHeader,
-}: ModelProviderEndpoint): RuntimeModelProtocol | undefined {
+export function driverProtocol(
+  { protocol, authHeader }: ModelProviderEndpoint,
+  kind?: string,
+): RuntimeModelProtocol | undefined {
   if (!authHeader) return protocol;
   if (protocol === 'gemini') return authHeader === 'x-goog-api-key' ? protocol : undefined;
-  if (protocol === 'anthropic-messages' && authHeader === 'x-api-key') return protocol;
+  if (protocol === 'anthropic-messages')
+    return authHeader === 'x-api-key' || (kind === 'claude-code' && authHeader === 'authorization')
+      ? protocol
+      : undefined;
   return authHeader === 'authorization' ? protocol : undefined;
 }
 
