@@ -1,13 +1,13 @@
 import { createRequire } from 'node:module';
 import { Harness } from './harness.js';
-import type { DriverPort, SidechatForkCapabilities } from './api.js';
+import type { CustomModelProtocol, DriverPort, SidechatForkCapabilities } from './api.js';
 import type { HarnessOptions } from './build-configuration.js';
 export type { HarnessOptions } from './build-configuration.js';
 
 const require = createRequire(import.meta.url);
 interface BuiltHarnesses {
   createDriver<K extends keyof HarnessOptions>(kind: K, options: HarnessOptions[K]): DriverPort;
-  modelProtocols(kind: keyof HarnessOptions): readonly ('responses' | 'chat-completions')[];
+  modelProtocols(kind: keyof HarnessOptions): readonly CustomModelProtocol[];
   sidechatForks(kind: keyof HarnessOptions): SidechatForkCapabilities | undefined;
 }
 function built(): BuiltHarnesses {
