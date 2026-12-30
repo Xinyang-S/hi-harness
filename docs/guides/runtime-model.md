@@ -25,15 +25,40 @@ In chat, type `@` to browse conversations from a reference source. If the Codex 
 
 ## Add a custom model
 
-For Codex or Pi, open **Settings → Models**. Next to **Custom models**, click **Manage → Add model**. Choose the provider, enter the API key and, for a custom service, enter the base URL and choose the protocol if prompted. Click **Verify key and get models**, then select a model and save it.
+Open **Settings → Models → Custom models → Manage** or open a compatible harness under **Settings → Runtime**. A **provider** stores one API key and one or more native endpoints. Each **model** under it has its own stable ID, enabled state and capacity overrides. Two providers can serve the same upstream model ID without sharing a selection or favorite.
 
-The list accepts OpenAI model IDs (`data[].id`) and Codex slugs (`models[].slug`). If the provider supplies a `display_name`, the picker shows it alongside the ID. For example, **Release assistant** below uses `release-assistant` in requests. The example domain is illustrative.
+1. Click **Add provider**. Search the presets supplied by the Runtime, including global vendors, China vendors and coding plans, local servers and organization plugins. Choose the region and plan that issued your key. For an unlisted service choose **Custom provider**.
+2. Check each protocol and base URL. Choose an authentication header only if the service requires it. Enter the key once, or leave it blank for an unauthenticated local server. A saved key stays on the Runtime host. Adding a new origin (scheme, host or port) requires re-entering the key.
+3. Choose the preferred protocol and click **Discover models**. Select several entries or enter a model ID manually and click **Add model**. Use the test action beside a model to check that protocol. Discovery and testing require administrator access. A successful catalog read alone does not verify inference.
+4. Click **Save provider**. **Refresh discovery** reads the saved endpoint with its stored credential and updates live metadata. Review the results before adding models. You can disable a child independently. Change any saved references before deleting an in-use provider or disabling a model.
 
-![Custom models shows Release assistant, its model ID, Chat Completions protocol and a sample provider address.](../assets/model/example.png)
+A missing organization pack shows **Preset unavailable**. The saved endpoints and models remain editable. Existing **Legacy custom models** keep their IDs and can still be edited or removed. Older Runtime versions offer the flat editor only. A failed save is never retried against another endpoint.
 
-_Check the model ID and protocol on the saved row. A saved row alone does not test connectivity._
+### Choose a compatible protocol
 
-Optionally set **Max output tokens** to cap how many tokens each request may generate. Responses API models receive the limit as `max_output_tokens` on every request; leave it empty to use the provider default. Chat Completions providers cannot honor this limit, so the field is disabled for that protocol. The saved limit appears on the model row.
+The Runtime matches each model to the protocols and authentication schemes advertised by the actual driver. The desktop shows compatibility next to the model. An installed CLI or a signed-in account alone does not guarantee support for a particular endpoint.
+
+| Harness                                     | Native external protocols                               |
+| ------------------------------------------- | ------------------------------------------------------- |
+| Codex                                       | Responses                                               |
+| Pi and OpenCode 2.x over ACP                | Responses, Chat Completions, Anthropic Messages, Gemini |
+| Claude Code                                 | Anthropic Messages                                      |
+| OpenCode 1.x over HTTP and managed OpenClaw | Responses, Chat Completions                             |
+| Other harnesses                             | Native models only                                      |
+
+Configured providers use the driver’s native wire protocol. **hi harness does not run a reverse proxy to translate protocols** or convert a Chat Completions endpoint into Responses. A legacy Responses request cap remains a separate feature.
+
+### Keep or restrict subscription models
+
+By default, **coexist** keeps the native subscription and sign-in intact while adding compatible external models. To opt out for one profile, turn on **Keep native subscription untouched (Native models only)**. This sets `native-only` for that profile. A host administrator can enforce `nativeModelsOnly`, which locks the control (`lockedByHost`). A profile such as Pi with no native models then has no usable model. Choose another profile or allow external models again. A blocked selection or favorite is never silently replaced.
+
+### Understand capacity and memory batches
+
+Each field is resolved separately, in order, from a model override, provider default, live catalog snapshot for the endpoint, bound preset, then the built-in catalog using exact vendor and model or alias matches. Clear a field to resume automatic lookup. **Unknown** means no source reported a value.
+
+- `contextWindow` covers input and output together. `maxInputTokens` limits input alone. If only the input limit is known, the total remains unknown.
+- `maxOutputTokens` describes output capacity. When both are explicit it must be smaller than the total window. The legacy **Max output tokens** field separately sets the Responses request cap (`max_output_tokens`).
+- Memory generation and Graph use the selected model’s budget for each processing pass. They reserve room for output and overhead, compact existing context and split large inputs into batches. An unknown limit uses a conservative internal budget that never appears as measured capacity. Graph can follow generation or use its own model.
 
 ## Change the next run
 
