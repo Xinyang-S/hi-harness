@@ -189,9 +189,25 @@ export class PiRpc {
     try {
       // The native HTTP client has a separate retry budget from Pi's agent-turn retry.
       // Disable Pi's Photon-based auto-resize so validated inline images are not dropped when Photon WASM is absent.
+      // Pi's default 16k reserve and 20k recent history can exceed the entire window.
+      const modelOverrides: Record<string, { reserveTokens: number; keepRecentTokens: number }> =
+        {};
+      for (const model of options.customModels ?? []) {
+        const window = model.contextWindow ?? model.maxInputTokens;
+        if (window !== undefined && window <= 32768) {
+          modelOverrides[model.provider + '/' + model.id] = {
+            reserveTokens: Math.floor(window / 4),
+            keepRecentTokens: Math.floor(window / 4),
+          };
+        }
+      }
       await writeFile(
         join(directory, 'settings.json'),
-        JSON.stringify({ retry: { provider: { maxRetries: 0 } }, images: { autoResize: false } }),
+        JSON.stringify({
+          compaction: { modelOverrides },
+          retry: { provider: { maxRetries: 0 } },
+          images: { autoResize: false },
+        }),
         { mode: 0o600 },
       );
       server.listen(0, '127.0.0.1');

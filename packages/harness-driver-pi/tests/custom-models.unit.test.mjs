@@ -6,6 +6,25 @@ import extension from '../dist/pi-extension.js';
 test('Pi extension forwards reasoning and compat to registerProvider and preserves supportsStrictMode', async (t) => {
   const models = [
     {
+      id: 'gem',
+      provider: 'hh-gem',
+      protocol: 'gemini',
+      baseUrl: 'https://example.invalid/path/v1beta/',
+      apiKey: '!test$literal',
+      capabilities: { imageInput: false },
+      maxInputTokens: 8192,
+      maxOutputTokens: 2048,
+      compat: { supportsReasoningEffort: true },
+    },
+    {
+      id: 'ant',
+      provider: 'hh-ant',
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://example.invalid/path/v1',
+      contextWindow: 16384,
+      maxInputTokens: 12000,
+    },
+    {
       id: 'plain-model',
       provider: 'hh-plain',
       protocol: 'chat-completions',
@@ -80,6 +99,18 @@ test('Pi extension forwards reasoning and compat to registerProvider and preserv
 
   await extension(mockPi);
 
+  const gem = registered.get('hh-gem');
+  assert.equal(gem.baseUrl, 'https://example.invalid/path/v1beta');
+  assert.equal(gem.api, 'google-generative-ai');
+  assert.equal(gem.apiKey, '$!test$$literal');
+  assert.equal(gem.models[0].contextWindow, 8192);
+  assert.deepEqual(gem.models[0].input, ['text']);
+  assert.equal('compat' in gem.models[0], false);
+  const ant = registered.get('hh-ant');
+  assert.equal(ant.baseUrl, 'https://example.invalid/path');
+  assert.equal(ant.api, 'anthropic-messages');
+  assert.deepEqual(ant.models[0].input, ['text', 'image']);
+  assert.equal(ant.models[0].contextWindow, 16384);
   const plain = registered.get('hh-plain')?.models[0];
   assert.equal(plain.reasoning, false);
   assert.equal('compat' in plain, false);

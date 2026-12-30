@@ -64,6 +64,7 @@ test('OpenClawDriver forwards reasoning and compat in config.patch when set and 
   await driver.prepareModels();
 
   assert.ok(patchedRaw, 'config.patch should have been called');
+  assert.equal(patchedRaw.agents, undefined);
   const reasoningEntry = patchedRaw.models.providers['hh-reasoning'].models[0];
   assert.equal(reasoningEntry.reasoning, true);
   assert.deepEqual(reasoningEntry.compat, {
@@ -74,4 +75,84 @@ test('OpenClawDriver forwards reasoning and compat in config.patch when set and 
   const plainEntry = patchedRaw.models.providers['hh-plain'].models[0];
   assert.equal('reasoning' in plainEntry, false);
   assert.equal('compat' in plainEntry, false);
+});
+
+test('OpenClaw serializes managed writes, retries stale revisions and removes only owned entries', async (t) => {
+  const model = {
+    id: 'fixture',
+    provider: 'hh-user-fixture',
+    protocol: 'responses',
+    baseUrl: 'https://example.invalid/v1',
+    maxInputTokens: 8192,
+  };
+  const patches = [];
+  let version = 0,
+    pending = false;
+  function create(managedGateway, customModels = [model]) {
+    const driver = new OpenClawDriver({
+      url: 'ws://127.0.0.1:2',
+      token: 'fixture',
+      managedGateway,
+      customModels,
+    });
+    clearTimeout(driver.handshakeTimer);
+    driver.client.stop();
+    driver.ready = Promise.resolve();
+    driver.client = {
+      stopAndWait: async () => {},
+      request: async (method, params) => {
+        if (method === 'models.list')
+          return {
+            models: [
+              { id: model.id, provider: model.provider },
+              { id: 'other', provider: 'native' },
+            ],
+          };
+        if (method === 'config.get') {
+          assert.equal(pending, false);
+          pending = true;
+          await new Promise((resolve) => setImmediate(resolve));
+          return {
+            hash: String(version),
+            config: {
+              agents: {
+                defaults: { model: { primary: 'native/other' }, models: { 'native/other': {} } },
+              },
+            },
+          };
+        }
+        assert.equal(method, 'config.patch');
+        assert.equal(params.baseHash, String(version));
+        pending = false;
+        if (++version === 1) throw new Error('config changed since last load');
+        patches.push(JSON.parse(params.raw));
+        return {};
+      },
+    };
+    t.after(() => driver.dispose());
+    return driver;
+  }
+  await create(false).listModels();
+  await create(undefined).listModels();
+  assert.equal(version, 0);
+  const first = create(true),
+    replacement = create(true);
+  await Promise.all([first.listModels(), replacement.listModels()]);
+  assert.equal(version, 3);
+  assert.equal(patches[0].models.providers[model.provider].models[0].contextWindow, 8192);
+  assert.deepEqual(patches[0].agents.defaults, {
+    models: { 'hh-user-fixture/fixture': { alias: 'fixture' } },
+  });
+  const observer = create(true, []);
+  assert.deepEqual(
+    (await observer.listModels()).map((m) => m.source),
+    ['custom', 'native'],
+  );
+  await first.dispose();
+  assert.equal(patches.length, 2);
+  await replacement.dispose();
+  assert.deepEqual(patches.at(-1), {
+    models: { providers: { 'hh-user-fixture': null } },
+    agents: { defaults: { models: { 'hh-user-fixture/fixture': null } } },
+  });
 });
