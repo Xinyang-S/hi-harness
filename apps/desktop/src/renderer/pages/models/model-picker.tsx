@@ -9,6 +9,7 @@ import { UiEmptyState } from '../../ui/ui-empty-state.js';
 import { t, useDesktopLanguage } from '../../i18n/locale.js';
 import {
   groupAntigravityModels,
+  allowedForProfile,
   modelBaseKey,
   resolveEffectiveEffort,
   formatEffortLabel,
@@ -121,13 +122,29 @@ export function ModelPicker(props: PickerProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [sideOffset, setSideOffset] = useState(14);
   const history = scope === 'history';
+  const profile = profiles.find((p) => p.profileId === profileId);
+  const active = catalogs.get(profileId);
   const activeModel = useMemo(
     () =>
       groupAntigravityModels(catalogs.get(profileId)?.items ?? [], kind).find(
-        (m) => selected && modelBaseKey(m) === modelBaseKey(selected),
+        (m) =>
+          selected && allowedForProfile(m, profile) && modelBaseKey(m) === modelBaseKey(selected),
       ),
-    [catalogs, profileId, kind, selected],
+    [catalogs, profileId, profile, kind, selected],
   );
+  const blocked =
+    (selected?.configurationId || selected?.accountProviderId) &&
+    active &&
+    !active.loading &&
+    !active.error &&
+    (!activeModel || activeModel.available === false)
+      ? activeModel?.unavailableReason ||
+        t(
+          profile?.externalProviderMode === 'native-only'
+            ? 'providers.blocked'
+            : 'providers.unavailable',
+        )
+      : '';
   const name = activeModel?.groupLabel || activeModel?.name || selected?.id || props.placeholder;
   const effort = activeModel
     ? resolveEffectiveEffort(activeModel, selected)
@@ -163,7 +180,7 @@ export function ModelPicker(props: PickerProps) {
   }, [open, loadProfiles]);
   useEffect(() => {
     if (open) for (const id of ids) loadCatalog(id);
-  }, [open, ids, loadCatalog]);
+  }, [open, ids, loadCatalog, catalogs]);
   function browse(id: string | null) {
     search.current?.focus();
     setTab(id);
@@ -180,9 +197,13 @@ export function ModelPicker(props: PickerProps) {
       !open
         ? []
         : ids.flatMap((id) => {
-            const runtime = availableProfiles.find((p) => p.profileId === id)?.kind ?? kind;
+            const entry = availableProfiles.find((p) => p.profileId === id);
+            const runtime = entry?.kind ?? kind;
             const sources = pickerSections(
-              groupAntigravityModels(catalogs.get(id)?.items ?? [], runtime),
+              groupAntigravityModels(
+                (catalogs.get(id)?.items ?? []).filter((m) => allowedForProfile(m, entry)),
+                runtime,
+              ),
               runtimeLabel(runtime),
             );
             const limits = sectionLimits(sources);
@@ -281,6 +302,19 @@ export function ModelPicker(props: PickerProps) {
     ? resolvePickerLevels(target, target.profileId === profileId ? selected : undefined)
     : [];
   const loading = ids.some((id) => !catalogs.has(id) || catalogs.get(id)?.loading);
+  const missingFavorites =
+    resolvedTab === null &&
+    !loading &&
+    !searching &&
+    favorites.entries.some(
+      (f) =>
+        !items.some(
+          (row) =>
+            row.profileId === f.profileId &&
+            row.favorite.modelKey === f.modelKey &&
+            row.model.available !== false,
+        ),
+    );
   const failed = ids.filter((id) => catalogs.get(id)?.error);
   const unavailable =
     !loading && !searching && !items.length
@@ -343,7 +377,8 @@ export function ModelPicker(props: PickerProps) {
         className="ui-select model-picker-trigger"
         disabled={props.disabled}
         aria-label={props.label}
-        aria-description={[name, levelLabel].filter(Boolean).join(' · ')}
+        title={blocked || undefined}
+        aria-description={[name, levelLabel, blocked].filter(Boolean).join(' · ')}
         aria-busy={busy}
         onPointerEnter={() => loadProfiles()}
         onFocus={() => loadProfiles()}
@@ -351,6 +386,7 @@ export function ModelPicker(props: PickerProps) {
         {busy ? <LoadingSpinner /> : <ModelIcon kind={kind} model={activeModel} />}
         <span className="ui-select-value">
           {name}
+          {blocked && ' · ' + t('desktop.chat.unavailable')}
           {activeModel?.source === 'custom' && activeModel.vendor && ' · ' + activeModel.vendor}
         </span>
         {levelLabel && <span className="model-picker-effort">· {levelLabel}</span>}
@@ -416,6 +452,16 @@ export function ModelPicker(props: PickerProps) {
                 }}
               />
               <div className="model-picker-list" key={resolvedTab} onPointerLeave={preview.cancel}>
+                {blocked && resolvedTab === profileId && (
+                  <p className="runtime-model-reason" role="status">
+                    {blocked}
+                  </p>
+                )}
+                {missingFavorites && (
+                  <p className="runtime-model-reason" role="status">
+                    {t('providers.unavailableFavorites')}
+                  </p>
+                )}
                 {error && (
                   <UiEmptyState
                     size="sm"

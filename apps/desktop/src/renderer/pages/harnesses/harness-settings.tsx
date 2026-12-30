@@ -937,7 +937,10 @@ export function HarnessSettingsPanel({
                       current={current}
                       selected={current ? selection.currentModel : undefined}
                       showUnlistedSelection={kind !== 'codex'}
-                      showSavedConfigurations={kind === 'pi'}
+                      showSavedConfigurations={
+                        !!profile.modelProtocols?.length &&
+                        profile.externalProviderMode === undefined
+                      }
                     />
                   );
                 })
@@ -1855,13 +1858,17 @@ export function HarnessSettingsPanel({
                           </FeedbackToast>
                         )}
 
-                      {kind === 'pi' && !needsInstall && !progress && !job && (
-                        <ModelSettingsPanel
-                          actionsOnly
-                          protocols={['responses', 'chat-completions']}
-                          onChanged={onModelsChanged}
-                        />
-                      )}
+                      {!!modelProfile?.modelProtocols?.length &&
+                        !needsInstall &&
+                        !progress &&
+                        !job && (
+                          <ModelSettingsPanel
+                            actionsOnly
+                            protocols={modelProfile.modelProtocols}
+                            profileId={modelProfile.profileId}
+                            onChanged={onModelsChanged}
+                          />
+                        )}
                       {!job &&
                         !progress &&
                         (kind !== 'codex' || !localHarnesses?.canManage) &&

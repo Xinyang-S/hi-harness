@@ -1,3 +1,8 @@
+import {
+  readInferenceCatalog,
+  modelEndpoints,
+  driverProtocol,
+} from '../models/use-model-settings.js';
 import { ModelForm } from '../models/model-settings.js';
 import { useEffect, useState } from 'react';
 import type { CodexInstallationStatus, NativeCliSetupStatus } from '@hi-harness/contracts';
@@ -28,6 +33,7 @@ export function RemoteSetup({
   const [configured, setConfigured] = useState<boolean>();
   useEffect(() => {
     let active = true;
+    setConfigured(undefined);
     void client.harnessInstallations().then(
       (info) => {
         if (!active) return;
@@ -44,8 +50,33 @@ export function RemoteSetup({
           (value) => active && setAgy(value),
           () => active && setAgy(null),
         );
-        void client.modelConfigurations().then(
-          (items) => active && setConfigured(items.some((m) => m.protocol === 'responses')),
+        void Promise.all([
+          readInferenceCatalog(),
+          client.profiles('codex', 'selection', codexProfileId),
+        ]).then(
+          ([{ items, providers }, profiles]) => {
+            if (!active) return;
+            const allowed =
+              profiles.length === 0 ||
+              profiles.some(
+                (p) =>
+                  p.externalProviderMode !== 'native-only' &&
+                  (!p.modelProtocols || p.modelProtocols.includes('responses')),
+              );
+            setConfigured(
+              allowed &&
+                (items.some((m) => m.protocol === 'responses') ||
+                  providers.some((provider) =>
+                    provider.models.some(
+                      (model) =>
+                        model.enabled &&
+                        modelEndpoints(provider, model).some(
+                          (e) => driverProtocol(e) === 'responses',
+                        ),
+                    ),
+                  )),
+            );
+          },
           () => active && setConfigured(undefined),
         );
       },

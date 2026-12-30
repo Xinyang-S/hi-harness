@@ -261,7 +261,6 @@ export function GatewaySettingsPanel({
       <OverlayPresence>
         {models && onModelsChanged && (
           <ModelSettingsPanel
-            protocols={['responses', 'chat-completions']}
             onChanged={onModelsChanged}
             dialog={{ onClose: () => setModels(false) }}
           />
@@ -359,7 +358,8 @@ export function GatewaySettingsPanel({
                     <Button size="sm" variant="outline" onPress={onCodex}>
                       {t('settings.gateways.checkCodex')}
                     </Button>
-                    {liveStatus?.capabilities?.modelProviders && (
+                    {(liveStatus?.capabilities?.configuredModelProviders ||
+                      liveStatus?.capabilities?.modelProviders) && (
                       <Button size="sm" variant="outline" onPress={() => setModels(true)}>
                         {t('settings.nav.models')}
                       </Button>

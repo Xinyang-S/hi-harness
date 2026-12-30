@@ -1050,8 +1050,15 @@ export function ChatView({
         item,
       ]),
     );
-    if (selectedProfile) combined.set(profileId, selectedProfile);
-    else if (chat?.kind && profileId && !combined.has(profileId))
+    if (selectedProfile) {
+      const fresh = combined.get(profileId);
+      combined.set(
+        profileId,
+        fresh?.externalProviderMode
+          ? { ...selectedProfile, externalProviderMode: fresh.externalProviderMode }
+          : selectedProfile,
+      );
+    } else if (chat?.kind && profileId && !combined.has(profileId))
       combined.set(profileId, {
         profileId,
         kind: chat.kind,
@@ -3509,8 +3516,8 @@ export function ChatView({
           <RuntimeConversationModels
             key={chat?.conversationId + ':' + profileId}
             goalTitle={goal ? t('settings.App.goalModelTitle', { title: goal.title }) : undefined}
-            kind={selectedProfile?.kind ?? chat?.kind ?? ''}
-            onModelsChanged={() => setCatalogRevision((n) => n + 1)}
+            profile={selectedProfile}
+            onModelsChanged={() => window.dispatchEvent(new Event('hh-model-settings-changed'))}
             label={modelAccessibleLabel}
             value={selectedModelKey}
             options={modelOptions}

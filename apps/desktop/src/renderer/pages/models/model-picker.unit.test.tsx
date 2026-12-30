@@ -371,3 +371,64 @@ test('a diagonal path across other rows preserves the intended preview until the
   await point(2, 100, 162);
   assert.equal(rows[2]!.parentElement!.getAttribute('data-preview'), 'true');
 });
+
+test('native-only policy hides stale provider favorites and retains the saved selection', async (t) => {
+  const root = createRoot(find('#app'));
+  t.after(async () => {
+    await act(async () => root.unmount());
+  });
+  const selected = { id: 'outside', configurationId: 'saved' };
+  const calls: ExecutionSelectionPatch[] = [];
+  const render = async (native: boolean) =>
+    act(async () =>
+      root.render(
+        <ModelPicker
+          profileId="codex"
+          kind="codex"
+          scope="main"
+          profiles={[{ ...profiles[0]!, externalProviderMode: native ? 'native-only' : 'coexist' }]}
+          catalogs={
+            new Map([
+              [
+                'codex',
+                {
+                  profileId: 'codex',
+                  loading: false,
+                  items: [{ ...selected, name: 'External', source: 'custom' }],
+                },
+              ],
+            ])
+          }
+          selected={selected}
+          disabled={false}
+          busy={false}
+          label="pick"
+          placeholder="choose"
+          favorites={{
+            entries: [
+              {
+                profileId: 'codex',
+                modelKey: 'saved',
+                name: 'External',
+                kind: 'codex',
+                addedAt: 1,
+              },
+            ],
+            toggle: stub,
+          }}
+          loadProfiles={stub}
+          loadCatalog={stub}
+          onSelectExecution={(patch) => calls.push(patch)}
+          onSettings={stub}
+        />,
+      ),
+    );
+  await render(false);
+  await click('.model-picker-trigger');
+  assert.match(find('.model-picker-choice').textContent!, /External/);
+  await render(true);
+  assert.equal(document.querySelector('.model-picker-choice'), null);
+  assert.match(find('.model-picker-list').textContent!, /native models only/);
+  assert.match(find('.model-picker-trigger').textContent!, /outside/);
+  assert.deepEqual(calls, []);
+});

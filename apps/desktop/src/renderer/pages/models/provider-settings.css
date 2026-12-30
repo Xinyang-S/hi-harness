@@ -1,0 +1,117 @@
+dialog.settings-form-dialog.provider-dialog {
+  width: min(620px, calc(100vw - 32px));
+}
+.provider-fields,
+.provider-section,
+.provider-card,
+.provider-child {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.provider-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  gap: 16px;
+}
+.provider-section {
+  padding-block: 10px;
+}
+.provider-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.provider-child {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.provider-line,
+.provider-badges,
+.provider-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.provider-line {
+  justify-content: space-between;
+}
+.provider-line > :first-child {
+  min-width: 0;
+}
+.provider-line > :is(button, .switch) {
+  flex-shrink: 0;
+}
+.provider-badges,
+.provider-actions {
+  flex-wrap: wrap;
+}
+.provider-badges {
+  gap: 4px;
+  margin-top: 6px;
+}
+.provider-badges span {
+  font-size: 11px;
+  padding: 2px 6px;
+  background: var(--surface-secondary);
+  border-radius: 6px;
+}
+.provider-badges [data-compatible='false'],
+.provider-section :is(small, p) {
+  color: var(--muted);
+}
+.provider-badges [data-compatible='true'],
+.provider-fields .pill[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.provider-section :is(h3, p) {
+  margin: 0;
+}
+.provider-fields summary,
+.provider-section strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+.provider-fields summary {
+  cursor: pointer;
+  padding-block: 4px;
+}
+.provider-options {
+  max-height: 200px;
+  overflow: auto;
+}
+.provider-options strong {
+  display: block;
+  margin-block: 10px 4px;
+}
+.provider-options button {
+  margin: 2px;
+  white-space: normal;
+  height: auto;
+}
+.provider-endpoint,
+.provider-limits {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: end;
+}
+.provider-limits {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  margin-top: 8px;
+}
+.provider-warning {
+  color: var(--danger);
+}
+@media (max-width: 480px) {
+  .provider-endpoint {
+    grid-template-columns: 1fr;
+  }
+  .provider-line {
+    flex-wrap: wrap;
+  }
+}

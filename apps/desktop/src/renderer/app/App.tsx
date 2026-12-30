@@ -1633,7 +1633,11 @@ function PersonalAgentApp({
   useEffect(() => {
     const refresh = () => setModelSettingsRevision((value) => value + 1);
     window.addEventListener('hh-codex-cli-applied', refresh);
-    return () => window.removeEventListener('hh-codex-cli-applied', refresh);
+    window.addEventListener('hh-model-settings-changed', refresh);
+    return () => {
+      window.removeEventListener('hh-codex-cli-applied', refresh);
+      window.removeEventListener('hh-model-settings-changed', refresh);
+    };
   }, []);
   const [runtimeSettingsContainer, setRuntimeSettingsContainer] = useState<HTMLDivElement | null>(
     null,

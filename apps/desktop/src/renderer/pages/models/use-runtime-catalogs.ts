@@ -256,7 +256,10 @@ export function createRuntimeCatalogs(api: CatalogApi, identity: string | null =
       !current && !retry && profileId !== UNCONNECTED_OPENCODE_PROFILE_ID
         ? readStoredCatalog(identity, profileId)
         : undefined;
-    const previous = current?.items ?? stored ?? [];
+    // External model authorization must come from a live catalog after every change.
+    const previous = (current?.items ?? stored ?? []).filter(
+      (item) => item.source === 'native' && !item.configurationId && !item.accountProviderId,
+    );
     const epoch = catalogEpoch;
     const loadModels = async () => {
       let targetId = profileId;
@@ -279,8 +282,8 @@ export function createRuntimeCatalogs(api: CatalogApi, identity: string | null =
         }
       }
       const items = await api.models(targetId);
-      rememberCatalog(identity, targetId, items);
       if (epoch !== catalogEpoch) return;
+      rememberCatalog(identity, targetId, items);
       const catalogs = new Map(snapshot.catalogs);
       if (targetId !== profileId) catalogs.delete(profileId);
       catalogs.set(targetId, { profileId: targetId, items, loading: false });
@@ -301,7 +304,7 @@ export function createRuntimeCatalogs(api: CatalogApi, identity: string | null =
       });
     pending.set(profileId, result);
     // When stale models are cached locally, render them immediately without a spinner while revalidating.
-    put({ profileId, items: previous, loading: !stored });
+    put({ profileId, items: previous, loading: !stored || !previous.length });
     return result;
   }
   return {
@@ -347,6 +350,7 @@ export function useRuntimeCatalogs(
         prev.catalogRevision !== catalogRevision)
     ) {
       store.invalidateCatalogs();
+      if (store.getSnapshot().profiles) void store.loadSelectableProfiles(true);
     }
     catalogVersion.current = { store, modelSettingsRevision, catalogRevision };
   }, [store, modelSettingsRevision, catalogRevision]);

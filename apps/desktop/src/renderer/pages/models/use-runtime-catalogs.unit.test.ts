@@ -339,3 +339,19 @@ test('catalogs render immediately from localStorage cache without loading spinne
     });
   }
 });
+
+test('policy refresh never restores a saved external favorite from cache after catalog failure', async () => {
+  let fail = false;
+  const store = createRuntimeCatalogs({
+    profiles: async () => [],
+    models: async () => {
+      if (fail) throw new Error('offline');
+      return [{ id: 'saved', name: 'Saved', source: 'custom', configurationId: 'id' }];
+    },
+  });
+  await store.ensureCatalog('pi');
+  assert.equal(store.getSnapshot().catalogs.get('pi')?.items.length, 1);
+  fail = true;
+  await store.ensureCatalog('pi', true);
+  assert.deepEqual(store.getSnapshot().catalogs.get('pi')?.items, []);
+});

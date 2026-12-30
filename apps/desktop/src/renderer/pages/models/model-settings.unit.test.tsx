@@ -81,7 +81,13 @@ test('model settings keep custom management and goal choices without conversatio
   const render = (kind: string, goalTitle?: string) =>
     renderToStaticMarkup(
       <settings.RuntimeConversationModels
-        kind={kind}
+        profile={{
+          kind,
+          profileId: kind,
+          hostId: 'host',
+          availability: 'ready',
+          modelProtocols: kind === 'antigravity' ? [] : ['responses'],
+        }}
         goalTitle={goalTitle}
         onModelsChanged={() => {}}
         label="Goal choice"
@@ -97,7 +103,7 @@ test('model settings keep custom management and goal choices without conversatio
     );
   for (const locale of ['en', 'zh-CN'] as const) {
     initializeLanguageFor(locale);
-    for (const kind of ['codex', 'pi']) {
+    for (const kind of ['codex', 'pi', 'opencode']) {
       const main = render(kind);
       assert.match(main, /Custom models|自定义模型/);
       assert.doesNotMatch(
