@@ -9,3 +9,4 @@ export {
   nativeReferences as acpReferences,
   dshReferences,
 } from './acp-references.js';
+export { getConfiguredModel, chooseModelEndpoint } from './model-providers.js';

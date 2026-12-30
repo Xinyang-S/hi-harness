@@ -1,0 +1,541 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import {
+  ApplicationError,
+  dataScopeKey,
+  modelEndpointSchema,
+  modelMetadataSchema,
+  modelProtocolSchema,
+  resolveModelMetadata,
+  type ConfiguredModelSettings,
+  type ConfiguredModelProvider,
+  type ConfiguredProviderModel,
+  type ModelCatalogEntry,
+  type ModelProviderEndpoint,
+  type RuntimeModelProtocol,
+  type RequestContext,
+  type SaveConfiguredModelProvider,
+  type RuntimeModel,
+  type ModelMetadata,
+} from '@hi-harness/contracts';
+import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
+import type { SecretStore } from '@hi-harness/credentials';
+import type { InstalledModelCatalog } from '@hi-harness/plugin-sdk';
+import { createModelCatalog } from './model-presets.js';
+import { standardModelMetadata } from './model-standard-catalog.js';
+import {
+  boundedJson,
+  checkEndpoint,
+  completionRequest,
+  completionText,
+  discoverModels,
+  modelFetch,
+  modelHeaders,
+  normalizeEndpoint,
+} from './model-transport.js';
+
+const providers = 'runtime-model-providers';
+const index = 'runtime-model-provider-model-index';
+const flat = 'runtime-model-configurations';
+const identifier = z
+  .string()
+  .trim()
+  .min(1)
+  .max(256)
+  .regex(/^[^\u0000-\u001f\u007f]+$/);
+const apiKey = z
+  .string()
+  .trim()
+  .min(1)
+  .max(16384)
+  .regex(/^[!-~]+$/);
+const savedSchema = z.strictObject({ providerConfigId: z.uuid(), protocol: modelProtocolSchema });
+const directSchema = modelEndpointSchema.extend({ apiKey: apiKey.optional() });
+const discovery = z.union([savedSchema, directSchema]);
+const test = z.union([
+  savedSchema.extend({ model: identifier }),
+  directSchema.extend({ model: identifier }),
+]);
+const schema = z.strictObject({
+  id: z.uuid().optional(),
+  expectedRevision: z.int().positive().nullable(),
+  name: identifier,
+  presetId: identifier.optional(),
+  endpoints: z.array(modelEndpointSchema).min(1).max(4),
+  preferredProtocol: modelProtocolSchema.optional(),
+  defaults: modelMetadataSchema.optional(),
+  apiKey: apiKey.nullish(),
+  models: z
+    .array(
+      z.strictObject({
+        id: z.uuid().optional(),
+        name: identifier,
+        model: identifier,
+        enabled: z.boolean().default(true),
+        allowedProtocols: z.array(modelProtocolSchema).min(1).max(4).optional(),
+        preferredProtocol: modelProtocolSchema.optional(),
+        metadataOverrides: modelMetadataSchema.optional(),
+      }),
+    )
+    .max(2000),
+});
+type StoredProvider = Omit<
+  ConfiguredModelProvider,
+  'id' | 'revision' | 'hasApiKey' | 'presetUnavailable'
+> & {
+  principalId: string;
+  secretRef?: string;
+  retiredSecretRefs?: string[];
+  discoveryByEndpoint?: Record<string, readonly ModelCatalogEntry[]>;
+};
+type ProviderRow = StoredRecord<StoredProvider>;
+type Index = { principalId: string; providerId: string };
+const conflict = () =>
+  new ApplicationError('conflict', 'Model configuration changed; refresh the selection');
+const invalid = () => new ApplicationError('invalid_request', 'Invalid model provider');
+const missing = () => new ApplicationError('not_found', 'Model configuration not found');
+const endpointKey = (endpoint: ModelProviderEndpoint) =>
+  JSON.stringify([endpoint.protocol, endpoint.baseUrl]);
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+export async function assertFreeModelId(tx: StorageTransaction, id: string) {
+  if ((await tx.get(index, id)) || (await tx.get(flat, id)) || (await tx.get(providers, id)))
+    throw conflict();
+}
+async function getProvider(tx: StorageTransaction, context: RequestContext, id: string) {
+  const row = await tx.get<StoredProvider>(providers, id);
+  if (!row || row.value.principalId !== context.principalId) throw missing();
+  return row;
+}
+export async function getConfiguredModel(
+  tx: StorageTransaction,
+  context: RequestContext,
+  id: string,
+) {
+  const pointer = await tx.get<Index>(index, id);
+  if (!pointer) {
+    const legacy = await tx.get<{ principalId: string; model: string }>(flat, id);
+    if (!legacy || legacy.value.principalId !== context.principalId) throw missing();
+    return { model: legacy.value.model };
+  }
+  if (pointer.value.principalId !== context.principalId) throw missing();
+  const row = await getProvider(tx, context, pointer.value.providerId);
+  const child = row.value.models.find((m) => m.id === id);
+  if (!child?.enabled) throw missing();
+  return { model: child.model, row, child };
+}
+
+export async function checkModelReferences(
+  tx: StorageTransaction,
+  context: RequestContext,
+  ids: ReadonlySet<string>,
+) {
+  if (!ids.size) return;
+  type Ref = { configurationId?: string };
+  const check = (value?: Ref | null) => {
+    if (value?.configurationId && ids.has(value.configurationId))
+      throw new ApplicationError('conflict', 'Model is still in use');
+  };
+  const title = await tx.get<{ model?: Ref }>('sidechat-title-settings', context.principalId);
+  if (title?.value.model?.configurationId && ids.has(title.value.model.configurationId))
+    throw new ApplicationError(
+      'conflict',
+      'Change the side chat title model before deleting this configuration',
+    );
+  check(
+    (await tx.get<{ reviewModel?: Ref }>('output-settings', context.principalId))?.value
+      .reviewModel,
+  );
+  const memory = (
+    await tx.get<{ model?: Ref; graphModel?: { model?: Ref } }>(
+      'memory-generation-config',
+      'current',
+    )
+  )?.value;
+  check(memory?.model);
+  check(memory?.graphModel?.model);
+  check((await tx.get<{ model?: Ref }>('agent-runtime-selection', 'default'))?.value.model);
+  for (const name of ['conversation-runtime-selection', 'goal-runtime-model']) {
+    let cursor: string | undefined;
+    do {
+      const page = await tx.list<{ model?: Ref }>(name, {
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const row of page.items) check(row.value.model);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+  }
+}
+export function chooseModelEndpoint(
+  provider: Pick<StoredProvider, 'endpoints' | 'preferredProtocol'>,
+  model: ConfiguredProviderModel,
+  protocols: readonly RuntimeModelProtocol[] = provider.endpoints.map((e) => e.protocol),
+) {
+  for (const protocol of [model.preferredProtocol, provider.preferredProtocol, ...protocols]) {
+    if (
+      !protocol ||
+      !protocols.includes(protocol) ||
+      (model.allowedProtocols && !model.allowedProtocols.includes(protocol))
+    )
+      continue;
+    const endpoint = provider.endpoints.find((e) => e.protocol === protocol);
+    if (endpoint) return endpoint;
+  }
+}
+export function createConfiguredProviders(options: {
+  storage: StorageService;
+  secretStore(context: RequestContext): SecretStore;
+  pluginCatalogs?: readonly InstalledModelCatalog[] | undefined;
+  shared: boolean;
+  assertModelsUnused(context: RequestContext, ids: readonly string[]): Promise<void>;
+  changed(context: RequestContext, ids: readonly string[]): void;
+}) {
+  const catalog = createModelCatalog(options.pluginCatalogs);
+  const read = (context: RequestContext, id: string) =>
+    options.storage.transaction(context, (tx) => getProvider(tx, context, id));
+  async function rows(context: RequestContext) {
+    return options.storage.transaction(context, async (tx) => {
+      const result: ProviderRow[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await tx.list<StoredProvider>(providers, {
+          limit: 50,
+          ...(cursor ? { cursor } : {}),
+        });
+        result.push(...page.items.filter((row) => row.value.principalId === context.principalId));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return result;
+    });
+  }
+  const snapshots = new WeakMap<
+    readonly ModelCatalogEntry[],
+    Map<string, ModelMetadata | undefined>
+  >();
+  function metadata(
+    p: StoredProvider,
+    m: ConfiguredProviderModel,
+    endpoint: ModelProviderEndpoint,
+  ) {
+    const entries = p.discoveryByEndpoint?.[endpointKey(endpoint)];
+    if (entries && !snapshots.has(entries))
+      snapshots.set(entries, new Map(entries.map((e) => [e.id, e.metadata])));
+    const vendor =
+      p.presetId ??
+      [...catalog.presets.values()].find((preset) =>
+        preset.endpoints.some((e) => endpointKey(e) === endpointKey(endpoint)),
+      )?.id;
+    return resolveModelMetadata({
+      userOverride: m.metadataOverrides,
+      providerDefault: p.defaults,
+      liveCatalog: entries ? snapshots.get(entries)?.get(m.model) : undefined,
+      presetCatalog: catalog.metadata(p.presetId, m.model),
+      builtinCatalog: standardModelMetadata(vendor, m.model),
+    });
+  }
+  function project(row: ProviderRow): ConfiguredModelProvider {
+    const {
+      principalId: _owner,
+      secretRef,
+      retiredSecretRefs: _refs,
+      discoveryByEndpoint: _snapshots,
+      ...p
+    } = row.value;
+    return {
+      ...p,
+      id: row.id,
+      revision: row.revision,
+      hasApiKey: Boolean(secretRef),
+      ...(p.presetId && !catalog.presets.has(p.presetId) ? { presetUnavailable: true } : {}),
+      models: p.models.map((m) => ({
+        ...m,
+        resolvedMetadata: metadata(row.value, m, chooseModelEndpoint(p, m)!),
+      })),
+    };
+  }
+  function resolve(
+    context: RequestContext,
+    row: ProviderRow,
+    m: ConfiguredProviderModel,
+    protocols?: readonly RuntimeModelProtocol[],
+  ) {
+    const endpoint = chooseModelEndpoint(row.value, m, protocols);
+    if (!endpoint || !m.enabled) return;
+    const { sources, ...fields } = metadata(row.value, m, endpoint);
+    const provider =
+      'hh-user-' +
+      digest([
+        'configured-model-v1',
+        dataScopeKey(context.scope),
+        context.principalId,
+        row.id,
+        m.id,
+      ]).slice(0, 32);
+    const entry: RuntimeModel = {
+      id: m.model,
+      name: m.name,
+      provider,
+      configurationId: m.id,
+      providerConfigId: row.id,
+      protocol: endpoint.protocol,
+      source: 'custom',
+      sourceName: row.value.name,
+      ...fields,
+      metadataSources: sources,
+    };
+    const driver = {
+      id: m.model,
+      name: m.name,
+      provider,
+      ...endpoint,
+      ...fields,
+      ...(fields.capabilities?.reasoning !== undefined
+        ? { reasoning: fields.capabilities.reasoning }
+        : {}),
+    };
+    return {
+      entry,
+      driver,
+      secretRef: row.value.secretRef,
+      metadata: { sources, ...fields },
+      bindingFingerprint: digest([driver, row.value.secretRef]),
+    };
+  }
+  async function find(
+    context: RequestContext,
+    id: string,
+    protocols?: readonly RuntimeModelProtocol[],
+  ) {
+    const found = await options.storage.transaction(context, (tx) =>
+      getConfiguredModel(tx, context, id),
+    );
+    if (!found.row) return;
+    const result = resolve(context, found.row, found.child, protocols);
+    if (!result) throw new ApplicationError('invalid_request', 'Unsupported model protocol');
+    return result;
+  }
+  async function credential(context: RequestContext, secretRef?: string) {
+    if (!secretRef) return;
+    const key = await options.secretStore(context).read(secretRef);
+    if (!key) throw new ApplicationError('unavailable', 'Model credential is missing');
+    return key;
+  }
+  async function target(context: RequestContext, input: z.infer<typeof discovery>) {
+    if (!('providerConfigId' in input))
+      return { endpoint: normalizeEndpoint(input as ModelProviderEndpoint), key: input.apiKey };
+    const row = await read(context, input.providerConfigId);
+    const endpoint = row.value.endpoints.find((e) => e.protocol === input.protocol);
+    if (!endpoint) throw invalid();
+    return { row, endpoint, key: await credential(context, row.value.secretRef) };
+  }
+  const api: ConfiguredModelSettings = {
+    async modelProviderPresets() {
+      return structuredClone([...catalog.presets.values()]);
+    },
+    async configuredModelProviders(context) {
+      return (await rows(context)).map(project);
+    },
+    async saveConfiguredModelProvider(context, input) {
+      const parsed = schema.safeParse(input);
+      if (!parsed.success) throw invalid();
+      const value = parsed.data as SaveConfiguredModelProvider;
+      if (Boolean(value.id) !== (value.expectedRevision !== null)) throw invalid();
+      const id = value.id ?? randomUUID();
+      const previous = value.id ? await read(context, id) : undefined;
+      if ((previous?.revision ?? null) !== value.expectedRevision) throw conflict();
+      const old = previous?.value;
+      const endpoints = value.endpoints.map(normalizeEndpoint);
+      const protocols = new Set(endpoints.map((e) => e.protocol));
+      if (
+        protocols.size !== endpoints.length ||
+        (value.preferredProtocol && !protocols.has(value.preferredProtocol))
+      )
+        throw invalid();
+      if (
+        value.presetId &&
+        !catalog.presets.has(value.presetId) &&
+        value.presetId !== old?.presetId
+      )
+        throw invalid();
+      for (const e of endpoints) await checkEndpoint(new URL(e.baseUrl), options.shared);
+      if (
+        old?.secretRef &&
+        value.apiKey === undefined &&
+        endpoints.some(
+          (e) =>
+            !old.endpoints.some(
+              (prev) => new URL(prev.baseUrl).origin === new URL(e.baseUrl).origin,
+            ),
+        )
+      )
+        throw new ApplicationError(
+          'invalid_request',
+          'Re-enter the credential for the new endpoint',
+        );
+      const prior = new Map(old?.models.map((m) => [m.id, m]));
+      const models = value.models.map((m) => {
+        const original = m.id ? prior.get(m.id) : undefined;
+        if (m.id && !original) throw conflict();
+        if (
+          m.allowedProtocols?.some((p) => !protocols.has(p)) ||
+          (m.preferredProtocol &&
+            (!protocols.has(m.preferredProtocol) ||
+              (m.allowedProtocols && !m.allowedProtocols.includes(m.preferredProtocol))))
+        )
+          throw invalid();
+        const merged = { ...value.defaults, ...m.metadataOverrides };
+        if (!modelMetadataSchema.safeParse(merged).success) throw invalid();
+        return {
+          ...m,
+          id: original?.model === m.model ? original.id : randomUUID(),
+          enabled: m.enabled ?? true,
+        };
+      });
+      const current = new Map(models.map((m) => [m.id, m]));
+      if (
+        current.size !== models.length ||
+        new Set(models.map((m) => m.model)).size !== models.length
+      )
+        throw invalid();
+      const removed = [...prior.keys()].filter(
+        (id) => !current.has(id) || (prior.get(id)?.enabled && !current.get(id)?.enabled),
+      );
+      if (removed.length) await options.assertModelsUnused(context, removed);
+      const store = options.secretStore(context);
+      const created = typeof value.apiKey === 'string' ? randomUUID() : undefined;
+      const secretRef = value.apiKey === undefined ? old?.secretRef : created;
+      const retiredSecretRefs = [...(old?.retiredSecretRefs ?? [])];
+      if (old?.secretRef && old.secretRef !== secretRef) retiredSecretRefs.push(old.secretRef);
+      const discoveryByEndpoint = Object.fromEntries(
+        endpoints.flatMap((e) => {
+          const key = endpointKey(e);
+          const entries = old?.discoveryByEndpoint?.[key];
+          return entries ? [[key, entries]] : [];
+        }),
+      );
+      const provider: StoredProvider = {
+        principalId: context.principalId,
+        name: value.name,
+        models,
+        endpoints,
+        discoveryByEndpoint,
+        retiredSecretRefs,
+        ...(value.preferredProtocol && { preferredProtocol: value.preferredProtocol }),
+        ...(value.defaults && { defaults: value.defaults }),
+        ...(value.presetId && { presetId: value.presetId }),
+        ...(secretRef && { secretRef }),
+      };
+      if (created) await store.write(created, value.apiKey!);
+      let saved: ProviderRow;
+      try {
+        saved = await options.storage.transaction(context, async (tx) => {
+          if (!previous) await assertFreeModelId(tx, id);
+          else if ((await getProvider(tx, context, id)).revision !== value.expectedRevision)
+            throw conflict();
+          await checkModelReferences(tx, context, new Set(removed));
+          const row = await tx.put(providers, {
+            id,
+            expectedRevision: value.expectedRevision,
+            value: provider,
+          });
+          for (const childId of prior.keys())
+            if (!current.has(childId)) await tx.delete(index, childId);
+          for (const m of models)
+            if (!prior.has(m.id)) {
+              await assertFreeModelId(tx, m.id);
+              await tx.put(index, {
+                id: m.id,
+                expectedRevision: null,
+                value: { principalId: context.principalId, providerId: id },
+              });
+            }
+          return row;
+        });
+      } catch (error) {
+        if (created) await store.delete(created);
+        throw error;
+      }
+      options.changed(context, [...prior.keys()]);
+      return project(saved);
+    },
+    async deleteConfiguredModelProvider(context, id, expectedRevision) {
+      const row = await read(context, id);
+      if (row.revision !== expectedRevision) throw conflict();
+      const ids = row.value.models.map((m) => m.id);
+      await options.assertModelsUnused(context, ids);
+      await options.storage.transaction(context, async (tx) => {
+        if ((await getProvider(tx, context, id)).revision !== expectedRevision) throw conflict();
+        await checkModelReferences(tx, context, new Set(ids));
+        for (const childId of ids) await tx.delete(index, childId);
+        await tx.delete(providers, id);
+      });
+      options.changed(context, ids);
+      for (const ref of [...(row.value.retiredSecretRefs ?? []), row.value.secretRef])
+        if (ref) await options.secretStore(context).delete(ref);
+    },
+    async discoverProviderCatalog(context, input) {
+      const parsed = discovery.safeParse(input);
+      if (!parsed.success) throw invalid();
+      const { row, endpoint, key } = await target(context, parsed.data);
+      const models = await discoverModels(endpoint, key, options.shared).catch((error) => {
+        if (error instanceof ApplicationError) throw error;
+        throw new ApplicationError('unavailable', 'Model catalog unreachable');
+      });
+      if (!row) return { models };
+      const discoveryByEndpoint = {
+        ...row.value.discoveryByEndpoint,
+        [endpointKey(endpoint)]: models,
+      };
+      const saved = await options.storage.transaction(context, (tx) =>
+        tx.put(providers, {
+          id: row.id,
+          expectedRevision: row.revision,
+          value: { ...row.value, discoveryByEndpoint },
+        }),
+      );
+      options.changed(
+        context,
+        row.value.models.map((m) => m.id),
+      );
+      return { models, revision: saved.revision };
+    },
+    async testProviderEndpoint(context, input) {
+      const parsed = test.safeParse(input);
+      if (!parsed.success) throw invalid();
+      const { endpoint, key } = await target(context, parsed.data);
+      const { url, body } = completionRequest(endpoint, parsed.data.model, 'Reply OK.', 32);
+      const response = await modelFetch(
+        url,
+        {
+          headers: modelHeaders(endpoint, key),
+          signal: AbortSignal.timeout(10000),
+          method: 'POST',
+          body: JSON.stringify(body),
+        },
+        options.shared,
+      ).catch(() => null);
+      if (!response) return { ok: false, reason: 'network' };
+      if (!response.ok) {
+        await response.body?.cancel();
+        return { ok: false, httpStatus: response.status };
+      }
+      try {
+        completionText(endpoint.protocol, await boundedJson(response));
+        return { ok: true };
+      } catch {
+        return { ok: false, reason: 'protocol' };
+      }
+    },
+  };
+  return {
+    api,
+    find,
+    credential,
+    async list(context: RequestContext, protocols?: readonly RuntimeModelProtocol[]) {
+      return (await rows(context)).flatMap((row) =>
+        row.value.models.flatMap((m) => resolve(context, row, m, protocols)?.entry ?? []),
+      );
+    },
+  };
+}

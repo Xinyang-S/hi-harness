@@ -372,6 +372,7 @@ export interface RuntimeModelTarget {
 }
 
 export interface RuntimeModelRegistry {
+  onChanged?(listener: (context: RequestContext, ids: readonly string[]) => void): () => void;
   list(
     context: RequestContext,
     target: RuntimeModelTarget,
@@ -383,6 +384,7 @@ export interface RuntimeModelRegistry {
     conversationId: string,
     lifetime?: 'one-shot',
   ): Promise<{
+    bindingFingerprint?: string;
     release?(): void;
     model: import('@hi-harness/harness-adapter').CustomModel;
     beginRun?(runId: string, namespace?: 'direct' | 'side' | 'goal'): void;
