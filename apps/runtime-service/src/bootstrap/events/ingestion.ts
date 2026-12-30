@@ -97,6 +97,7 @@ export async function startIngestionService(options: IngestionServiceOptions) {
               id: goal.goalSessionId,
             });
         },
+        dataRoot: options.dataDirectory,
         modelSettings,
         tools: () => [
           ...(processing ? [processing.tools] : []),

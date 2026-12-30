@@ -666,6 +666,10 @@ export class OpenClawDriver implements DriverPort {
         try {
           await this.client.request('config.patch', {
             baseHash: current.hash,
+            // Gateway requires explicit confirmation for each removed model array.
+            ...(remove && {
+              replacePaths: models.map((m) => `models.providers.${m.provider}.models`),
+            }),
             raw: JSON.stringify({
               models: { providers },
               ...(Object.keys(aliases).length && { agents: { defaults: { models: aliases } } }),

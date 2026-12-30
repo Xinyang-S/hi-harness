@@ -125,7 +125,14 @@ test('OpenClaw serializes managed writes, retries stale revisions and removes on
         assert.equal(params.baseHash, String(version));
         pending = false;
         if (++version === 1) throw new Error('config changed since last load');
-        patches.push(JSON.parse(params.raw));
+        const patch = JSON.parse(params.raw);
+        assert.deepEqual(
+          params.replacePaths,
+          patch.models.providers[model.provider] === null
+            ? ['models.providers.hh-user-fixture.models']
+            : undefined,
+        );
+        patches.push(patch);
         return {};
       },
     };

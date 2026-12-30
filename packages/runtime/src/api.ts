@@ -216,6 +216,11 @@ export interface RuntimeHostOptions {
   ) => Promise<void>;
 }
 export interface ConfiguredRuntimeHost extends RuntimeHost {
+  /** Last safe catalog projection. Never starts a driver or reads credentials. */
+  cachedModels(
+    context: RequestContext,
+    profileId: string,
+  ): readonly import('@hi-harness/contracts').RuntimeModel[];
   runEventDispatch(
     context: RequestContext,
     input: {

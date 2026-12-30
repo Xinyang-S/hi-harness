@@ -7,7 +7,10 @@ export type { HarnessOptions } from './build-configuration.js';
 const require = createRequire(import.meta.url);
 interface BuiltHarnesses {
   createDriver<K extends keyof HarnessOptions>(kind: K, options: HarnessOptions[K]): DriverPort;
-  modelProtocols(kind: keyof HarnessOptions): readonly CustomModelProtocol[];
+  modelProtocols(
+    kind: keyof HarnessOptions,
+    transport?: 'acp' | 'http',
+  ): readonly CustomModelProtocol[];
   sidechatForks(kind: keyof HarnessOptions): SidechatForkCapabilities | undefined;
 }
 function built(): BuiltHarnesses {
@@ -20,8 +23,8 @@ export function createHarness<K extends keyof HarnessOptions>(
 ): Harness {
   return new Harness(built().createDriver(kind, options));
 }
-export function harnessModelProtocols(kind: keyof HarnessOptions) {
-  return built().modelProtocols(kind);
+export function harnessModelProtocols(kind: keyof HarnessOptions, transport?: 'acp' | 'http') {
+  return built().modelProtocols(kind, transport);
 }
 export function harnessSidechatForks(kind: keyof HarnessOptions) {
   return built().sidechatForks(kind);

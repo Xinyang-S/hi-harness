@@ -432,6 +432,8 @@ test('graph claims follow live output caps and unknown models run singly', async
     graphBudgetFor: async (ctx) => {
       assert.equal(ctx.scope.agentId, 'test');
       return computeMemoryModelBudget({
+        // The last model has ample output capacity but only an 8k total window.
+        ...(limits.length === 1 ? { contextWindow: 8192 } : {}),
         maxOutputTokens: limits.shift(),
         unknownInputBudget: 10_000,
       });
@@ -460,7 +462,7 @@ test('graph claims follow live output caps and unknown models run singly', async
     [4, 8192, 10_000],
     [2, 4096, 10_000],
     [1, 8192, 10_000],
-    [1, 1500, 10_000],
+    [1, 1024, 6144],
   ]);
   assert.deepEqual(completed, ['0', '1', '2', '3', '4', '5', '6', '7']);
 });

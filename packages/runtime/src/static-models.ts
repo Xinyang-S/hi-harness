@@ -14,7 +14,8 @@ export function withStaticModels(
     ...(registry?.onChanged ? { onChanged: registry.onChanged } : {}),
     async list(context, target) {
       const allowed = entries.filter(
-        (model) => target.protocols.includes(model.protocol) && supportsDriverAuth(model),
+        (model) =>
+          target.protocols.includes(model.protocol) && supportsDriverAuth(model, target.kind),
       );
       return [...customCatalog(allowed), ...((await registry?.list(context, target)) ?? [])];
     },
@@ -28,7 +29,7 @@ export function withStaticModels(
           entry.provider === selection.provider &&
           entry.id === selection.id &&
           target.protocols.includes(entry.protocol) &&
-          supportsDriverAuth(entry),
+          supportsDriverAuth(entry, target.kind),
       );
       if (!model) throw new ApplicationError('forbidden', 'Static model unavailable');
       return { model: { ...model } };

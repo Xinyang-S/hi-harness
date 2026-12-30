@@ -15,3 +15,4 @@ export {
   withModelReferenceChecks,
 } from './model-providers.js';
 export { withStaticModels } from './static-models.js';
+export { standardModelMetadata } from './model-standard-catalog.js';

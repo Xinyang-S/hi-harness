@@ -306,7 +306,7 @@ export async function createMemoryService(
     }
     if (stopped) return;
     const configured = config.graph.llm!.maxOutputTokens;
-    const maxOutputTokens = Math.min(configured, budget?.maxOutputTokens ?? configured);
+    const maxOutputTokens = Math.min(configured, budget?.outputBudget ?? configured);
     const limits = {
       maxOutputTokens,
       inputBudget: budget?.inputBudget ?? DEFAULT_UNKNOWN_MEMORY_INPUT_BUDGET,

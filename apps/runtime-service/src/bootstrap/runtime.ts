@@ -294,6 +294,7 @@ export async function assembleRuntime(
     sharedProfiles?: boolean;
     remoteGateway?: boolean;
     harnessInstallations?: import('../api.js').RuntimeServiceDependencies['harnessInstallations'];
+    dataRoot?: string;
     geminiDataRoot?: string;
     useHostCredentials?: (scope: RequestContext['scope']) => Promise<boolean>;
     backgroundSubagentRecovery?: boolean;
@@ -981,6 +982,7 @@ export async function assembleRuntime(
   let subagentResults: ReturnType<typeof createSubagentResults>;
   const log = createLogger('runtime-host');
   const runtimes = createRuntimeHost({
+    dataRoot: integration?.dataRoot ?? join(storage.databasePath, '..', '..'),
     ...(integration?.harnessInstallations
       ? { harnessInstallations: integration.harnessInstallations }
       : {}),

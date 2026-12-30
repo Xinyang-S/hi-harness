@@ -222,6 +222,7 @@ import { createExternalAccountLogin } from './account-login.js';
 import { installedPlugins } from '../installed-plugins.js';
 import { closeRuntimeStorage, openRuntimeStorage } from './storage.js';
 
+import { createMemoryBudgetResolver } from './memory/model-budget.js';
 import { createMemoryGenerationSettings } from './memory/memory-generation-settings.js';
 
 interface ApplicationStorageBinding {
@@ -1390,6 +1391,7 @@ async function startWithProvider(
           ...(dependencies.harnessInstallations
             ? { harnessInstallations: dependencies.harnessInstallations }
             : {}),
+          dataRoot: config.storage.dataRoot,
           geminiDataRoot: config.storage.dataRoot,
           useHostCredentials: canUseHostHistory,
           backgroundSubagentRecovery:
@@ -2006,10 +2008,14 @@ async function startWithProvider(
         },
       };
     }
+    const modelBudget = createMemoryBudgetResolver(modelSettings, () => nativeRuntime?.runtimes);
     async function resolveGenerationModel(
       context: RequestContext,
+      planning = false,
     ): Promise<MemoryGenerationModelRef> {
-      const value = await generationSettings.resolve(context);
+      const value = planning
+        ? await generationSettings.get(context)
+        : await generationSettings.resolve(context);
       if (value?.profileModel) return { kind: 'profile', profile: value.profileModel };
       if (value?.direct) {
         return {
@@ -2027,10 +2033,11 @@ async function startWithProvider(
         return ref.model && (ref.configurationId || ref.accountProviderId)
           ? { kind: 'settings', settings: ref }
           : { kind: 'profile' };
-      return resolveDefaultGenerationModel(context);
+      return resolveDefaultGenerationModel(context, planning);
     }
     async function resolveDefaultGenerationModel(
       context: RequestContext,
+      planning = false,
     ): Promise<MemoryGenerationModelRef> {
       const conversation = await conversations.main(context);
       const runtimes = nativeRuntime?.runtimes;
@@ -2040,9 +2047,11 @@ async function startWithProvider(
         for (const profile of profiles) {
           if (profile.kind !== 'codex') continue;
           try {
-            const models = (await runtimes.models!(context, profile.profileId)).filter(
-              (model) => model.available !== false,
-            );
+            const models = (
+              planning
+                ? runtimes.cachedModels(context, profile.profileId)
+                : await runtimes.models!(context, profile.profileId)
+            ).filter((model) => model.available !== false);
             const luna = models.find(
               (model) =>
                 model.source === 'native' &&
@@ -2080,11 +2089,14 @@ async function startWithProvider(
       if (profile?.kind === 'pi') {
         const models = conversation.runtimeModel
           ? []
-          : await runtimes!.models!(context, profile.profileId);
+          : planning
+            ? runtimes!.cachedModels(context, profile.profileId)
+            : await runtimes!.models!(context, profile.profileId);
         const selected =
           conversation.runtimeModel ??
           models.find((model) => model.isDefault && model.available !== false) ??
           models.find((model) => model.available !== false);
+        if (!selected && planning) return { kind: 'profile' };
         if (!selected || (!selected.configurationId && !selected.accountProviderId))
           throw new ApplicationError('unavailable', 'memory_generation_model_unselected');
         await runtimes!.authorizeModelSelection?.(context, profile.profileId, selected);
@@ -2138,7 +2150,7 @@ async function startWithProvider(
         .catch(() => undefined);
       const effectiveModel =
         saved.profileModel || saved.direct || saved.model
-          ? await resolveGenerationModel(context)
+          ? await resolveGenerationModel(context, true)
               .then(memoryModelName)
               .catch(() => undefined)
           : defaultModel;
@@ -2169,6 +2181,9 @@ async function startWithProvider(
 
     const rawMemoryModel = createLlmMemoryModel({
       resolve: resolveGenerationModel,
+      async resolveBudget(context, ref) {
+        return modelBudget(context, ref ?? (await resolveGenerationModel(context, true)));
+      },
       complete(context, input) {
         return modelSettings.complete(context, { ...input, model: input.model! });
       },
@@ -2233,13 +2248,14 @@ async function startWithProvider(
       async function resolveGraphModel(
         context: RequestContext,
         main?: Awaited<ReturnType<ConversationService['main']>>,
+        planning = false,
       ) {
         const graph = (await generationSettings.get(context)).graphModel;
         if (graph === undefined && configuredGraphModel)
           return { kind: 'settings', settings: configuredGraphModel, deployment: true } as const;
         if (graph !== undefined || dependencies.embeddingSettings) {
           const ref: MemoryGenerationModelRef = !graph
-            ? await resolveGenerationModel(context)
+            ? await resolveGenerationModel(context, planning)
             : 'profileModel' in graph
               ? { kind: 'profile', profile: graph.profileModel }
               : { kind: 'settings', settings: graph.model };
@@ -2253,7 +2269,9 @@ async function startWithProvider(
           : profiles[0];
         const available =
           !conversation.runtimeModel && runtimes && profile
-            ? await runtimes.models!(context, profile.profileId)
+            ? planning
+              ? runtimes.cachedModels(context, profile.profileId)
+              : await runtimes.models!(context, profile.profileId)
             : [];
         const selected =
           conversation.runtimeModel ??
@@ -2273,6 +2291,10 @@ async function startWithProvider(
                 : {}),
             },
           } as const;
+        if (!selected && planning) {
+          const ref: MemoryGenerationModelRef = { kind: 'profile' };
+          return { kind: 'memory-model', ref } as const;
+        }
         if (!selected) throw new ApplicationError('unavailable', 'graph_model_not_selected');
         if (!runtimes || !profile)
           throw new ApplicationError('unavailable', 'graph_runtime_not_available');
@@ -2395,6 +2417,23 @@ async function startWithProvider(
                         (await checkGraphModel(context, refresh)).reason,
                     }
                   : {}),
+                async graphBudgetFor(context: RequestContext) {
+                  const limit = graphLlm.maxOutputTokens;
+                  if (graphLlm.provider === 'openai-compatible')
+                    return modelBudget(context, { kind: 'direct', direct: graphLlm }, limit);
+                  const route = await resolveGraphModel(context, undefined, true);
+                  if (route.kind === 'memory-model') return modelBudget(context, route.ref, limit);
+                  if (route.kind === 'settings') return modelBudget(context, route, limit);
+                  const { profileId, model, provider } = route;
+                  return modelBudget(
+                    context,
+                    {
+                      kind: 'profile',
+                      profile: { profileId, model, ...(provider && { provider }) },
+                    },
+                    limit,
+                  );
+                },
                 graph: createGraphExtractor(graphLlm, {
                   usage: modelUsage,
                   noiseFilter: config.memory.retrieval.noiseFilter ?? true,

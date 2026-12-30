@@ -1,5 +1,5 @@
 import { createModelPolicies } from './model-policy.js';
-import type { RuntimeModelSelection } from '@hi-harness/contracts';
+import type { RuntimeModel, RuntimeModelSelection } from '@hi-harness/contracts';
 import { randomUUID } from 'node:crypto';
 import { createLogger } from '@hi-harness/observability';
 import { listReferencePage, listReferenceProjects } from './reference-projects.js';
@@ -165,6 +165,28 @@ export function createRuntimeHost(
   const revisions = new Map<string, number>();
   const cachePrefix = (context: RequestContext, id: string) =>
     connectionKey(context, id) + '\n' + (revisions.get(id) ?? 0) + '\n';
+  const catalogs = new Map<string, readonly RuntimeModel[]>();
+  function rememberModels(context: RequestContext, id: string, models: readonly RuntimeModel[]) {
+    // Never retain provider response objects, credentials, or arbitrary display fields.
+    const safe = models.slice(0, 2000).map((model) => ({
+      id: model.id,
+      name: model.id,
+      source: model.source,
+      ...(model.provider && { provider: model.provider }),
+      ...(model.configurationId && { configurationId: model.configurationId }),
+      ...(model.accountProviderId && { accountProviderId: model.accountProviderId }),
+      ...(model.available === false && { available: false }),
+      ...(model.isDefault && { isDefault: true }),
+      ...(model.contextWindow && { contextWindow: model.contextWindow }),
+      ...(model.maxInputTokens && { maxInputTokens: model.maxInputTokens }),
+      ...(model.maxOutputTokens && { maxOutputTokens: model.maxOutputTokens }),
+    }));
+    const key = cachePrefix(context, id);
+    catalogs.delete(key);
+    if (catalogs.size >= 128) catalogs.delete(catalogs.keys().next().value!);
+    catalogs.set(key, safe);
+    return models;
+  }
   const defaultKey = (context: RequestContext, profileId: string) =>
     cachePrefix(context, profileId) + 'native';
   const authorized = (context: RequestContext, id: string): RuntimeProfileConfiguration => {
@@ -214,12 +236,18 @@ export function createRuntimeHost(
     options.storage,
     (context, id) => authorized(context, id).nativeModelsOnly === true,
     async (context, id) => {
+      catalogs.delete(cachePrefix(context, id));
       options.onModelPolicyChange?.(context);
       await retireExternal(context, id);
     },
   );
   const unsubscribeModels = options.modelRegistry?.onChanged?.((context, ids, snapshot) => {
     const affected = new Set(ids);
+    for (const profile of profiles.values()) {
+      const key = cachePrefix(context, profile.profileId);
+      if (catalogs.get(key)?.some((m) => m.configurationId && affected.has(m.configurationId)))
+        catalogs.delete(key);
+    }
     for (const profile of profiles.values())
       if (permitted(context, profile))
         void retireExternal(context, profile.profileId, affected, snapshot).catch(() =>
@@ -1112,18 +1140,28 @@ export function createRuntimeHost(
         route?.release?.();
       }
     },
+    cachedModels(context, profileId) {
+      authorized(context, profileId);
+      return structuredClone(catalogs.get(cachePrefix(context, profileId)) ?? []);
+    },
     async nativeInferenceModels(context, profileId) {
       const profile = authorized(context, profileId);
-      if (profile.inference)
-        return ((await profile.inference.models?.(context)) ?? []).filter(
-          (m) => m.source === 'native' && !external(m),
-        );
-      if (!profile.nativeInference) return [];
-      const { harness } = await connectionFor(context, profile);
-      if (!harness.canListModels) return [];
-      return (await harness.listModels()).filter(
-        (model) => model.source === 'native' && !external(model),
-      );
+      let models: readonly RuntimeModel[];
+      if (profile.inference) {
+        models = (await profile.inference.models?.(context)) ?? [];
+      } else {
+        if (!profile.nativeInference) return [];
+        const { harness } = await connectionFor(context, profile);
+        if (!harness.canListModels) return [];
+        models = await harness.listModels();
+      }
+      const native = models.filter((model) => model.source === 'native' && !external(model));
+      const previous = catalogs.get(cachePrefix(context, profileId)) ?? [];
+      rememberModels(context, profileId, [
+        ...native,
+        ...previous.filter((m) => m.source === 'custom'),
+      ]);
+      return native;
     },
     async checkInference(context, profileId) {
       const profile = authorized(context, profileId);
@@ -1532,7 +1570,7 @@ export function createRuntimeHost(
         nativeMs: nativeReady - connected,
         registryMs: performance.now() - nativeReady,
       });
-      return [
+      return rememberModels(context, id, [
         // The native server can remember previously installed account models. Only the hi harness
         // registry can expose those with their current configuration and permissions.
         ...native
@@ -1543,7 +1581,7 @@ export function createRuntimeHost(
             return custom;
           }),
         ...registered.map(({ isDefault: _default, ...model }) => model),
-      ];
+      ]);
     },
     async release(context, id) {
       authorized(context, id);
@@ -1572,6 +1610,7 @@ export function createRuntimeHost(
     async close() {
       closed = true;
       unsubscribeModels?.();
+      catalogs.clear();
       const retiring = [...desktopDefaults.values()].map((attempt) =>
         attempt.retire(unavailable()),
       );

@@ -21,7 +21,7 @@ import {
 import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import type { SecretStore } from '@hi-harness/credentials';
 import type { InstalledModelCatalog } from '@hi-harness/plugin-sdk';
-import type { ModelChangeListener } from './api.js';
+import type { ModelChangeListener, RuntimeModelTarget } from './api.js';
 import { createModelCatalog } from './model-presets.js';
 import { standardModelMetadata } from './model-standard-catalog.js';
 import {
@@ -214,11 +214,14 @@ export async function checkModelReferences(
   }
 }
 /** Driver SDKs accept only their native authentication schemes. Host HTTP calls can set any supported header. */
-export function supportsDriverAuth({ protocol, authHeader }: ModelProviderEndpoint) {
+export function supportsDriverAuth(
+  { protocol, authHeader }: ModelProviderEndpoint,
+  kind?: RuntimeModelTarget['kind'],
+) {
   if (!authHeader) return true;
   if (protocol === 'gemini') return authHeader === 'x-goog-api-key';
   if (protocol === 'anthropic-messages')
-    return authHeader === 'x-api-key' || authHeader === 'authorization';
+    return authHeader === 'x-api-key' || (kind === 'claude-code' && authHeader === 'authorization');
   return authHeader === 'authorization';
 }
 
@@ -226,6 +229,7 @@ export function chooseModelEndpoint(
   provider: Pick<StoredProvider, 'endpoints' | 'preferredProtocol'>,
   model: ConfiguredProviderModel,
   protocols?: readonly RuntimeModelProtocol[],
+  kind?: RuntimeModelTarget['kind'],
 ) {
   const allowed = protocols ?? provider.endpoints.map((e) => e.protocol);
   for (const protocol of [model.preferredProtocol, provider.preferredProtocol, ...allowed]) {
@@ -236,7 +240,7 @@ export function chooseModelEndpoint(
     )
       continue;
     const endpoint = provider.endpoints.find((e) => e.protocol === protocol);
-    if (endpoint && (!protocols || supportsDriverAuth(endpoint))) return endpoint;
+    if (endpoint && (!protocols || supportsDriverAuth(endpoint, kind))) return endpoint;
   }
 }
 export function createConfiguredProviders(options: {
@@ -314,9 +318,9 @@ export function createConfiguredProviders(options: {
     context: RequestContext,
     row: ProviderRow,
     m: ConfiguredProviderModel,
-    protocols?: readonly RuntimeModelProtocol[],
+    target?: RuntimeModelTarget,
   ) {
-    const endpoint = chooseModelEndpoint(row.value, m, protocols);
+    const endpoint = chooseModelEndpoint(row.value, m, target?.protocols, target?.kind);
     if (!endpoint || !m.enabled) return;
     const { sources, ...fields } = metadata(row.value, m, endpoint);
     const provider =
@@ -362,19 +366,15 @@ export function createConfiguredProviders(options: {
     const models = new Map(row.value.models.map((model) => [model.id, model]));
     options.changed(context, ids, (id, target) => {
       const model = models.get(id);
-      return model ? resolve(context, row, model, target.protocols)?.bindingFingerprint : undefined;
+      return model ? resolve(context, row, model, target)?.bindingFingerprint : undefined;
     });
   }
-  async function find(
-    context: RequestContext,
-    id: string,
-    protocols?: readonly RuntimeModelProtocol[],
-  ) {
+  async function find(context: RequestContext, id: string, target?: RuntimeModelTarget) {
     const found = await options.storage.transaction(context, (tx) =>
       getConfiguredModel(tx, context, id),
     );
     if (!found.row) return;
-    const result = resolve(context, found.row, found.child, protocols);
+    const result = resolve(context, found.row, found.child, target);
     if (!result) throw new ApplicationError('invalid_request', 'Unsupported model protocol');
     return result;
   }
@@ -601,9 +601,9 @@ export function createConfiguredProviders(options: {
     api,
     find,
     credential,
-    async list(context: RequestContext, protocols?: readonly RuntimeModelProtocol[]) {
+    async list(context: RequestContext, target?: RuntimeModelTarget) {
       return (await rows(context)).flatMap((row) =>
-        row.value.models.flatMap((m) => resolve(context, row, m, protocols)?.entry ?? []),
+        row.value.models.flatMap((m) => resolve(context, row, m, target)?.entry ?? []),
       );
     },
   };

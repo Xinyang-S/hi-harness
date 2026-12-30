@@ -248,7 +248,8 @@ export function createRuntimeModelSettings(options: {
   ) {
     const models = await source.models(context, protocol);
     return models.map(({ isDefault: _default, ...model }) => {
-      cachedAccounts.set(scopedId(context, JSON.stringify([source.id, model.id])), model);
+      const { sources: _sources, ...metadata } = resolveModelMetadata({ liveCatalog: model });
+      cachedAccounts.set(scopedId(context, JSON.stringify([source.id, model.id])), metadata);
       return model;
     });
   }
@@ -885,13 +886,13 @@ export function createRuntimeModelSettings(options: {
           }
         }
       }
-      return [...custom, ...(await configured.list(context, target.protocols)), ...accounts];
+      return [...custom, ...(await configured.list(context, target)), ...accounts];
     },
     async resolve(context, target, selection, conversationId, lifetime) {
       if (Boolean(selection.configurationId) === Boolean(selection.accountProviderId))
         throw new ApplicationError('invalid_request', 'model_reference_required');
       if (selection.configurationId) {
-        const match = await configured.find(context, selection.configurationId, target.protocols);
+        const match = await configured.find(context, selection.configurationId, target);
         if (match) {
           if (match.driver.id !== selection.id || match.driver.provider !== selection.provider)
             throw new ApplicationError(
