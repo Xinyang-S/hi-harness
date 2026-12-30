@@ -55,20 +55,25 @@ export async function startIngestionService(options: IngestionServiceOptions) {
     storage,
     secrets: createRuntimeSecretStore(resolve(options.dataDirectory, 'auth/runtime-models.json')),
     providers: options.accountModelProviders ?? [],
-    async assertUnused(context, id) {
+    pluginCatalogs: installed.modelCatalogs?.() ?? [],
+    shared:
+      Boolean(options.gateway.publicUrl) ||
+      !['localhost', '127.0.0.1', '::1'].includes(options.gateway.host),
+    async assertModelsUnused(context, ids) {
+      const used = new Set(ids);
       if (!runtime) return;
       const state = await runtime.queue.snapshot(context);
       if (
-        state.conversations.some((c) => c.runtimeModel?.configurationId === id) ||
+        state.conversations.some((c) => used.has(c.runtimeModel?.configurationId ?? '')) ||
         state.runtimeRuns?.some(
           (detail) =>
-            detail.session.model?.configurationId === id &&
+            used.has(detail.session.model?.configurationId ?? '') &&
             !['succeeded', 'failed', 'cancelled'].includes(detail.run.status),
         )
       )
         throw new ApplicationError(
           'conflict',
-          '请先切换当前 PA 的模型并等待相关任务结束，再删除配置',
+          'Switch the selected model and wait for pending runs before deleting this configuration',
         );
     },
   });

@@ -425,6 +425,7 @@ export function createManagedConversationService(
   deps: ConversationDependencies,
   runtime?: {
     hasRunRecord(tx: StorageTransaction, work: Work): Promise<boolean>;
+    validateConfiguredModel?: import('./chat-api.js').RuntimeConversationOptions['validateConfiguredModel'];
     sidechatRuntimeIds(context: RequestContext, view: ConversationView): string[] | undefined;
     permissionModes(
       context: RequestContext,
@@ -2361,6 +2362,8 @@ export function createManagedConversationService(
           await state.put('sidechat-title-policy', conversationId, 'manual');
         await state.insert('conversation-creations', creationKey, conversationId);
         await state.tx.delete('sidechat-fork-intents', creationKey);
+        if (source.runtimeModel?.configurationId)
+          await runtime?.validateConfiguredModel?.(state.tx, context, source.runtimeModel);
         await writeRuntimeSelection(
           state.tx,
           {
@@ -2485,6 +2488,8 @@ export function createManagedConversationService(
             input.dispatchPermission === undefined
               ? await initialSidechatPermission(state.tx, input.historyProfileId, main)
               : input.dispatchPermission;
+          if (model?.configurationId)
+            await runtime?.validateConfiguredModel?.(state.tx, context, model);
           if (permission || model)
             await writeRuntimeSelection(
               state.tx,
@@ -2559,6 +2564,8 @@ export function createManagedConversationService(
           JSON.stringify(view.runtimeModel) !== JSON.stringify(selected);
         if (!changed && (!goal || (await readRuntimeSelection(state.tx, id)))) return [];
 
+        if (selected?.configurationId)
+          await runtime?.validateConfiguredModel?.(state.tx, context, selected);
         await writeRuntimeSelection(
           state.tx,
           {
@@ -2841,6 +2848,8 @@ export function createManagedConversationService(
           });
         }
         for (const { view, profileId, model, permission } of changed) {
+          if (model?.configurationId)
+            await runtime?.validateConfiguredModel?.(state.tx, context, model);
           if (
             view.purpose === 'goal' &&
             !(await readRuntimeSelection(state.tx, view.conversationId))

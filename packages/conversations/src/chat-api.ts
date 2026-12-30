@@ -235,6 +235,11 @@ export interface RuntimeConversationOptions {
   ): Promise<Goal['state'] | Pick<Goal, 'state' | 'revision'>>;
   canStartBackground?: import('./ports.js').ConversationDependencies['canStartBackground'];
   runtimeProfileId?: string;
+  validateConfiguredModel?(
+    tx: import('@hi-harness/storage').StorageTransaction,
+    context: RequestContext,
+    model: import('@hi-harness/contracts').RuntimeModelSelection,
+  ): Promise<void>;
   modelSelection?(
     context: RequestContext,
     model: import('@hi-harness/contracts').RuntimeModelSelection,

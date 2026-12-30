@@ -47,7 +47,7 @@ import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harne
 import { createScopedSecretStore, type SecretStore } from '@hi-harness/credentials';
 import type { AccountModelProvider } from '@hi-harness/plugin-sdk';
 import { observeModelCall } from './model-call-receipt.js';
-import type { RuntimeModelRegistry } from './api.js';
+import type { RuntimeModelRegistry, ModelChangeListener, ModelBindingSnapshot } from './api.js';
 
 const collection = 'runtime-model-configurations';
 const titleCollection = 'sidechat-title-settings';
@@ -81,6 +81,7 @@ const inputSchema = z.strictObject({
   model: text,
   protocol: z.enum(['responses', 'chat-completions']),
   baseUrl: z.url().refine((value) => {
+    if (!URL.canParse(value)) return false;
     const u = new URL(value);
     return (
       ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password && !u.search && !u.hash
@@ -105,6 +106,7 @@ type Saved = {
   metadataOverrides?: ModelMetadata;
 };
 type InferenceReference = Pick<RuntimeModelSelection, 'configurationId' | 'accountProviderId'> & {
+  originProfileId?: string;
   model: string;
 };
 const safe = (row: StoredRecord<Saved>): RuntimeModelConfiguration => ({
@@ -178,6 +180,11 @@ export function createRuntimeModelSettings(options: {
   assertModelsUnused?(context: RequestContext, ids: readonly string[]): Promise<void>;
   pluginCatalogs?: readonly import('@hi-harness/plugin-sdk').InstalledModelCatalog[];
   shared?: boolean;
+  authorizeOrigin?(
+    context: RequestContext,
+    profileId: string,
+    ref: RuntimeModelSelection,
+  ): Promise<void>;
 }) {
   const providers = new Map(options.providers.map((p) => [p.id, p]));
   if (providers.size !== options.providers.length)
@@ -185,9 +192,13 @@ export function createRuntimeModelSettings(options: {
   const secretStore = (context: RequestContext) =>
     createScopedSecretStore(options.secrets, context, 'runtime-models', 'settings');
   const shared = options.shared ?? false;
-  const listeners = new Set<(context: RequestContext, ids: readonly string[]) => void>();
-  function changed(context: RequestContext, ids: readonly string[]) {
-    for (const listener of listeners) listener(context, ids);
+  const listeners = new Set<ModelChangeListener>();
+  function changed(
+    context: RequestContext,
+    ids: readonly string[],
+    snapshot?: ModelBindingSnapshot,
+  ) {
+    for (const listener of listeners) listener(context, ids, snapshot);
   }
   const temporary = new Map<string, number>();
   const scopedId = (context: RequestContext, id: string) =>
@@ -294,7 +305,7 @@ export function createRuntimeModelSettings(options: {
   };
   async function available(context: RequestContext, row: Saved, protocol?: Saved['protocol']) {
     if (!row.accountProviderId) return undefined;
-    const found = (await provider(row.accountProviderId).models(context, protocol)).find(
+    const found = (await accountModels(context, provider(row.accountProviderId), protocol)).find(
       (m) => m.id === row.model,
     );
     if (!found || found.available === false)
@@ -348,7 +359,7 @@ export function createRuntimeModelSettings(options: {
       }
       const result = z
         .object({ status: z.literal('completed'), output: z.array(z.unknown()) })
-        .safeParse(await response.json().catch(() => null));
+        .safeParse(await boundedJson(response).catch(() => null));
       const message = z.object({
         type: z.literal('message'),
         content: z
@@ -904,10 +915,12 @@ export function createRuntimeModelSettings(options: {
       if (selection.accountProviderId) {
         const source = provider(selection.accountProviderId);
         let protocol: Saved['protocol'] | undefined;
+        let accountModel: RuntimeModel | undefined;
         for (const candidate of protocolsFor(source, target.kind) ?? []) {
           if (!target.protocols.includes(candidate)) continue;
           const models = await accountModels(context, source, candidate);
-          if (models.some((m) => m.id === selection.id && m.available !== false)) {
+          accountModel = models.find((m) => m.id === selection.id && m.available !== false);
+          if (accountModel) {
             protocol = candidate;
             break;
           }
@@ -920,7 +933,7 @@ export function createRuntimeModelSettings(options: {
         ref = accountReference(context, source.id, selection.id);
         value = {
           principalId: context.principalId,
-          name: selection.id,
+          name: accountModel?.name ?? selection.id,
           model: selection.id,
           accountProviderId: source.id,
           protocol,
@@ -944,7 +957,9 @@ export function createRuntimeModelSettings(options: {
           'invalid_request',
           'This Harness does not support the model protocol',
         );
-      const model = await available(context, value, value.protocol);
+      const model = selection.accountProviderId
+        ? undefined
+        : await available(context, value, value.protocol);
       if (model) value = { ...value, name: model.name };
       if (value.accountProviderId) {
         const proxy = await routeBinding(
@@ -1014,7 +1029,16 @@ export function createRuntimeModelSettings(options: {
   function publicMetadata({ sources, ...metadata }: ResolvedModelMetadata) {
     return Object.keys(metadata).length ? { ...metadata, metadataSources: sources } : {};
   }
+  async function authorizeOrigin(context: RequestContext, input: InferenceReference) {
+    if (input.originProfileId)
+      await options.authorizeOrigin?.(context, input.originProfileId, {
+        id: input.model,
+        ...(input.configurationId ? { configurationId: input.configurationId } : {}),
+        ...(input.accountProviderId ? { accountProviderId: input.accountProviderId } : {}),
+      });
+  }
   async function resolveMetadata(context: RequestContext, input: InferenceReference) {
+    await authorizeOrigin(context, input);
     if (Boolean(input.configurationId) === Boolean(input.accountProviderId))
       throw new ApplicationError('invalid_request', 'model_reference_required');
     if (input.configurationId) {
@@ -1036,6 +1060,7 @@ export function createRuntimeModelSettings(options: {
     });
   }
   async function inferenceTarget(context: RequestContext, input: InferenceReference) {
+    await authorizeOrigin(context, input);
     if (Boolean(input.configurationId) === Boolean(input.accountProviderId))
       throw new ApplicationError('invalid_request', 'model_reference_required');
     if (input.configurationId) {
@@ -1067,7 +1092,7 @@ export function createRuntimeModelSettings(options: {
         protocol,
       };
     }
-    if (row.accountProviderId) await available(context, row);
+    if (row.accountProviderId) await available(context, row, row.protocol);
     const key = row.secretRef ? await secretStore(context).read(row.secretRef) : null;
     if (row.secretRef && !key)
       throw new ApplicationError('unavailable', 'model_credential_missing');
@@ -1134,6 +1159,7 @@ export function createRuntimeModelSettings(options: {
         row.accountProviderId ? Infinity : (row.maxOutputTokens ?? Infinity),
       );
       const { url, body } = completionRequest(endpoint, row.model, input.prompt, limit);
+      await authorizeOrigin(context, input);
       let response: Response;
       if (row.accountProviderId) {
         const requestId = randomUUID();
@@ -1208,6 +1234,8 @@ export function createRuntimeModelSettings(options: {
       }
       await Promise.allSettled(activeRequests);
       routes.clear();
+      listeners.clear();
+      cachedAccounts.clear();
     },
   };
 }

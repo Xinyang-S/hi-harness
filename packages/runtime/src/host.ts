@@ -1,3 +1,5 @@
+import { createModelPolicies } from './model-policy.js';
+import type { RuntimeModelSelection } from '@hi-harness/contracts';
 import { randomUUID } from 'node:crypto';
 import { createLogger } from '@hi-harness/observability';
 import { listReferencePage, listReferenceProjects } from './reference-projects.js';
@@ -35,12 +37,16 @@ import type {
   RuntimeBinding,
 } from './api.js';
 import { createToolExtension } from './tool-extension.js';
-import { managedModelProviderPrefix } from './model-settings.js';
+
 import type { PluginDefinition } from '@hi-harness/plugin-sdk';
 
 interface RuntimeConnection {
   harness: Harness;
   modelRoute?: string;
+  bindingFingerprint?: string;
+  configurationId?: string;
+  invalidate(): void;
+  canRetire(): boolean;
   entryPath?: string;
   entryIdentity?: string;
   isCurrent(): boolean;
@@ -139,6 +145,7 @@ export function createRuntimeHost(
         (!profile.scope.agentId || profile.scope.agentId === context.scope.agentId)));
   const modelTarget = (profile: RuntimeProfile) => ({
     kind: profile.kind,
+    profileId: profile.profileId,
     protocols: profile.modelProtocols ?? [],
   });
   const publicProfile = (p: RuntimeProfileConfiguration): RuntimeProfile => ({
@@ -167,6 +174,70 @@ export function createRuntimeHost(
       throw new ApplicationError('forbidden', 'runtime_profile_forbidden');
     return profile;
   };
+  const external = (model?: RuntimeModelSelection) =>
+    Boolean(
+      model?.configurationId || model?.accountProviderId || model?.provider?.startsWith('hh-'),
+    );
+  async function retireExternal(
+    context: RequestContext,
+    profileId: string,
+    ids?: ReadonlySet<string>,
+    snapshot?: import('./api.js').ModelBindingSnapshot,
+  ) {
+    const prefix = connectionKey(context, profileId) + '\n';
+    await Promise.all(
+      [...connections]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(async ([key, pending]) => {
+          const connection = await pending.catch(() => undefined);
+          if (
+            !connection?.modelRoute ||
+            (ids && (!connection.configurationId || !ids.has(connection.configurationId)))
+          )
+            return;
+          if (
+            snapshot &&
+            connection.configurationId &&
+            connection.bindingFingerprint &&
+            snapshot(connection.configurationId, modelTarget(authorized(context, profileId))) ===
+              connection.bindingFingerprint
+          )
+            return;
+          connection.invalidate();
+          if (!connection.canRetire() || connections.get(key) !== pending) return;
+          await closeCachedConnection(key, connection);
+          if (connections.get(key) === pending) connections.delete(key);
+        }),
+    );
+  }
+  const policies = createModelPolicies(
+    options.storage,
+    (context, id) => authorized(context, id).nativeModelsOnly === true,
+    async (context, id) => {
+      options.onModelPolicyChange?.(context);
+      await retireExternal(context, id);
+    },
+  );
+  const unsubscribeModels = options.modelRegistry?.onChanged?.((context, ids, snapshot) => {
+    const affected = new Set(ids);
+    for (const profile of profiles.values())
+      if (permitted(context, profile))
+        void retireExternal(context, profile.profileId, affected, snapshot).catch(() =>
+          startupLog.warn('runtime.model.cleanup_failed'),
+        );
+  });
+  async function authorizeModelSelection(
+    context: RequestContext,
+    id: string,
+    model?: RuntimeModelSelection,
+  ) {
+    authorized(context, id);
+    if (!external(model)) return;
+    if (model?.configurationId && model.accountProviderId)
+      throw new ApplicationError('invalid_request', 'Ambiguous model selection');
+    if ((await policies.resolve(context, id)).mode === 'native-only')
+      throw new ApplicationError('forbidden', 'External models are disabled for this profile');
+  }
   const enabled = () => options.registry?.policy('hh-tools')?.enabled !== false;
   const definition = async (
     context: RequestContext,
@@ -279,11 +350,27 @@ export function createRuntimeHost(
     context: RequestContext,
     profile: RuntimeProfileConfiguration,
     selected?: Awaited<ReturnType<import('./api.js').RuntimeModelRegistry['resolve']>>,
-    selection?: { nativeSession?: boolean; nativeSessionId?: string },
+    selection?: {
+      nativeSession?: boolean;
+      nativeSessionId?: string;
+      model?: RuntimeModelSelection;
+    },
     startup?: DesktopDefaultStartup,
   ): Promise<RuntimeConnection> => {
     const nativeSession = selection?.nativeSession === true;
     const revision = revisions.get(profile.profileId);
+    const generation = policies.generation(context, profile.profileId);
+    let invalidated = false;
+    const current = () =>
+      !invalidated &&
+      revision === revisions.get(profile.profileId) &&
+      (!selected || generation === policies.generation(context, profile.profileId));
+    const authorize = async (model?: RuntimeModelSelection) => {
+      await authorizeModelSelection(trusted, profile.profileId, selection?.model);
+      if (external(model) && model?.provider !== selection?.model?.provider)
+        throw new ApplicationError('conflict', 'Model binding changed');
+      if (selected && !current()) throw new ApplicationError('conflict', 'Model binding changed');
+    };
     const trusted = structuredClone(context);
     let binding: RuntimeBinding;
     const invoke: Parameters<typeof createToolExtension>[1] = (invocation) =>
@@ -383,6 +470,7 @@ export function createRuntimeHost(
                 session.sidechatOrigin === 'hh',
             )
             .map((tool) => tool.name),
+        authorizeModelSelection: authorize,
         ...(selected?.beginRun ? { beginRun: selected.beginRun } : {}),
         ...(profile.artifactRoot ? { artifactRoot: profile.artifactRoot } : {}),
         product: {
@@ -416,13 +504,21 @@ export function createRuntimeHost(
       });
     return {
       harness: sdk,
-      isCurrent: () => revision === revisions.get(profile.profileId),
+      isCurrent: current,
+      invalidate() {
+        invalidated = true;
+      },
+      ...(selected?.bindingFingerprint ? { bindingFingerprint: selected.bindingFingerprint } : {}),
+      ...(selection?.model?.configurationId
+        ? { configurationId: selection.model.configurationId }
+        : {}),
       ...(resource.entryIdentity ? { entryIdentity: resource.entryIdentity } : {}),
       ...(resource.entryPath ? { entryPath: resource.entryPath } : {}),
       ...(selected ? { modelRoute: selected.model.baseUrl } : {}),
       adapter: binding.adapter,
       cacheKey,
       idle: binding.idle,
+      canRetire: binding.canRetire ?? binding.idle,
       resolveToolOrigin: binding.resolveToolOrigin,
       async close() {
         try {
@@ -613,8 +709,9 @@ export function createRuntimeHost(
     const profile = authorized(context, requested.profileId);
     if (requested.kind !== profile.kind || requested.hostId !== profile.hostId)
       throw new Error('runtime_profile_mismatch');
+    await authorizeModelSelection(context, profile.profileId, selection?.model);
     const selected =
-      selection?.model?.configurationId || selection?.model?.accountProviderId
+      selection?.model && external(selection.model)
         ? await options.modelRegistry?.resolve(
             context,
             modelTarget(profile),
@@ -622,8 +719,7 @@ export function createRuntimeHost(
             selection.conversationId,
           )
         : undefined;
-    if ((selection?.model?.configurationId || selection?.model?.accountProviderId) && !selected)
-      throw new Error('model_registry_unavailable');
+    if (external(selection?.model) && !selected) throw new Error('model_registry_unavailable');
     if (profile.desktopDefaultConnection && !selection?.nativeSession && !selected)
       return startDesktopDefault(context, profile);
     const key =
@@ -647,6 +743,14 @@ export function createRuntimeHost(
     let connection = connections.get(key);
     if (connection) {
       const current = await connection;
+      if (
+        !current.closing &&
+        (!current.isCurrent() || current.bindingFingerprint !== selected?.bindingFingerprint)
+      ) {
+        current.invalidate();
+        if (!current.canRetire()) throw new ApplicationError('conflict', 'Runtime session is busy');
+        await closeCachedConnection(key, current);
+      }
       if (current.closing) {
         await current.closing;
         if (connections.get(key) === connection) connections.delete(key);
@@ -735,6 +839,11 @@ export function createRuntimeHost(
       capabilities: (handle) => (handle ? byRun(handle) : adapter).capabilities(),
       async createSession(input) {
         try {
+          await authorizeModelSelection(
+            context,
+            requested.profileId,
+            input.context?.runtime?.model ?? selection?.model,
+          );
           if (connection.closing || !connection.isCurrent()) {
             await connection.closing;
             const current = await acquire(context, requested, selection);
@@ -754,8 +863,10 @@ export function createRuntimeHost(
         : {}),
       ...(adapter.updateSessionModel
         ? {
-            updateSessionModel: (session, context) =>
-              bySession(session.runtimeSessionId).updateSessionModel!(session, context),
+            async updateSessionModel(session, pack) {
+              await authorizeModelSelection(context, requested.profileId, pack.runtime?.model);
+              return bySession(session.runtimeSessionId).updateSessionModel!(session, pack);
+            },
           }
         : {}),
       ...(adapter.updateSessionSystemPrompt
@@ -764,7 +875,13 @@ export function createRuntimeHost(
               bySession(session.runtimeSessionId).updateSessionSystemPrompt!(session, context),
           }
         : {}),
-      send: (input) => bySession(input.runtimeSessionId).send(input),
+      async send(input) {
+        await authorizeModelSelection(context, requested.profileId, input.context.runtime?.model);
+        const owner = bySession(input.runtimeSessionId);
+        if (owner === adapter && connection.modelRoute && !connection.isCurrent())
+          throw new ApplicationError('conflict', 'Model binding changed');
+        return owner.send(input);
+      },
       async *observe(handle, afterSequence) {
         yield* byRun(handle).observe(handle, afterSequence);
       },
@@ -776,6 +893,7 @@ export function createRuntimeHost(
         byRun(handle).respondApproval(handle, id, decision),
       reconcile: (handle) => byRun(handle).reconcile(handle),
       async closeSession(session) {
+        if (connection.closing && !connection.isCurrent()) return connection.closing;
         const owner = sessionAdapters.get(prefix + session.runtimeSessionId);
         if (owner && owner !== adapter) return facades.get(owner)!.closeSession(session);
         await adapter.closeSession(session);
@@ -860,10 +978,20 @@ export function createRuntimeHost(
     await Promise.all(cleanup);
   }
   return {
+    authorizeModelSelection,
+    modelPolicy: policies.resolve,
+    saveModelPolicy: policies.save,
+    modelPolicies: (context) =>
+      Promise.all(
+        [...profiles.values()]
+          .filter((p) => permitted(context, p))
+          .map((p) => policies.resolve(context, p.profileId)),
+      ),
     async runEventDispatch(context, input) {
       const profile = authorized(context, input.profileId);
       const selection = input.model;
-      const managed = Boolean(selection?.configurationId || selection?.accountProviderId);
+      await authorizeModelSelection(context, input.profileId, selection);
+      const managed = external(selection);
       const resolved =
         managed && selection
           ? await options.modelRegistry?.resolve(
@@ -871,64 +999,79 @@ export function createRuntimeHost(
               modelTarget(profile),
               selection,
               'event-dispatch:' + input.conversationId,
+              'one-shot',
             )
           : undefined;
       if (managed && !resolved) throw unavailable();
-      const model = resolved?.model ?? selection;
-      const extension = createToolExtension(
-        {
-          version: '1',
-          systemPrompt: '',
-          tools: eventDispatchTools,
-        },
-        async (call) => {
-          input.signal.throwIfAborted();
-          if (call.name === eventMaterialReadTool.name) {
-            const output = await input.readMaterial(EventMaterialReadSchema.parse(call.input));
-            return { callId: call.callId, isError: false, output };
-          }
-          if (call.name !== eventDispatchTool.name)
-            throw new ApplicationError('forbidden', 'Unexpected dispatch tool');
-          await input.submit(EventDispatchSchema.parse(call.input));
-          return { callId: call.callId, isError: false, output: { committed: true } };
-        },
-      );
-      input.signal.throwIfAborted();
-      const resource = await profile.create({
-        context,
-        nativeSession: false,
-        ephemeral: true,
-        extension,
-        bridge: () => bridgeFor(context),
-        ...(resolved ? { model: resolved.model } : {}),
-      });
       try {
+        const model = resolved?.model ?? selection;
+        const extension = createToolExtension(
+          {
+            version: '1',
+            systemPrompt: '',
+            tools: eventDispatchTools,
+          },
+          async (call) => {
+            input.signal.throwIfAborted();
+            if (call.name === eventMaterialReadTool.name) {
+              const output = await input.readMaterial(EventMaterialReadSchema.parse(call.input));
+              return { callId: call.callId, isError: false, output };
+            }
+            if (call.name !== eventDispatchTool.name)
+              throw new ApplicationError('forbidden', 'Unexpected dispatch tool');
+            await input.submit(EventDispatchSchema.parse(call.input));
+            return { callId: call.callId, isError: false, output: { committed: true } };
+          },
+        );
         input.signal.throwIfAborted();
-        const session = await resource.harness.createConversation({
-          toolNames: eventDispatchTools.map((tool) => tool.name),
-          ...(model
-            ? { model: { id: model.id, ...(model.provider ? { provider: model.provider } : {}) } }
-            : {}),
+        const resource = await profile.create({
+          context,
+          nativeSession: false,
+          ephemeral: true,
+          extension,
+          bridge: () => bridgeFor(context),
+          ...(resolved ? { model: resolved.model } : {}),
         });
         try {
-          resolved?.beginRun?.(input.attemptId, 'side');
-          await resource.harness.run(session.id, input.instruction, {
-            signal: input.signal,
-            userInputDeniedReason: 'Background event routing is unattended',
-            authorizeTool: async ({ name }) =>
-              eventDispatchTools.some((tool) => tool.name === name) ? 'allow' : 'deny',
+          input.signal.throwIfAborted();
+          const session = await resource.harness.createConversation({
+            toolNames: eventDispatchTools.map((tool) => tool.name),
+            ...(model
+              ? {
+                  model: {
+                    id: model.id,
+                    ...(selection?.reasoningEffort
+                      ? { reasoningEffort: selection.reasoningEffort }
+                      : {}),
+                    ...(model.provider ? { provider: model.provider } : {}),
+                  },
+                }
+              : {}),
           });
+          try {
+            await authorizeModelSelection(context, input.profileId, selection);
+            resolved?.beginRun?.(input.attemptId, 'side');
+            await resource.harness.run(session.id, input.instruction, {
+              signal: input.signal,
+              userInputDeniedReason: 'Background event routing is unattended',
+              authorizeTool: async ({ name }) =>
+                eventDispatchTools.some((tool) => tool.name === name) ? 'allow' : 'deny',
+            });
+          } finally {
+            await resource.harness.closeSession(session.id);
+          }
         } finally {
-          await resource.harness.closeSession(session.id);
+          await resource.close();
         }
       } finally {
-        await resource.close();
+        resolved?.release?.();
       }
     },
     async completeSidechatTitle(context, profileId, input) {
       const profile = authorized(context, profileId);
       input.signal.throwIfAborted();
       const { model } = input;
+      await authorizeModelSelection(context, profileId, model);
       if (!profile.sidechatTitleInference) {
         if (
           profile.inference &&
@@ -948,7 +1091,7 @@ export function createRuntimeHost(
           'Sidechat title inference is unavailable on this profile',
         );
       }
-      const managed = model?.configurationId || model?.accountProviderId;
+      const managed = model && external(model);
       const route = managed
         ? await options.modelRegistry?.resolve(
             context,
@@ -962,6 +1105,7 @@ export function createRuntimeHost(
         throw new ApplicationError('unavailable', 'Sidechat title model is unavailable');
       try {
         input.signal.throwIfAborted();
+        await authorizeModelSelection(context, profileId, model);
         route?.beginRun?.(randomUUID(), 'side');
         return await profile.sidechatTitleInference(context, input, route?.model);
       } finally {
@@ -970,13 +1114,15 @@ export function createRuntimeHost(
     },
     async nativeInferenceModels(context, profileId) {
       const profile = authorized(context, profileId);
-      if (profile.inference) return profile.inference.models?.(context) ?? [];
+      if (profile.inference)
+        return ((await profile.inference.models?.(context)) ?? []).filter(
+          (m) => m.source === 'native' && !external(m),
+        );
       if (!profile.nativeInference) return [];
       const { harness } = await connectionFor(context, profile);
       if (!harness.canListModels) return [];
       return (await harness.listModels()).filter(
-        (model) =>
-          model.source === 'native' && !model.provider?.startsWith(managedModelProviderPrefix),
+        (model) => model.source === 'native' && !external(model),
       );
     },
     async checkInference(context, profileId) {
@@ -992,6 +1138,11 @@ export function createRuntimeHost(
         return options.defaultInference(context, input);
       }
       const profile = authorized(context, profileId);
+      if (input.provider)
+        await authorizeModelSelection(context, profileId, {
+          id: input.model ?? '',
+          provider: input.provider,
+        });
       if (profile.inference)
         return profile.inference.complete(context, {
           ...(input.model ? { model: input.model } : {}),
@@ -1070,6 +1221,7 @@ export function createRuntimeHost(
     },
     async forkSidechat(context, session, lastTurnId, beforeDispatch, verifyHistory) {
       const profile = authorized(context, session.profileId);
+      await authorizeModelSelection(context, profile.profileId, session.model);
       if (
         profile.kind !== session.kind ||
         !supportsSidechat(profile) ||
@@ -1099,7 +1251,10 @@ export function createRuntimeHost(
             ...(lastTurnId !== undefined && { lastTurnId }),
             ...(nativeSessionVersion && { expectedNativeSessionVersion: nativeSessionVersion }),
           },
-          beforeDispatch,
+          async () => {
+            await authorizeModelSelection(context, profile.profileId, session.model);
+            await beforeDispatch();
+          },
           verifyHistory,
         );
         // Cleanup cannot undo a confirmed native fork. Preserve its identity for binding.
@@ -1367,7 +1522,10 @@ export function createRuntimeHost(
       const connected = performance.now();
       const native = connection.harness.canListModels ? await connection.harness.listModels() : [];
       const nativeReady = performance.now();
-      const registered = (await options.modelRegistry?.list(context, modelTarget(profile))) ?? [];
+      const nativeOnly = (await policies.resolve(context, id)).mode === 'native-only';
+      const registered = nativeOnly
+        ? []
+        : ((await options.modelRegistry?.list(context, modelTarget(profile))) ?? []);
       options.onModelDiscovery?.(id, {
         requestId: context.requestId,
         connectionMs: connected - start,
@@ -1377,8 +1535,14 @@ export function createRuntimeHost(
       return [
         // The native server can remember previously installed account models. Only the hi harness
         // registry can expose those with their current configuration and permissions.
-        ...native.filter((model) => !model.provider?.startsWith(managedModelProviderPrefix)),
-        ...registered,
+        ...native
+          .filter((model) => !external(model) && (!nativeOnly || model.source === 'native'))
+          .map((model) => {
+            if (model.source === 'native') return model;
+            const { isDefault: _default, ...custom } = model;
+            return custom;
+          }),
+        ...registered.map(({ isDefault: _default, ...model }) => model),
       ];
     },
     async release(context, id) {
@@ -1407,6 +1571,7 @@ export function createRuntimeHost(
     },
     async close() {
       closed = true;
+      unsubscribeModels?.();
       const retiring = [...desktopDefaults.values()].map((attempt) =>
         attempt.retire(unavailable()),
       );

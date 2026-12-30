@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { openSqliteStorage } from '../../plugins/storage/sqlite/dist/index.js';
 import {
   createRuntimeModelSettings,
+  withModelReferenceChecks,
   createSidechatTitleSettings,
 } from '../../packages/runtime/dist/index.js';
 const context = {
@@ -185,4 +186,111 @@ test('all four native protocols use the selected endpoint, auth and output capac
       30,
     );
   }
+});
+
+test('concurrent rotations discard the losing credential and keep the accepted one', async (t) => {
+  const { api, keys, registry } = await fixture(t);
+  const saved = await api.saveConfiguredModelProvider(context, draft);
+  const results = await Promise.allSettled(
+    ['second', 'third'].map((apiKey) =>
+      api.saveConfiguredModelProvider(context, {
+        ...draft,
+        id: saved.id,
+        expectedRevision: saved.revision,
+        models: [{ ...draft.models[0], id: saved.models[0].id }],
+        apiKey,
+      }),
+    ),
+  );
+  assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal(results.find((r) => r.status === 'rejected').reason.code, 'conflict');
+  const [model] = await registry.list(context, target);
+  const route = await registry.resolve(context, target, model, 'chat');
+  assert.deepEqual(new Set(keys.values()), new Set(['key-1', route.model.apiKey]));
+  const updated = results.find((r) => r.status === 'fulfilled').value;
+  await api.deleteConfiguredModelProvider(context, saved.id, updated.revision);
+  assert.equal(keys.size, 0);
+});
+
+test('discovery commits complete pages only, preserves snapshots on failure, and scopes them by endpoint', async (t) => {
+  const { api, registry } = await fixture(t);
+  const endpoint = { protocol: 'gemini', baseUrl: 'https://example.org/team' };
+  const saved = await api.saveConfiguredModelProvider(context, {
+    ...draft,
+    endpoints: [endpoint, ...draft.endpoints],
+  });
+  const input = { providerConfigId: saved.id, protocol: 'gemini' };
+  const requests = [];
+  const pages = [
+    { models: [{ name: 'models/custom', inputTokenLimit: 100 }], nextPageToken: 'a+b' },
+    { models: [{ name: 'models/other' }] },
+  ];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(init.redirect, 'error');
+    requests.push(url);
+    return Response.json(pages.shift());
+  });
+  const result = await api.discoverProviderCatalog(context, input);
+  assert.equal(result.models.length, 2);
+  assert.equal(new URL(requests[1]).searchParams.get('pageToken'), 'a+b');
+  const bad = { models: [{ name: 'models/custom', inputTokenLimit: 1 }], nextPageToken: 'bad' };
+  pages.push(bad, bad);
+  await assert.rejects(api.discoverProviderCatalog(context, input), { code: 'unavailable' });
+  pages.push({ models: Array.from({ length: 2001 }, (_, i) => ({ name: 'models/' + i })) });
+  await assert.rejects(api.discoverProviderCatalog(context, input), { code: 'too_large' });
+  pages.push({ models: [], ignored: 'x'.repeat(2 * 1024 * 1024) });
+  await assert.rejects(api.discoverProviderCatalog(context, input), { code: 'too_large' });
+  assert.equal((await api.configuredModelProviders(context))[0].revision, result.revision);
+  const [gemini] = await registry.list(context, { ...target, protocols: ['gemini'] });
+  assert.equal(gemini.maxInputTokens, 100);
+  const [responses] = await registry.list(context, target);
+  assert.equal(responses.maxInputTokens, undefined);
+});
+
+test('stale Review, Memory, and Graph selections cannot be written after provider deletion', async (t) => {
+  const { api, storage } = await fixture(t);
+  const saved = await api.saveConfiguredModelProvider(context, draft);
+  const model = { configurationId: saved.models[0].id, model: 'custom' };
+  const settings = withModelReferenceChecks(storage);
+  const save = (collection, value) =>
+    settings.transaction(context, (tx) =>
+      tx.put(collection, {
+        id: collection === 'output-settings' ? context.principalId : 'current',
+        expectedRevision: null,
+        value,
+      }),
+    );
+  await save('output-settings', { reviewModel: model });
+  await assert.rejects(api.deleteConfiguredModelProvider(context, saved.id, saved.revision), {
+    code: 'conflict',
+  });
+  await settings.transaction(context, (tx) => tx.delete('output-settings', context.principalId));
+  await api.deleteConfiguredModelProvider(context, saved.id, saved.revision);
+  await assert.rejects(save('output-settings', { reviewModel: model }), { code: 'not_found' });
+  await assert.rejects(save('memory-generation-config', { model }), { code: 'not_found' });
+  await assert.rejects(save('memory-generation-config', { graphModel: { model } }), {
+    code: 'not_found',
+  });
+});
+
+test('driver protocol negotiation skips unsupported authentication and validates malformed URLs', async (t) => {
+  const { api, registry } = await fixture(t);
+  await assert.rejects(
+    api.discoverProviderCatalog(context, { protocol: 'gemini', baseUrl: 'invalid' }),
+    { code: 'invalid_request' },
+  );
+  await api.saveConfiguredModelProvider(context, {
+    ...draft,
+    preferredProtocol: 'responses',
+    endpoints: [
+      { ...draft.endpoints[0], authHeader: 'x-api-key' },
+      { protocol: 'anthropic-messages', baseUrl: 'https://example.org' },
+    ],
+  });
+  assert.deepEqual(await registry.list(context, target), []);
+  const [chosen] = await registry.list(context, {
+    ...target,
+    protocols: ['responses', 'anthropic-messages'],
+  });
+  assert.equal(chosen.protocol, 'anthropic-messages');
 });

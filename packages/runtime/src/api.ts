@@ -11,6 +11,7 @@ export type ReadConversationTranscript = (
 >;
 
 export interface RuntimeProfile {
+  nativeModelsOnly?: boolean;
   profileId: string;
   kind: RuntimeKind;
   hostId: string;
@@ -28,6 +29,22 @@ export interface RuntimeProfile {
   defaultPermission?: import('@hi-harness/contracts').RuntimePermission;
 }
 export interface RuntimeHost {
+  authorizeModelSelection?(
+    context: RequestContext,
+    profileId: string,
+    model?: import('@hi-harness/contracts').RuntimeModelSelection,
+  ): Promise<void>;
+  modelPolicy?(
+    context: RequestContext,
+    profileId: string,
+  ): Promise<import('@hi-harness/contracts').RuntimeModelPolicy>;
+  modelPolicies?(
+    context: RequestContext,
+  ): Promise<readonly import('@hi-harness/contracts').RuntimeModelPolicy[]>;
+  saveModelPolicy?(
+    context: RequestContext,
+    input: import('@hi-harness/contracts').SaveRuntimeModelPolicy,
+  ): Promise<import('@hi-harness/contracts').RuntimeModelPolicy>;
   models?(
     context: RequestContext,
     profileId: string,
@@ -175,6 +192,7 @@ export interface RuntimeHostOptions {
   ) => Promise<void>;
   onSubagentError?: (error: unknown) => void;
   modelRegistry?: RuntimeModelRegistry;
+  onModelPolicyChange?(context: RequestContext): void;
   onModelDiscovery?: (
     profileId: string,
     timing:
@@ -278,7 +296,7 @@ export interface ConfiguredRuntimeHost extends RuntimeHost {
     context: RequestContext,
     session: Pick<
       import('@hi-harness/contracts').ConversationSession,
-      'nativeSessionId' | 'nativeSessionVersion' | 'profileId' | 'kind'
+      'nativeSessionId' | 'nativeSessionVersion' | 'profileId' | 'kind' | 'model'
     >,
     lastTurnId: string | undefined,
     beforeDispatch: () => Promise<void>,
@@ -367,12 +385,19 @@ export interface RuntimeExtensionDefinition {
 }
 
 export interface RuntimeModelTarget {
+  profileId: string;
   kind: RuntimeKind;
   protocols: readonly import('@hi-harness/contracts').RuntimeModelProtocol[];
 }
 
+export type ModelBindingSnapshot = (id: string, target: RuntimeModelTarget) => string | undefined;
+export type ModelChangeListener = (
+  context: RequestContext,
+  ids: readonly string[],
+  snapshot?: ModelBindingSnapshot,
+) => void;
 export interface RuntimeModelRegistry {
-  onChanged?(listener: (context: RequestContext, ids: readonly string[]) => void): () => void;
+  onChanged?(listener: ModelChangeListener): () => void;
   list(
     context: RequestContext,
     target: RuntimeModelTarget,
@@ -393,6 +418,9 @@ export interface RuntimeModelRegistry {
 
 /** One product Runtime binding per Host-owned Harness connection. */
 export interface RuntimeBindingInput {
+  authorizeModelSelection?(
+    model?: import('@hi-harness/contracts').RuntimeModelSelection,
+  ): Promise<void>;
   artifactRoot?: string;
   harness: import('@hi-harness/harness-adapter').Harness;
   context: RequestContext;
@@ -415,6 +443,7 @@ export interface RuntimeBindingInput {
 }
 export interface RuntimeBinding {
   adapter: RuntimeAdapter;
+  canRetire?(): boolean;
   idle(): boolean;
   resolveToolOrigin(sessionId: string): import('@hi-harness/contracts').ToolOrigin | null;
   close(): Promise<void>;

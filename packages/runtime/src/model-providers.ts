@@ -21,6 +21,7 @@ import {
 import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import type { SecretStore } from '@hi-harness/credentials';
 import type { InstalledModelCatalog } from '@hi-harness/plugin-sdk';
+import type { ModelChangeListener } from './api.js';
 import { createModelCatalog } from './model-presets.js';
 import { standardModelMetadata } from './model-standard-catalog.js';
 import {
@@ -125,6 +126,51 @@ export async function getConfiguredModel(
   return { model: child.model, row, child };
 }
 
+// These settings services validate catalogs before entering storage. Recheck the selected
+// child under the same write transaction as the setting, serialized against deletion.
+export function withModelReferenceChecks(storage: StorageService): StorageService {
+  return {
+    accountTransaction: (context, operation) => storage.accountTransaction(context, operation),
+    transaction(context, operation, options) {
+      return storage.transaction(
+        context,
+        (tx) => {
+          const put: StorageTransaction['put'] = async (collection, input) => {
+            if (collection === 'output-settings' || collection === 'memory-generation-config') {
+              type Ref = { configurationId?: string; model: string };
+              const value = input.value as {
+                reviewModel?: Ref;
+                model?: Ref;
+                graphModel?: { model?: Ref };
+              };
+              const refs =
+                collection === 'output-settings'
+                  ? [value.reviewModel]
+                  : [value.model, value.graphModel?.model];
+              for (const ref of refs) {
+                if (!ref?.configurationId) continue;
+                const saved = await getConfiguredModel(tx, context, ref.configurationId);
+                if (saved.model !== ref.model) throw conflict();
+              }
+            }
+            return tx.put(collection, input);
+          };
+          return operation(
+            new Proxy(tx, {
+              get(target, key) {
+                if (key === 'put') return put;
+                const member = Reflect.get(target, key);
+                return typeof member === 'function' ? member.bind(target) : member;
+              },
+            }),
+          );
+        },
+        options,
+      );
+    },
+  };
+}
+
 export async function checkModelReferences(
   tx: StorageTransaction,
   context: RequestContext,
@@ -167,20 +213,30 @@ export async function checkModelReferences(
     } while (cursor);
   }
 }
+/** Driver SDKs accept only their native authentication schemes. Host HTTP calls can set any supported header. */
+export function supportsDriverAuth({ protocol, authHeader }: ModelProviderEndpoint) {
+  if (!authHeader) return true;
+  if (protocol === 'gemini') return authHeader === 'x-goog-api-key';
+  if (protocol === 'anthropic-messages')
+    return authHeader === 'x-api-key' || authHeader === 'authorization';
+  return authHeader === 'authorization';
+}
+
 export function chooseModelEndpoint(
   provider: Pick<StoredProvider, 'endpoints' | 'preferredProtocol'>,
   model: ConfiguredProviderModel,
-  protocols: readonly RuntimeModelProtocol[] = provider.endpoints.map((e) => e.protocol),
+  protocols?: readonly RuntimeModelProtocol[],
 ) {
-  for (const protocol of [model.preferredProtocol, provider.preferredProtocol, ...protocols]) {
+  const allowed = protocols ?? provider.endpoints.map((e) => e.protocol);
+  for (const protocol of [model.preferredProtocol, provider.preferredProtocol, ...allowed]) {
     if (
       !protocol ||
-      !protocols.includes(protocol) ||
+      !allowed.includes(protocol) ||
       (model.allowedProtocols && !model.allowedProtocols.includes(protocol))
     )
       continue;
     const endpoint = provider.endpoints.find((e) => e.protocol === protocol);
-    if (endpoint) return endpoint;
+    if (endpoint && (!protocols || supportsDriverAuth(endpoint))) return endpoint;
   }
 }
 export function createConfiguredProviders(options: {
@@ -189,7 +245,7 @@ export function createConfiguredProviders(options: {
   pluginCatalogs?: readonly InstalledModelCatalog[] | undefined;
   shared: boolean;
   assertModelsUnused(context: RequestContext, ids: readonly string[]): Promise<void>;
-  changed(context: RequestContext, ids: readonly string[]): void;
+  changed: ModelChangeListener;
 }) {
   const catalog = createModelCatalog(options.pluginCatalogs);
   const read = (context: RequestContext, id: string) =>
@@ -302,6 +358,13 @@ export function createConfiguredProviders(options: {
       bindingFingerprint: digest([driver, row.value.secretRef]),
     };
   }
+  function notify(context: RequestContext, row: ProviderRow, ids: readonly string[]) {
+    const models = new Map(row.value.models.map((model) => [model.id, model]));
+    options.changed(context, ids, (id, target) => {
+      const model = models.get(id);
+      return model ? resolve(context, row, model, target.protocols)?.bindingFingerprint : undefined;
+    });
+  }
   async function find(
     context: RequestContext,
     id: string,
@@ -374,6 +437,8 @@ export function createConfiguredProviders(options: {
           'Re-enter the credential for the new endpoint',
         );
       const prior = new Map(old?.models.map((m) => [m.id, m]));
+      const supplied = value.models.flatMap((m) => (m.id ? [m.id] : []));
+      if (new Set(supplied).size !== supplied.length) throw invalid();
       const models = value.models.map((m) => {
         const original = m.id ? prior.get(m.id) : undefined;
         if (m.id && !original) throw conflict();
@@ -385,6 +450,9 @@ export function createConfiguredProviders(options: {
         )
           throw invalid();
         const merged = { ...value.defaults, ...m.metadataOverrides };
+        // A child can replace the effort list and thereby invalidate an inherited default.
+        if (m.metadataOverrides?.reasoningEfforts && !m.metadataOverrides.defaultReasoningEffort)
+          delete merged.defaultReasoningEffort;
         if (!modelMetadataSchema.safeParse(merged).success) throw invalid();
         return {
           ...m,
@@ -456,7 +524,7 @@ export function createConfiguredProviders(options: {
         if (created) await store.delete(created);
         throw error;
       }
-      options.changed(context, [...prior.keys()]);
+      notify(context, saved, [...prior.keys()]);
       return project(saved);
     },
     async deleteConfiguredModelProvider(context, id, expectedRevision) {
@@ -494,8 +562,9 @@ export function createConfiguredProviders(options: {
           value: { ...row.value, discoveryByEndpoint },
         }),
       );
-      options.changed(
+      notify(
         context,
+        saved,
         row.value.models.map((m) => m.id),
       );
       return { models, revision: saved.revision };

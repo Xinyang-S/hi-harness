@@ -667,6 +667,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       return open(context, id, profileId, pack, freshRunId, triggerId);
     }
     const selectedProfile = profile(context, profileId);
+    await options.runtimes.authorizeModelSelection?.(context, profileId, pack.runtime?.model);
     const initial = live.get(key);
     if (
       initial?.transcript &&
@@ -1887,6 +1888,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         return !!(await tx.get(records, id));
       },
       sidechatRuntimeIds,
+      validateConfiguredModel: options.validateConfiguredModel,
       permissionModes: (context, profileId) =>
         permissionModes(
           options.runtimes.list(context).find((item) => item.profileId === profileId),
@@ -2556,6 +2558,9 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           ...(provider && { provider }),
           ...(accountProviderId && { accountProviderId }),
           ...(configurationId && { configurationId }),
+          ...(prior.reasoningEffort && match.reasoningEfforts?.includes(prior.reasoningEffort)
+            ? { reasoningEffort: prior.reasoningEffort }
+            : {}),
         };
       }
     }
@@ -2667,6 +2672,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       resolvedModel === undefined && previous.runtimeProfileId === profileId
         ? previous.runtimeModel
         : (resolvedModel ?? undefined);
+    await options.runtimes.authorizeModelSelection?.(context, profileId, effectiveModel);
     const existingLive = live.get(identity(context, id));
     let confirmedLiveUpdate:
       | {
@@ -3090,7 +3096,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           : detail.session;
       const nativeId = await options.runtimes.forkSidechat(
         context,
-        session,
+        { ...session, ...(view.runtimeModel ? { model: view.runtimeModel } : {}) },
         lastTurnId,
         () => reserve(end),
         (turns) =>
@@ -3414,10 +3420,15 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
             (!kind || profile.kind === kind) && (!profileId || profile.profileId === profileId),
         );
       return Promise.all(
-        profiles.map(async (p) => {
+        profiles.map(async (profile) => {
+          const policy = await options.runtimes.modelPolicy?.(context, profile.profileId);
+          const fields = policy
+            ? { externalProviderMode: policy.mode, externalProviderModeLocked: policy.lockedByHost }
+            : {};
+          const p = { ...profile, ...fields };
           if (desktopMain && p.kind === 'codex') {
             const status = options.runtimes.desktopDefaultStatus?.(context, p.profileId);
-            if (status) return status;
+            if (status) return { ...status, ...fields };
             if (desktopMain === 'selection') return { ...p, availability: 'unavailable' as const };
           }
           // Choosing a configured Agent must not acquire a runtime connection.
