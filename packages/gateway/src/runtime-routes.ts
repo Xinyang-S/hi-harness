@@ -1725,7 +1725,13 @@ export async function routeRuntime(
   }
   if (parts.length === 4 && parts[3] === 'runtime' && request.method === 'POST') {
     const v = await input();
-    if (Object.keys(v).some((k) => !['profileId', 'model', 'permission'].includes(k)))
+    if (
+      Object.keys(v).some(
+        (k) => !['profileId', 'model', 'permission', 'fillMissingModel'].includes(k),
+      ) ||
+      (v.fillMissingModel !== undefined &&
+        (v.fillMissingModel !== true || v.model !== undefined || v.permission !== undefined))
+    )
       throw new ChannelError('invalid_input');
     if (
       v.permission !== undefined &&
@@ -1786,6 +1792,7 @@ export async function routeRuntime(
     }
     send(
       await conversations.selectRuntime(context, id, {
+        ...(v.fillMissingModel === true && { fillMissingModel: true as const }),
         profileId: text(v.profileId),
         ...(model !== undefined ? { model } : {}),
         ...(v.permission !== undefined

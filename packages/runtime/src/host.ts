@@ -166,6 +166,12 @@ export function createRuntimeHost(
   const cachePrefix = (context: RequestContext, id: string) =>
     connectionKey(context, id) + '\n' + (revisions.get(id) ?? 0) + '\n';
   const catalogs = new Map<string, readonly RuntimeModel[]>();
+  const catalogGenerations = new Map<string, number>();
+  function invalidateCatalog(context: RequestContext, id: string) {
+    const key = connectionKey(context, id);
+    catalogGenerations.set(key, (catalogGenerations.get(key) ?? 0) + 1);
+    catalogs.delete(cachePrefix(context, id));
+  }
   function rememberModels(context: RequestContext, id: string, models: readonly RuntimeModel[]) {
     // Never retain provider response objects, credentials, or arbitrary display fields.
     const safe = models.slice(0, 2000).map((model) => ({
@@ -236,34 +242,34 @@ export function createRuntimeHost(
     options.storage,
     (context, id) => authorized(context, id).nativeModelsOnly === true,
     async (context, id) => {
-      catalogs.delete(cachePrefix(context, id));
+      invalidateCatalog(context, id);
       options.onModelPolicyChange?.(context);
       await retireExternal(context, id);
     },
   );
-  const unsubscribeModels = options.modelRegistry?.onChanged?.((context, ids, snapshot) => {
+  const unsubscribeModels = options.modelRegistry?.onChanged?.(async (context, ids, snapshot) => {
     const affected = new Set(ids);
-    for (const profile of profiles.values()) {
-      const key = cachePrefix(context, profile.profileId);
-      if (catalogs.get(key)?.some((m) => m.configurationId && affected.has(m.configurationId)))
-        catalogs.delete(key);
-    }
-    for (const profile of profiles.values())
-      if (permitted(context, profile))
-        void retireExternal(context, profile.profileId, affected, snapshot).catch(() =>
+    const visible = [...profiles.values()].filter((profile) => permitted(context, profile));
+    for (const profile of visible) invalidateCatalog(context, profile.profileId);
+    await Promise.all(
+      visible.map((profile) =>
+        retireExternal(context, profile.profileId, affected, snapshot).catch(() =>
           startupLog.warn('runtime.model.cleanup_failed'),
-        );
+        ),
+      ),
+    );
   });
   async function authorizeModelSelection(
     context: RequestContext,
     id: string,
     model?: RuntimeModelSelection,
+    tx?: import('@hi-harness/storage').StorageTransaction,
   ) {
     authorized(context, id);
     if (!external(model)) return;
     if (model?.configurationId && model.accountProviderId)
       throw new ApplicationError('invalid_request', 'Ambiguous model selection');
-    if ((await policies.resolve(context, id)).mode === 'native-only')
+    if ((await policies.resolve(context, id, tx)).mode === 'native-only')
       throw new ApplicationError('forbidden', 'External models are disabled for this profile');
   }
   const enabled = () => options.registry?.policy('hh-tools')?.enabled !== false;
@@ -1555,6 +1561,8 @@ export function createRuntimeHost(
       return (await acquire(context, profile)).capabilities();
     },
     async models(context, id) {
+      const key = connectionKey(context, id);
+      const generation = catalogGenerations.get(key);
       const profile = authorized(context, id);
       const start = performance.now();
       const connection = await connectionFor(context, profile);
@@ -1571,7 +1579,7 @@ export function createRuntimeHost(
         nativeMs: nativeReady - connected,
         registryMs: performance.now() - nativeReady,
       });
-      return rememberModels(context, id, [
+      const models = [
         // The native server can remember previously installed account models. Only the hi harness
         // registry can expose those with their current configuration and permissions.
         ...native
@@ -1582,7 +1590,10 @@ export function createRuntimeHost(
             return custom;
           }),
         ...registered.map(({ isDefault: _default, ...model }) => model),
-      ]);
+      ];
+      return !closed && generation === catalogGenerations.get(key) && profiles.get(id) === profile
+        ? rememberModels(context, id, models)
+        : models;
     },
     async release(context, id) {
       authorized(context, id);
@@ -1612,6 +1623,7 @@ export function createRuntimeHost(
       closed = true;
       unsubscribeModels?.();
       catalogs.clear();
+      catalogGenerations.clear();
       const retiring = [...desktopDefaults.values()].map((attempt) =>
         attempt.retire(unavailable()),
       );

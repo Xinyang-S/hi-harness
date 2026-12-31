@@ -59,6 +59,13 @@ export async function startIngestionService(options: IngestionServiceOptions) {
     shared:
       Boolean(options.gateway.publicUrl) ||
       !['localhost', '127.0.0.1', '::1'].includes(options.gateway.host),
+    get detachConversationModels() {
+      return runtime?.queue.detachConversationModels;
+    },
+    modelTarget(context, profileId) {
+      const profile = runtime?.runtimes.list(context).find((item) => item.profileId === profileId);
+      return profile && { profileId, kind: profile.kind, protocols: profile.modelProtocols ?? [] };
+    },
     async assertModelsUnused(context, ids) {
       const used = new Set(ids);
       if (!runtime) return;

@@ -4280,3 +4280,63 @@ test('a human turn passes an older background turn waiting on another account', 
     ['active', 'user', 'waiting'],
   );
 });
+
+test('a frozen dispatch blocks detach, and the next turn replaces a same-name live model', async (t) => {
+  const storage = await openSqliteStorage({ dataRoot: await directory(t) });
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const runtimes = fakeRuntimes({ beforeSession: release.promise });
+  const adapter = await runtimes.acquire();
+  const create = adapter.createSession;
+  adapter.createSession = async (input) => {
+    started.resolve();
+    return create(input);
+  };
+  const first = { id: 'same', provider: 'team', configurationId: randomUUID() };
+  const next = { ...first, configurationId: randomUUID() };
+  const bundle = createRuntimeConversationService({
+    storage,
+    runtimes,
+    runtimeProfileId: 'codex',
+    pollIntervalMs: 10,
+    defaultModel: async () => next,
+  });
+  t.after(async () => {
+    release.resolve();
+    await bundle.close();
+    await storage.close();
+  });
+  const queue = bundle.conversations;
+  const { conversationId } = await queue.main(owner);
+  await queue.selectProfile(owner, conversationId, 'codex', first);
+  const send = () =>
+    queue.send(owner, { conversationId, clientMessageId: randomUUID(), text: 'hello' });
+  const detach = () =>
+    storage.transaction(owner, (tx) =>
+      queue.detachConversationModels(tx, owner, { ids: new Set([first.configurationId]) }),
+    );
+  const waitFor = (turn) =>
+    eventually(async () =>
+      (await queue.snapshot(owner, conversationId)).turns.some(
+        (item) => item.turnId === turn.turnId && item.state === 'succeeded',
+      ),
+    );
+  const before = await send();
+  await started.promise;
+  await assert.rejects(detach(), { code: 'conflict' });
+  assert.deepEqual((await queue.get(owner, conversationId)).runtimeModel, first);
+  release.resolve();
+  await waitFor(before.turn);
+  await (
+    await detach()
+  )();
+  await waitFor((await send()).turn);
+  assert.deepEqual(
+    runtimes.sessions.map((input) => input.context.runtime.model),
+    [first, next],
+  );
+  assert.deepEqual(
+    runtimes.calls.map((call) => call.context.runtime.model),
+    [first, next],
+  );
+});

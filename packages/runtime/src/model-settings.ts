@@ -51,7 +51,14 @@ import { createScopedSecretStore, type SecretStore } from '@hi-harness/credentia
 import { createLogger } from '@hi-harness/observability';
 import type { AccountModelProvider } from '@hi-harness/plugin-sdk';
 import { observeModelCall } from './model-call-receipt.js';
-import type { RuntimeModelRegistry, ModelChangeListener, ModelBindingSnapshot } from './api.js';
+import type {
+  AfterModelDetach,
+  DetachConversationModels,
+  RuntimeModelTarget,
+  RuntimeModelRegistry,
+  ModelChangeListener,
+  ModelBindingSnapshot,
+} from './api.js';
 
 const modelLog = createLogger('runtime-models');
 const collection = 'runtime-model-configurations';
@@ -181,6 +188,8 @@ export function createRuntimeModelSettings(options: {
   secrets: SecretStore;
   providers: readonly AccountModelProvider[];
   modelUsage?: Pick<ModelUsageService, 'capturePrompt' | 'recordCall' | 'isPromptRetentionEnabled'>;
+  detachConversationModels?: DetachConversationModels | undefined;
+  modelTarget?(context: RequestContext, profileId: string): RuntimeModelTarget | undefined;
   assertUnused?(context: RequestContext, id: string): Promise<void>;
   assertModelsUnused?(context: RequestContext, ids: readonly string[]): Promise<void>;
   pluginCatalogs?: readonly import('@hi-harness/plugin-sdk').InstalledModelCatalog[];
@@ -198,18 +207,28 @@ export function createRuntimeModelSettings(options: {
     createScopedSecretStore(options.secrets, context, 'runtime-models', 'settings');
   const shared = options.shared ?? false;
   const listeners = new Set<ModelChangeListener>();
-  function changed(
+  async function changed(
     context: RequestContext,
     ids: readonly string[],
     snapshot?: ModelBindingSnapshot,
   ) {
-    for (const listener of listeners) listener(context, ids, snapshot);
+    await Promise.all(
+      [...listeners].map(async (listener) => {
+        try {
+          await listener(context, ids, snapshot);
+        } catch {
+          modelLog.warn('model_change_listener_failed', { count: ids.length });
+        }
+      }),
+    );
   }
+  const deleting = new Set<string>();
   const temporary = new Map<string, number>();
   const scopedId = (context: RequestContext, id: string) =>
     JSON.stringify([dataScopeKey(context.scope), context.principalId, id]);
   function retain(context: RequestContext, id: string) {
     const key = scopedId(context, id);
+    if (deleting.has(key)) throw new ApplicationError('conflict', 'Model is being removed');
     temporary.set(key, (temporary.get(key) ?? 0) + 1);
     let released = false;
     return () => {
@@ -226,11 +245,42 @@ export function createRuntimeModelSettings(options: {
     if (options.assertModelsUnused) await options.assertModelsUnused(context, ids);
     else for (const id of ids) await options.assertUnused?.(context, id);
   }
+  async function writeModels<T>(
+    context: RequestContext,
+    ids: readonly string[],
+    write: (tx: StorageTransaction) => Promise<T>,
+  ) {
+    const keys = ids.map((id) => scopedId(context, id));
+    if (keys.some((key) => deleting.has(key)))
+      throw new ApplicationError('conflict', 'Model is being removed');
+    for (const key of keys) deleting.add(key);
+    try {
+      if (ids.length) await assertModelsUnused(context, ids);
+      return await options.storage.transaction(context, write);
+    } finally {
+      for (const key of keys) deleting.delete(key);
+    }
+  }
+  async function afterDetach(callback: AfterModelDetach | undefined) {
+    try {
+      await callback?.();
+    } catch (error) {
+      modelLog.warn('model_fallback_failed', {
+        reason: error instanceof ApplicationError ? error.code : 'unavailable',
+        count: error instanceof AggregateError ? error.errors.length : 1,
+      });
+    }
+  }
   const configured = createConfiguredProviders({
     storage: options.storage,
     shared,
     secretStore,
-    assertModelsUnused,
+    writeModels,
+    afterDetach,
+    get detachConversationModels() {
+      return options.detachConversationModels;
+    },
+    ...(options.modelTarget && { modelTarget: options.modelTarget }),
     changed,
     pluginCatalogs: options.pluginCatalogs,
   });
@@ -531,8 +581,8 @@ export function createRuntimeModelSettings(options: {
           'invalid_request',
           'Re-enter the credential for the new endpoint',
         );
-      if (previous && previous.value.model !== value.model)
-        await assertModelsUnused(context, [value.id]);
+      const replaced = previous && previous.value.model !== value.model;
+      let detached: AfterModelDetach | undefined;
       const store = secretStore(context);
       if (typeof value.apiKey === 'string') {
         next.secretRef = randomUUID();
@@ -543,49 +593,46 @@ export function createRuntimeModelSettings(options: {
       if (previous?.value.secretRef && previous.value.secretRef !== next.secretRef)
         retired.push(previous.value.secretRef);
       if (retired.length) next.retiredSecretRefs = retired;
-      const result = await options.storage
-        .transaction(context, async (tx) => {
-          if (!previous) await assertFreeModelId(tx, value.id);
-          const existing = await tx.get<Saved>(collection, value.id);
-          if (existing?.value.principalId && existing.value.principalId !== context.principalId)
-            throw new ApplicationError('forbidden', 'Model configuration is not owned');
-          if ((existing?.revision ?? null) !== value.expectedRevision)
-            throw new ApplicationError(
-              'conflict',
-              'Model configuration changed; refresh before saving',
-            );
-          if (previous && previous.value.model !== value.model)
-            await detachModelReferences(tx, context, new Set([value.id]));
-          return tx.put(collection, {
-            id: value.id,
-            expectedRevision: value.expectedRevision,
-            value: next,
-          });
-        })
-        .catch(async (error) => {
-          if (typeof value.apiKey === 'string' && next.secretRef)
-            await store.delete(next.secretRef);
-          throw error;
+      const result = await writeModels(context, replaced ? [value.id] : [], async (tx) => {
+        if (!previous) await assertFreeModelId(tx, value.id);
+        const existing = await tx.get<Saved>(collection, value.id);
+        if (existing?.value.principalId && existing.value.principalId !== context.principalId)
+          throw new ApplicationError('forbidden', 'Model configuration is not owned');
+        if ((existing?.revision ?? null) !== value.expectedRevision)
+          throw new ApplicationError(
+            'conflict',
+            'Model configuration changed; refresh before saving',
+          );
+        if (replaced)
+          detached = await detachModelReferences(tx, context, new Set([value.id]), options);
+        return tx.put(collection, {
+          id: value.id,
+          expectedRevision: value.expectedRevision,
+          value: next,
         });
-      changed(context, [value.id]);
+      }).catch(async (error) => {
+        if (typeof value.apiKey === 'string' && next.secretRef) await store.delete(next.secretRef);
+        throw error;
+      });
+      await changed(context, [value.id]);
+      await afterDetach(detached);
       // The old immutable credential may still serve an accepted native Run. Do not revoke it here.
       return safe(result);
     },
     async remove(context, id, expectedRevision) {
       await get(context, id);
-      await assertModelsUnused(context, [id]);
-      const removed = await options.storage.transaction(context, async (tx) => {
+      const { removed, detached } = await writeModels(context, [id], async (tx) => {
         const current = await tx.get<Saved>(collection, id);
         if (!current || current.revision !== expectedRevision)
           throw new ApplicationError(
             'conflict',
             'Model configuration changed; refresh before deleting',
           );
-        await detachModelReferences(tx, context, new Set([id]));
+        const detached = await detachModelReferences(tx, context, new Set([id]), options);
         await tx.delete(collection, id);
-        return current.value;
+        return { removed: current.value, detached };
       });
-      changed(context, [id]);
+      await changed(context, [id]);
       for (const [key, route] of routes) {
         if (
           route.configurationId === id &&
@@ -594,6 +641,7 @@ export function createRuntimeModelSettings(options: {
         )
           routes.delete(key);
       }
+      await afterDetach(detached);
       for (const reference of [
         ...(removed.retiredSecretRefs ?? []),
         ...(removed.secretRef ? [removed.secretRef] : []),
@@ -925,7 +973,7 @@ export function createRuntimeModelSettings(options: {
       }
       return [...custom, ...(await configured.list(context, target)), ...accounts];
     },
-    async resolve(context, target, selection, conversationId, lifetime) {
+    resolve: reserveOneShot(async (context, target, selection, conversationId, lifetime) => {
       if (Boolean(selection.configurationId) === Boolean(selection.accountProviderId))
         throw new ApplicationError('invalid_request', 'model_reference_required');
       if (selection.configurationId) {
@@ -1063,8 +1111,24 @@ export function createRuntimeModelSettings(options: {
         },
         ...(lifetime === 'one-shot' ? { release: retain(context, routeId) } : {}),
       };
-    },
+    }),
   };
+  function reserveOneShot(
+    resolve: RuntimeModelRegistry['resolve'],
+  ): RuntimeModelRegistry['resolve'] {
+    return async (context, target, selection, conversationId, lifetime) => {
+      // Reserve before the first asynchronous lookup. The returned binding then owns its lease.
+      const release =
+        lifetime === 'one-shot' && selection.configurationId
+          ? retain(context, selection.configurationId)
+          : undefined;
+      try {
+        return await resolve(context, target, selection, conversationId, lifetime);
+      } finally {
+        release?.();
+      }
+    };
+  }
   function publicMetadata({ sources, ...metadata }: ResolvedModelMetadata) {
     return Object.keys(metadata).length ? { ...metadata, metadataSources: sources } : {};
   }

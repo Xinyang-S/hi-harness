@@ -331,11 +331,15 @@ test('catalogs render immediately from localStorage cache without loading spinne
     const pending = second.ensureCatalog('codex');
     // Immediately shows cached models with loading: false before network finishes.
     assert.equal(second.getSnapshot().catalogs.get('codex')?.loading, false);
+    assert.ok(!second.getSnapshot().catalogs.get('codex')?.live);
+    assert.equal(second.getSnapshot().catalogs.get('codex')?.generation, undefined);
     assert.equal(second.getSnapshot().catalogs.get('codex')?.items[0]?.id, 'cached-model');
 
     finishRefresh([{ id: 'fresh-model', name: 'Fresh Model', source: 'native' }]);
     await pending;
     assert.equal(second.getSnapshot().catalogs.get('codex')?.items[0]?.id, 'fresh-model');
+    assert.equal(second.getSnapshot().catalogs.get('codex')?.live, true);
+    assert.ok(second.getSnapshot().catalogs.get('codex')?.generation);
   } finally {
     Object.defineProperty(globalThis, 'localStorage', {
       configurable: true,
@@ -395,4 +399,28 @@ test('Models and picker share installation reads per identity and recover from p
   assert.deepEqual(await loadHarnessInstallations(api, 'bob'), status);
   assert.equal(reads, 3);
   clearHarnessInstallationsCache();
+});
+
+test('only successful live loads advance the generation, including recovery after an error', async () => {
+  let loads = 0;
+  const store = createRuntimeCatalogs({
+    profiles: async () => [],
+    async models() {
+      if (++loads === 2) throw Error('offline');
+      return loads === 1 ? [] : [{ id: 'recovered', name: 'Recovered', source: 'native' as const }];
+    },
+  });
+  const current = () => store.getSnapshot().catalogs.get('pi')!;
+  await store.ensureCatalog('pi');
+  const empty = current().generation!;
+  assert.equal(current().live, true);
+  await store.ensureCatalog('pi');
+  assert.equal(current().generation, empty);
+  await store.ensureCatalog('pi', true);
+  assert.ok(current().error);
+  assert.ok(!current().live);
+  await Promise.all([store.ensureCatalog('pi', true), store.ensureCatalog('pi', true)]);
+  assert.equal(loads, 3);
+  assert.ok(current().generation! > empty);
+  assert.equal(current().items[0]?.id, 'recovered');
 });

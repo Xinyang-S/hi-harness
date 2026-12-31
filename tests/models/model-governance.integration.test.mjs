@@ -23,7 +23,7 @@ const model = {
   apiKey: 'synthetic',
   baseUrl: 'https://example.org/v1',
 };
-async function fixture(t) {
+async function fixture(t, registry) {
   const root = await mkdtemp(join(tmpdir(), 'hh-policies-'));
   const storage = await openSqliteStorage({ dataRoot: root });
   const created = [];
@@ -51,7 +51,7 @@ async function fixture(t) {
       storage,
       tools: { list: async () => [] },
       systemPrompt: 'test',
-      modelRegistry: withStaticModels(undefined, [model]),
+      modelRegistry: registry ?? withStaticModels(undefined, [model]),
       bindRuntime: async () => ({
         adapter: { send: async () => assert.fail('dispatch bypassed policy') },
         idle: () => true,
@@ -69,6 +69,12 @@ async function fixture(t) {
 }
 test('on-demand static settings, policy CAS, per-principal isolation and stale dispatch', async (t) => {
   const { host, profile, created, closed } = await fixture(t);
+  assert.deepEqual(await host.modelPolicy(context, 'main'), {
+    profileId: 'main',
+    revision: 0,
+    mode: 'coexist',
+    lockedByHost: false,
+  });
   const models = await host.models(context, 'main');
   assert.deepEqual(created, [undefined]);
   assert.equal(models.length, 2);
@@ -82,6 +88,7 @@ test('on-demand static settings, policy CAS, per-principal isolation and stale d
   const policy = { profileId: 'main', expectedRevision: 0, mode: 'native-only' };
   const saved = await host.saveModelPolicy(context, policy);
   assert.equal(saved.revision, 1);
+  assert.deepEqual(await host.modelPolicy(context, 'main'), saved);
   assert.equal(adapter.isCurrent(), false);
   assert.equal(closed.length, 1);
   assert.equal(
@@ -202,4 +209,37 @@ test('event dispatch releases its one-shot route even when the driver fails to s
     /startup failure/,
   );
   assert.deepEqual(calls, ['one-shot', 'released']);
+});
+
+test('an in-flight catalog cannot repopulate deleted models or bypass a new policy', async (t) => {
+  let invalidate;
+  let ready, finish;
+  const registry = {
+    onChanged(listener) {
+      invalidate = listener;
+      return () => {};
+    },
+    async list() {
+      ready.resolve();
+      return finish.promise;
+    },
+  };
+  const { host } = await fixture(t, registry);
+  const stale = [{ id: 'retired', configurationId: 'test', name: 'old', source: 'custom' }];
+  for (const action of ['delete', 'policy']) {
+    ready = Promise.withResolvers();
+    finish = Promise.withResolvers();
+    const loading = host.models(context, 'main');
+    await ready.promise;
+    if (action === 'delete') await invalidate(context, ['test']);
+    else
+      await host.saveModelPolicy(context, {
+        profileId: 'main',
+        mode: 'native-only',
+        expectedRevision: 0,
+      });
+    finish.resolve(stale);
+    await loading;
+    assert.deepEqual(host.cachedModels(context, 'main'), []);
+  }
 });

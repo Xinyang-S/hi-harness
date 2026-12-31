@@ -59,7 +59,7 @@ import {
 } from './service.js';
 import { messageReferenceMetadata } from './message-references.js';
 import { applyEvent, summarize } from './record.js';
-import { initialSidechatPermission } from './runtime-selection.js';
+import { initialSidechatPermission, sameModelSelection } from './runtime-selection.js';
 import { readSidechatHandoffs } from './sidechat-handoffs.js';
 import { snapshotEvents } from './snapshot-events.js';
 import { getRunDetail, putRunDetail } from './run-details.js';
@@ -290,21 +290,6 @@ const messageSource = (ref: string | undefined): Pick<ChatMessage, 'source'> => 
   return {};
 };
 
-/** Two model selections address the same native configuration. */
-function sameModelSelection(
-  left: import('@hi-harness/contracts').RuntimeModelSelection | null | undefined,
-  right: import('@hi-harness/contracts').RuntimeModelSelection | null | undefined,
-): boolean {
-  if (!left || !right) return !left && !right;
-  return (
-    left.id === right.id &&
-    left.provider === right.provider &&
-    left.configurationId === right.configurationId &&
-    left.accountProviderId === right.accountProviderId &&
-    left.reasoningEffort === right.reasoningEffort
-  );
-}
-
 /** One queue and one execution ledger. Desktop snapshots are projections of that queue. */
 export function createRuntimeConversationService(options: RuntimeConversationOptions) {
   function permissionModes(
@@ -438,6 +423,17 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         ? input.conversation.runtimePermission
         : undefined;
       if (input.conversation.purpose === 'history') {
+        if (
+          selectedProfile?.kind === 'openclaw' &&
+          !input.conversation.runtimeModel &&
+          (await options.storage.transaction(context, (tx) =>
+            boundSidechat(tx, context, input.conversation),
+          ))
+        )
+          throw new ApplicationError(
+            'conflict',
+            'This OpenClaw side chat has no model. Start a new side chat.',
+          );
         const runtimePermission =
           userPermission ??
           (selectedProfile?.kind === 'codex' ? undefined : selectedProfile?.defaultPermission);
@@ -684,6 +680,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       !initial.unconfirmedRunId &&
       !initial.promptUpdateUnconfirmed &&
       initial.principalId === context.principalId &&
+      sameModelSelection(initial.view.model, pack.runtime?.model) &&
       initial.configuration === configuration
     )
       return initial.view;
@@ -716,7 +713,12 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         !current.unconfirmedRunId &&
         !current.promptUpdateUnconfirmed &&
         current.principalId === context.principalId;
-      if (canReuse && current.configuration === configuration) return current.view;
+      if (
+        canReuse &&
+        current.configuration === configuration &&
+        sameModelSelection(current.view.model, pack.runtime?.model)
+      )
+        return current.view;
       if (
         canReuse &&
         current.configurationWithoutModel === runtimeSessionConfigurationKey(pack.runtime, false) &&
@@ -1358,6 +1360,7 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         );
         if (
           !candidate ||
+          !sameModelSelection(candidate.view.model, request.context.runtime?.model) ||
           candidate.configuration !== runtimeSessionConfigurationKey(request.context.runtime)
         )
           return undefined;
@@ -1802,15 +1805,14 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         )?.residentBackgroundRunIds;
       },
       canContinue(context, conversation, binding) {
-        return (
-          sourceCompiler.supportsIncrementalHistory === true &&
-          !!continuationSession(
-            context,
-            conversation.conversationId,
-            conversation.runtimeProfileId ?? options.runtimeProfileId ?? 'default',
-            binding.bindingId,
-          )
+        if (!sourceCompiler.supportsIncrementalHistory) return false;
+        const current = continuationSession(
+          context,
+          conversation.conversationId,
+          conversation.runtimeProfileId ?? options.runtimeProfileId ?? 'default',
+          binding.bindingId,
         );
+        return !!current && sameModelSelection(current.view.model, conversation.runtimeModel);
       },
       ...(options.onQuery
         ? {
@@ -1888,6 +1890,9 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         return !!(await tx.get(records, id));
       },
       sidechatRuntimeIds,
+      boundSidechat,
+      defaultModel: options.defaultModel,
+      authorizeModelSelection: options.runtimes.authorizeModelSelection?.bind(options.runtimes),
       validateConfiguredModel: options.validateConfiguredModel,
       permissionModes: (context, profileId) =>
         permissionModes(
@@ -1895,6 +1900,24 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         ),
     },
   );
+
+  async function boundSidechat(
+    tx: StorageTransaction,
+    context: RequestContext,
+    view: ConversationView,
+  ) {
+    const profileId = view.runtimeProfileId;
+    if (
+      view.purpose !== 'history' ||
+      !profileId ||
+      options.runtimes.list(context).find((p) => p.profileId === profileId)?.kind !== 'openclaw'
+    )
+      return false;
+    const last = (
+      await tx.get<ConversationSession[]>(sessionsCollection, view.conversationId)
+    )?.value.at(-1);
+    return (last ?? view.historySession)?.profileId === profileId;
+  }
 
   function sidechatRuntimeIds(context: RequestContext, view: ConversationView) {
     if (view.purpose !== 'history') return;
@@ -2482,7 +2505,14 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       ...(backgroundPause?.reason === 'background_budget_exhausted'
         ? { backgroundPauseReason: backgroundPause.reason }
         : {}),
-      canSend: !writerBlocked,
+      canSend:
+        !writerBlocked &&
+        !(
+          conversation.purpose === 'history' &&
+          kind === 'openclaw' &&
+          nativeSessionId &&
+          !conversation.runtimeModel
+        ),
       ...(writerBlocked ? { writerBlocked: true as const } : {}),
       sessions,
       runs,
@@ -2518,6 +2548,11 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
       (last && (last.profileId !== profileId || last.kind !== profile(context, profileId).kind))
     )
       return options.defaultModel?.(context, profileId);
+    if (
+      profile(context, profileId).kind === 'openclaw' &&
+      (last ?? conversation.historySession)?.profileId === profileId
+    )
+      return;
     let original = last?.model;
     if (
       conversation.historySession?.profileId === profileId &&
@@ -3399,8 +3434,18 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
         throw new ApplicationError('invalid_request', 'Model discovery is unavailable');
       return options.runtimes.models(context, profileId);
     },
-    selectRuntime: (context, id, input) =>
-      choose(context, id, input.profileId, input.model, input.permission),
+    async selectRuntime(context, id, input) {
+      if (!input.fillMissingModel)
+        return choose(context, id, input.profileId, input.model, input.permission);
+      if (input.model !== undefined || input.permission !== undefined)
+        throw new ChannelError('invalid_input');
+      await conversations.fillMissingModel(context, id, input.profileId, async (view) =>
+        view.purpose === 'history'
+          ? initialHistoryModel(context, view)
+          : options.defaultModel?.(context, input.profileId),
+      );
+      return (await snapshot(context, id))!;
+    },
     async mainConversation(context) {
       const conversation = await conversations.main(context);
       reportRuntimeSelection(context, conversation.runtimeProfileId);

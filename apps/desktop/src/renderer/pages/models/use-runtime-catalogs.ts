@@ -13,7 +13,8 @@ export const UNCONNECTED_OPENCODE_PROFILE_ID = '__opencode_connect__';
 const INSTALLATIONS_STORAGE_PREFIX = 'hh.harnessInstallations:';
 const CATALOG_STORAGE_PREFIX = 'hh.runtimeCatalog:';
 
-export type Catalog = ModelCatalog & { loading: boolean };
+export type Catalog = ModelCatalog & { loading: boolean; live?: boolean; generation?: number };
+let liveGeneration = 0;
 interface Snapshot {
   profiles?: ChatProfile[];
   directoryLoading?: boolean;
@@ -300,7 +301,13 @@ export function createRuntimeCatalogs(api: CatalogApi, identity: string | null =
       rememberCatalog(identity, targetId, items);
       const catalogs = new Map(snapshot.catalogs);
       if (targetId !== profileId) catalogs.delete(profileId);
-      catalogs.set(targetId, { profileId: targetId, items, loading: false });
+      catalogs.set(targetId, {
+        profileId: targetId,
+        items,
+        loading: false,
+        live: true,
+        generation: ++liveGeneration,
+      });
       publish({ ...snapshot, catalogs });
     };
     const result = loadModels()
@@ -369,8 +376,15 @@ export function useRuntimeCatalogs(
     catalogVersion.current = { store, modelSettingsRevision, catalogRevision };
   }, [store, modelSettingsRevision, catalogRevision]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const current = catalogVersion.current;
+  const invalidating =
+    current.store === store &&
+    (current.modelSettingsRevision !== modelSettingsRevision ||
+      current.catalogRevision !== catalogRevision);
   return {
     ...snapshot,
+    // Never treat the previous settings revision as a freshly authorized catalog.
+    ...(invalidating && { catalogs: new Map<string, Catalog>() }),
     ensureCatalog: store.ensureCatalog,
     loadSelectableProfiles: store.loadSelectableProfiles,
   };

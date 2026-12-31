@@ -742,6 +742,7 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
       id: string,
       input: {
         profileId: string;
+        fillMissingModel?: true;
         model?: import('@hi-harness/contracts').RuntimeModelSelection | null;
         permission?: import('@hi-harness/contracts').RuntimePermission | null;
       },

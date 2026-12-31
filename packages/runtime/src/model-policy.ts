@@ -7,7 +7,7 @@ import {
   type RuntimeModelPolicy,
   type SaveRuntimeModelPolicy,
 } from '@hi-harness/contracts';
-import type { StorageService } from '@hi-harness/storage';
+import type { StorageService, StorageTransaction } from '@hi-harness/storage';
 
 const collection = 'runtime-model-policies';
 const schema = z.strictObject({
@@ -28,11 +28,15 @@ export function createModelPolicies(
   const generations = new Map<string, number>();
   const generation = (context: RequestContext, id: string) =>
     generations.get(key(context, id)) ?? 0;
-  async function resolve(context: RequestContext, profileId: string): Promise<RuntimeModelPolicy> {
+  async function resolve(
+    context: RequestContext,
+    profileId: string,
+    tx?: StorageTransaction,
+  ): Promise<RuntimeModelPolicy> {
     const lockedByHost = locked(context, profileId);
-    const row = await storage?.transaction(context, (tx) =>
-      tx.get<Pick<RuntimeModelPolicy, 'mode'>>(collection, recordId(context, profileId)),
-    );
+    const read = (transaction: StorageTransaction) =>
+      transaction.get<Pick<RuntimeModelPolicy, 'mode'>>(collection, recordId(context, profileId));
+    const row = tx ? await read(tx) : await storage?.transaction(context, read);
     return {
       profileId,
       revision: row?.revision ?? 0,

@@ -1,4 +1,4 @@
-import { withStaticModels, getConfiguredModel } from '@hi-harness/runtime';
+import { withStaticModels, getConfiguredModel, chooseModelEndpoint } from '@hi-harness/runtime';
 import { withModelUsageSource } from '@hi-harness/model-usage';
 import { dataScopeKey, modelUsageSourceForTrigger } from '@hi-harness/contracts';
 import { createGoalTaskService, type GoalTaskService } from '@hi-harness/goals';
@@ -1073,9 +1073,21 @@ export async function assembleRuntime(
     ...(integration?.modelSettings
       ? {
           modelSelection: integration.modelSettings.selection,
-          async validateConfiguredModel(tx, context, model) {
+          async validateConfiguredModel(tx, context, model, profileId) {
             const found = await getConfiguredModel(tx, context, model.configurationId!);
-            if (found.model !== model.id)
+            const profile =
+              profileId && runtimes.list(context).find((item) => item.profileId === profileId);
+            if (
+              found.model !== model.id ||
+              (found.row &&
+                profile &&
+                !chooseModelEndpoint(
+                  found.row.value,
+                  found.child,
+                  profile.modelProtocols ?? [],
+                  profile.kind,
+                ))
+            )
               throw new ApplicationError('conflict', 'Model configuration changed');
           },
         }

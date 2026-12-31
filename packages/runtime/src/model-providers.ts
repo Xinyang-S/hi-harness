@@ -22,7 +22,13 @@ import {
 import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import type { SecretStore } from '@hi-harness/credentials';
 import type { InstalledModelCatalog } from '@hi-harness/plugin-sdk';
-import type { ModelChangeListener, RuntimeModelTarget } from './api.js';
+import type {
+  AfterModelDetach,
+  DetachConversationModels,
+  DetachConversationModelsInput,
+  ModelChangeListener,
+  RuntimeModelTarget,
+} from './api.js';
 import { createModelCatalog } from './model-presets.js';
 import { standardModelMetadata } from './model-standard-catalog.js';
 import {
@@ -191,8 +197,13 @@ export async function detachModelReferences(
   tx: StorageTransaction,
   context: RequestContext,
   ids: ReadonlySet<string>,
-) {
-  if (!ids.size) return;
+  options?: {
+    detachConversationModels?: DetachConversationModels | undefined;
+    isIncompatible?: DetachConversationModelsInput['isIncompatible'];
+  },
+): Promise<AfterModelDetach | undefined> {
+  const isIncompatible = options?.isIncompatible;
+  if (!ids.size && !isIncompatible) return;
   type Ref = { configurationId?: string };
   const matches = (value?: Ref | null) =>
     Boolean(value?.configurationId && ids.has(value.configurationId));
@@ -231,11 +242,19 @@ export async function detachModelReferences(
     }
   }
 
-  const shared = await tx.get<Record<string, unknown> & { model?: Ref }>(
+  if (options?.detachConversationModels)
+    return options.detachConversationModels(tx, context, {
+      ids,
+      ...(isIncompatible && { isIncompatible }),
+    });
+
+  const invalid = (profileId?: string, model?: Ref) =>
+    matches(model) || (profileId && model && isIncompatible?.(profileId, model));
+  const shared = await tx.get<Record<string, unknown> & { profileId?: string; model?: Ref }>(
     'agent-runtime-selection',
     'default',
   );
-  if (shared && matches(shared.value.model)) {
+  if (shared && invalid(shared.value.profileId, shared.value.model)) {
     const { model: _removed, ...rest } = shared.value;
     await tx.put('agent-runtime-selection', {
       id: shared.id,
@@ -256,10 +275,10 @@ export async function detachModelReferences(
     } while (cursor);
   };
 
-  await listAll<Record<string, unknown> & { model?: Ref }>(
+  await listAll<Record<string, unknown> & { profileId?: string; model?: Ref }>(
     'conversation-runtime-selection',
     async (row) => {
-      if (!matches(row.value.model)) return;
+      if (!invalid(row.value.profileId, row.value.model)) return;
       const { model: _removed, ...rest } = row.value;
       await tx.put('conversation-runtime-selection', {
         id: row.id,
@@ -269,14 +288,15 @@ export async function detachModelReferences(
     },
   );
 
-  await listAll<{ model?: Ref }>('goal-runtime-model', async (row) => {
-    if (matches(row.value.model)) await tx.delete('goal-runtime-model', row.id);
+  await listAll<{ profileId?: string; model?: Ref }>('goal-runtime-model', async (row) => {
+    if (invalid(row.value.profileId, row.value.model))
+      await tx.delete('goal-runtime-model', row.id);
   });
 
-  await listAll<Record<string, unknown> & { runtimeModel?: Ref }>(
+  await listAll<Record<string, unknown> & { runtimeProfileId?: string; runtimeModel?: Ref }>(
     'conversation-views',
     async (row) => {
-      if (!matches(row.value.runtimeModel)) return;
+      if (!invalid(row.value.runtimeProfileId, row.value.runtimeModel)) return;
       const { runtimeModel: _removed, ...rest } = row.value;
       await tx.put('conversation-views', {
         id: row.id,
@@ -310,7 +330,14 @@ export function createConfiguredProviders(options: {
   secretStore(context: RequestContext): SecretStore;
   pluginCatalogs?: readonly InstalledModelCatalog[] | undefined;
   shared: boolean;
-  assertModelsUnused(context: RequestContext, ids: readonly string[]): Promise<void>;
+  detachConversationModels?: DetachConversationModels | undefined;
+  modelTarget?(context: RequestContext, profileId: string): RuntimeModelTarget | undefined;
+  writeModels<T>(
+    context: RequestContext,
+    ids: readonly string[],
+    write: (tx: StorageTransaction) => Promise<T>,
+  ): Promise<T>;
+  afterDetach(callback: AfterModelDetach | undefined): Promise<void>;
   changed: ModelChangeListener;
 }) {
   const discoveries = new Map<string, DiscoverySnapshot>();
@@ -450,7 +477,7 @@ export function createConfiguredProviders(options: {
   }
   function notify(context: RequestContext, row: ProviderRow, ids: readonly string[]) {
     const models = new Map(row.value.models.map((model) => [model.id, model]));
-    options.changed(context, ids, (id, target) => {
+    return options.changed(context, ids, (id, target) => {
       const model = models.get(id);
       return model ? resolve(context, row, model, target)?.bindingFingerprint : undefined;
     });
@@ -555,7 +582,6 @@ export function createConfiguredProviders(options: {
       const removed = [...prior.keys()].filter(
         (id) => !current.has(id) || (prior.get(id)?.enabled && !current.get(id)?.enabled),
       );
-      if (removed.length) await options.assertModelsUnused(context, removed);
       const store = options.secretStore(context);
       const created = typeof value.apiKey === 'string' ? randomUUID() : undefined;
       const secretRef = value.apiKey === undefined ? old?.secretRef : created;
@@ -612,13 +638,48 @@ export function createConfiguredProviders(options: {
         ...(secretRef && { secretRef }),
       };
       if (created) await store.write(created, value.apiKey!);
+      // A protocol edit can remove support on one driver while leaving other profiles valid.
+      const protocolsChanged =
+        old &&
+        options.modelTarget &&
+        (old.endpoints.some(
+          (endpoint) =>
+            !endpoints.some(
+              (next) =>
+                endpoint.protocol === next.protocol && endpoint.authHeader === next.authHeader,
+            ),
+        ) ||
+          models.some(
+            (model) =>
+              model.allowedProtocols &&
+              JSON.stringify(model.allowedProtocols) !==
+                JSON.stringify(prior.get(model.id)?.allowedProtocols),
+          ));
+      const isIncompatible: DetachConversationModelsInput['isIncompatible'] = protocolsChanged
+        ? (profileId, { configurationId }) => {
+            if (!configurationId) return false;
+            const before = prior.get(configurationId);
+            const after = current.get(configurationId);
+            if (!before?.enabled || !after?.enabled) return false;
+            const target = options.modelTarget?.(context, profileId);
+            return (
+              !!target &&
+              !!chooseModelEndpoint(old, before, target.protocols, target.kind) &&
+              !chooseModelEndpoint(provider, after, target.protocols, target.kind)
+            );
+          }
+        : undefined;
+      let afterDetach: AfterModelDetach | undefined;
       let saved: ProviderRow;
       try {
-        saved = await options.storage.transaction(context, async (tx) => {
+        saved = await options.writeModels(context, removed, async (tx) => {
           if (!previous) await assertFreeModelId(tx, id);
           else if ((await getProvider(tx, context, id)).revision !== value.expectedRevision)
             throw conflict();
-          await detachModelReferences(tx, context, new Set(removed));
+          afterDetach = await detachModelReferences(tx, context, new Set(removed), {
+            detachConversationModels: options.detachConversationModels,
+            isIncompatible,
+          });
           const row = await tx.put(providers, {
             id,
             expectedRevision: value.expectedRevision,
@@ -641,23 +702,28 @@ export function createConfiguredProviders(options: {
         if (created) await store.delete(created);
         throw error;
       }
-      notify(context, saved, [...prior.keys()]);
+      await notify(context, saved, [...prior.keys()]);
+      await options.afterDetach(afterDetach);
       return project(saved);
     },
     async deleteConfiguredModelProvider(context, id, expectedRevision) {
       const row = await read(context, id);
       if (row.revision !== expectedRevision) throw conflict();
       const ids = row.value.models.map((m) => m.id);
-      await options.assertModelsUnused(context, ids);
-      await options.storage.transaction(context, async (tx) => {
+      const afterDetach = await options.writeModels(context, ids, async (tx) => {
         if ((await getProvider(tx, context, id)).revision !== expectedRevision) throw conflict();
-        await detachModelReferences(tx, context, new Set(ids));
+        const after = await detachModelReferences(tx, context, new Set(ids), options);
         for (const childId of ids) await tx.delete(index, childId);
         await tx.delete(providers, id);
+        return after;
       });
-      options.changed(context, ids);
-      for (const ref of [...(row.value.retiredSecretRefs ?? []), row.value.secretRef])
-        if (ref) await options.secretStore(context).delete(ref);
+      try {
+        await options.changed(context, ids);
+        await options.afterDetach(afterDetach);
+      } finally {
+        for (const ref of [...(row.value.retiredSecretRefs ?? []), row.value.secretRef])
+          if (ref) await options.secretStore(context).delete(ref);
+      }
     },
     async discoverProviderCatalog(context, input) {
       const parsed = discovery.safeParse(input);
@@ -685,7 +751,7 @@ export function createConfiguredProviders(options: {
           value: { ...row.value, discoveryByEndpoint, discoveryCredentialByEndpoint },
         }),
       );
-      notify(
+      await notify(
         context,
         saved,
         row.value.models.map((m) => m.id),

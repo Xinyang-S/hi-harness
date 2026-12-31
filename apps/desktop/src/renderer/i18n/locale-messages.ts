@@ -3596,6 +3596,7 @@ export const zhCN = {
   'desktop.chat.loading': '正在加载…',
   'desktop.chat.chooseModel': '请选择模型',
   'desktop.chat.noModels': '暂无可选模型',
+  'desktop.chat.openClawModelRemoved': '此 OpenClaw 旁聊的模型已不可用，请新建旁聊。',
   'desktop.chat.currentSelection': '当前选择',
   'desktop.chat.unavailable': '不可用',
   'desktop.chat.customService': '自定义服务',
@@ -8284,6 +8285,8 @@ export const en = {
   'desktop.chat.loading': 'Loading…',
   'desktop.chat.chooseModel': 'Select a model',
   'desktop.chat.noModels': 'No models available',
+  'desktop.chat.openClawModelRemoved':
+    'The model for this OpenClaw side chat is unavailable. Start a new side chat.',
   'desktop.chat.currentSelection': 'Current selection',
   'desktop.chat.unavailable': 'Unavailable',
   'desktop.chat.customService': 'Custom service',

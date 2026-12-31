@@ -4,6 +4,19 @@ import type {
   RuntimeCapabilities,
   RuntimeKind,
 } from '@hi-harness/contracts';
+import type { StorageTransaction } from '@hi-harness/storage';
+
+export type AfterModelDetach = () => Promise<void>;
+export interface DetachConversationModelsInput {
+  ids: ReadonlySet<string>;
+  isIncompatible?: (profileId: string, model: { configurationId?: string; id?: string }) => boolean;
+}
+export type DetachConversationModels = (
+  tx: StorageTransaction,
+  context: RequestContext,
+  input: DetachConversationModelsInput,
+) => Promise<AfterModelDetach | undefined>;
+
 export type ReadConversationTranscript = (
   nativeSessionId: string,
 ) => Promise<
@@ -33,6 +46,7 @@ export interface RuntimeHost {
     context: RequestContext,
     profileId: string,
     model?: import('@hi-harness/contracts').RuntimeModelSelection,
+    tx?: StorageTransaction,
   ): Promise<void>;
   modelPolicy?(
     context: RequestContext,
@@ -400,7 +414,7 @@ export type ModelChangeListener = (
   context: RequestContext,
   ids: readonly string[],
   snapshot?: ModelBindingSnapshot,
-) => void;
+) => void | Promise<void>;
 export interface RuntimeModelRegistry {
   onChanged?(listener: ModelChangeListener): () => void;
   list(

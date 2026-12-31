@@ -63,12 +63,19 @@ test('the SDK and Gateway preserve flat settings alongside provider CRUD, scoped
   await assert.rejects(chat.discoverProviderCatalog(ref), { status: 403 });
   await assert.rejects(chat.testProviderEndpoint({ ...ref, model: 'example' }), { status: 403 });
   const [policy] = await chat.runtimeModelPolicies();
+  assert.deepEqual(policy, {
+    profileId: 'chat',
+    revision: 0,
+    mode: 'coexist',
+    lockedByHost: false,
+  });
   const changed = await chat.saveRuntimeModelPolicy({
     profileId: policy.profileId,
     expectedRevision: policy.revision,
     mode: 'native-only',
   });
   assert.equal(changed.mode, 'native-only');
+  assert.deepEqual(await chat.runtimeModelPolicies(), [changed]);
   await assert.rejects(
     chat.saveRuntimeModelPolicy({
       profileId: policy.profileId,

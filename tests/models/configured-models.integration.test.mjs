@@ -688,3 +688,156 @@ test('endpoint connection test accepts reasoning-truncated probe responses acros
     { ok: false, reason: 'protocol' },
   );
 });
+
+for (const action of ['remove child', 'disable', 'rename']) {
+  test(action + ' detaches references across pages without touching other models', async (t) => {
+    const { api, storage } = await fixture(t);
+    const saved = await api.saveConfiguredModelProvider(context, draft);
+    const model = { id: 'custom', configurationId: saved.models[0].id };
+    await storage.transaction(context, async (tx) => {
+      for (let i = 0; i < 105; i++) {
+        const id = 'row-' + i;
+        const value = { profileId: 'test', model, permission: 'ask' };
+        for (const name of ['conversation-runtime-selection', 'goal-runtime-model'])
+          await tx.put(name, { id, expectedRevision: null, value });
+      }
+    });
+    const next = await api.saveConfiguredModelProvider(context, {
+      ...draft,
+      id: saved.id,
+      expectedRevision: saved.revision,
+      models:
+        action === 'remove child'
+          ? []
+          : [
+              {
+                ...draft.models[0],
+                id: model.configurationId,
+                ...(action === 'disable' ? { enabled: false } : { model: 'replacement' }),
+              },
+            ],
+    });
+    if (action === 'rename') assert.notEqual(next.models[0].id, model.configurationId);
+    await storage.transaction(context, async (tx) => {
+      for (let i = 0; i < 105; i++) {
+        const id = 'row-' + i;
+        assert.equal(await tx.get('goal-runtime-model', id), null);
+        assert.deepEqual((await tx.get('conversation-runtime-selection', id)).value, {
+          profileId: 'test',
+          permission: 'ask',
+        });
+      }
+    });
+  });
+}
+
+test('transaction failure rolls back all references, and fallback failure cannot leak credentials', async (t) => {
+  let rollback = true;
+  const order = [];
+  const { api, registry, storage, keys } = await fixture(t, {
+    async detachConversationModels(tx, ctx, { ids }) {
+      assert.equal(ctx.principalId, context.principalId);
+      assert.equal(ids.size, 1);
+      await tx.delete('agent-runtime-selection', 'default');
+      if (rollback) throw Error('rollback');
+      return async () => {
+        order.push('fallback');
+        throw Error('offline');
+      };
+    },
+  });
+  const saved = await api.saveConfiguredModelProvider(context, draft);
+  const id = saved.models[0].id;
+  await storage.transaction(context, async (tx) => {
+    await tx.put('agent-runtime-selection', {
+      id: 'default',
+      expectedRevision: null,
+      value: { profileId: 'test', model: { configurationId: id } },
+    });
+    await tx.put('sidechat-title-settings', {
+      id: context.principalId,
+      expectedRevision: null,
+      value: { model: { configurationId: id } },
+    });
+  });
+  registry.onChanged(async () => {
+    order.push(['notify', (await api.configuredModelProviders(context)).length]);
+  });
+  const remove = () => api.deleteConfiguredModelProvider(context, saved.id, saved.revision);
+  await assert.rejects(remove(), /rollback/);
+  assert.equal(keys.size, 1);
+  assert.deepEqual(order, []);
+  await storage.transaction(context, async (tx) => {
+    assert.ok(await tx.get('sidechat-title-settings', context.principalId));
+    assert.ok(await tx.get('agent-runtime-selection', 'default'));
+  });
+  rollback = false;
+  await remove();
+  assert.deepEqual(order, [['notify', 0], 'fallback']);
+  assert.equal(keys.size, 0);
+});
+
+test('legacy rename and remove use the same detach and post-commit hooks', async (t) => {
+  const events = [];
+  const { api, registry, keys } = await fixture(t, {
+    async detachConversationModels(_tx, _ctx, { ids }) {
+      events.push([...ids]);
+      return async () => {
+        events.push('fallback');
+        throw Error('offline');
+      };
+    },
+  });
+  const id = randomUUID();
+  const legacy = {
+    id,
+    name: 'legacy',
+    model: 'old',
+    expectedRevision: null,
+    ...draft.endpoints[0],
+    apiKey: 'test',
+  };
+  const first = await api.save(context, legacy);
+  registry.onChanged(() => {
+    events.push('notify');
+  });
+  const next = await api.save(context, {
+    ...legacy,
+    model: 'new',
+    expectedRevision: first.revision,
+  });
+  await api.remove(context, id, next.revision);
+  assert.deepEqual(events, [[id], 'notify', 'fallback', [id], 'notify', 'fallback']);
+  assert.equal(keys.size, 0);
+});
+
+test('one-shot resolution cannot race the deletion pre-check in either direction', async (t) => {
+  const entered = Promise.withResolvers();
+  const proceed = Promise.withResolvers();
+  const { api, registry, secrets } = await fixture(t, {
+    async assertModelsUnused() {
+      entered.resolve();
+      await proceed.promise;
+    },
+  });
+  const saved = await api.saveConfiguredModelProvider(context, draft);
+  const [model] = await registry.list(context, target);
+  const remove = () => api.deleteConfiguredModelProvider(context, saved.id, saved.revision);
+  const resolve = () => registry.resolve(context, target, model, 'chat', 'one-shot');
+  const reading = Promise.withResolvers();
+  const credential = Promise.withResolvers();
+  secrets.read = async () => {
+    reading.resolve();
+    return credential.promise;
+  };
+  const pending = resolve();
+  await reading.promise;
+  await assert.rejects(remove(), { code: 'conflict' });
+  credential.resolve('fixture');
+  (await pending).release();
+  const deletion = remove();
+  await entered.promise;
+  await assert.rejects(resolve(), { code: 'conflict' });
+  proceed.resolve();
+  await deletion;
+});

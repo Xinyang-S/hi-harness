@@ -990,6 +990,15 @@ async function startWithProvider(
       if (!nativeRuntime) throw new ApplicationError('unavailable', 'Runtime unavailable');
       await nativeRuntime.runtimes.authorizeModelSelection?.(context, profileId, ref);
     },
+    get detachConversationModels() {
+      return nativeRuntime?.queue.detachConversationModels;
+    },
+    modelTarget(context, profileId) {
+      const profile = nativeRuntime?.runtimes
+        .list(context)
+        .find((item) => item.profileId === profileId);
+      return profile && { profileId, kind: profile.kind, protocols: profile.modelProtocols ?? [] };
+    },
     async assertModelsUnused(context, ids) {
       const used = new Set(ids);
       const graph = config.memory?.graph.llm;

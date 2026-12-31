@@ -158,6 +158,7 @@ import { Tabs } from '@heroui/react/tabs';
 import { UserQuestionFlow } from './user-question-flow.js';
 import { steeringStatus } from './steering.js';
 import { ResourceApprovalDetails } from './cards/resource-approval.js';
+import { useChatModelBackfill } from './chat-model-backfill.js';
 import { useRuntimeCatalogs } from '../models/use-runtime-catalogs.js';
 import { useModelFavorites } from '../models/model-favorites.js';
 import { checkCodexHealth, checkRuntimeReady } from '../harnesses/runtime-readiness.js';
@@ -1086,6 +1087,7 @@ export function ChatView({
   const listedSelection = Boolean(listedModel);
   const canUseModel = canUseModelSelection({
     active: active(chat),
+    bound: !!chat?.nativeSessionId,
     historyKind,
     kind: chat?.kind,
     current: chat?.model,
@@ -1365,19 +1367,26 @@ export function ChatView({
     catalogRevision,
     directory.ensureCatalog,
   ]);
-  useEffect(() => {
-    if (
-      !hidden &&
-      historyKind &&
-      chat &&
-      !chat.model &&
-      activeCatalog &&
-      !activeCatalog.error &&
-      activeCatalog.items.some((item) => item.available !== false)
-    ) {
-      void open(chat.profileId, setError);
-    }
-  }, [hidden, historyKind, chat?.conversationId, chat?.model, activeCatalog]);
+  useChatModelBackfill({
+    identity,
+    chat,
+    profileId,
+    hidden: !!hidden,
+    switching: switching || preparingSend,
+    selectionPending,
+    sending,
+    catalog: activeCatalog,
+    modelSettingsRevision,
+    ensureCatalog: directory.ensureCatalog,
+    selectRuntime: client.selectRuntime,
+    refresh: () => {
+      if (
+        identity === desktopIdentity() &&
+        chatRef.current?.conversationId === chat?.conversationId
+      )
+        subscription.current?.refresh();
+    },
+  });
   function loadProfiles(profileId?: string) {
     const pending = profilesRequest.current;
     if (pending && pending.profileId === profileId) return pending.result;
@@ -1494,7 +1503,7 @@ export function ChatView({
             );
             if (status.availability === 'ready') {
               setRuntimeError('');
-              if (!goal && !chatRef.current?.model) void open(status.profileId, setRuntimeError);
+              if (!goal && !chatRef.current) void open(status.profileId, setRuntimeError);
             } else if (!status.recovering) {
               setRuntimeError(
                 status.unavailableReason ?? t('desktop.chat.selectedAssistantUnavailable'),
@@ -1516,11 +1525,7 @@ export function ChatView({
       }
       const selected = target?.availability === 'ready' ? target : undefined;
       if (!selectedId && !selected) setRuntimeError(missingAssistant);
-      if (
-        !goal &&
-        selected &&
-        (chatRef.current?.profileId !== selected.profileId || !chatRef.current.model)
-      ) {
+      if (!goal && selected && chatRef.current?.profileId !== selected.profileId) {
         await open(selected.profileId, setRuntimeError);
       } else {
         if (selectedId && !selected)
@@ -2629,9 +2634,12 @@ export function ChatView({
     refreshing,
     modelsLoading,
   ]);
-  const modelPlaceholder = modelsLoading
-    ? t('desktop.chat.loading')
-    : modelsError || (models.length ? t('desktop.chat.chooseModel') : t('desktop.chat.noModels'));
+  const missingBoundModel = historyKind === 'openclaw' && chat?.nativeSessionId && !chat.model;
+  const modelPlaceholder = missingBoundModel
+    ? t('desktop.chat.openClawModelRemoved')
+    : modelsLoading
+      ? t('desktop.chat.loading')
+      : modelsError || (models.length ? t('desktop.chat.chooseModel') : t('desktop.chat.noModels'));
   const modelOptions = goal
     ? [
         ...(chat?.model && selectedModelKey && !listedSelection
@@ -4350,7 +4358,9 @@ export function ChatView({
                     data-ui-tooltip={
                       canUseModel || packageDraft
                         ? t('desktop.chat.sendEnter')
-                        : t('desktop.chat.selectModelFirst')
+                        : missingBoundModel
+                          ? t('desktop.chat.openClawModelRemoved')
+                          : t('desktop.chat.selectModelFirst')
                     }
                     disabled={
                       !chat ||

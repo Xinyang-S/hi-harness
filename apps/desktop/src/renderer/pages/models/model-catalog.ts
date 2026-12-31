@@ -143,6 +143,7 @@ export function currentModelChoice(
 export function canUseModelSelection({
   active,
   historyKind,
+  bound,
   kind,
   current,
   listed,
@@ -150,11 +151,13 @@ export function canUseModelSelection({
 }: {
   active: boolean;
   historyKind?: string | undefined;
+  bound?: boolean;
   kind?: string | undefined;
   current?: RuntimeModelSelection | undefined;
   listed?: RuntimeModel | undefined;
   modelCount: number;
 }) {
+  if (historyKind === 'openclaw' && bound && !current) return false;
   if (!active && !listed && (current?.configurationId || current?.accountProviderId)) return false;
   return Boolean(
     active ||

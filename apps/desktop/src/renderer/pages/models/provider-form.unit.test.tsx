@@ -242,6 +242,7 @@ test('changing a runtime policy writes only the selected profile and checks its 
     ),
   );
   assert.equal(read.mock.callCount(), 0);
+  assert.equal(save.mock.callCount(), 0);
   await act(async () => {
     find('[aria-label^="private ·"]').click();
   });
@@ -349,4 +350,49 @@ test('providerTestFailure reports protocol, network, auth, and rate-limit reason
     assert.match(message, expected);
     assert.doesNotMatch(message, /admin|管理员/i);
   }
+});
+
+test('an untouched policy renders unchecked without saving and only changes the clicked profile', async (context) => {
+  const { RuntimePolicySettings } = await import('./runtime-policy-settings.js');
+  const { root } = fixture(context);
+  const profiles = ['work', 'private'].map((profileId) => ({
+    profileId,
+    kind: 'codex' as const,
+    hostId: 'local',
+    availability: 'ready' as const,
+    modelProtocols: ['responses'] as const,
+  }));
+  const policies = profiles.map(({ profileId }) => ({
+    profileId,
+    revision: 0,
+    mode: 'coexist' as const,
+    lockedByHost: false,
+  }));
+  const save = context.mock.method(client, 'saveRuntimeModelPolicy', async () => ({
+    ...policies[0],
+    revision: 1,
+    mode: 'native-only',
+  }));
+  const onSaved = context.mock.fn();
+  await act(async () =>
+    root.render(
+      <RuntimePolicySettings
+        profiles={profiles}
+        policies={policies}
+        error=""
+        retry={stub}
+        onConfigureModel={stub}
+        onSaved={onSaved}
+      />,
+    ),
+  );
+  for (const { profileId } of profiles)
+    assert.equal(find('[aria-label^="' + profileId + ' ·"]').getAttribute('aria-checked'), 'false');
+  assert.equal(save.mock.callCount(), 0);
+  await act(async () => find('[aria-label^="work ·"]').click());
+  assert.equal(save.mock.callCount(), 1);
+  assert.deepEqual(save.mock.calls[0]?.arguments, [
+    { profileId: 'work', expectedRevision: null, mode: 'native-only' },
+  ]);
+  assert.equal(onSaved.mock.callCount(), 1);
 });
