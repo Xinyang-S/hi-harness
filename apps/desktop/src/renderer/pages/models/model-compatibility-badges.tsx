@@ -110,7 +110,19 @@ export function compatibilityLabel({
     names.length > 2
       ? t('providers.availableCount', { count: names.length })
       : t('providers.availableIn', { names: names.join(t('providers.separator')) });
-  return count ? label + ' · ' + t('providers.restrictedCount', { count }) : label;
+  if (!count) return label;
+  if (count === 1) {
+    const only = restricted[0] ?? locked[0]!;
+    if (!available.some(({ profile }) => profile.kind === only.profile.kind))
+      return (
+        label +
+        ' · ' +
+        t(restricted.length ? 'providers.oneNative' : 'providers.oneLocked', {
+          runtime: runtimeLabel(only.profile.kind),
+        })
+      );
+  }
+  return label + ' · ' + t('providers.restrictedCount', { count });
 }
 
 export function RuntimeSettingsLink({

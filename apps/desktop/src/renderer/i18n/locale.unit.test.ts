@@ -216,6 +216,7 @@ test('provider counts and runtime names use the same substitutions in both langu
   for (const messages of [en, zhCN]) {
     assert.deepEqual(parameters(messages['providers.enabledCount']), ['{enabled}', '{total}']);
     assert.deepEqual(parameters(messages['providers.oneNative']), ['{runtime}']);
+    assert.deepEqual(parameters(messages['providers.oneLocked']), ['{runtime}']);
     assert.deepEqual(parameters(messages['providers.availableIn']), ['{names}']);
     for (const key of [
       'providers.allNative',

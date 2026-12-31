@@ -135,7 +135,7 @@ test('provider settings summarize compatibility and keep technical details off t
     'Reasoner',
     '200K',
     'Enabled 1/1 models',
-    'Available in Codex · 1 restricted',
+    'Available in Codex · Pi is set to native-only',
     'Preset unavailable',
   ])
     assert.ok(html.includes(text), text);
@@ -519,6 +519,10 @@ test('summaries count installed compatible profiles and distinguish restrictions
   assert.equal(windows.length, 11);
   assert.match(render(windows), /All 3 compatible runtimes are set to native-only/);
   assert.match(render([ready[0]!, ...restricted.slice(1)]), /Available in Codex · 2 restricted/);
+  assert.match(
+    render([ready[0]!, { ...restricted[2]!, externalProviderModeLocked: true }]),
+    /Available in Codex · OpenCode is locked by host/,
+  );
   assert.match(render(ready), /Available in 3 runtimes/);
   assert.match(render(ready.slice(0, 2)), /Available in Codex, Pi/);
   assert.doesNotMatch(render(ready), /Runtime settings/);
