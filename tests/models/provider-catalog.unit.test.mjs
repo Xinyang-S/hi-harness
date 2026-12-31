@@ -65,7 +65,69 @@ test('standard models need exact vendor and model or alias matches', () => {
   assert.equal(standardModelMetadata('other', 'gpt-4.1'), undefined);
   assert.equal(standardModelMetadata('openai', 'gpt-4.1-private'), undefined);
   assert.equal(new Set(modelProviderPresets.map((p) => p.id)).size, modelProviderPresets.length);
-  for (const preset of modelProviderPresets)
+  for (const preset of modelProviderPresets) {
+    assert.equal(
+      new Set(preset.endpoints.map((e) => e.protocol)).size,
+      preset.endpoints.length,
+      `duplicate protocol in preset ${preset.id}`,
+    );
     for (const endpoint of preset.endpoints) modelEndpointSchema.parse(endpoint);
+  }
+  const byId = new Map(modelProviderPresets.map((p) => [p.id, p]));
+  for (const [id, protocols] of [
+    ['deepseek', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['zhipu-glm', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['zhipu-coding-plan', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['minimax', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['minimax-coding-plan-china', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['moonshot', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['kimi-coding', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['alibaba-model-studio-singapore', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['alibaba-token-plan', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['alibaba-coding-plan-singapore', ['chat-completions', 'anthropic-messages']],
+    ['volcengine-ark', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['volcengine-ark-global', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['baidu-qianfan', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['baidu-qianfan-token-plan', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['stepfun-step-plan', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['xiaomi-token-plan', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['together', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['fireworks', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['deepinfra', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['huggingface', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['siliconflow', ['chat-completions', 'anthropic-messages']],
+    ['siliconflow-global', ['chat-completions', 'anthropic-messages']],
+    ['ollama', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['vllm', ['responses', 'chat-completions', 'anthropic-messages']],
+    ['lm-studio', ['responses', 'chat-completions', 'anthropic-messages']],
+  ])
+    assert.deepEqual(
+      byId.get(id)?.endpoints.map((e) => e.protocol),
+      protocols,
+      id,
+    );
+  for (const id of [
+    'deepseek',
+    'zhipu-glm',
+    'minimax',
+    'moonshot',
+    'alibaba-model-studio',
+    'volcengine-ark',
+    'openrouter',
+    'huggingface',
+    'fireworks',
+    'deepinfra',
+  ])
+    assert.equal(
+      byId.get(id)?.endpoints.find((e) => e.protocol === 'anthropic-messages')?.authHeader,
+      'x-api-key',
+      `${id} anthropic authHeader`,
+    );
+  for (const id of ['siliconflow', 'siliconflow-global', 'ollama-cloud'])
+    assert.equal(
+      byId.get(id)?.endpoints.find((e) => e.protocol === 'anthropic-messages')?.authHeader,
+      'authorization',
+      `${id} bearer anthropic authHeader`,
+    );
   for (const entry of standardModelCatalog) modelMetadataSchema.parse(entry.metadata);
 });
