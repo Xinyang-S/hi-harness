@@ -335,3 +335,18 @@ test('preset selection fills advanced fields, focuses the key and unifies manual
   assert.ok(advanced());
   assert.match(find('.provider-presets summary').textContent!, /Preset unavailable/);
 });
+
+test('providerTestFailure reports protocol, network, auth, and rate-limit reasons without claiming missing admin permissions', async () => {
+  const { providerTestFailure } = await import('./provider-form.js');
+  const cases = [
+    [providerTestFailure({ ok: false, reason: 'protocol' }, 'responses'), /OpenAI Responses/],
+    [providerTestFailure({ ok: false, reason: 'network' }, 'chat-completions'), /cannot reach/i],
+    [providerTestFailure({ ok: false, httpStatus: 401 }, 'responses'), /HTTP 401.*API key/i],
+    [providerTestFailure({ ok: false, httpStatus: 429 }, 'anthropic-messages'), /HTTP 429.*quota/i],
+    [providerTestFailure({ ok: false, httpStatus: 404 }, 'gemini'), /HTTP 404.*model/i],
+  ] as const;
+  for (const [message, expected] of cases) {
+    assert.match(message, expected);
+    assert.doesNotMatch(message, /admin|管理员/i);
+  }
+});

@@ -10,6 +10,7 @@ import {
   completionText,
   modelFetch,
   modelHeaders,
+  verifyProtocolProbe,
 } from './model-transport.js';
 import { standardModelMetadata } from './model-standard-catalog.js';
 import {
@@ -379,7 +380,7 @@ export function createRuntimeModelSettings(options: {
             model,
             input: [{ role: 'user', content: 'Reply OK.' }],
             store: false,
-            max_output_tokens: 32,
+            max_output_tokens: 64,
           }),
         },
         shared,
@@ -389,18 +390,7 @@ export function createRuntimeModelSettings(options: {
         await response.body?.cancel();
         return { ok: false, httpStatus: response.status };
       }
-      const result = z
-        .object({ status: z.literal('completed'), output: z.array(z.unknown()) })
-        .safeParse(await boundedJson(response).catch(() => null));
-      const message = z.object({
-        type: z.literal('message'),
-        content: z
-          .array(z.object({ type: z.literal('output_text'), text: z.string().min(1) }))
-          .min(1),
-      });
-      return result.success && result.data.output.some((item) => message.safeParse(item).success)
-        ? { ok: true }
-        : { ok: false, reason: 'protocol' };
+      return verifyProtocolProbe('responses', await boundedJson(response).catch(() => null));
     },
     async discoverGptModels(context, input) {
       return (await api.discoverModelCatalog(context, input)).map(({ id }) => id);

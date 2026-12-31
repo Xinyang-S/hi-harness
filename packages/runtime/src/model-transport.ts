@@ -251,6 +251,7 @@ export function completionText(protocol: RuntimeModelProtocol, value: unknown): 
           z.discriminatedUnion('type', [
             z.object({ type: z.literal('text'), text: z.string() }),
             z.object({ type: z.literal('thinking') }),
+            z.object({ type: z.literal('redacted_thinking') }),
           ]),
         ),
       })
@@ -333,4 +334,138 @@ export function completionText(protocol: RuntimeModelProtocol, value: unknown): 
     .safeParse(value);
   if (!parsed.success) throw new ApplicationError('unavailable', 'model_invalid_response');
   return parsed.data.choices[0]!.message.content;
+}
+
+/**
+ * Validates that a short connection test returned a well-formed protocol payload,
+ * including reasoning models that consume the probe output budget before visible text.
+ */
+export function verifyProtocolProbe(
+  protocol: RuntimeModelProtocol,
+  value: unknown,
+): { ok: true } | { ok: false; httpStatus?: number; reason?: 'protocol' } {
+  const businessError = z
+    .object({ success: z.literal(false), code: z.number().int() })
+    .safeParse(value);
+  if (businessError.success) {
+    if ([401, 403, 429].includes(businessError.data.code))
+      return { ok: false, httpStatus: businessError.data.code };
+    return { ok: false, reason: 'protocol' };
+  }
+  try {
+    completionText(protocol, value);
+    return { ok: true };
+  } catch {
+    // Reasoning models may spend the short probe token budget on thinking/reasoning items.
+  }
+  if (protocol === 'responses') {
+    const parsed = z
+      .object({
+        status: z.enum(['completed', 'incomplete']),
+        output: z
+          .array(
+            z.object({
+              type: z.string(),
+              content: z
+                .array(z.object({ type: z.string(), text: z.string().optional() }))
+                .optional(),
+            }),
+          )
+          .min(1),
+      })
+      .safeParse(value);
+    if (!parsed.success) return { ok: false, reason: 'protocol' };
+    const hasVisibleMessage = parsed.data.output.some(
+      (item) =>
+        item.type === 'message' &&
+        (item.content ?? []).some((part) => part.type === 'output_text' && Boolean(part.text)),
+    );
+    const hasReasoning = parsed.data.output.some((item) => item.type === 'reasoning');
+    return hasVisibleMessage || hasReasoning ? { ok: true } : { ok: false, reason: 'protocol' };
+  }
+  if (protocol === 'chat-completions') {
+    const parsed = z
+      .object({
+        choices: z
+          .array(
+            z.object({
+              finish_reason: z.enum(['stop', 'length']).nullable().optional(),
+              message: z.object({
+                content: z.string().nullable().optional(),
+                reasoning_content: z.string().nullable().optional(),
+                reasoning: z.string().nullable().optional(),
+                reasoning_details: z.array(z.unknown()).optional(),
+              }),
+            }),
+          )
+          .min(1),
+      })
+      .safeParse(value);
+    if (!parsed.success) return { ok: false, reason: 'protocol' };
+    const message = parsed.data.choices[0]!.message;
+    const hasOutput =
+      Boolean(message.content?.length) ||
+      Boolean(message.reasoning_content?.length) ||
+      Boolean(message.reasoning?.length) ||
+      Boolean(message.reasoning_details?.length);
+    return hasOutput ? { ok: true } : { ok: false, reason: 'protocol' };
+  }
+  if (protocol === 'anthropic-messages') {
+    const parsed = z
+      .object({
+        stop_reason: z.enum(['end_turn', 'stop_sequence', 'max_tokens']),
+        content: z
+          .array(
+            z.discriminatedUnion('type', [
+              z.object({ type: z.literal('text'), text: z.string() }),
+              z.object({ type: z.literal('thinking'), thinking: z.string().optional() }),
+              z.object({ type: z.literal('redacted_thinking') }),
+            ]),
+          )
+          .min(1),
+      })
+      .safeParse(value);
+    if (!parsed.success) return { ok: false, reason: 'protocol' };
+    const hasOutput = parsed.data.content.some(
+      (part) =>
+        (part.type === 'text' && part.text.length > 0) ||
+        part.type === 'thinking' ||
+        part.type === 'redacted_thinking',
+    );
+    return hasOutput ? { ok: true } : { ok: false, reason: 'protocol' };
+  }
+  if (protocol === 'gemini') {
+    const parsed = z
+      .object({
+        candidates: z
+          .array(
+            z.object({
+              finishReason: z.enum(['STOP', 'MAX_TOKENS']),
+              content: z
+                .object({
+                  parts: z.array(z.object({ text: z.string().optional() })).optional(),
+                })
+                .optional(),
+            }),
+          )
+          .min(1),
+        usageMetadata: z
+          .object({
+            thoughtsTokenCount: z.number().int().nonnegative().optional(),
+            candidatesTokenCount: z.number().int().nonnegative().optional(),
+          })
+          .optional(),
+      })
+      .safeParse(value);
+    if (!parsed.success) return { ok: false, reason: 'protocol' };
+    const candidate = parsed.data.candidates[0]!;
+    const hasText = (candidate.content?.parts ?? []).some((part) => Boolean(part.text?.length));
+    const hasTokens =
+      (parsed.data.usageMetadata?.thoughtsTokenCount ?? 0) > 0 ||
+      (parsed.data.usageMetadata?.candidatesTokenCount ?? 0) > 0;
+    return hasText || (candidate.finishReason === 'MAX_TOKENS' && hasTokens)
+      ? { ok: true }
+      : { ok: false, reason: 'protocol' };
+  }
+  return { ok: false, reason: 'protocol' };
 }

@@ -29,11 +29,11 @@ import {
   boundedJson,
   checkEndpoint,
   completionRequest,
-  completionText,
   discoverModels,
   modelFetch,
   modelHeaders,
   normalizeEndpoint,
+  verifyProtocolProbe,
 } from './model-transport.js';
 
 const providers = 'runtime-model-providers';
@@ -639,12 +639,12 @@ export function createConfiguredProviders(options: {
       const parsed = test.safeParse(input);
       if (!parsed.success) throw invalid();
       const { endpoint, key } = await target(context, parsed.data);
-      const { url, body } = completionRequest(endpoint, parsed.data.model, 'Reply OK.', 32);
+      const { url, body } = completionRequest(endpoint, parsed.data.model, 'Reply OK.', 64);
       const response = await modelFetch(
         url,
         {
           headers: modelHeaders(endpoint, key),
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(15000),
           method: 'POST',
           body: JSON.stringify(body),
         },
@@ -655,12 +655,8 @@ export function createConfiguredProviders(options: {
         await response.body?.cancel();
         return { ok: false, httpStatus: response.status };
       }
-      try {
-        completionText(endpoint.protocol, await boundedJson(response));
-        return { ok: true };
-      } catch {
-        return { ok: false, reason: 'protocol' };
-      }
+      const payload = await boundedJson(response).catch(() => null);
+      return verifyProtocolProbe(endpoint.protocol, payload);
     },
   };
   return {

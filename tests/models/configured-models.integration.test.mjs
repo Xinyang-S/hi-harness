@@ -570,3 +570,88 @@ test('account metadata follows the inference protocol after other targets list t
     undefined,
   );
 });
+
+test('endpoint connection test accepts reasoning-truncated probe responses across all four protocols and maps HTTP-200 business errors', async (t) => {
+  const { api } = await fixture(t);
+  let reply = {};
+  const server = createServer(async (req, res) => {
+    for await (const _chunk of req) {
+      // consume body
+    }
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify(reply));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const baseUrl = 'http://127.0.0.1:' + server.address().port + '/v1';
+
+  for (const [protocol, payload] of [
+    [
+      'responses',
+      {
+        status: 'incomplete',
+        incomplete_details: { reason: 'max_output_tokens' },
+        output: [{ type: 'reasoning', summary: [{ type: 'summary_text', text: 'thinking' }] }],
+      },
+    ],
+    [
+      'chat-completions',
+      {
+        choices: [
+          {
+            finish_reason: 'length',
+            message: { content: '', reasoning_content: 'thinking before reply' },
+          },
+        ],
+      },
+    ],
+    [
+      'anthropic-messages',
+      {
+        stop_reason: 'max_tokens',
+        content: [{ type: 'thinking', thinking: 'thinking before reply' }],
+      },
+    ],
+    [
+      'gemini',
+      {
+        candidates: [{ finishReason: 'MAX_TOKENS', content: { role: 'model' } }],
+        usageMetadata: { thoughtsTokenCount: 64 },
+      },
+    ],
+  ]) {
+    reply = payload;
+    assert.deepEqual(
+      await api.testProviderEndpoint(context, {
+        protocol,
+        baseUrl,
+        apiKey: 'key-1',
+        model: 'reasoning-model',
+      }),
+      { ok: true },
+      protocol,
+    );
+  }
+
+  reply = { code: 401, msg: 'token expired or incorrect', success: false };
+  assert.deepEqual(
+    await api.testProviderEndpoint(context, {
+      protocol: 'responses',
+      baseUrl,
+      apiKey: 'bad-key',
+      model: 'reasoning-model',
+    }),
+    { ok: false, httpStatus: 401 },
+  );
+
+  reply = { error: { message: 'wrong shape' } };
+  assert.deepEqual(
+    await api.testProviderEndpoint(context, {
+      protocol: 'responses',
+      baseUrl,
+      apiKey: 'key-1',
+      model: 'reasoning-model',
+    }),
+    { ok: false, reason: 'protocol' },
+  );
+});

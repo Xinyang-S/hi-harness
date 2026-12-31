@@ -1824,6 +1824,9 @@ export const zhCN = {
   'providers.advanced': '高级设置 · {count} 个协议端点',
   'providers.advancedOne': '高级设置 · {count} 个协议端点',
   'providers.addManually': '手动添加模型',
+  'providers.testProtocol': '未收到符合 {protocol} 协议的有效响应，请检查协议、地址或模型 ID。',
+  'providers.testRateLimited': '请求频率受限或额度不足，请稍后重试',
+  'providers.testFailed': '连接测试失败，请检查配置后重试。',
   'providers.noNative': '当前配置没有可用的原生模型。请接入原生模型或允许使用外部模型后再运行。',
   'providers.tooLarge': '服务商配置过大，请减少所选模型或拆分到多个服务商后再保存。',
   'providers.add': '添加服务商',
@@ -6327,6 +6330,10 @@ export const en = {
   'providers.advanced': 'Advanced settings · {count} protocol endpoints',
   'providers.advancedOne': 'Advanced settings · {count} protocol endpoint',
   'providers.addManually': 'Add model manually',
+  'providers.testProtocol':
+    'Did not receive a valid {protocol} response. Check the protocol, endpoint URL, or model ID.',
+  'providers.testRateLimited': 'Rate limited or out of quota. Try again later',
+  'providers.testFailed': 'Connection test failed. Check your configuration and try again.',
   'providers.noNative':
     'No native models are available. This profile cannot run until a native model is available or external models are allowed.',
   'providers.tooLarge':

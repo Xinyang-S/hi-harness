@@ -9,6 +9,7 @@ import type {
   ModelProviderEndpoint,
   ModelProviderPreset,
   ProviderCatalogDiscoveryInput,
+  ProviderEndpointTestResult,
   RuntimeModelProtocol,
   SaveConfiguredModelProvider,
 } from '@hi-harness/contracts';
@@ -213,6 +214,24 @@ export function recordDiscovery(
 export function discoveryFields(tokens: ReadonlyMap<string, string>) {
   const discoveryTokens = [...new Set(tokens.values())];
   return discoveryTokens.length ? { discoveryTokens } : {};
+}
+
+export function providerTestFailure(
+  result: ProviderEndpointTestResult,
+  protocol: RuntimeModelProtocol,
+) {
+  if (result.httpStatus) {
+    const detail = [401, 403].includes(result.httpStatus)
+      ? t('settings.remote.keyRejected')
+      : result.httpStatus === 429
+        ? t('providers.testRateLimited')
+        : t('settings.remote.checkEndpoint');
+    return `HTTP ${result.httpStatus} · ${detail}`;
+  }
+  if (result.reason === 'network') return t('settings.remote.network');
+  if (result.reason === 'protocol')
+    return t('providers.testProtocol', { protocol: protocolNames[protocol] });
+  return t('providers.testFailed');
 }
 
 export function ProviderForm({
@@ -582,11 +601,7 @@ export function ProviderForm({
                                 model: m.model,
                               });
                               if (result.ok) setVerified(m.model);
-                              else
-                                setError(
-                                  t('settings.remote.testFailed') +
-                                    (result.httpStatus ? ' · HTTP ' + result.httpStatus : ''),
-                                );
+                              else setError(providerTestFailure(result, protocol));
                             })
                           }
                         >
