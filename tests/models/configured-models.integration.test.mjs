@@ -93,25 +93,21 @@ test('child UUID, stable identity, private binding, scoped reads, and guarded re
     options: [{ selection: { model: model.id, configurationId: model.configurationId } }],
   }));
   await title(context, { model: { configurationId: ref.configurationId, model: 'custom' } });
+  // Active one-shot inference still blocks deletion until released.
+  const oneShot = await registry.resolve(context, target, ref, 'chat', 'one-shot');
   await assert.rejects(api.deleteConfiguredModelProvider(context, saved.id, rotated.revision), {
     code: 'conflict',
   });
-  await assert.rejects(
-    api.saveConfiguredModelProvider(context, {
-      ...update,
-      expectedRevision: rotated.revision,
-      models: [{ ...update.models[0], model: 'new' }],
-    }),
-    { code: 'conflict' },
-  );
+  oneShot.release();
   secrets.read = () => assert.fail('metadata read requested a secret');
   assert.equal(
     (await resolveMetadata(context, { configurationId: ref.configurationId, model: ref.id }))
       .maxOutputTokens,
     30,
   );
-  await title(context, { model: null });
+  // Once no run is active, deleting the provider succeeds and detaches idle settings.
   await api.deleteConfiguredModelProvider(context, saved.id, rotated.revision);
+  assert.deepEqual(await title(context), { model: null });
   assert.equal(keys.size, 0);
 });
 test('all four native protocols use the selected endpoint, auth and output capacity', async (t) => {
@@ -252,25 +248,62 @@ test('discovery commits complete pages only, preserves snapshots on failure, and
   assert.equal(responses.maxInputTokens, undefined);
 });
 
-test('stale Review, Memory, and Graph selections cannot be written after provider deletion', async (t) => {
+test('provider deletion detaches idle chat and setting selections cleanly and blocks stale writes afterward', async (t) => {
   const { api, storage } = await fixture(t);
   const saved = await api.saveConfiguredModelProvider(context, draft);
   const model = { configurationId: saved.models[0].id, model: 'custom' };
+  const runtimeModel = { id: 'custom', configurationId: saved.models[0].id };
   const settings = withModelReferenceChecks(storage);
-  const save = (collection, value) =>
+  const save = (
+    collection,
+    value,
+    id = collection === 'output-settings' ? context.principalId : 'current',
+  ) =>
     settings.transaction(context, (tx) =>
       tx.put(collection, {
-        id: collection === 'output-settings' ? context.principalId : 'current',
+        id,
         expectedRevision: null,
         value,
       }),
     );
-  await save('output-settings', { reviewModel: model });
-  await assert.rejects(api.deleteConfiguredModelProvider(context, saved.id, saved.revision), {
-    code: 'conflict',
+  await save('output-settings', { quietEnabled: true, reviewModel: model });
+  await save('memory-generation-config', {
+    recallProvider: 'local',
+    model,
+    graphModel: { model },
   });
-  await settings.transaction(context, (tx) => tx.delete('output-settings', context.principalId));
+  await save(
+    'agent-runtime-selection',
+    { profileId: 'codex', model: runtimeModel, permission: 'auto' },
+    'default',
+  );
+  await save(
+    'conversation-runtime-selection',
+    { profileId: 'codex', model: runtimeModel, permission: 'ask' },
+    'conv-1',
+  );
+  await save('goal-runtime-model', { profileId: 'codex', model: runtimeModel }, 'goal-1');
+
   await api.deleteConfiguredModelProvider(context, saved.id, saved.revision);
+
+  await storage.transaction(context, async (tx) => {
+    assert.deepEqual((await tx.get('output-settings', context.principalId))?.value, {
+      quietEnabled: true,
+    });
+    assert.deepEqual((await tx.get('memory-generation-config', 'current'))?.value, {
+      recallProvider: 'local',
+    });
+    assert.deepEqual((await tx.get('agent-runtime-selection', 'default'))?.value, {
+      profileId: 'codex',
+      permission: 'auto',
+    });
+    assert.deepEqual((await tx.get('conversation-runtime-selection', 'conv-1'))?.value, {
+      profileId: 'codex',
+      permission: 'ask',
+    });
+    assert.equal(await tx.get('goal-runtime-model', 'goal-1'), null);
+  });
+
   await assert.rejects(save('output-settings', { reviewModel: model }), { code: 'not_found' });
   await assert.rejects(save('memory-generation-config', { model }), { code: 'not_found' });
   await assert.rejects(save('memory-generation-config', { graphModel: { model } }), {

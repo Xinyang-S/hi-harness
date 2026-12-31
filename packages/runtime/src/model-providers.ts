@@ -187,47 +187,104 @@ export function withModelReferenceChecks(storage: StorageService): StorageServic
   };
 }
 
-export async function checkModelReferences(
+export async function detachModelReferences(
   tx: StorageTransaction,
   context: RequestContext,
   ids: ReadonlySet<string>,
 ) {
   if (!ids.size) return;
   type Ref = { configurationId?: string };
-  const check = (value?: Ref | null) => {
-    if (value?.configurationId && ids.has(value.configurationId))
-      throw new ApplicationError('conflict', 'Model is still in use');
-  };
+  const matches = (value?: Ref | null) =>
+    Boolean(value?.configurationId && ids.has(value.configurationId));
+
   const title = await tx.get<{ model?: Ref }>('sidechat-title-settings', context.principalId);
-  if (title?.value.model?.configurationId && ids.has(title.value.model.configurationId))
-    throw new ApplicationError(
-      'conflict',
-      'Change the side chat title model before deleting this configuration',
-    );
-  check(
-    (await tx.get<{ reviewModel?: Ref }>('output-settings', context.principalId))?.value
-      .reviewModel,
+  if (matches(title?.value.model)) await tx.delete('sidechat-title-settings', context.principalId);
+
+  const output = await tx.get<Record<string, unknown> & { reviewModel?: Ref }>(
+    'output-settings',
+    context.principalId,
   );
-  const memory = (
-    await tx.get<{ model?: Ref; graphModel?: { model?: Ref } }>(
-      'memory-generation-config',
-      'current',
-    )
-  )?.value;
-  check(memory?.model);
-  check(memory?.graphModel?.model);
-  check((await tx.get<{ model?: Ref }>('agent-runtime-selection', 'default'))?.value.model);
-  for (const name of ['conversation-runtime-selection', 'goal-runtime-model']) {
+  if (output && matches(output.value.reviewModel)) {
+    const { reviewModel: _removed, ...rest } = output.value;
+    await tx.put('output-settings', {
+      id: output.id,
+      expectedRevision: output.revision,
+      value: rest,
+    });
+  }
+
+  const memory = await tx.get<
+    Record<string, unknown> & { model?: Ref; graphModel?: { model?: Ref } | null }
+  >('memory-generation-config', 'current');
+  if (memory) {
+    const clearModel = matches(memory.value.model);
+    const clearGraph = matches(memory.value.graphModel?.model);
+    if (clearModel || clearGraph) {
+      const next = { ...memory.value };
+      if (clearModel) delete next.model;
+      if (clearGraph) delete next.graphModel;
+      await tx.put('memory-generation-config', {
+        id: memory.id,
+        expectedRevision: memory.revision,
+        value: next,
+      });
+    }
+  }
+
+  const shared = await tx.get<Record<string, unknown> & { model?: Ref }>(
+    'agent-runtime-selection',
+    'default',
+  );
+  if (shared && matches(shared.value.model)) {
+    const { model: _removed, ...rest } = shared.value;
+    await tx.put('agent-runtime-selection', {
+      id: shared.id,
+      expectedRevision: shared.revision,
+      value: rest,
+    });
+  }
+
+  const listAll = async <T>(
+    name: string,
+    visit: (row: StoredRecord<T>) => Promise<void>,
+  ): Promise<void> => {
     let cursor: string | undefined;
     do {
-      const page = await tx.list<{ model?: Ref }>(name, {
-        limit: 100,
-        ...(cursor ? { cursor } : {}),
-      });
-      for (const row of page.items) check(row.value.model);
+      const page = await tx.list<T>(name, { limit: 100, ...(cursor ? { cursor } : {}) });
+      for (const row of page.items) await visit(row);
       cursor = page.nextCursor ?? undefined;
     } while (cursor);
-  }
+  };
+
+  await listAll<Record<string, unknown> & { model?: Ref }>(
+    'conversation-runtime-selection',
+    async (row) => {
+      if (!matches(row.value.model)) return;
+      const { model: _removed, ...rest } = row.value;
+      await tx.put('conversation-runtime-selection', {
+        id: row.id,
+        expectedRevision: row.revision,
+        value: rest,
+      });
+    },
+  );
+
+  await listAll<{ model?: Ref }>('goal-runtime-model', async (row) => {
+    if (matches(row.value.model)) await tx.delete('goal-runtime-model', row.id);
+  });
+
+  await listAll<Record<string, unknown> & { runtimeModel?: Ref }>(
+    'conversation-views',
+    async (row) => {
+      if (!matches(row.value.runtimeModel)) return;
+      const { runtimeModel: _removed, ...rest } = row.value;
+      await tx.put('conversation-views', {
+        id: row.id,
+        expectedRevision: row.revision,
+        value: rest,
+      });
+    },
+  );
 }
 
 export function chooseModelEndpoint(
@@ -561,7 +618,7 @@ export function createConfiguredProviders(options: {
           if (!previous) await assertFreeModelId(tx, id);
           else if ((await getProvider(tx, context, id)).revision !== value.expectedRevision)
             throw conflict();
-          await checkModelReferences(tx, context, new Set(removed));
+          await detachModelReferences(tx, context, new Set(removed));
           const row = await tx.put(providers, {
             id,
             expectedRevision: value.expectedRevision,
@@ -594,7 +651,7 @@ export function createConfiguredProviders(options: {
       await options.assertModelsUnused(context, ids);
       await options.storage.transaction(context, async (tx) => {
         if ((await getProvider(tx, context, id)).revision !== expectedRevision) throw conflict();
-        await checkModelReferences(tx, context, new Set(ids));
+        await detachModelReferences(tx, context, new Set(ids));
         for (const childId of ids) await tx.delete(index, childId);
         await tx.delete(providers, id);
       });

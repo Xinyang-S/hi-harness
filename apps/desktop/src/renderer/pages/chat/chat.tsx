@@ -1340,6 +1340,12 @@ export function ChatView({
   const selectedProfileReady =
     !desktopMain ||
     profiles.some((profile) => profile.profileId === profileId && profile.availability === 'ready');
+  const seenModelSettingsRevision = useRef(modelSettingsRevision);
+  useEffect(() => {
+    if (seenModelSettingsRevision.current === modelSettingsRevision) return;
+    seenModelSettingsRevision.current = modelSettingsRevision;
+    subscription.current?.refresh();
+  }, [modelSettingsRevision]);
   useEffect(() => {
     if (
       waitingForStartupChat ||

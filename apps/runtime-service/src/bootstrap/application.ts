@@ -1000,15 +1000,8 @@ async function startWithProvider(
       )
         throw new ApplicationError('conflict', 'Model is configured for graph extraction');
       if (!nativeRuntime) return;
-      const { reviewModel } = await nativeRuntime.outputs.settings(context);
-      if (reviewModel && 'configurationId' in reviewModel && used.has(reviewModel.configurationId))
-        throw new ApplicationError(
-          'conflict',
-          'Change the output review model before deleting this configuration',
-        );
       const state = await nativeRuntime.queue.snapshot(context);
       if (
-        state.conversations.some((c) => used.has(c.runtimeModel?.configurationId ?? '')) ||
         state.runtimeRuns?.some(
           (detail) =>
             used.has(detail.session.model?.configurationId ?? '') &&
@@ -1017,7 +1010,7 @@ async function startWithProvider(
       )
         throw new ApplicationError(
           'conflict',
-          'Switch the selected model and wait for pending runs before deleting this configuration',
+          'Wait for pending runs using this model before deleting this configuration',
         );
     },
   });

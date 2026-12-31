@@ -71,16 +71,11 @@ test('a saved custom model reappears only in its owner’s settings after restar
   await assert.rejects(chat(accounts[1]).saveSidechatTitleSettings({ model }), { status: 400 });
   for (const invalid of [{}, { model: { ...model, model: 'other' } }, { model, accountId: 'bob' }])
     await assert.rejects(chat(accounts[0]).saveSidechatTitleSettings(invalid), { status: 400 });
-  const remove = () =>
-    client(accounts[0]).request('POST', route + '/' + id + '/delete', {
-      expectedRevision: listing[0].revision,
-    });
-  await assert.rejects(remove(), { status: 409 });
-  assert.deepEqual(await chat(accounts[0]).saveSidechatTitleSettings({ model: null }), {
-    model: null,
+  await client(accounts[0]).request('POST', route + '/' + id + '/delete', {
+    expectedRevision: listing[0].revision,
   });
-  await remove();
   assert.deepEqual(await chat(accounts[0]).sidechatTitleSettings(), { model: null });
+  await assert.rejects(chat(accounts[0]).saveSidechatTitleSettings({ model }), { status: 400 });
 });
 
 test('standalone service offers only available account models and accepts the same title setting via the SDK', async (t) => {

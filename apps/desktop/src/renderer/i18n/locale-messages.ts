@@ -1771,7 +1771,7 @@ export const zhCN = {
   'settings.harnessSettings.connecting2': '连接中…',
   'settings.harnessSettings.couldNotOpenLocalConfiguration': '暂时无法打开本机配置，请重试。',
   'settings.modelSettings.theConfigurationChangedOrThe':
-    '配置已变化，或当前个人助理仍在使用。请重新打开模型设置核对；删除前先切换模型并等待相关任务结束。',
+    '配置已变化，或仍有进行中的任务正在使用该模型。请重新打开模型设置核对，并等待运行中的任务结束后再删除。',
   'settings.modelSettings.signInAgainToConfigure': '请重新登录后再配置模型。',
   'settings.modelSettings.thisAccountLacksAccessTo': '当前账号没有该模型的访问权限或可用额度。',
   'settings.modelSettings.checkTheModelNameProtocol': '请检查模型名称、协议和服务地址。',
@@ -1845,7 +1845,8 @@ export const zhCN = {
   'providers.savedKey': '已保存 API 密钥',
   'providers.enable': '启用 {model}',
   'providers.refresh': '刷新模型目录',
-  'providers.confirm': '删除 {name} 及其全部模型？已保存的密钥也会被移除。',
+  'providers.confirm':
+    '删除 {name} 及其全部模型？已保存的密钥也会被移除，正在选用这些模型的对话和设置将自动切回默认模型。',
   'providers.auto': '自动',
   'providers.endpoints': '原生协议端点',
   'providers.auth': '认证请求头',
@@ -6273,7 +6274,7 @@ export const en = {
   'settings.harnessSettings.couldNotOpenLocalConfiguration':
     'Could not open local configuration. Try again.',
   'settings.modelSettings.theConfigurationChangedOrThe':
-    'The configuration changed or the current personal agent still uses this model. Reopen Models to check. Switch models and wait for active tasks before deleting.',
+    'The configuration changed or an active task is still using this model. Reopen Models to check, and wait for running tasks to finish before deleting.',
   'settings.modelSettings.signInAgainToConfigure': 'Sign in again to configure models.',
   'settings.modelSettings.thisAccountLacksAccessTo':
     'This account lacks access to the model or sufficient quota.',
@@ -6354,7 +6355,8 @@ export const en = {
   'providers.savedKey': 'API key saved',
   'providers.enable': 'Enable {model}',
   'providers.refresh': 'Refresh discovery',
-  'providers.confirm': 'Delete {name} and all its models? This removes the saved credential.',
+  'providers.confirm':
+    'Delete {name} and all its models? Saved credentials will be removed, and chats or settings using them will fall back to the default model.',
   'providers.auto': 'Automatic',
   'providers.endpoints': 'Native protocol endpoints',
   'providers.auth': 'Auth header',

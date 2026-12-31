@@ -1,7 +1,7 @@
 import {
   assertFreeModelId,
-  checkModelReferences,
   createConfiguredProviders,
+  detachModelReferences,
   getConfiguredModel,
 } from './model-providers.js';
 import {
@@ -546,8 +546,6 @@ export function createRuntimeModelSettings(options: {
       const result = await options.storage
         .transaction(context, async (tx) => {
           if (!previous) await assertFreeModelId(tx, value.id);
-          if (previous && previous.value.model !== value.model)
-            await checkModelReferences(tx, context, new Set([value.id]));
           const existing = await tx.get<Saved>(collection, value.id);
           if (existing?.value.principalId && existing.value.principalId !== context.principalId)
             throw new ApplicationError('forbidden', 'Model configuration is not owned');
@@ -556,6 +554,8 @@ export function createRuntimeModelSettings(options: {
               'conflict',
               'Model configuration changed; refresh before saving',
             );
+          if (previous && previous.value.model !== value.model)
+            await detachModelReferences(tx, context, new Set([value.id]));
           return tx.put(collection, {
             id: value.id,
             expectedRevision: value.expectedRevision,
@@ -575,13 +575,13 @@ export function createRuntimeModelSettings(options: {
       await get(context, id);
       await assertModelsUnused(context, [id]);
       const removed = await options.storage.transaction(context, async (tx) => {
-        await checkModelReferences(tx, context, new Set([id]));
         const current = await tx.get<Saved>(collection, id);
         if (!current || current.revision !== expectedRevision)
           throw new ApplicationError(
             'conflict',
             'Model configuration changed; refresh before deleting',
           );
+        await detachModelReferences(tx, context, new Set([id]));
         await tx.delete(collection, id);
         return current.value;
       });

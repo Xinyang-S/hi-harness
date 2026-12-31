@@ -64,7 +64,6 @@ export async function startIngestionService(options: IngestionServiceOptions) {
       if (!runtime) return;
       const state = await runtime.queue.snapshot(context);
       if (
-        state.conversations.some((c) => used.has(c.runtimeModel?.configurationId ?? '')) ||
         state.runtimeRuns?.some(
           (detail) =>
             used.has(detail.session.model?.configurationId ?? '') &&
@@ -73,7 +72,7 @@ export async function startIngestionService(options: IngestionServiceOptions) {
       )
         throw new ApplicationError(
           'conflict',
-          'Switch the selected model and wait for pending runs before deleting this configuration',
+          'Wait for pending runs using this model before deleting this configuration',
         );
     },
   });
