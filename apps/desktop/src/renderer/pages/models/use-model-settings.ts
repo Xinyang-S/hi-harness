@@ -8,6 +8,11 @@ import type {
 } from '@hi-harness/contracts';
 import { client, gatewayRequest } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
+import {
+  filterInstalledProfiles,
+  loadHarnessInstallations,
+  UNCONNECTED_OPENCODE_PROFILE_ID,
+} from './use-runtime-catalogs.js';
 import { t } from '../../i18n/locale.js';
 
 export function modelErrorCode(error: unknown) {
@@ -82,10 +87,17 @@ export function saveProvider(input: SaveConfiguredModelProvider) {
 export async function loadSettings() {
   const result = await readInferenceCatalog();
   if (result.legacy) return { ...result, presets: [], profiles: [] };
-  const [presets, profiles] = await Promise.all([
+  const [presets, rawProfiles, installations] = await Promise.all([
     client.modelProviderPresets(),
     client.profiles(undefined, 'selection'),
+    loadHarnessInstallations(client, desktopIdentity()),
   ]);
+  const profiles = filterInstalledProfiles(rawProfiles, installations).filter(
+    (profile) =>
+      profile.availability === 'ready' &&
+      profile.profileId !== UNCONNECTED_OPENCODE_PROFILE_ID &&
+      !!profile.modelProtocols?.length,
+  );
   return { ...result, presets, profiles };
 }
 

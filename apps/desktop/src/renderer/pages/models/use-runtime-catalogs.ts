@@ -145,6 +145,44 @@ type CatalogApi = Pick<typeof client, 'profiles' | 'models'> & {
   connectHarness?: typeof client.connectHarness;
 };
 
+export function loadHarnessInstallations(
+  api: Pick<CatalogApi, 'harnessInstallations'>,
+  identity: string | null,
+  retry = false,
+): Promise<HarnessInstallationStatus | undefined> {
+  const probe = api.harnessInstallations;
+  if (!probe) return Promise.resolve(undefined);
+  const cached = retry ? undefined : cachedInstallations(identity);
+  if (cached?.fresh) return Promise.resolve(cached.value);
+  if (inflightInstallations && inflightInstallations.identity === identity)
+    return inflightInstallations.promise;
+  const promise = Promise.resolve()
+    .then(() => probe.call(api))
+    .then((value) => {
+      if (inflightInstallations?.promise === promise) rememberHarnessInstallations(identity, value);
+      return value;
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (inflightInstallations?.promise === promise) inflightInstallations = undefined;
+    });
+  inflightInstallations = { identity, promise };
+  return promise;
+}
+
+function cachedInstallations(
+  identity: string | null,
+): { value: HarnessInstallationStatus; fresh: boolean } | undefined {
+  if (sharedInstallations && sharedInstallations.identity === identity)
+    return { value: sharedInstallations.value, fresh: sharedInstallations.fresh };
+  const stored = readStoredInstallations(identity);
+  if (stored) {
+    sharedInstallations = { identity, value: stored, fresh: false };
+    return { value: stored, fresh: false };
+  }
+  return undefined;
+}
+
 // One store per (identity, harnessRevision). Subscribers leave the old store before late responses can update the UI.
 export function createRuntimeCatalogs(api: CatalogApi, identity: string | null = null) {
   let snapshot: Snapshot = { catalogs: new Map() };
@@ -159,37 +197,10 @@ export function createRuntimeCatalogs(api: CatalogApi, identity: string | null =
     publish({ ...snapshot, catalogs: new Map(snapshot.catalogs).set(catalog.profileId, catalog) });
   let directory: Promise<void> | undefined;
   const pending = new Map<string, Promise<void>>();
-  function fetchFreshInstallations(): Promise<HarnessInstallationStatus | undefined> {
-    if (!api.harnessInstallations) return Promise.resolve(undefined);
-    if (inflightInstallations && inflightInstallations.identity === identity)
-      return inflightInstallations.promise;
-    const promise = api
-      .harnessInstallations()
-      .then((value) => {
-        rememberHarnessInstallations(identity, value);
-        return value;
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (inflightInstallations?.promise === promise) inflightInstallations = undefined;
-      });
-    inflightInstallations = { identity, promise };
-    return promise;
-  }
-  function cachedInstallations(): { value: HarnessInstallationStatus; fresh: boolean } | undefined {
-    if (sharedInstallations && sharedInstallations.identity === identity)
-      return { value: sharedInstallations.value, fresh: sharedInstallations.fresh };
-    const stored = readStoredInstallations(identity);
-    if (stored) {
-      sharedInstallations = { identity, value: stored, fresh: false };
-      return { value: stored, fresh: false };
-    }
-    return undefined;
-  }
   function loadSelectableProfiles(retry = false) {
     if (directory) return directory;
     if (snapshot.profiles && !retry) return Promise.resolve();
-    const cached = !retry && api.harnessInstallations ? cachedInstallations() : undefined;
+    const cached = !retry && api.harnessInstallations ? cachedInstallations(identity) : undefined;
     if (cached) {
       // Render immediately using the cached installation status, then revalidate silently if stale.
       directory = api
@@ -204,7 +215,7 @@ export function createRuntimeCatalogs(api: CatalogApi, identity: string | null =
               directoryError: false,
             });
             if (!cached.fresh) {
-              void fetchFreshInstallations().then((fresh) => {
+              void loadHarnessInstallations(api, identity).then((fresh) => {
                 if (!fresh || !lastRawProfiles) return;
                 const next = filterInstalledProfiles(lastRawProfiles, fresh);
                 if (
@@ -224,7 +235,10 @@ export function createRuntimeCatalogs(api: CatalogApi, identity: string | null =
       return directory;
     }
     publish({ ...snapshot, directoryLoading: true });
-    directory = Promise.all([api.profiles(undefined, 'selection'), fetchFreshInstallations()])
+    directory = Promise.all([
+      api.profiles(undefined, 'selection'),
+      loadHarnessInstallations(api, identity, retry),
+    ])
       .then(
         ([profiles, installations]) => {
           lastRawProfiles = profiles;

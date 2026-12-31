@@ -12,11 +12,13 @@ import './provider-settings.css';
 
 function PolicyRow({
   profile,
+  showId,
   policy,
   onSaved,
   retry,
 }: {
   profile: ChatProfile;
+  showId: boolean;
   policy: RuntimeModelPolicy;
   onSaved(policy: RuntimeModelPolicy): void;
   retry(): void;
@@ -46,8 +48,16 @@ function PolicyRow({
     <div className="provider-line">
       <div>
         <strong>{t('providers.nativeOnly')}</strong>
-        <p>{profile.profileId}</p>
-        {policy.lockedByHost && <p>{t('providers.locked')}</p>}
+        {showId && <p>{profile.profileId}</p>}
+        <p>
+          {t(
+            policy.lockedByHost
+              ? 'providers.locked'
+              : native
+                ? 'providers.nativeHelp'
+                : 'providers.coexistHelp',
+          )}
+        </p>
         {native && empty && <p role="status">{t('providers.noNative')}</p>}
         {error && <PolicyError error={error} retry={retry} />}
       </div>
@@ -167,6 +177,7 @@ export function RuntimePolicySettings({
       <PolicyRow
         key={profile.profileId}
         profile={profile}
+        showId={profiles.some((p) => p.kind === profile.kind && p.profileId !== profile.profileId)}
         policy={policy}
         onSaved={onSaved}
         retry={retry}

@@ -24,9 +24,7 @@ dialog.settings-form-dialog.provider-dialog {
   width: min(620px, calc(100vw - 32px));
 }
 .provider-fields,
-.provider-section,
-.provider-card,
-.provider-child {
+.provider-section {
   display: grid;
   gap: 10px;
   min-width: 0;
@@ -41,17 +39,63 @@ dialog.settings-form-dialog.provider-dialog {
 .provider-section {
   padding-block: 10px;
 }
-.provider-card {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 14px;
+
+.provider-dialog .settings-form-heading h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.provider-child {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+.provider-row {
+  min-width: 0;
+  border-top: var(--hh-divider-width) dashed var(--settings-divider, var(--line));
+  padding-top: 8px;
+}
+.provider-row header {
+  position: relative;
+  padding-inline-end: 40px;
+  margin-bottom: 4px;
+}
+.provider-row .model-row-edit {
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 6px;
+}
+.provider-summary {
+  padding-inline-start: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.provider-summary button,
+.provider-runtime-link,
+.provider-model button[aria-haspopup],
+.provider-expand {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+}
+.provider-summary button[aria-haspopup] {
+  max-width: 100%;
+  white-space: normal;
+}
+.provider-summary .provider-runtime-link {
+  margin-inline-start: 8px;
+}
+.provider-summary .provider-runtime-link,
+.provider-runtime-link {
+  color: var(--accent);
+  white-space: nowrap;
+  justify-self: start;
+}
+.provider-summary button:is(:hover, :focus-visible),
+.provider-runtime-link:is(:hover, :focus-visible),
+.provider-expand:is(:hover, :focus-visible) {
+  text-decoration: underline;
 }
 .provider-line,
-.provider-badges,
 .provider-actions {
   display: flex;
   align-items: center;
@@ -67,25 +111,83 @@ dialog.settings-form-dialog.provider-dialog {
 .provider-line > :is(button, .switch) {
   flex-shrink: 0;
 }
-.provider-badges,
 .provider-actions {
   flex-wrap: wrap;
 }
-.provider-badges {
-  gap: 4px;
-  margin-top: 6px;
+.provider-model {
+  padding-inline: 14px 4px;
+  font-size: 13px;
 }
-.provider-badges span {
-  font-size: 11px;
-  padding: 2px 6px;
-  background: var(--surface-secondary);
-  border-radius: 6px;
+.provider-model button[aria-haspopup] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 6px;
+  min-height: 34px;
+  border-radius: var(--hh-menu-item-radius);
+  white-space: nowrap;
 }
-.provider-badges [data-compatible='false'],
-.provider-section :is(small, p) {
+.provider-model button[aria-haspopup] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.provider-model small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.provider-model button[aria-haspopup]:is(:hover, :focus-visible) {
+  background: var(--list-row-hover);
+}
+.provider-expand {
+  margin-inline-start: 20px;
+  padding-block: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.provider-menu[role='menu'] button.provider-warning {
+  color: var(--danger);
+}
+.provider-details dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 8px;
+  margin: 0;
+}
+.provider-details dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+.provider-details table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.provider-details :is(th, td) {
+  padding: 8px 4px;
+  text-align: start;
+  font-weight: 400;
+  border-bottom: var(--hh-divider-width) solid var(--line);
+}
+.provider-details thead,
+.provider-details dt,
+.provider-section :is(small, p),
+.provider-fields label small,
+.provider-option details summary {
   color: var(--muted);
 }
-.provider-badges [data-compatible='true'],
+.provider-option {
+  min-width: 0;
+  padding: 4px;
+}
+.provider-option details summary {
+  font-weight: 400;
+  font-size: 12px;
+  margin-inline-start: 2px;
+}
 .provider-fields .pill[aria-pressed='true'] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -133,7 +235,7 @@ dialog.settings-form-dialog.provider-dialog {
   .provider-endpoint {
     grid-template-columns: 1fr;
   }
-  .provider-line {
+  .provider-fields .provider-line {
     flex-wrap: wrap;
   }
 }

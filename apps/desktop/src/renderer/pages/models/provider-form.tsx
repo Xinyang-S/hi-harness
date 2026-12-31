@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Checkbox } from '@heroui/react/checkbox';
 import { Input } from '@heroui/react/input';
 import { Label } from '@heroui/react/label';
@@ -19,7 +19,7 @@ import { UiSearchField } from '../../ui/ui-search-field.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
 import { allProtocols, capacity, protocolNames } from './model-compatibility-badges.js';
-import { modelFailure, providerInput, saveProvider } from './use-model-settings.js';
+import { modelErrorCode, modelFailure, providerInput, saveProvider } from './use-model-settings.js';
 
 type Child = SaveConfiguredModelProvider['models'][number];
 type Endpoint = ModelProviderEndpoint;
@@ -72,7 +72,9 @@ function MetadataFields({
 function group(preset: ModelProviderPreset) {
   if (preset.id.includes(':')) return 'organization';
   if (!preset.endpoints.length) return 'custom';
-  const hosts = preset.endpoints.map((e) => new URL(e.baseUrl).hostname);
+  const hosts = preset.endpoints.map((e) =>
+    URL.canParse(e.baseUrl) ? new URL(e.baseUrl).hostname : '',
+  );
   if (hosts.some((host) => ['localhost', '127.0.0.1', '[::1]'].includes(host))) return 'local';
   if (
     /china|beijing|coding|\bplan\b/i.test(preset.name) ||
@@ -153,7 +155,10 @@ export function requiresNewKey(
     endpoints.some(
       (e) =>
         URL.canParse(e.baseUrl) &&
-        !saved.endpoints.some((old) => new URL(old.baseUrl).origin === new URL(e.baseUrl).origin),
+        !saved.endpoints.some(
+          (old) =>
+            URL.canParse(old.baseUrl) && new URL(old.baseUrl).origin === new URL(e.baseUrl).origin,
+        ),
     )
   );
 }
@@ -174,6 +179,10 @@ export function discoveryInput(
   )
     return { providerConfigId: saved.id, protocol: endpoint.protocol };
   return { ...endpoint, ...(key && { apiKey: key }) };
+}
+
+function validEndpoint(endpoint: Endpoint) {
+  return /^https?:\/\//i.test(endpoint.baseUrl) && URL.canParse(endpoint.baseUrl);
 }
 
 const blankEndpoint = (protocol: RuntimeModelProtocol): Endpoint => ({ protocol, baseUrl: '' });
@@ -223,6 +232,13 @@ export function ProviderForm({
   onClose(): void;
   onChanged?(): Promise<void>;
 }) {
+  const keyField = useRef<HTMLInputElement>(null);
+  const [advanced, setAdvanced] = useState(
+    !saved?.presetId ||
+      !!saved.presetUnavailable ||
+      !presets.find((p) => p.id === saved.presetId)?.endpoints.length ||
+      !saved.endpoints.every(validEndpoint),
+  );
   const [presetId, setPreset] = useState(saved?.presetId);
   const [name, setName] = useState(saved?.name ?? '');
   const [endpoints, setEndpoints] = useState<readonly Endpoint[]>(
@@ -250,8 +266,7 @@ export function ProviderForm({
   const reenter = requiresNewKey(saved, endpoints);
   const input = discoveryInput(saved, endpoint, key.trim());
   const canProbe =
-    URL.canParse(endpoint.baseUrl) &&
-    (!saved?.hasApiKey || !!key.trim() || 'providerConfigId' in input);
+    validEndpoint(endpoint) && (!saved?.hasApiKey || !!key.trim() || 'providerConfigId' in input);
   const capacityValid =
     validLimits(defaults) &&
     models.every((m) => validLimits({ ...defaults, ...m.metadataOverrides }));
@@ -260,7 +275,7 @@ export function ProviderForm({
     models.length &&
     capacityValid &&
     (!reenter || key.trim()) &&
-    endpoints.every((e) => /^https?:\/\//i.test(e.baseUrl) && URL.canParse(e.baseUrl));
+    endpoints.every(validEndpoint);
   function resetResults() {
     setCatalog(undefined);
     setVerified('');
@@ -281,6 +296,7 @@ export function ProviderForm({
     )
       changeKey('');
     else setTokens((current) => retainDiscoveryTokens(current, next));
+    if (!next.every(validEndpoint)) setAdvanced(true);
     setEndpoints(next);
     setProtocol(preferred);
     resetResults();
@@ -300,6 +316,8 @@ export function ProviderForm({
     try {
       await action();
     } catch (failure) {
+      if (!endpoints.every(validEndpoint) || modelErrorCode(failure) === 'invalid_request')
+        setAdvanced(true);
       setError(modelFailure(failure));
     } finally {
       setBusy(false);
@@ -345,30 +363,27 @@ export function ProviderForm({
     onClose();
     await onSaved(provider);
   }
-  return (
-    <SettingsFormDialog
-      className="provider-dialog"
-      title={t(saved ? 'providers.edit' : 'providers.add')}
-      busy={busy}
-      onClose={onClose}
-      submitDisabled={!valid}
-      submitLabel={t('providers.save')}
-      onSubmit={() => perform(submit)}
+  const selectedModels = new Map(models.map((m) => [m.model, m]));
+  const options = new Map(catalog?.map((entry) => [entry.id, entry]));
+  for (const model of models) {
+    if (!options.has(model.model)) options.set(model.model, { id: model.model, name: model.name });
+  }
+  const customFirst =
+    !presetId ||
+    !!saved?.presetUnavailable ||
+    !presets.find((p) => p.id === presetId)?.endpoints.length;
+  const advancedSection = (
+    <details
+      className="provider-advanced"
+      open={advanced}
+      onToggle={(event) => setAdvanced(event.currentTarget.open)}
     >
-      <fieldset className="provider-fields" disabled={busy}>
-        <PresetPicker
-          presets={presets}
-          value={presetId}
-          onChange={(preset) => {
-            setPreset(preset.id);
-            setName(preset.endpoints.length ? preset.name : '');
-            changeKey('');
-            const next = preset.endpoints.length
-              ? preset.endpoints
-              : [blankEndpoint(protocols[0]!)];
-            changeEndpoints(next, preset.preferredProtocol ?? next[0]!.protocol);
-          }}
-        />
+      <summary>
+        {t(endpoints.length === 1 ? 'providers.advancedOne' : 'providers.advanced', {
+          count: endpoints.length,
+        })}
+      </summary>
+      <div className="provider-section">
         <label className="settings-form-field">
           {t('settings.modelSettings.displayName')}
           <Input
@@ -428,7 +443,10 @@ export function ProviderForm({
                   disabled={busy}
                   value={item.authHeader ?? 'auto'}
                   options={['auto', 'authorization', 'x-api-key', 'x-goog-api-key'].map(
-                    (value) => ({ value, label: value === 'auto' ? t('providers.auto') : value }),
+                    (value) => ({
+                      value,
+                      label: value === 'auto' ? t('providers.auto') : value,
+                    }),
                   )}
                   onChange={(value) =>
                     update({
@@ -444,10 +462,61 @@ export function ProviderForm({
             );
           })}
         </section>
+        <UiSelect
+          label={t('providers.preferred')}
+          value={protocol}
+          disabled={busy}
+          options={endpoints.map((e) => ({
+            value: e.protocol,
+            label: protocolNames[e.protocol],
+          }))}
+          onChange={(value) => {
+            setProtocol(value as RuntimeModelProtocol);
+            resetResults();
+          }}
+        />
+        <details>
+          <summary>{t('providers.defaults')}</summary>
+          <p className="settings-form-description">{t('providers.autoHelp')}</p>
+          <MetadataFields value={defaults} onChange={setDefaults} />
+        </details>
+      </div>
+    </details>
+  );
+  return (
+    <SettingsFormDialog
+      className="provider-dialog"
+      title={t(saved ? 'providers.edit' : 'providers.add')}
+      busy={busy}
+      onClose={onClose}
+      submitDisabled={!valid}
+      submitLabel={t('providers.save')}
+      onSubmit={() => perform(submit)}
+    >
+      <fieldset className="provider-fields" disabled={busy}>
+        <PresetPicker
+          presets={presets}
+          value={presetId}
+          onChange={(preset) => {
+            setPreset(preset.id);
+            setAdvanced(!preset.endpoints.length);
+            if (preset.endpoints.length && preset.endpoints.every(validEndpoint))
+              keyField.current?.focus();
+            setName(preset.endpoints.length ? preset.name : '');
+            changeKey('');
+            const next = preset.endpoints.length
+              ? preset.endpoints
+              : [blankEndpoint(protocols[0]!)];
+            changeEndpoints(next, preset.preferredProtocol ?? next[0]!.protocol);
+          }}
+        />
+        {customFirst && advancedSection}
         <label className="settings-form-field">
-          {t('settings.decisionSettings.apiKey')}
+          {t('settings.decisionSettings.apiKey')}{' '}
+          {saved?.hasApiKey && !reenter && <small>{t('providers.savedKey')}</small>}
           <Input
             variant="secondary"
+            ref={keyField}
             type="password"
             autoComplete="new-password"
             value={key}
@@ -462,27 +531,9 @@ export function ProviderForm({
             {t('providers.reenter')}
           </p>
         )}
-        <details>
-          <summary>{t('providers.defaults')}</summary>
-          <p className="settings-form-description">{t('providers.autoHelp')}</p>
-          <MetadataFields value={defaults} onChange={setDefaults} />
-        </details>
         <section className="provider-section">
-          <h3>{t('providers.models')}</h3>
           <div className="provider-line">
-            <UiSelect
-              label={t('providers.preferred')}
-              value={protocol}
-              disabled={busy}
-              options={endpoints.map((e) => ({
-                value: e.protocol,
-                label: protocolNames[e.protocol],
-              }))}
-              onChange={(value) => {
-                setProtocol(value as RuntimeModelProtocol);
-                resetResults();
-              }}
-            />
+            <h3>{t('providers.models')}</h3>
             <button
               className="pill"
               type="button"
@@ -492,31 +543,82 @@ export function ProviderForm({
               {t('providers.discover')}
             </button>
           </div>
-          {catalog &&
-            (catalog.length ? (
-              <div className="gpt-model-options">
-                {catalog.map((entry) => (
-                  <Checkbox
-                    key={entry.id}
-                    isDisabled={busy}
-                    isSelected={models.some((m) => m.model === entry.id)}
-                    onChange={(checked) => toggle(entry.id, entry.name, checked)}
-                  >
-                    <Checkbox.Content className="gpt-model-option">
-                      <Checkbox.Control>
-                        <Checkbox.Indicator />
-                      </Checkbox.Control>
-                      <Label>
-                        {entry.name !== entry.id ? entry.name + ' · ' : ''}
-                        {entry.id} · {capacity(entry.metadata?.contextWindow)}
-                      </Label>
-                    </Checkbox.Content>
-                  </Checkbox>
-                ))}
-              </div>
-            ) : (
-              <p>{t('settings.modelSettings.noAvailableModels')}</p>
-            ))}
+          {catalog && !catalog.length && <p>{t('settings.modelSettings.noAvailableModels')}</p>}
+          {!!options.size && (
+            <div className="gpt-model-options">
+              {[...options.values()].map((entry) => {
+                const m = selectedModels.get(entry.id);
+                const label = m?.name || entry.name;
+                return (
+                  <div className="provider-option" key={entry.id}>
+                    <div className="provider-line">
+                      <Checkbox
+                        isDisabled={busy}
+                        isSelected={!!m}
+                        onChange={(checked) => toggle(entry.id, entry.name, checked)}
+                      >
+                        <Checkbox.Content className="gpt-model-option">
+                          <Checkbox.Control>
+                            <Checkbox.Indicator />
+                          </Checkbox.Control>
+                          <Label>
+                            {label && label !== entry.id ? label + ' · ' : ''}
+                            {entry.id}
+                            {!!entry.metadata?.contextWindow && (
+                              <small>{capacity(entry.metadata.contextWindow)}</small>
+                            )}
+                          </Label>
+                        </Checkbox.Content>
+                      </Checkbox>
+                      {m && (
+                        <button
+                          type="button"
+                          className="pill"
+                          disabled={!canProbe}
+                          onClick={() =>
+                            perform(async () => {
+                              const result = await client.testProviderEndpoint({
+                                ...input,
+                                model: m.model,
+                              });
+                              if (result.ok) setVerified(m.model);
+                              else
+                                setError(
+                                  t('settings.remote.testFailed') +
+                                    (result.httpStatus ? ' · HTTP ' + result.httpStatus : ''),
+                                );
+                            })
+                          }
+                        >
+                          {t('settings.remote.test')}
+                        </button>
+                      )}
+                    </div>
+                    {m && (
+                      <>
+                        {verified === m.model && (
+                          <p role="status">{t('settings.remote.verified')}</p>
+                        )}
+                        <details>
+                          <summary>{t('providers.overrides')}</summary>
+                          <MetadataFields
+                            value={m.metadataOverrides}
+                            onChange={(metadataOverrides) =>
+                              setModels(
+                                models.map((other) =>
+                                  m === other ? { ...m, metadataOverrides } : other,
+                                ),
+                              )
+                            }
+                          />
+                        </details>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div className="provider-line">
             <Input
               variant="secondary"
@@ -535,57 +637,11 @@ export function ProviderForm({
                 setManual('');
               }}
             >
-              {t('settings.modelSettings.addModel')}
+              + {t('providers.addManually')}
             </button>
           </div>
-          {models.map((m) => (
-            <div className="provider-child" key={m.model}>
-              <div className="provider-line">
-                <strong>{m.model}</strong>
-                <button
-                  type="button"
-                  className="pill"
-                  disabled={!canProbe}
-                  onClick={() =>
-                    perform(async () => {
-                      const result = await client.testProviderEndpoint({
-                        ...input,
-                        model: m.model,
-                      });
-                      if (result.ok) setVerified(m.model);
-                      else
-                        setError(
-                          t('settings.remote.testFailed') +
-                            (result.httpStatus ? ' · HTTP ' + result.httpStatus : ''),
-                        );
-                    })
-                  }
-                >
-                  {t('settings.remote.test')}
-                </button>
-                <button
-                  type="button"
-                  className="pill"
-                  onClick={() => toggle(m.model, m.name, false)}
-                >
-                  {t('providers.remove')}
-                </button>
-              </div>
-              {verified === m.model && <p role="status">{t('settings.remote.verified')}</p>}
-              <details>
-                <summary>{t('providers.overrides')}</summary>
-                <MetadataFields
-                  value={m.metadataOverrides}
-                  onChange={(metadataOverrides) =>
-                    setModels(
-                      models.map((other) => (m === other ? { ...m, metadataOverrides } : other)),
-                    )
-                  }
-                />
-              </details>
-            </div>
-          ))}
         </section>
+        {!customFirst && advancedSection}
         {!capacityValid && (
           <p className="provider-warning" role="alert">
             {t('providers.invalidLimits')}

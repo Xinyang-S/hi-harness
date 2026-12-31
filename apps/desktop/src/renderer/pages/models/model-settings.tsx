@@ -12,6 +12,7 @@ import { Icon } from '../../ui/components.js';
 import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
 import type {
   LegacyRuntimeModelProtocol,
+  RuntimeKind,
   ModelCatalogEntry,
   RuntimeModelConfiguration,
   RuntimeModelProtocol,
@@ -84,14 +85,20 @@ export function RuntimeConversationModels({
   );
 }
 
-export function ModelSettingsPanel({ onChanged }: { onChanged(): void }) {
-  const scope = useModelScope();
-  return <ModelSettings key={scope} onChanged={onChanged} />;
+interface ModelSettingsProps {
+  onChanged(): void;
+  onOpenRuntime?: ((kind?: RuntimeKind) => void) | undefined;
 }
 
-function ModelSettings({ onChanged }: { onChanged(): void }) {
+export function ModelSettingsPanel(props: ModelSettingsProps) {
+  const scope = useModelScope();
+  return <ModelSettings key={scope} {...props} />;
+}
+
+function ModelSettings({ onChanged, onOpenRuntime }: ModelSettingsProps) {
   const { data, error, refresh, changed } = useModelSettings(onChanged);
-  if (data) return <ModelSettingsContent data={data} onChanged={changed} />;
+  if (data)
+    return <ModelSettingsContent data={data} onChanged={changed} onOpenRuntime={onOpenRuntime} />;
   return (
     <SettingsFieldGroup
       title={t('providers.title')}
@@ -115,13 +122,17 @@ function ModelSettings({ onChanged }: { onChanged(): void }) {
 export function ModelSettingsContent({
   data,
   onChanged,
+  onOpenRuntime,
 }: {
+  onOpenRuntime?: ModelSettingsProps['onOpenRuntime'];
   data: Awaited<ReturnType<typeof loadSettings>>;
   onChanged(): Promise<void>;
 }) {
   return (
     <>
-      {!data.legacy && <ProviderSettings {...data} onChanged={onChanged} />}
+      {!data.legacy && (
+        <ProviderSettings {...data} onChanged={onChanged} onOpenRuntime={onOpenRuntime} />
+      )}
       <LegacyModels items={data.items} legacy={data.legacy} onChanged={onChanged} />
     </>
   );

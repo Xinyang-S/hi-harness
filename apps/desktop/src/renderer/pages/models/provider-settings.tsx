@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type {
   ChatProfile,
+  ConfiguredProviderModel,
+  RuntimeKind,
   ConfiguredModelProvider,
   ProviderCatalogDiscoveryResult,
   ModelProviderPreset,
@@ -11,22 +13,38 @@ import { FeedbackToast } from '../../ui/result-toast.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
 import { SettingsFieldGroup } from '../settings/settings-field-group.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
-import { ModelCompatibilityBadges, protocolNames } from './model-compatibility-badges.js';
+import { Icon } from '../../ui/components.js';
+import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
+import {
+  capacity,
+  compatibilityLabel,
+  ModelDetailsDialog,
+  RuntimeSettingsLink,
+  summarizeProviderCompatibility,
+} from './model-compatibility-badges.js';
 import { ProviderForm } from './provider-form.js';
-import { modelEndpoints, modelFailure, providerInput, saveProvider } from './use-model-settings.js';
+import { modelFailure, providerInput, saveProvider } from './use-model-settings.js';
 import './provider-settings.css';
 
 export function ProviderSettings({
   providers,
   presets,
   profiles,
+  onOpenRuntime,
   onChanged,
 }: {
   providers: readonly ConfiguredModelProvider[];
   presets: readonly ModelProviderPreset[];
   profiles: readonly ChatProfile[];
+  onOpenRuntime?: ((kind?: RuntimeKind) => void) | undefined;
   onChanged(): Promise<void>;
 }) {
+  const menuFor = useRowPopover();
+  const [expanded, setExpanded] = useState(() => new Set<string>());
+  const [details, setDetails] = useState<{
+    provider: ConfiguredModelProvider;
+    model?: ConfiguredProviderModel;
+  }>();
   const [editing, setEditing] = useState<{
     saved?: ConfiguredModelProvider;
     catalog?: ProviderCatalogDiscoveryResult;
@@ -56,36 +74,126 @@ export function ProviderSettings({
     <>
       {!providers.length && <p>{t('providers.empty')}</p>}
       {providers.map((provider) => {
-        const preset = presets.find((p) => p.id === provider.presetId);
+        const summary = summarizeProviderCompatibility(provider, profiles);
+        const open = expanded.has(provider.id);
+        const menuLabel = t('settings.modelSettings.moreActions', { name: provider.name });
+        const edit = () => setEditing({ saved: provider });
+        const refresh = () =>
+          update(async () => {
+            const result = await client.discoverProviderCatalog({
+              providerConfigId: provider.id,
+              protocol: provider.preferredProtocol ?? provider.endpoints[0]!.protocol,
+            });
+            if (result.revision !== undefined && result.revision !== provider.revision + 1) {
+              await onChanged();
+              throw new Error('conflict');
+            }
+            setEditing({
+              saved: { ...provider, revision: result.revision ?? provider.revision },
+              catalog: result,
+            });
+          });
         return (
-          <article key={provider.id} className="provider-card">
-            <div className="provider-line">
-              <div>
+          <article key={provider.id} className="provider-row">
+            <header>
+              <button
+                type="button"
+                className="model-row-edit"
+                aria-haspopup="dialog"
+                disabled={busy}
+                onClick={edit}
+              >
                 <strong>{provider.name}</strong>
-                <p>
-                  {provider.presetUnavailable
-                    ? t('providers.missing')
-                    : (preset?.name ?? t('providers.custom'))}
-                </p>
+              </button>
+              <div className="provider-summary">
+                {provider.presetUnavailable && (
+                  <span className="provider-warning">{t('providers.missing')} · </span>
+                )}
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setDetails({ provider })}
+                >
+                  {summary.enabledCount > 0 &&
+                    t('providers.enabledCount', {
+                      enabled: summary.enabledCount,
+                      total: summary.totalCount,
+                    }) + ' · '}
+                  {compatibilityLabel(summary)}
+                </button>
+                <RuntimeSettingsLink summary={summary} onOpenRuntime={onOpenRuntime} />
               </div>
-              {provider.hasApiKey && <small>{t('providers.savedKey')}</small>}
-            </div>
-            {provider.endpoints.map((e) => (
-              <p key={e.protocol}>
-                {protocolNames[e.protocol]} · {e.baseUrl}
-              </p>
-            ))}
-            {provider.models.map((model) => (
-              <div className="provider-line provider-child" key={model.id}>
-                <div>
-                  <strong>{model.name}</strong>
-                  {model.name !== model.model && <small> · {model.model}</small>}
-                  <ModelCompatibilityBadges
-                    endpoints={modelEndpoints(provider, model)}
-                    metadata={model.resolvedMetadata}
-                    profiles={profiles}
-                  />
-                </div>
+              <HoverPopover
+                {...menuFor(provider.id)}
+                kind="menu"
+                label={menuLabel}
+                className="provider-menu"
+                trigger={
+                  <button
+                    type="button"
+                    className="icon-button model-row-more"
+                    aria-label={menuLabel}
+                    disabled={busy}
+                  >
+                    <Icon name="more" />
+                  </button>
+                }
+              >
+                {(close) => (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        close();
+                        void refresh();
+                      }}
+                    >
+                      <Icon name="refresh" />
+                      {t('providers.refresh')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        close();
+                        edit();
+                      }}
+                    >
+                      <Icon name="edit" />
+                      {t('providers.edit')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="provider-warning"
+                      onClick={() => {
+                        close();
+                        setRemoving(provider);
+                      }}
+                    >
+                      <Icon name="trash" />
+                      {t('settings.modelSettings.delete')}
+                    </button>
+                  </>
+                )}
+              </HoverPopover>
+            </header>
+            {(open ? provider.models : provider.models.slice(0, 3)).map((model) => (
+              <div className="provider-line provider-model" key={model.id}>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setDetails({ provider, model })}
+                >
+                  <span>
+                    {model.name}
+                    {model.name !== model.model && <small> · {model.model}</small>}
+                  </span>
+                  {!!model.resolvedMetadata?.contextWindow && (
+                    <small>{capacity(model.resolvedMetadata.contextWindow)}</small>
+                  )}
+                </button>
                 <UiSwitch
                   checked={model.enabled}
                   disabled={busy}
@@ -104,53 +212,38 @@ export function ProviderSettings({
                 />
               </div>
             ))}
-            <div className="provider-actions">
+            {provider.models.length > 3 && (
               <button
                 type="button"
-                className="pill"
-                disabled={busy}
+                className="provider-expand"
+                aria-expanded={open}
                 onClick={() =>
-                  update(async () => {
-                    const result = await client.discoverProviderCatalog({
-                      providerConfigId: provider.id,
-                      protocol: provider.preferredProtocol ?? provider.endpoints[0]!.protocol,
-                    });
-                    if (
-                      result.revision !== undefined &&
-                      result.revision !== provider.revision + 1
-                    ) {
-                      await onChanged();
-                      throw new Error('conflict');
-                    }
-                    setEditing({
-                      saved: { ...provider, revision: result.revision ?? provider.revision },
-                      catalog: result,
-                    });
+                  setExpanded((current) => {
+                    const next = new Set(current);
+                    if (open) next.delete(provider.id);
+                    else next.add(provider.id);
+                    return next;
                   })
                 }
               >
-                {t('providers.refresh')}
+                {open
+                  ? t('providers.showFewer') + ' ↑'
+                  : t(provider.models.length === 4 ? 'providers.showOne' : 'providers.showMore', {
+                      count: provider.models.length - 3,
+                    }) + ' ↓'}
               </button>
-              <button
-                type="button"
-                className="pill"
-                disabled={busy}
-                onClick={() => setEditing({ saved: provider })}
-              >
-                {t('providers.edit')}
-              </button>
-              <button
-                type="button"
-                className="pill"
-                disabled={busy}
-                onClick={() => setRemoving(provider)}
-              >
-                {t('settings.modelSettings.delete')}
-              </button>
-            </div>
+            )}
           </article>
         );
       })}
+      {details && (
+        <ModelDetailsDialog
+          {...details}
+          profiles={profiles}
+          onOpenRuntime={onOpenRuntime}
+          onClose={() => setDetails(undefined)}
+        />
+      )}
       {editing && (
         <ProviderForm
           saved={editing.saved}

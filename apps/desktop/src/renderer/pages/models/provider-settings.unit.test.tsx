@@ -8,6 +8,7 @@ import {
   type GatewayStatus,
 } from '@hi-harness/contracts';
 
+let compatibility: typeof import('./model-compatibility-badges.js');
 let settings: typeof import('./use-model-settings.js');
 let form: typeof import('./provider-form.js');
 let ui: typeof import('./provider-settings.js');
@@ -57,6 +58,7 @@ before(async () => {
   });
   initializeLanguage();
   Reflect.deleteProperty(globalThis, 'document');
+  compatibility = await import('./model-compatibility-badges.js');
   settings = await import('./use-model-settings.js');
   form = await import('./provider-form.js');
   ui = await import('./provider-settings.js');
@@ -116,7 +118,7 @@ test('legacy requires a missing capability, structured not_found and a successfu
   );
 });
 
-test('provider settings render model provenance, missing presets, protocol and policy compatibility', () => {
+test('provider settings summarize compatibility and keep technical details off the list', () => {
   const html = renderToStaticMarkup(
     <ui.ProviderSettings
       providers={[saved]}
@@ -132,14 +134,12 @@ test('provider settings render model provenance, missing presets, protocol and p
     'Team',
     'Reasoner',
     '200K',
-    'Live',
-    'Responses',
-    'Codex',
-    'Native-only',
+    'Enabled 1/1 models',
+    'Available in Codex · 1 restricted',
     'Preset unavailable',
-    'API key saved',
   ])
     assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /https:|API key saved|OpenAI Responses|Live|Native-only/);
   const input = settings.providerInput(saved);
   assert.deepEqual(input.models, [{ id: 'child', model: 'm', name: 'Reasoner', enabled: true }]);
   assert.equal(input.expectedRevision, 3);
@@ -294,19 +294,15 @@ test('localized provider rows distinguish input-only capacity from total context
         onChanged={async () => {}}
       />,
     );
-    for (const key of [
-      'providers.unknown',
-      'providers.maxInputTokens',
-      'providers.user-override',
-      'providers.missing',
-    ] as const)
-      assert.ok(html.includes(t(key)), key);
+    assert.ok(html.includes(t('providers.missing')));
+    assert.match(html, /已启用 1\/1 个模型 · 可用于 Codex/);
+    assert.doesNotMatch(html, /128K|128,000|未知/);
   } finally {
     switchLanguage('en');
   }
 });
 
-test('compatibility badges restrict bearer anthropic-messages endpoints to Claude Code', () => {
+test('compatibility summaries restrict bearer anthropic-messages endpoints to Claude Code', () => {
   const bearerProvider: ConfiguredModelProvider = {
     ...saved,
     endpoints: [
@@ -340,8 +336,8 @@ test('compatibility badges restrict bearer anthropic-messages endpoints to Claud
       onChanged={async () => {}}
     />,
   );
-  assert.match(html, /title="claude" data-compatible="true"/);
-  assert.match(html, /title="pi" data-compatible="false"/);
+  assert.match(html, /Available in Claude Code/);
+  assert.doesNotMatch(html, /Pi/);
 });
 
 test('runtime details show one provider link and independent controls per eligible profile', () => {
@@ -369,12 +365,14 @@ test('runtime details show one provider link and independent controls per eligib
   assert.equal(html.match(/Manage model providers/g)?.length, 1);
   assert.match(html, /work · Native models only/);
   assert.match(html, /personal · Native models only/);
+  assert.match(html, /Show native and compatible external models together \(default\)/);
+  assert.match(html, /Turn this off to use compatible providers again/);
   assert.equal(html.match(/aria-checked="true"/g)?.length, 1);
   assert.equal(html.match(/aria-checked="false"/g)?.length, 1);
   assert.doesNotMatch(html, /unsupported|Add provider/);
   assert.ok(
     html.includes(
-      'Both modes keep your local sign-in and subscription untouched. By default, compatible external providers coexist with native models.',
+      'Native and compatible external models appear together by default. Both modes preserve your CLI sign-in, subscription, and defaults.',
     ),
   );
 });
@@ -478,4 +476,202 @@ test('setup keeps custom presets and only endpoints usable by the selected drive
   ]);
   assert.deepEqual(compatiblePresets(presets, ['anthropic-messages'], 'pi'), [custom]);
   assert.equal(compatiblePresets(presets, ['anthropic-messages'], 'claude-code').length, 3);
+});
+
+test('capacity abbreviates exact decimal and binary units without rounding', () => {
+  for (const [value, expected] of [
+    [131072, '128K'],
+    [262144, '256K'],
+    [1048576, '1M'],
+    [128000, '128K'],
+    [200000, '200K'],
+    [1000000, '1M'],
+    [32768, '32K'],
+    [123456, (123456).toLocaleString()],
+    [0, 'Unknown'],
+    [undefined, 'Unknown'],
+  ] as const)
+    assert.equal(compatibility.capacity(value), expected);
+});
+
+test('summaries count installed compatible profiles and distinguish restrictions from locks', () => {
+  const render = (profiles: ChatProfile[], provider = saved) =>
+    renderToStaticMarkup(
+      <ui.ProviderSettings
+        providers={[provider]}
+        presets={[]}
+        profiles={profiles}
+        onOpenRuntime={() => {}}
+        onChanged={async () => {}}
+      />,
+    );
+  const ready = ['codex', 'pi', 'opencode'].map((kind) => ({ ...profile, kind, profileId: kind }));
+  const restricted = ready.map((p) => ({ ...p, externalProviderMode: 'native-only' as const }));
+  const windows = [
+    ...restricted,
+    { ...profile, kind: 'antigravity', profileId: 'agy', modelProtocols: [] },
+    ...Array.from({ length: 7 }, (_, i) => ({
+      ...profile,
+      profileId: 'offline' + i,
+      availability: 'unavailable' as const,
+    })),
+  ];
+  assert.equal(windows.length, 11);
+  assert.match(render(windows), /All 3 compatible runtimes are set to native-only/);
+  assert.match(render([ready[0]!, ...restricted.slice(1)]), /Available in Codex · 2 restricted/);
+  assert.match(render(ready), /Available in 3 runtimes/);
+  assert.match(render(ready.slice(0, 2)), /Available in Codex, Pi/);
+  assert.doesNotMatch(render(ready), /Runtime settings/);
+  assert.match(
+    render(restricted.map((p) => ({ ...p, externalProviderModeLocked: true }))),
+    /External models are disabled by your host administrator.*View settings ↗/,
+  );
+  assert.match(render([]), /No compatible installed runtimes.*Runtime settings ↗/);
+  const none = render(ready, {
+    ...saved,
+    models: saved.models.map((m) => ({ ...m, enabled: false })),
+  });
+  assert.match(none, /No enabled models/);
+  assert.doesNotMatch(none, /Runtime settings/);
+  const sameKind = [profile, profile, { ...restricted[0]!, profileId: 'other' }];
+  const summary = compatibility.summarizeProviderCompatibility(saved, sameKind);
+  assert.equal(summary.available.length, 1);
+  assert.equal(summary.restricted.length, 1);
+  assert.equal(summary.targetRuntimeKind, 'codex');
+  assert.match(render(sameKind), /Available in Codex · 1 restricted/);
+  assert.equal(
+    compatibility.summarizeProviderCompatibility(saved, windows).targetRuntimeKind,
+    undefined,
+  );
+});
+
+test('disabled models contribute no protocols to provider compatibility', () => {
+  const provider: ConfiguredModelProvider = {
+    ...saved,
+    endpoints: [...saved.endpoints, { protocol: 'gemini', baseUrl: 'https://example.org' }],
+    models: [
+      { ...saved.models[0]!, allowedProtocols: ['responses'] },
+      { ...saved.models[0]!, id: 'off', enabled: false, allowedProtocols: ['gemini'] },
+    ],
+  };
+  const profiles: ChatProfile[] = [
+    profile,
+    { ...profile, profileId: 'pi', kind: 'pi', modelProtocols: ['gemini'] },
+  ];
+  const result = compatibility.summarizeProviderCompatibility(provider, profiles);
+  assert.deepEqual(
+    result.available.map((m) => m.profile.profileId),
+    ['work'],
+  );
+  assert.deepEqual(
+    compatibility.modelCompatibility(provider, provider.models[1]!, profiles).available[0]
+      ?.protocols,
+    ['gemini'],
+  );
+});
+
+test('expanded rows survive toggle and refresh, and details link to the restricted runtime', async (context) => {
+  const { createRoot, document } = await import('./model-test-dom.js');
+  const { act } = await import('react');
+  const { client } = await import('../../host/chat-client.js');
+  Object.assign(document.createElement('dialog').constructor.prototype, {
+    showModal() {},
+    close() {},
+  });
+  const root = createRoot(document.querySelector('#app')!);
+  context.after(async () => {
+    await act(async () => root.unmount());
+  });
+  const navigate = context.mock.fn();
+  const save = context.mock.method(client, 'saveConfiguredModelProvider', async () => saved);
+  const models = Array.from({ length: 5 }, (_, i) => ({
+    ...saved.models[0]!,
+    id: 'child' + i,
+    model: 'upstream' + i,
+    resolvedMetadata: resolveModelMetadata(
+      i === 1
+        ? { userOverride: { maxInputTokens: 128000 } }
+        : {
+            liveCatalog: { contextWindow: 131072, reasoningEfforts: ['low', 'high'] },
+            userOverride: { maxOutputTokens: 4096 },
+          },
+    ),
+  }));
+  const profiles: ChatProfile[] = [
+    profile,
+    { ...profile, profileId: 'private', externalProviderMode: 'native-only' },
+  ];
+  const render = () =>
+    act(async () =>
+      root.render(
+        <ui.ProviderSettings
+          providers={[{ ...saved, models }]}
+          presets={[]}
+          profiles={profiles}
+          onOpenRuntime={navigate}
+          onChanged={async () => {}}
+        />,
+      ),
+    );
+  const click = async (selector: string) =>
+    act(async () => {
+      const node = document.querySelector<HTMLElement>(selector);
+      assert.ok(node, selector);
+      node.click();
+    });
+  await render();
+  const rows = () => document.querySelectorAll('.provider-model');
+  assert.equal(rows().length, 3);
+  await click('.provider-expand');
+  assert.equal(rows().length, 5);
+  await click('.provider-model [aria-checked]');
+  assert.equal(save.mock.callCount(), 1);
+  models[0]!.enabled = false;
+  await render();
+  assert.equal(rows().length, 5);
+  assert.match(rows()[0]!.textContent!, /upstream0/);
+  await click('.provider-summary .provider-runtime-link');
+  await click('.provider-model button[aria-haspopup]');
+  const dialog = () => document.querySelector('dialog')!.textContent!;
+  for (const label of [
+    'upstream0',
+    'API key saved',
+    (131072).toLocaleString(),
+    'Live',
+    (4096).toLocaleString(),
+    'User override',
+    'low · high',
+    'OpenAI Responses',
+    'Codex · work',
+    'Codex · private',
+    'Native-only',
+    'Available',
+  ])
+    assert.ok(dialog().includes(label), label);
+  await click('dialog .provider-runtime-link');
+  assert.deepEqual(
+    navigate.mock.calls.map((call) => call.arguments),
+    [['codex'], ['codex']],
+  );
+  await click('dialog header button');
+  await click('.provider-model + .provider-model button[aria-haspopup]');
+  assert.match(dialog(), /Context windowUnknown/);
+  assert.ok(dialog().includes((128000).toLocaleString()));
+  await click('dialog header button');
+  await click('.provider-summary button');
+  assert.equal(document.querySelectorAll('dialog tbody tr').length, 2);
+  await click('dialog header button');
+  const { initializeLanguage } = await import('../../i18n/locale.js');
+  Object.assign(window, { localStorage: { getItem: () => 'zh-CN' } });
+  initializeLanguage();
+  await render();
+  await click('.provider-model + .provider-model button[aria-haspopup]');
+  assert.match(dialog(), /上下文窗口未知/);
+  assert.match(dialog(), /最大输入 Token 数.*手动指定/);
+  assert.match(dialog(), /执行器设置 ↗/);
+  await click('dialog header button');
+  Object.assign(window, { localStorage: { getItem: () => 'en' } });
+  initializeLanguage();
+  await click('.provider-expand');
+  assert.equal(rows().length, 3);
 });

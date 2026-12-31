@@ -153,7 +153,8 @@ test('remote setup opens a single Responses provider form and selects the first 
   };
   await click(t('providers.discover'));
   await enter('.provider-section input[aria-label]', 'm');
-  await click(t('settings.modelSettings.addModel'));
+  await click('+ ' + t('providers.addManually'));
+  assert.equal(document.querySelectorAll('.provider-option').length, 1);
   await submit();
   assert.deepEqual(writes[0]?.discoveryTokens, ['live']);
   assert.equal(legacy.mock.callCount(), 0);
@@ -256,4 +257,81 @@ test('changing a runtime policy writes only the selected profile and checks its 
     find('.settings-field-group-actions button').click();
   });
   assert.equal(navigate.mock.callCount(), 1);
+});
+
+test('preset selection fills advanced fields, focuses the key and unifies manual and discovered models', async (context) => {
+  const { root, writes } = fixture(context);
+  const preset = {
+    id: 'org:team',
+    name: 'Organization',
+    endpoints: [{ ...saved.endpoints[0]!, authHeader: 'authorization' as const }],
+    preferredProtocol: 'responses' as const,
+  };
+  const custom = { id: 'custom', name: 'Custom', endpoints: [] };
+  const render = async (provider?: ConfiguredModelProvider) =>
+    act(async () =>
+      root.render(
+        <ProviderForm
+          key={provider?.id ?? 'new'}
+          saved={provider}
+          presets={[preset, custom]}
+          initialCatalog={{
+            models: [
+              { id: 'm', name: 'Model' },
+              { id: 'n', name: 'Other' },
+            ],
+            discoveryToken: 'initial',
+          }}
+          onClose={stub}
+          onSaved={stub}
+        />,
+      ),
+    );
+  const advanced = () => find('.provider-advanced').hasAttribute('open');
+  await render();
+  assert.ok(advanced());
+  let focused = false;
+  find('input[type=password]').addEventListener('focus', () => {
+    focused = true;
+  });
+  await act(async () => find('.provider-options button').click());
+  assert.equal(focused, true);
+  assert.equal(advanced(), false);
+  assert.equal((find('.provider-advanced input') as HTMLInputElement).value, preset.name);
+  assert.equal((find('input[type=url]') as HTMLInputElement).value, preset.endpoints[0]!.baseUrl);
+  await act(async () => find('.provider-options div:last-child button').click());
+  assert.ok(advanced());
+  await render({ ...saved, presetId: preset.id });
+  assert.equal(advanced(), false);
+  assert.equal(document.querySelectorAll('.provider-option').length, 2);
+  assert.equal(document.querySelectorAll('.provider-option input[type=checkbox]').length, 2);
+  assert.equal(document.querySelectorAll('.provider-option details').length, 1);
+  await enter('.provider-section input[aria-label]', 'manual');
+  const button = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find((button) =>
+    button.textContent?.includes(t('providers.addManually')),
+  )!;
+  await act(async () => button.click());
+  assert.equal(document.querySelectorAll('.provider-option').length, 3);
+  await submit();
+  assert.deepEqual(
+    writes[0]?.models.map((m) => m.model),
+    ['m', 'manual'],
+  );
+  assert.deepEqual(writes[0]?.discoveryTokens, ['initial']);
+  await enter('input[type=url]', 'invalid');
+  assert.ok(advanced());
+  assert.ok(find('button[type=submit]').hasAttribute('disabled'));
+  await enter('input[type=url]', 'https://example.org/v2');
+  await submit();
+  assert.equal(writes[1]?.discoveryTokens, undefined);
+  await render({
+    ...saved,
+    id: 'invalid',
+    presetId: preset.id,
+    endpoints: [{ protocol: 'responses', baseUrl: 'not a URL' }],
+  });
+  assert.ok(advanced());
+  await render({ ...saved, id: 'missing', presetId: 'org:missing', presetUnavailable: true });
+  assert.ok(advanced());
+  assert.match(find('.provider-presets summary').textContent!, /Preset unavailable/);
 });

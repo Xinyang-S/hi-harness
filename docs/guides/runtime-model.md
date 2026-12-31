@@ -27,18 +27,20 @@ In chat, type `@` to browse conversations from a reference source. If the Codex 
 
 Use **Settings → Models** to manage **Providers** shared across harnesses and set model capacity limits. Each provider stores one API key and one or more protocol endpoints. Each model has its own stable ID, enabled state and capacity overrides. Two providers can serve the same upstream model ID without sharing a selection or favorite.
 
-The badges beside each model show harness compatibility and any **Native-only** restrictions. Open the harness details to change a restriction. You can also choose the event processing model on the Models page. When you open it from a goal conversation, you can choose that goal’s model too.
+1. Click **Add provider** and search for the preset that matches your region and plan. Presets include global vendors, China vendors and coding plans, local servers and organization plugins. For an unlisted service, choose **Custom provider** and enter its display name and endpoints.
+2. Enter the API key, or leave it blank for an unauthenticated local server. Presets fill in the endpoints, authentication headers and preferred protocol. Open **Advanced settings** to change them or set capacity defaults. The key stays on the Runtime host. Adding a new origin (scheme, host or port) requires re-entering the key.
+3. Click **Discover models** and check the models to save, or enter an ID and click **Add model manually**. Discovered, saved and manually added models share one list. Check a model to test it or override its capacity. Discovery and testing require administrator access. A successful catalog read alone does not verify inference.
+4. Click **Save provider**. The first save retains discovered capacity information. Click the provider name to edit it. Choose **··· → Refresh discovery** to update live metadata with the saved credential and review new models.
 
-1. Click **Add provider**. Search the presets supplied by the Runtime, including global vendors, China vendors and coding plans, local servers and organization plugins. Choose the region and plan that issued your key. For an unlisted service choose **Custom provider**.
-2. Check each protocol and base URL. Choose an authentication header only if the service requires it. Enter the key once, or leave it blank for an unauthenticated local server. A saved key stays on the Runtime host. Adding a new origin (scheme, host or port) requires re-entering the key.
-3. Choose the preferred protocol and click **Discover models**. Select several entries or enter a model ID manually and click **Add model**. Use the test action beside a model to check that protocol. Discovery and testing require administrator access. A successful catalog read alone does not verify inference.
-4. Click **Save provider**. The first save retains capacity information such as the context window returned by discovery. **Refresh discovery** reads the saved endpoint with its stored credential and updates live metadata. Review the results before adding models. You can disable a child independently. Change any saved references before deleting an in-use provider or disabling a model.
+Each provider shows the first three models. Expand the list to see the rest and use the switches to enable or disable individual models. Change saved references before disabling a model or deleting its provider. The summary below the provider name counts enabled models and shows which installed runtimes support them. Click the summary for matched protocols and policies by runtime. Click a model name for its own compatibility, exact token limits and their sources. An input limit alone leaves the context window **Unknown**.
+
+You can also choose the event processing model here. When you open Models from a goal conversation, you can choose that goal’s model too.
 
 A missing organization pack shows **Preset unavailable**. The saved endpoints and models remain editable. Existing **Legacy custom models** keep their IDs and can still be edited or removed. Older Runtime versions offer only the legacy editor. This editor supports Responses and Chat Completions. A failed save is never retried against another endpoint.
 
 ### Choose a compatible protocol
 
-The Runtime matches each model to the protocols and authentication schemes advertised by the actual driver. The desktop shows compatibility next to the model. An installed CLI or a signed-in account alone does not guarantee support for a particular endpoint.
+The Runtime matches each model to the protocols and authentication schemes advertised by the actual driver. Compatibility describes the protocol and policy match. Test the model to verify the credential. An installed CLI or a signed-in account alone does not guarantee support for a particular endpoint.
 
 | Harness                                     | Native external protocols                               |
 | ------------------------------------------- | ------------------------------------------------------- |
@@ -54,7 +56,9 @@ Configured providers use the driver’s native wire protocol. **hi harness does 
 
 Open a harness under **Settings → Runtime**, for example **Codex**. **Model sources** lists the supported external protocols. Click **Manage model providers** to go directly to **Settings → Models**. Older Gateways without policy controls still show the protocols and the link.
 
-By default, compatible external providers coexist with native models (`coexist`). Turn on **Native models only** (`native-only`) for a profile to restrict just that profile. Other profiles keep their own settings. Both modes keep your local sign-in and subscription untouched.
+By default, compatible external providers coexist with native models (`coexist`). Turn on **Native models only** (`native-only`) for a profile to restrict just that profile. Other profiles keep their own settings. Both modes preserve your CLI sign-in, subscription and defaults.
+
+When **Native models only** hides external models, the model picker explains why on that runtime’s tab. Click **Runtime settings ↗** to open the runtime details and turn off the switch under **Model sources**. A provider summary with one restricted runtime also links directly to its details. If your host administrator locked the policy, **View settings ↗** shows the restriction.
 
 A host administrator can enforce `nativeModelsOnly`, which locks the switch. If a profile such as Pi has no native models, choose another profile or turn off the switch when allowed. A blocked selection or favorite is never silently replaced.
 

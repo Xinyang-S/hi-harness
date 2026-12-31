@@ -134,6 +134,7 @@ import type {
   AttentionItem,
   ChatMessage,
   ChatProfile,
+  RuntimeKind,
   RuntimeModelSelection,
   RuntimePermission,
   ChatSnapshot,
@@ -921,7 +922,7 @@ export function ChatView({
     onDiscuss: (text: string) => void,
     onClose: () => void,
   ): ReactNode;
-  onOpenSettings(page: 'models' | 'runtime'): void;
+  onOpenSettings(page: 'models' | 'runtime', runtimeKind?: RuntimeKind): void;
   harnessRevision: number;
   goal?: { goalId: string; title: string };
   onOpenGoal?(): void;
@@ -1052,12 +1053,18 @@ export function ChatView({
     );
     if (selectedProfile) {
       const fresh = combined.get(profileId);
-      combined.set(
-        profileId,
-        fresh?.externalProviderMode
-          ? { ...selectedProfile, externalProviderMode: fresh.externalProviderMode }
-          : selectedProfile,
-      );
+      const merged = { ...selectedProfile };
+      if (fresh) {
+        for (const field of [
+          'externalProviderMode',
+          'externalProviderModeLocked',
+          'modelProtocols',
+        ] as const) {
+          if (fresh[field] === undefined) delete merged[field];
+          else Object.assign(merged, { [field]: fresh[field] });
+        }
+      }
+      combined.set(profileId, merged);
     } else if (chat?.kind && profileId && !combined.has(profileId))
       combined.set(profileId, {
         profileId,

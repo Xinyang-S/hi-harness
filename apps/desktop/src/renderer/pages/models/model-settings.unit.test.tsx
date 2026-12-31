@@ -105,9 +105,18 @@ test('conversation model settings keep goal choices without duplicating provider
   }
 });
 
-test('Models uses projected compatibility without requesting policies or probing runtimes', async (context) => {
+test('Models filters selection profiles using installation status without requesting policies or connecting', async (context) => {
   initializeLanguageFor('en');
   const { loadSettings } = await import('./use-model-settings.js');
+  const { client } = await import('../../host/chat-client.js');
+  const { clearHarnessInstallationsCache, UNCONNECTED_OPENCODE_PROFILE_ID } = await import(
+    './use-runtime-catalogs.js'
+  );
+  clearHarnessInstallationsCache();
+  const installations = context.mock.method(client, 'harnessInstallations', async () => ({
+    pi: false,
+    opencode: true,
+  }));
   const requests: string[] = [];
   context.mock.method(globalThis, 'fetch', async (url: string) => {
     requests.push(url);
@@ -147,11 +156,23 @@ test('Models uses projected compatibility without requesting policies or probing
           modelProtocols: ['responses'],
           externalProviderMode: 'native-only',
         },
+        ...['pi', 'antigravity', 'offline', UNCONNECTED_OPENCODE_PROFILE_ID].map((kind) => ({
+          profileId: kind,
+          kind,
+          hostId: 'h',
+          availability: kind === 'offline' ? 'unavailable' : 'ready',
+          modelProtocols: kind === 'antigravity' ? [] : ['responses'],
+        })),
       ]);
     throw Error('Unexpected request ' + url);
   });
   const data = await loadSettings();
   assert.equal(requests.length, 5);
+  assert.equal(installations.mock.callCount(), 1);
+  assert.deepEqual(
+    data.profiles.map((p) => p.profileId),
+    ['work'],
+  );
   assert.ok(requests.some((url) => url.includes('selection')));
   const render = (items: typeof data.items) =>
     renderToStaticMarkup(
@@ -162,7 +183,7 @@ test('Models uses projected compatibility without requesting policies or probing
     'provider-settings-card',
     'Add provider',
     'Team',
-    'Native-only',
+    'Codex is set to native-only',
     'Legacy responses',
     'Legacy chat-completions',
   ])
@@ -172,5 +193,43 @@ test('Models uses projected compatibility without requesting policies or probing
     /Native models only|Model sources|Legacy gemini|Legacy anthropic-messages/,
   );
   assert.doesNotMatch(render([]), /Legacy custom models/);
+  clearHarnessInstallationsCache();
+  installations.mock.mockImplementation(async () => {
+    throw Error('offline');
+  });
+  assert.deepEqual(
+    (await loadSettings()).profiles.map((p) => p.profileId),
+    ['work', 'pi'],
+  );
+  const ready = ['codex', 'pi', 'opencode'].map((kind) => ({
+    kind,
+    profileId: kind,
+    hostId: 'h',
+    availability: 'ready',
+    modelProtocols: ['responses'],
+    externalProviderMode: 'native-only',
+  }));
+  context.mock.method(client, 'profiles', async () => [
+    ...ready,
+    { ...ready[0], kind: 'antigravity', profileId: 'agy', modelProtocols: [] },
+    ...Array.from({ length: 7 }, (_, i) => ({
+      ...ready[0],
+      profileId: 'offline' + i,
+      availability: 'unavailable',
+    })),
+  ]);
+  installations.mock.mockImplementation(async () => ({ pi: true, opencode: true }));
+  const windows = await loadSettings();
+  assert.deepEqual(
+    windows.profiles.map((p) => p.profileId),
+    ['codex', 'pi', 'opencode'],
+  );
+  assert.match(
+    renderToStaticMarkup(
+      <settings.ModelSettingsContent data={windows} onChanged={async () => {}} />,
+    ),
+    /All 3 compatible runtimes are set to native-only/,
+  );
+  clearHarnessInstallationsCache();
   assert.deepEqual(settings.legacyProtocols, ['responses', 'chat-completions']);
 });

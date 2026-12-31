@@ -1,7 +1,11 @@
 import { selectRuntimeModel } from '@hi-harness/contracts/model';
 import * as Popover from '@radix-ui/react-popover';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { type ChatProfile, type RuntimeModelSelection } from '@hi-harness/contracts';
+import {
+  type ChatProfile,
+  type RuntimeKind,
+  type RuntimeModelSelection,
+} from '@hi-harness/contracts';
 import { Icon } from '../../ui/components.js';
 import { LoadingSpinner } from '../../ui/loading.js';
 import { UiSearchField } from '../../ui/ui-search-field.js';
@@ -50,7 +54,7 @@ interface PickerProps {
   loadProfiles(retry?: boolean): void;
   loadCatalog(profileId: string, retry?: boolean): void;
   onSelectExecution(patch: ExecutionSelectionPatch): void;
-  onSettings(page: 'runtime' | 'models'): void;
+  onSettings(page: 'runtime' | 'models', runtimeKind?: RuntimeKind): void;
 }
 
 function navigate(event: KeyboardEvent<HTMLElement>, search: HTMLInputElement | null) {
@@ -188,9 +192,10 @@ export function ModelPicker(props: PickerProps) {
     setExpanded(new Set());
     preview.show();
   }
-  function settings(page: 'runtime' | 'models') {
+  function settings(page: 'runtime' | 'models', runtimeKind?: RuntimeKind) {
     setOpen(false);
-    props.onSettings(page);
+    if (runtimeKind) props.onSettings(page, runtimeKind);
+    else props.onSettings(page);
   }
   const sections = useMemo(
     () =>
@@ -326,6 +331,12 @@ export function ModelPicker(props: PickerProps) {
         )
       : undefined;
   const error = failed.length > 0 || props.directoryError || unavailable;
+  const browsingProfile = availableProfiles.find((p) => p.profileId === resolvedTab);
+  const nativeOnly =
+    browsingProfile?.externalProviderMode === 'native-only' &&
+    browsingProfile.modelProtocols?.length !== 0;
+  const blockedHere = resolvedTab === profileId && blocked;
+  const locked = nativeOnly && browsingProfile.externalProviderModeLocked;
   const enabled = items.filter((row) => row.model.available !== false).slice(0, 9);
   function choose(row: (typeof items)[number], model?: RuntimeModelSelection) {
     if (busy || (!model && row.model.available === false)) return;
@@ -452,9 +463,17 @@ export function ModelPicker(props: PickerProps) {
                 }}
               />
               <div className="model-picker-list" key={resolvedTab} onPointerLeave={preview.cancel}>
-                {blocked && resolvedTab === profileId && (
-                  <p className="runtime-model-reason" role="status">
-                    {blocked}
+                {resolvedTab !== null && !error && (blockedHere || nativeOnly) && (
+                  <p className="model-picker-policy" role="status">
+                    {locked ? t('providers.locked') : blockedHere || t('providers.hidden')}{' '}
+                    <button
+                      type="button"
+                      className="model-picker-policy-link"
+                      onClick={() => settings('runtime', browsingProfile?.kind)}
+                    >
+                      {t(locked ? 'providers.viewSettings' : 'desktop.modelPicker.runtimeSettings')}{' '}
+                      ↗
+                    </button>
                   </p>
                 )}
                 {missingFavorites && (

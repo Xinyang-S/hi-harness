@@ -7,6 +7,7 @@ import {
   clearHarnessInstallationsCache,
   createRuntimeCatalogs,
   filterInstalledProfiles,
+  loadHarnessInstallations,
   markHarnessInstallationsStale,
   rememberHarnessInstallations,
   UNCONNECTED_OPENCODE_PROFILE_ID,
@@ -51,6 +52,9 @@ test('identity and revisions reset directory and catalogs, ignoring a late respo
   const root = createRoot(document.body);
   t.after(async () => {
     await act(async () => root.unmount());
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'document');
+    Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
   });
   let finish!: (items: RuntimeModel[]) => void;
   const old = new Promise<RuntimeModel[]>((resolve) => {
@@ -354,4 +358,41 @@ test('policy refresh never restores a saved external favorite from cache after c
   fail = true;
   await store.ensureCatalog('pi', true);
   assert.deepEqual(store.getSnapshot().catalogs.get('pi')?.items, []);
+});
+
+test('Models and picker share installation reads per identity and recover from probe failures', async () => {
+  clearHarnessInstallationsCache();
+  let reads = 0;
+  const status = { canManage: true, codex: true, pi: false, openclaw: false, opencode: true };
+  const api = {
+    profiles: async () => [],
+    models: async () => [],
+    harnessInstallations: async () => {
+      reads++;
+      return status;
+    },
+  };
+  const store = createRuntimeCatalogs(api, 'alice');
+  await Promise.all([store.loadSelectableProfiles(), loadHarnessInstallations(api, 'alice')]);
+  assert.equal(reads, 1);
+  assert.deepEqual(await loadHarnessInstallations(api, 'alice'), status);
+  assert.equal(reads, 1);
+  await loadHarnessInstallations(api, 'bob');
+  assert.equal(reads, 2);
+  markHarnessInstallationsStale();
+  assert.equal(
+    await loadHarnessInstallations(
+      {
+        harnessInstallations: async () => {
+          throw Error('offline');
+        },
+      },
+      'bob',
+    ),
+    undefined,
+  );
+  assert.equal(await loadHarnessInstallations({}, 'bob'), undefined);
+  assert.deepEqual(await loadHarnessInstallations(api, 'bob'), status);
+  assert.equal(reads, 3);
+  clearHarnessInstallationsCache();
 });

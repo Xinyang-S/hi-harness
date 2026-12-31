@@ -240,6 +240,8 @@ export function HarnessSettingsPanel({
   scope,
   codexWarning,
   initiallyExpandCodex,
+  targetKind,
+  onTargetApplied,
   codexProgress: hostProgress,
   onProfilesChanged,
   onConfigureModel,
@@ -254,6 +256,8 @@ export function HarnessSettingsPanel({
   scope: DataScope;
   codexWarning: string | undefined;
   initiallyExpandCodex: boolean;
+  targetKind?: RuntimeKind | undefined;
+  onTargetApplied?(): void;
   codexProgress: CodexCliProgress | null | undefined;
   onProfilesChanged?(): void;
   onConfigureModel(): void;
@@ -372,6 +376,11 @@ export function HarnessSettingsPanel({
   useEffect(() => {
     if (initiallyExpandCodex) setSelectedKind('codex');
   }, [initiallyExpandCodex]);
+  useEffect(() => {
+    if (!targetKind) return;
+    setSelectedKind(targetKind);
+    onTargetApplied?.();
+  }, [targetKind, onTargetApplied]);
   const [codex, setCodex] = useState<CodexCliStatus | null | undefined>(
     cache.codex.value ?? (cache.codex.failed ? null : undefined),
   );
