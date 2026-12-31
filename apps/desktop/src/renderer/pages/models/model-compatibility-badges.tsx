@@ -9,8 +9,8 @@ import { runtimeLabel } from './model-picker-rail.js';
 import { driverProtocol } from './use-model-settings.js';
 
 export const protocolNames = {
-  responses: 'Responses',
-  'chat-completions': 'Chat Completions',
+  responses: 'OpenAI Responses',
+  'chat-completions': 'OpenAI Chat Completions',
   'anthropic-messages': 'Anthropic Messages',
   gemini: 'Gemini',
 } satisfies Record<RuntimeModelProtocol, string>;

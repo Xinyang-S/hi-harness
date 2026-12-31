@@ -104,3 +104,73 @@ test('conversation model settings keep goal choices without duplicating provider
     );
   }
 });
+
+test('Models uses projected compatibility without requesting policies or probing runtimes', async (context) => {
+  initializeLanguageFor('en');
+  const { loadSettings } = await import('./use-model-settings.js');
+  const requests: string[] = [];
+  context.mock.method(globalThis, 'fetch', async (url: string) => {
+    requests.push(url);
+    const path = url.split('?')[0];
+    if (path === '/hh-api/v1/status')
+      return Response.json({ capabilities: { configuredModelProviders: true } });
+    if (path === '/hh-api/v1/configured-model-providers')
+      return Response.json([
+        {
+          id: 'team',
+          name: 'Team',
+          revision: 1,
+          hasApiKey: false,
+          endpoints: [{ protocol: 'responses', baseUrl: 'https://example.org/v1' }],
+          models: [{ id: 'child', model: 'm', name: 'Example', enabled: true }],
+        },
+      ]);
+    if (path === '/hh-api/v1/model-configurations')
+      return Response.json(
+        ['responses', 'chat-completions', 'gemini', 'anthropic-messages'].map((protocol) => ({
+          id: protocol,
+          name: 'Legacy ' + protocol,
+          model: 'old',
+          protocol,
+          revision: 1,
+          hasApiKey: false,
+        })),
+      );
+    if (path === '/hh-api/v1/model-provider-presets') return Response.json([]);
+    if (path === '/hh-api/v1/runtime-profiles')
+      return Response.json([
+        {
+          profileId: 'work',
+          kind: 'codex',
+          hostId: 'h',
+          availability: 'ready',
+          modelProtocols: ['responses'],
+          externalProviderMode: 'native-only',
+        },
+      ]);
+    throw Error('Unexpected request ' + url);
+  });
+  const data = await loadSettings();
+  assert.equal(requests.length, 5);
+  assert.ok(requests.some((url) => url.includes('selection')));
+  const render = (items: typeof data.items) =>
+    renderToStaticMarkup(
+      <settings.ModelSettingsContent data={{ ...data, items }} onChanged={async () => {}} />,
+    );
+  const html = render(data.items);
+  for (const text of [
+    'provider-settings-card',
+    'Add provider',
+    'Team',
+    'Native-only',
+    'Legacy responses',
+    'Legacy chat-completions',
+  ])
+    assert.ok(html.includes(text), text);
+  assert.doesNotMatch(
+    html,
+    /Native models only|Model sources|Legacy gemini|Legacy anthropic-messages/,
+  );
+  assert.doesNotMatch(render([]), /Legacy custom models/);
+  assert.deepEqual(settings.legacyProtocols, ['responses', 'chat-completions']);
+});

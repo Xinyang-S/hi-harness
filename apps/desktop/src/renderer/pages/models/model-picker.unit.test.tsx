@@ -1,60 +1,10 @@
-import { parseHTML } from 'linkedom';
+import { createRoot, window, document, stub } from './model-test-dom.js';
 import { act, useState } from 'react';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ExecutionSelectionPatch } from './model-picker.js';
 import type { ChatProfile, RuntimeModel } from '@hi-harness/contracts';
 
-// Radix and React Aria need browser globals before import. Linkedom handles real DOM events,
-// while layout and media queries are outside the scope of these interaction tests.
-const { window, document } = parseHTML('<html><body><div id="app"></div></body></html>');
-const stub = () => {};
-class Observer {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-const globals: Record<string, unknown> = {
-  screen: {},
-  window,
-  document,
-  IS_REACT_ACT_ENVIRONMENT: true,
-  getComputedStyle: (node: HTMLElement) =>
-    new Proxy(node.style, { get: (style, key) => Reflect.get(style, key) ?? '' }),
-  ResizeObserver: Observer,
-  requestAnimationFrame: (cb: () => void) => setTimeout(cb, 1),
-  cancelAnimationFrame: clearTimeout,
-  matchMedia: () => ({
-    matches: false,
-    addListener: stub,
-    removeListener: stub,
-    addEventListener: stub,
-    removeEventListener: stub,
-  }),
-  NodeFilter: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 },
-  navigator: { platform: 'MacIntel', userAgent: 'node' },
-  CSS: { escape: String, supports: () => false },
-  localStorage: { getItem: () => 'en' },
-};
-for (const key of [
-  'Window',
-  'Document',
-  'Node',
-  'Element',
-  'HTMLElement',
-  'HTMLInputElement',
-  'HTMLButtonElement',
-  'SVGElement',
-  'MutationObserver',
-  'CustomEvent',
-  'Event',
-  'DocumentFragment',
-])
-  globals[key] = Reflect.get(window, key);
-for (const [key, value] of Object.entries(globals))
-  Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
-document.oninput = null;
-const { createRoot } = await import('react-dom/client');
 const { ModelPicker } = await import('./model-picker.js');
 const { PermissionMenu } = await import('../chat/permission-menu.js');
 const profiles: ChatProfile[] = ['codex', 'pi'].map((kind) => ({

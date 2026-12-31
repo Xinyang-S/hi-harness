@@ -1752,10 +1752,7 @@ function PersonalAgentApp({
     }
   }
   const configuringGoalModel = page === 'goals' && Boolean(selectedId);
-  const mainChatRequired =
-    mainChatOpened ||
-    settingsPage === 'runtime' ||
-    (settingsPage === 'models' && !configuringGoalModel);
+  const mainChatRequired = mainChatOpened || settingsPage === 'runtime';
 
   const [itemsOpened, setItemsOpened] = useState(page === 'todo');
   useEffect(() => {
@@ -1904,8 +1901,7 @@ function PersonalAgentApp({
       setSearchPaletteOpen(false);
       finishNavigation('settings');
       setAttentionOpenError('');
-      if (next === 'runtime' || (next === 'models' && !configuringGoalModel))
-        setMainChatOpened(true);
+      if (next === 'runtime') setMainChatOpened(true);
       setAddGateway(false);
       setSettingsPage(next);
       setDrawerOverride(undefined);
@@ -2301,7 +2297,6 @@ function PersonalAgentApp({
           initiallyManage={manage}
         />
       )}
-      modelSettingsContainer={configuringGoalModel ? null : modelSettingsContainer}
       runtimeSettingsContainer={runtimeSettingsContainer}
       renderRuntimeSettings={(selection) => (
         <SettingsDetailContext.Provider value={settingsNavigationFrame}>
@@ -2822,6 +2817,7 @@ function PersonalAgentApp({
             setOpenCodexRepair(true);
           }}
           onModelsChanged={() => setModelSettingsRevision((v) => v + 1)}
+          onOpenModels={() => navigate('models')}
           onRemoteModelSaved={(id) => setRemoteModel({ scope: connectionScope, id })}
         />
       )}
@@ -2852,7 +2848,7 @@ function PersonalAgentApp({
       )}
       {settingsPage === 'models' && (
         <section className="page unified-model-settings grouped-settings">
-          <div ref={setModelSettingsContainer} />
+          {configuringGoalModel && <div ref={setModelSettingsContainer} />}
           <ModelSettingsPanel
             onChanged={() => window.dispatchEvent(new Event('hh-model-settings-changed'))}
           />

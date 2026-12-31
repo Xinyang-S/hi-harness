@@ -171,7 +171,10 @@ test('runtime policy shows a disabled native-only control and explains the host 
     <policies.RuntimePolicySettings
       profiles={[profile]}
       policies={[{ profileId: 'work', revision: 0, mode: 'native-only', lockedByHost: true }]}
-      onChanged={async () => {}}
+      error=""
+      onSaved={() => {}}
+      onConfigureModel={() => {}}
+      retry={() => {}}
     />,
   );
   assert.match(html, /disabled=""/);
@@ -341,51 +344,138 @@ test('compatibility badges restrict bearer anthropic-messages endpoints to Claud
   assert.match(html, /title="pi" data-compatible="false"/);
 });
 
-test('inline Settings -> Models cards render providers and runtime policies inside field groups', () => {
-  const providersHtml = renderToStaticMarkup(
-    <ui.ProviderSettings
-      providers={[saved]}
-      presets={[]}
-      profiles={[profile]}
-      grouped
-      onChanged={async () => {}}
-    />,
-  );
-  assert.match(providersHtml, /settings-field-group/);
-  assert.match(providersHtml, /provider-settings-card/);
-  assert.match(providersHtml, /Add provider/);
-  assert.match(providersHtml, /Team/);
-
-  const policiesHtml = renderToStaticMarkup(
+test('runtime details show one provider link and independent controls per eligible profile', () => {
+  const html = renderToStaticMarkup(
     <policies.RuntimePolicySettings
       profiles={[
         profile,
-        {
-          profileId: 'antigravity',
-          kind: 'antigravity',
-          hostId: 'h',
-          availability: 'ready',
-          modelProtocols: [],
-        },
-        {
-          profileId: 'claude',
-          kind: 'claude-code',
-          hostId: 'h',
-          availability: 'ready',
-          modelProtocols: ['anthropic-messages'],
-        },
+        { ...profile, profileId: 'personal', modelProtocols: ['responses', 'chat-completions'] },
+        { ...profile, profileId: 'unsupported', modelProtocols: [] },
       ]}
       policies={[
-        { profileId: 'work', revision: 0, mode: 'coexist', lockedByHost: false },
-        { profileId: 'antigravity', revision: 0, mode: 'coexist', lockedByHost: false },
-        { profileId: 'claude', revision: 0, mode: 'native-only', lockedByHost: false },
+        { profileId: 'work', revision: 3, mode: 'coexist', lockedByHost: false },
+        { profileId: 'personal', revision: 4, mode: 'native-only', lockedByHost: false },
+        { profileId: 'unsupported', revision: 0, mode: 'coexist', lockedByHost: false },
       ]}
-      grouped
-      onChanged={async () => {}}
+      error=""
+      onSaved={() => {}}
+      onConfigureModel={() => {}}
+      retry={() => {}}
     />,
   );
-  assert.match(policiesHtml, /settings-field-group/);
-  assert.match(policiesHtml, /Codex · work/);
-  assert.match(policiesHtml, /Claude Code · claude/);
-  assert.doesNotMatch(policiesHtml, /antigravity/);
+  assert.match(html, /settings-field-group/);
+  assert.match(html, /Model sources/);
+  assert.match(html, /OpenAI Responses · OpenAI Chat Completions/);
+  assert.equal(html.match(/Manage model providers/g)?.length, 1);
+  assert.match(html, /work · Native models only/);
+  assert.match(html, /personal · Native models only/);
+  assert.equal(html.match(/aria-checked="true"/g)?.length, 1);
+  assert.equal(html.match(/aria-checked="false"/g)?.length, 1);
+  assert.doesNotMatch(html, /unsupported|Add provider/);
+  assert.ok(
+    html.includes(
+      'Both modes keep your local sign-in and subscription untouched. By default, compatible external providers coexist with native models.',
+    ),
+  );
+});
+
+test('an old Gateway retains protocol information and navigation without policy controls', async (context) => {
+  const { client } = await import('../../host/chat-client.js');
+  const read = context.mock.method(client, 'runtimeModelPolicies', async () => {
+    throw Error('not_found');
+  });
+  const html = renderToStaticMarkup(
+    <policies.RuntimePolicySettings
+      profiles={[profile]}
+      policies={await policies.readRuntimePolicies()}
+      error=""
+      onSaved={() => {}}
+      onConfigureModel={() => {}}
+      retry={() => {}}
+    />,
+  );
+  assert.match(html, /OpenAI Responses/);
+  assert.match(html, /Manage model providers/);
+  assert.doesNotMatch(html, /aria-checked|Native models only/);
+  read.mock.mockImplementation(async () => {
+    throw Error('forbidden');
+  });
+  await assert.rejects(policies.readRuntimePolicies(), /forbidden/);
+});
+
+test('discovery tokens are replaced per endpoint, deduplicated and invalidated on URL and auth changes', () => {
+  const first = saved.endpoints[0]!;
+  const second = { ...first, protocol: 'chat-completions' as const };
+  let tokens = form.recordDiscovery(new Map(), first, 'initial');
+  tokens = form.recordDiscovery(tokens, second, 'initial');
+  assert.deepEqual(form.discoveryFields(tokens), { discoveryTokens: ['initial'] });
+  tokens = form.recordDiscovery(tokens, first, 'latest');
+  assert.deepEqual(form.discoveryFields(tokens), { discoveryTokens: ['latest', 'initial'] });
+  for (const changed of [
+    { ...first, baseUrl: first.baseUrl + '/next' },
+    { ...first, authHeader: 'authorization' as const },
+  ]) {
+    const remaining = form.retainDiscoveryTokens(tokens, [changed, second]);
+    assert.deepEqual(form.discoveryFields(remaining), { discoveryTokens: ['initial'] });
+    assert.deepEqual(form.discoveryFields(form.retainDiscoveryTokens(remaining, [first])), {});
+  }
+  assert.deepEqual(form.discoveryFields(form.recordDiscovery(new Map(), first)), {});
+});
+
+test('memory skips unsupported account providers in both the account and Codex catalogs', async () => {
+  const { memoryModelOptions } = await import('../memory/memory-settings.js');
+  const calls: string[] = [];
+  const accounts = [
+    { id: 'denied', inferenceSupported: false },
+    { id: 'allowed', inferenceSupported: true },
+    { id: 'older' },
+  ].map((a) => ({ ...a, name: a.id, runtimes: {} }));
+  const catalog = await memoryModelOptions(
+    {
+      profiles: async () => [profile],
+      modelProviders: async () => accounts,
+      providerModels: async (id) => {
+        calls.push(id);
+        return [{ id: 'account', name: 'Account', source: 'custom' }];
+      },
+      models: async () =>
+        accounts.map(({ id }) => ({
+          id: 'via-profile',
+          name: 'Profile',
+          source: 'custom',
+          accountProviderId: id,
+        })),
+    },
+    async () => ({ legacy: false, items: [], providers: [] }),
+  );
+  assert.deepEqual(calls, ['allowed', 'older']);
+  assert.deepEqual(
+    catalog.options.map((o) => o.accountProviderId),
+    ['allowed', 'older', 'allowed', 'older'],
+  );
+  assert.equal(catalog.incomplete, false);
+});
+
+test('setup keeps custom presets and only endpoints usable by the selected driver', async () => {
+  const { compatiblePresets } = await import('./setup-model-button.js');
+  const custom = { id: 'custom', name: 'Custom', endpoints: [] };
+  const responses = saved.endpoints[0]!;
+  const anthropic = {
+    ...responses,
+    protocol: 'anthropic-messages' as const,
+    authHeader: 'authorization' as const,
+  };
+  const multi = {
+    id: 'multi',
+    name: 'Multi',
+    endpoints: [anthropic, responses],
+    preferredProtocol: anthropic.protocol,
+  };
+  const presets = [custom, multi, { id: 'other', name: 'Other', endpoints: [anthropic] }];
+  assert.deepEqual(compatiblePresets(presets, ['responses'], 'codex'), [
+    custom,
+    { ...multi, endpoints: [responses], preferredProtocol: 'responses' },
+  ]);
+  assert.deepEqual(compatiblePresets(presets, ['anthropic-messages'], 'pi'), [custom]);
+  assert.equal(compatiblePresets(presets, ['anthropic-messages'], 'claude-code').length, 3);
 });

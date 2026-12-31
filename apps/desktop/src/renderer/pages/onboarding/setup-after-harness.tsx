@@ -6,7 +6,7 @@ import { beginSetupWelcome } from './setup-transition.js';
 import { LoadingLabel } from '../../ui/loading.js';
 import { SetupModelStatus } from './setup-model-card.js';
 import { Icon } from '../../ui/components.js';
-import { ModelSettingsPanel } from '../models/model-settings.js';
+import { SetupModelButton } from '../models/setup-model-button.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { SetupPage, SetupPrimaryLabel, SetupProgress } from './setup-frame.js';
 import { useEffect, useMemo, useState } from 'react';
@@ -264,7 +264,6 @@ function ModelsStep({
   const [catalog, setCatalog] = useState<{ profileId: string; models: RuntimeModel[] }>();
   const [activeProfile, setProfile] = useState<ChatProfile>();
   const [processing, setProcessing] = useState<SaveEventProcessingSettings>();
-  const [editingMain, setEditingMain] = useState(false);
   const [choice, setChoice] = useState('');
   const [revision, retry] = useState(0);
   const [error, setError] = useState('');
@@ -364,15 +363,12 @@ function ModelsStep({
           <header>
             <strong>{t('setup.mainModel')}</strong>
             {!!activeProfile?.modelProtocols?.length && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="account-link"
-                aria-haspopup="dialog"
-                onPress={() => setEditingMain(true)}
-              >
-                {t('settings.modelSettings.customModels')}
-              </Button>
+              <SetupModelButton
+                kind={activeProfile.kind}
+                profileId={activeProfile.profileId}
+                protocols={activeProfile.modelProtocols}
+                onSaved={() => retry((n) => n + 1)}
+              />
             )}
             <SetupModelStatus ready={Boolean(chosen && !error)} />
           </header>
@@ -415,14 +411,6 @@ function ModelsStep({
             </Button>
           )}
         </section>
-        {editingMain && !!activeProfile?.modelProtocols?.length && (
-          <ModelSettingsPanel
-            dialog={{ onClose: () => setEditingMain(false) }}
-            protocols={activeProfile.modelProtocols}
-            profileId={activeProfile.profileId}
-            onChanged={() => retry((n) => n + 1)}
-          />
-        )}
         <DecisionSettingsPanel onDraft={setProcessing} />
       </div>
       <footer className="setup-final-actions setup-enter-3">

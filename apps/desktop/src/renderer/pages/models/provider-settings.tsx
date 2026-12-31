@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type {
   ChatProfile,
   ConfiguredModelProvider,
-  ModelCatalogEntry,
+  ProviderCatalogDiscoveryResult,
   ModelProviderPreset,
 } from '@hi-harness/contracts';
 import { client } from '../../host/chat-client.js';
@@ -20,18 +20,16 @@ export function ProviderSettings({
   providers,
   presets,
   profiles,
-  grouped = false,
   onChanged,
 }: {
   providers: readonly ConfiguredModelProvider[];
   presets: readonly ModelProviderPreset[];
   profiles: readonly ChatProfile[];
-  grouped?: boolean;
   onChanged(): Promise<void>;
 }) {
   const [editing, setEditing] = useState<{
     saved?: ConfiguredModelProvider;
-    catalog?: readonly ModelCatalogEntry[];
+    catalog?: ProviderCatalogDiscoveryResult;
   }>();
   const [removing, setRemoving] = useState<ConfiguredModelProvider>();
   const [error, setError] = useState('');
@@ -126,7 +124,7 @@ export function ProviderSettings({
                     }
                     setEditing({
                       saved: { ...provider, revision: result.revision ?? provider.revision },
-                      catalog: result.models,
+                      catalog: result,
                     });
                   })
                 }
@@ -160,6 +158,7 @@ export function ProviderSettings({
           initialCatalog={editing.catalog}
           onClose={() => setEditing(undefined)}
           onChanged={onChanged}
+          onSaved={onChanged}
         />
       )}
       {removing && (
@@ -181,25 +180,14 @@ export function ProviderSettings({
       {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
     </>
   );
-  if (grouped) {
-    return (
-      <SettingsFieldGroup
-        title={t('providers.title')}
-        cardClassName="settings-form-group provider-settings-card"
-        headingInside
-        actions={addButton}
-      >
-        {body}
-      </SettingsFieldGroup>
-    );
-  }
   return (
-    <section className="provider-section">
-      <header className="provider-line">
-        <h3>{t('providers.title')}</h3>
-        {addButton}
-      </header>
+    <SettingsFieldGroup
+      title={t('providers.title')}
+      cardClassName="settings-form-group provider-settings-card"
+      headingInside
+      actions={addButton}
+    >
       {body}
-    </section>
+    </SettingsFieldGroup>
   );
 }

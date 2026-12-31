@@ -4,7 +4,7 @@ import { Input } from '@heroui/react/input';
 import { Label } from '@heroui/react/label';
 import type {
   ConfiguredModelProvider,
-  ModelCatalogEntry,
+  ProviderCatalogDiscoveryResult,
   ModelMetadata,
   ModelProviderEndpoint,
   ModelProviderPreset,
@@ -178,23 +178,55 @@ export function discoveryInput(
 
 const blankEndpoint = (protocol: RuntimeModelProtocol): Endpoint => ({ protocol, baseUrl: '' });
 
+function endpointKey({ protocol, baseUrl, authHeader }: Endpoint) {
+  return JSON.stringify([protocol, baseUrl, authHeader]);
+}
+
+export function retainDiscoveryTokens(
+  tokens: ReadonlyMap<string, string>,
+  endpoints: readonly Endpoint[],
+) {
+  const keys = new Set(endpoints.map(endpointKey));
+  return new Map([...tokens].filter(([key]) => keys.has(key)));
+}
+
+export function recordDiscovery(
+  tokens: ReadonlyMap<string, string>,
+  endpoint: Endpoint,
+  token?: string,
+) {
+  const next = new Map(tokens);
+  if (token) next.set(endpointKey(endpoint), token);
+  else next.delete(endpointKey(endpoint));
+  return next;
+}
+
+export function discoveryFields(tokens: ReadonlyMap<string, string>) {
+  const discoveryTokens = [...new Set(tokens.values())];
+  return discoveryTokens.length ? { discoveryTokens } : {};
+}
+
 export function ProviderForm({
   saved,
   presets,
   initialCatalog,
+  protocols = allProtocols,
+  onSaved,
   onClose,
   onChanged,
 }: {
   saved: ConfiguredModelProvider | undefined;
   presets: readonly ModelProviderPreset[];
-  initialCatalog?: readonly ModelCatalogEntry[] | undefined;
+  initialCatalog?: ProviderCatalogDiscoveryResult | undefined;
+  protocols?: readonly RuntimeModelProtocol[];
+  onSaved(provider: ConfiguredModelProvider): void | Promise<void>;
   onClose(): void;
-  onChanged(): Promise<void>;
+  onChanged?(): Promise<void>;
 }) {
   const [presetId, setPreset] = useState(saved?.presetId);
   const [name, setName] = useState(saved?.name ?? '');
   const [endpoints, setEndpoints] = useState<readonly Endpoint[]>(
-    saved?.endpoints ?? [blankEndpoint('responses')],
+    saved?.endpoints ?? [blankEndpoint(protocols[0]!)],
   );
   const [protocol, setProtocol] = useState(saved?.preferredProtocol ?? endpoints[0]!.protocol);
   const [key, setKey] = useState('');
@@ -202,11 +234,19 @@ export function ProviderForm({
   const [defaults, setDefaults] = useState<ModelMetadata>(saved?.defaults ?? {});
   const [models, setModels] = useState<readonly Child[]>(saved ? providerInput(saved).models : []);
   const [manual, setManual] = useState('');
-  const [catalog, setCatalog] = useState(initialCatalog);
+  const [catalog, setCatalog] = useState(initialCatalog?.models);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [verified, setVerified] = useState('');
   const endpoint = endpoints.find((e) => e.protocol === protocol)!;
+  const [tokens, setTokens] = useState(() =>
+    recordDiscovery(new Map(), endpoint, initialCatalog?.discoveryToken),
+  );
+  function changeKey(value: string) {
+    setKey(value);
+    setTokens(new Map());
+    resetResults();
+  }
   const reenter = requiresNewKey(saved, endpoints);
   const input = discoveryInput(saved, endpoint, key.trim());
   const canProbe =
@@ -239,7 +279,8 @@ export function ProviderForm({
           ),
       )
     )
-      setKey('');
+      changeKey('');
+    else setTokens((current) => retainDiscoveryTokens(current, next));
     setEndpoints(next);
     setProtocol(preferred);
     resetResults();
@@ -269,17 +310,19 @@ export function ProviderForm({
     const result = await client.discoverProviderCatalog(input);
     if (result.revision !== undefined) {
       if (revision !== undefined && result.revision !== revision + 1) {
-        await onChanged();
+        await onChanged?.();
         throw new Error('conflict');
       }
       setRevision(result.revision);
-      await onChanged();
+      await onChanged?.();
     }
+    setTokens((current) => recordDiscovery(current, endpoint, result.discoveryToken));
     setCatalog(result.models);
   }
   async function submit() {
     const selected = new Set(endpoints.map((e) => e.protocol));
-    await saveProvider({
+    const provider = await saveProvider({
+      ...discoveryFields(tokens),
       ...(saved && { id: saved.id }),
       expectedRevision: revision ?? null,
       name: name.trim(),
@@ -300,7 +343,7 @@ export function ProviderForm({
       }),
     });
     onClose();
-    await onChanged();
+    await onSaved(provider);
   }
   return (
     <SettingsFormDialog
@@ -319,8 +362,10 @@ export function ProviderForm({
           onChange={(preset) => {
             setPreset(preset.id);
             setName(preset.endpoints.length ? preset.name : '');
-            setKey('');
-            const next = preset.endpoints.length ? preset.endpoints : [blankEndpoint('responses')];
+            changeKey('');
+            const next = preset.endpoints.length
+              ? preset.endpoints
+              : [blankEndpoint(protocols[0]!)];
             changeEndpoints(next, preset.preferredProtocol ?? next[0]!.protocol);
           }}
         />
@@ -337,7 +382,7 @@ export function ProviderForm({
         <section className="provider-section">
           <h3>{t('providers.endpoints')}</h3>
           <div className="provider-actions">
-            {allProtocols.map((p) => {
+            {protocols.map((p) => {
               const active = endpoints.some((e) => e.protocol === p);
               return (
                 <button
@@ -409,10 +454,7 @@ export function ProviderForm({
             required={reenter}
             maxLength={16384}
             placeholder={saved?.hasApiKey && !reenter ? '••••' : t('providers.keyHint')}
-            onChange={(e) => {
-              setKey(e.target.value);
-              resetResults();
-            }}
+            onChange={(e) => changeKey(e.target.value)}
           />
         </label>
         {reenter && (

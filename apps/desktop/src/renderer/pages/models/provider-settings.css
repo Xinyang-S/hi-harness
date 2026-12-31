@@ -137,3 +137,15 @@ dialog.settings-form-dialog.provider-dialog {
     flex-wrap: wrap;
   }
 }
+.runtime-model-sources {
+  overflow-wrap: anywhere;
+}
+.runtime-model-sources > .provider-line {
+  border-top: var(--hh-divider-width) dashed var(--settings-divider, var(--line));
+  padding-top: 12px;
+}
+.runtime-model-sources > p,
+.runtime-model-sources .provider-line p {
+  font-size: 12px;
+  line-height: 1.6;
+}

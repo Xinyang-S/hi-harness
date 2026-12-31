@@ -11,6 +11,7 @@ import { useRef, useState } from 'react';
 import { Icon } from '../../ui/components.js';
 import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
 import type {
+  LegacyRuntimeModelProtocol,
   ModelCatalogEntry,
   RuntimeModelConfiguration,
   RuntimeModelProtocol,
@@ -20,9 +21,13 @@ import { windowsHost } from '../../host/desktop-bridge.js';
 import { GptModelImport } from './gpt-model-import.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { ProviderSettings } from './provider-settings.js';
-import { RuntimePolicySettings } from './runtime-policy-settings.js';
-import { protocolNames, allProtocols } from './model-compatibility-badges.js';
-import { modelFailure as failure, useModelScope, useModelSettings } from './use-model-settings.js';
+import { protocolNames } from './model-compatibility-badges.js';
+import {
+  type loadSettings,
+  modelFailure as failure,
+  useModelScope,
+  useModelSettings,
+} from './use-model-settings.js';
 import { LoadingLabel } from '../../ui/loading.js';
 
 export function RuntimeConversationModels({
@@ -79,110 +84,66 @@ export function RuntimeConversationModels({
   );
 }
 
-interface PanelProps {
-  protocols?: readonly RuntimeModelProtocol[];
-  profileId?: string;
-  onChanged(): void;
-  actionsOnly?: boolean;
-  dialog?: { onClose(): void };
+export function ModelSettingsPanel({ onChanged }: { onChanged(): void }) {
+  const scope = useModelScope();
+  return <ModelSettings key={scope} onChanged={onChanged} />;
 }
 
-export function ModelSettingsPanel(props: PanelProps) {
-  const scope = useModelScope(props.profileId);
-  return <ScopedSettings key={scope} {...props} />;
-}
-
-function ScopedSettings(props: PanelProps) {
-  const [open, setOpen] = useState(false);
-  if (!props.actionsOnly) return <ModelSettings {...props} />;
-  return (
-    <section className="model-settings embedded">
-      <header className="model-settings-header">
-        <h3>{t('settings.modelSettings.customModels')}</h3>
-        <button type="button" className="pill" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          {t('settings.models.manage')}
-        </button>
-      </header>
-      {open && <ModelSettings {...props} dialog={{ onClose: () => setOpen(false) }} />}
-    </section>
-  );
-}
-
-function ModelSettings({ protocols = allProtocols, profileId, onChanged, dialog }: PanelProps) {
+function ModelSettings({ onChanged }: { onChanged(): void }) {
   const { data, error, refresh, changed } = useModelSettings(onChanged);
-  const pending = error ? (
-    <>
-      <FeedbackToast blocking>{error}</FeedbackToast>
-      <button type="button" className="pill" onClick={() => refresh()}>
-        {t('desktop.modelPicker.retry')}
-      </button>
-    </>
-  ) : (
-    <LoadingLabel>{t('settings.harnessSettings.loading')}</LoadingLabel>
-  );
-  const content = !data ? (
-    dialog ? (
-      pending
-    ) : (
-      <SettingsFieldGroup
-        title={t('providers.title')}
-        cardClassName="settings-form-group provider-settings-card"
-        headingInside
-      >
-        {pending}
-      </SettingsFieldGroup>
-    )
-  ) : (
-    <>
-      {!data.legacy && (
-        <>
-          <ProviderSettings {...data} grouped={!dialog} onChanged={changed} />
-          <RuntimePolicySettings
-            profiles={data.profiles.filter((p) => !profileId || p.profileId === profileId)}
-            policies={data.policies}
-            grouped={!dialog}
-            onChanged={changed}
-          />
-        </>
-      )}
-      <LegacyModels
-        items={data.items}
-        protocols={
-          data.legacy
-            ? protocols.filter((p) => p === 'responses' || p === 'chat-completions')
-            : protocols
-        }
-        legacy={data.legacy}
-        onChanged={changed}
-      />
-    </>
-  );
-  return dialog ? (
-    <SettingsFormDialog
-      className="provider-dialog"
-      title={t('settings.modelSettings.customModels')}
-      onClose={dialog.onClose}
+  if (data) return <ModelSettingsContent data={data} onChanged={changed} />;
+  return (
+    <SettingsFieldGroup
+      title={t('providers.title')}
+      cardClassName="settings-form-group provider-settings-card"
+      headingInside
     >
-      {content}
-    </SettingsFormDialog>
-  ) : (
-    content
+      {error ? (
+        <>
+          <FeedbackToast blocking>{error}</FeedbackToast>
+          <button type="button" className="pill" onClick={() => refresh()}>
+            {t('desktop.modelPicker.retry')}
+          </button>
+        </>
+      ) : (
+        <LoadingLabel>{t('settings.harnessSettings.loading')}</LoadingLabel>
+      )}
+    </SettingsFieldGroup>
   );
 }
+
+export function ModelSettingsContent({
+  data,
+  onChanged,
+}: {
+  data: Awaited<ReturnType<typeof loadSettings>>;
+  onChanged(): Promise<void>;
+}) {
+  return (
+    <>
+      {!data.legacy && <ProviderSettings {...data} onChanged={onChanged} />}
+      <LegacyModels items={data.items} legacy={data.legacy} onChanged={onChanged} />
+    </>
+  );
+}
+
+export const legacyProtocols: readonly LegacyRuntimeModelProtocol[] = [
+  'responses',
+  'chat-completions',
+];
+type LegacyModel = RuntimeModelConfiguration & { protocol: LegacyRuntimeModelProtocol };
 
 function LegacyModels({
   items,
-  protocols,
   legacy,
   onChanged,
 }: {
   items: RuntimeModelConfiguration[];
-  protocols: readonly RuntimeModelProtocol[];
   legacy: boolean;
   onChanged(): Promise<void>;
 }) {
   const [importing, setImporting] = useState(false);
-  const [editing, setEditing] = useState<RuntimeModelConfiguration | null>();
+  const [editing, setEditing] = useState<LegacyModel | null>();
   const [pendingDelete, setPendingDelete] = useState<RuntimeModelConfiguration>();
 
   const menuFor = useRowPopover();
@@ -205,10 +166,12 @@ function LegacyModels({
       setPendingDelete(undefined);
     }
   }
-  const configuredItems = items.filter((item) => protocols.includes(item.protocol));
+  const configuredItems = items.filter((item): item is LegacyModel =>
+    legacyProtocols.some((p) => p === item.protocol),
+  );
   if (!legacy && !configuredItems.length) return null;
   const title = t(legacy ? 'settings.modelSettings.customModels' : 'providers.legacy');
-  const actions = legacy && protocols.length > 0 && (
+  const actions = legacy && (
     <>
       <button
         type="button"
@@ -255,7 +218,7 @@ function LegacyModels({
           key={editing?.id ?? 'new'}
           value={editing}
           allowContext={!legacy}
-          protocols={protocols}
+          protocols={legacyProtocols}
           onCancel={() => setEditing(undefined)}
           onSaved={async () => {
             setEditing(undefined);
@@ -420,15 +383,17 @@ export function ModelForm({
 }: {
   direct?: boolean;
   allowContext?: boolean;
-  value: RuntimeModelConfiguration | null;
-  protocols: readonly RuntimeModelProtocol[];
+  value: LegacyModel | null;
+  protocols: readonly LegacyRuntimeModelProtocol[];
   onSaved(configurationId: string): Promise<void>;
   onCancel(): void;
 }) {
   const [name, setName] = useState(value?.name ?? ''),
     [model, setModel] = useState(value?.model ?? ''),
     [baseUrl, setBaseUrl] = useState(value?.baseUrl ?? '');
-  const [protocol, setProtocol] = useState<RuntimeModelProtocol>(value?.protocol ?? protocols[0]!);
+  const [protocol, setProtocol] = useState<LegacyRuntimeModelProtocol>(
+    value?.protocol ?? protocols[0]!,
+  );
   const [maxOutputTokens, setMaxOutputTokens] = useState(
     value?.maxOutputTokens === undefined ? '' : String(value.maxOutputTokens),
   );
@@ -571,7 +536,7 @@ export function ModelForm({
               setCatalog(undefined);
               setError('');
               setModel('');
-              setProtocol(v as RuntimeModelProtocol);
+              setProtocol(v as LegacyRuntimeModelProtocol);
             }}
           />
         )}
@@ -704,7 +669,7 @@ export function ModelForm({
           accessibleLabel={t('settings.modelSettings.modelProtocol')}
           value={protocol}
           disabled={busy}
-          onChange={(value) => setProtocol(value as RuntimeModelProtocol)}
+          onChange={(value) => setProtocol(value as LegacyRuntimeModelProtocol)}
           options={protocols.map((protocol) => ({
             value: protocol,
             label: protocolNames[protocol],

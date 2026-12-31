@@ -26,7 +26,7 @@ import { KimiSetupCard } from './kimi-setup-card.js';
 import { classifyKimiUnavailable } from './kimi-status.js';
 import { CliCode } from '../../ui/cli-code.js';
 import { HarnessSignInHint } from './harness-sign-in-hint.js';
-import { ModelSettingsPanel } from '../models/model-settings.js';
+import { RuntimeModelSources } from '../models/runtime-policy-settings.js';
 import { t } from '../../i18n/locale.js';
 import type { MessageKey } from '../../i18n/locale-messages.js';
 import {
@@ -912,14 +912,7 @@ export function HarnessSettingsPanel({
             return [];
           const chosen = readyProfiles.find((p) => p.profileId === selection.currentProfileId);
           const modelProfile = chosen ?? readyProfiles[0];
-          const customModelProfile =
-            (modelProfile?.modelProtocols?.length ? modelProfile : undefined) ??
-            configured.find(
-              (profile) =>
-                profile.profileId === selection.currentProfileId &&
-                !!profile.modelProtocols?.length,
-            ) ??
-            configured.find((profile) => !!profile.modelProtocols?.length);
+          const modelProfiles = configured.filter((profile) => !!profile.modelProtocols?.length);
           const models = modelProfile
             ? catalogs.get(modelProfile.profileId)?.items.filter((m) => m.available !== false)
             : undefined;
@@ -1313,10 +1306,6 @@ export function HarnessSettingsPanel({
                                   onClick={() => void updateCodex()}
                                 >
                                   {t('settings.version.downloadNow')}
-                                </button>
-                              ) : isPi && result && !ready ? (
-                                <button className="channel-connect" onClick={onConfigureModel}>
-                                  {t('settings.nav.models')}
                                 </button>
                               ) : null)}
                         </div>
@@ -1866,15 +1855,15 @@ export function HarnessSettingsPanel({
                           </FeedbackToast>
                         )}
 
-                      {!!customModelProfile?.modelProtocols?.length &&
+                      {!!modelProfiles.length &&
                         !needsInstall &&
                         !incompatible &&
                         !progress &&
                         !job && (
-                          <ModelSettingsPanel
-                            actionsOnly
-                            protocols={customModelProfile.modelProtocols}
-                            profileId={customModelProfile.profileId}
+                          <RuntimeModelSources
+                            key={kind}
+                            profiles={modelProfiles}
+                            onConfigureModel={onConfigureModel}
                             onChanged={onModelsChanged}
                           />
                         )}

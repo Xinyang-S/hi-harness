@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { driverProtocolForEndpoint } from '@hi-harness/contracts';
 import type {
   ConfiguredModelProvider,
   ConfiguredProviderModel,
   GatewayStatus,
-  ModelProviderEndpoint,
-  RuntimeModelProtocol,
   SaveConfiguredModelProvider,
 } from '@hi-harness/contracts';
 import { client, gatewayRequest } from '../../host/chat-client.js';
 import { desktopIdentity } from '../../host/account-client.js';
 import { t } from '../../i18n/locale.js';
 
-function errorCode(error: unknown) {
+export function modelErrorCode(error: unknown) {
   return error && typeof error === 'object' && 'code' in error
     ? error.code
     : error instanceof Error
@@ -20,7 +19,7 @@ function errorCode(error: unknown) {
 }
 
 export function modelFailure(error: unknown) {
-  switch (errorCode(error)) {
+  switch (modelErrorCode(error)) {
     case 'conflict':
       return t('settings.modelSettings.theConfigurationChangedOrThe');
     case 'unauthenticated':
@@ -45,7 +44,7 @@ export async function readProviders(api: ModelReads = client, status = readStatu
   try {
     return { providers: await api.configuredModelProviders(), legacy: false as const };
   } catch (error) {
-    if (advertised !== undefined || errorCode(error) !== 'not_found') throw error;
+    if (advertised !== undefined || modelErrorCode(error) !== 'not_found') throw error;
     return { providers: [], legacy: true as const, items: await api.modelConfigurations() };
   }
 }
@@ -62,18 +61,7 @@ export function modelEndpoints(provider: ConfiguredModelProvider, model: Configu
   );
 }
 
-export function driverProtocol(
-  { protocol, authHeader }: ModelProviderEndpoint,
-  kind?: string,
-): RuntimeModelProtocol | undefined {
-  if (!authHeader) return protocol;
-  if (protocol === 'gemini') return authHeader === 'x-goog-api-key' ? protocol : undefined;
-  if (protocol === 'anthropic-messages')
-    return authHeader === 'x-api-key' || (kind === 'claude-code' && authHeader === 'authorization')
-      ? protocol
-      : undefined;
-  return authHeader === 'authorization' ? protocol : undefined;
-}
+export const driverProtocol = driverProtocolForEndpoint;
 
 // Drop display metadata and discovery responses before crossing the installed Windows pipe.
 export function providerInput(provider: ConfiguredModelProvider): SaveConfiguredModelProvider {
@@ -91,29 +79,14 @@ export function saveProvider(input: SaveConfiguredModelProvider) {
   return client.saveConfiguredModelProvider(input);
 }
 
-async function loadSettings() {
+export async function loadSettings() {
   const result = await readInferenceCatalog();
-  if (result.legacy) return { ...result, presets: [], profiles: [], policies: [] };
-  const [presets, profiles, policies] = await Promise.all([
+  if (result.legacy) return { ...result, presets: [], profiles: [] };
+  const [presets, profiles] = await Promise.all([
     client.modelProviderPresets(),
     client.profiles(undefined, 'selection'),
-    client.runtimeModelPolicies(),
   ]);
-  return {
-    ...result,
-    presets,
-    profiles: profiles.map((profile) => {
-      const policy = policies.find((p) => p.profileId === profile.profileId);
-      return policy
-        ? {
-            ...profile,
-            externalProviderMode: policy.mode,
-            externalProviderModeLocked: policy.lockedByHost,
-          }
-        : profile;
-    }),
-    policies,
-  };
+  return { ...result, presets, profiles };
 }
 
 export function useModelScope(profileId?: string) {
