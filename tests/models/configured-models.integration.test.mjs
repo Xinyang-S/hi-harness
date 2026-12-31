@@ -164,7 +164,11 @@ test('all four native protocols use the selected endpoint, auth and output capac
     assert.equal(result.models.length, 1);
     assert.equal(
       requests.at(-1).url,
-      protocol === 'gemini' ? '/team/v1beta/models?pageSize=200' : '/team/v1/models',
+      protocol === 'gemini'
+        ? '/team/v1beta/models?pageSize=200'
+        : protocol === 'anthropic-messages'
+          ? '/team/v1/models?limit=1000'
+          : '/team/v1/models',
     );
     assert.deepEqual(await api.testProviderEndpoint(context, { ...input, model: 'custom' }), {
       ok: true,

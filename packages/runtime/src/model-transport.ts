@@ -159,7 +159,7 @@ export async function discoverModels(
       (protocol === 'gemini'
         ? '/v1beta/models?pageSize=200'
         : protocol === 'anthropic-messages'
-          ? '/v1/models'
+          ? '/v1/models?limit=1000'
           : '/models'),
   );
   const signal = AbortSignal.timeout(10000);

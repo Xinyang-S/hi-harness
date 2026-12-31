@@ -114,7 +114,6 @@ test('standard models need exact vendor and model or alias matches', () => {
     'alibaba-model-studio',
     'volcengine-ark',
     'openrouter',
-    'huggingface',
     'fireworks',
     'deepinfra',
   ])
@@ -123,7 +122,7 @@ test('standard models need exact vendor and model or alias matches', () => {
       'x-api-key',
       `${id} anthropic authHeader`,
     );
-  for (const id of ['siliconflow', 'siliconflow-global', 'ollama-cloud'])
+  for (const id of ['baseten', 'huggingface', 'siliconflow', 'siliconflow-global', 'ollama-cloud'])
     assert.equal(
       byId.get(id)?.endpoints.find((e) => e.protocol === 'anthropic-messages')?.authHeader,
       'authorization',

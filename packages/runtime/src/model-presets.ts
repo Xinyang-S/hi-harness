@@ -80,7 +80,7 @@ export const modelProviderPresets: readonly ModelProviderPreset[] = [
     'Baseten',
     responses('https://inference.baseten.co/v1'),
     chat('https://inference.baseten.co/v1'),
-    anthropic('https://inference.baseten.co'),
+    anthropic('https://inference.baseten.co', 'authorization'),
   ),
   preset(
     'deepinfra',
@@ -318,7 +318,7 @@ export const modelProviderPresets: readonly ModelProviderPreset[] = [
     'Hugging Face',
     responses('https://router.huggingface.co/v1'),
     chat('https://router.huggingface.co/v1'),
-    anthropic('https://router.huggingface.co'),
+    anthropic('https://router.huggingface.co', 'authorization'),
   ),
   preset(
     'zhipu-coding-plan',
