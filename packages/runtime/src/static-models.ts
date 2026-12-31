@@ -1,5 +1,4 @@
-import { supportsDriverAuth } from './model-providers.js';
-import { ApplicationError } from '@hi-harness/contracts';
+import { ApplicationError, supportsDriverAuth } from '@hi-harness/contracts';
 import { customModels, customCatalog, type CustomModel } from '@hi-harness/harness-adapter';
 import type { RuntimeModelRegistry } from './api.js';
 

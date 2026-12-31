@@ -737,7 +737,8 @@ export function createRuntimeHost(
     const profile = authorized(context, requested.profileId);
     if (requested.kind !== profile.kind || requested.hostId !== profile.hostId)
       throw new Error('runtime_profile_mismatch');
-    await authorizeModelSelection(context, profile.profileId, selection?.model);
+    if (external(selection?.model))
+      await authorizeModelSelection(context, profile.profileId, selection?.model);
     const selected =
       selection?.model && external(selection.model)
         ? await options.modelRegistry?.resolve(

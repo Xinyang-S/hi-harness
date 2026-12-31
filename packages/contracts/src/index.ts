@@ -30,7 +30,7 @@ export type * from './conversation.js';
 export * from './conversation-artifact.js';
 export type * from './identity.js';
 export type * from './model.js';
-export { resolveModelMetadata } from './model.js';
+export { driverProtocolForEndpoint, resolveModelMetadata, supportsDriverAuth } from './model.js';
 export { parseModelCatalog, parseProtocolModelCatalog } from './model-catalog.js';
 export { assertAccountScope, assertDataScope, dataScopeKey } from './scope.js';
 export { ApplicationError, RuntimeRecoveringError } from './errors.js';

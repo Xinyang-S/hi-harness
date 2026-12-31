@@ -16,6 +16,8 @@ import {
   modelMetadataSchema,
   resolveModelMetadata,
   type ModelMetadata,
+  type LegacyRuntimeModelProtocol,
+  type AccountModelProtocol,
   type ResolvedModelMetadata,
   type ConfiguredModelSettings,
 } from '@hi-harness/contracts';
@@ -45,10 +47,12 @@ import {
 } from '@hi-harness/contracts';
 import type { StorageService, StorageTransaction, StoredRecord } from '@hi-harness/storage';
 import { createScopedSecretStore, type SecretStore } from '@hi-harness/credentials';
+import { createLogger } from '@hi-harness/observability';
 import type { AccountModelProvider } from '@hi-harness/plugin-sdk';
 import { observeModelCall } from './model-call-receipt.js';
 import type { RuntimeModelRegistry, ModelChangeListener, ModelBindingSnapshot } from './api.js';
 
+const modelLog = createLogger('runtime-models');
 const collection = 'runtime-model-configurations';
 const titleCollection = 'sidechat-title-settings';
 export const managedModelProviderPrefix = 'hh-user-';
@@ -96,7 +100,7 @@ type Saved = {
   principalId: string;
   name: string;
   model: string;
-  protocol: 'responses' | 'chat-completions';
+  protocol: LegacyRuntimeModelProtocol;
   baseUrl?: string;
   accountProviderId?: string;
   secretRef?: string;
@@ -240,18 +244,45 @@ export function createRuntimeModelSettings(options: {
         : undefined,
     });
   }
-  const cachedAccounts = new Map<string, ModelMetadata>();
+  const cachedAccounts = new Map<string, Map<string, ModelMetadata>>();
+  const accountCatalogKey = (context: RequestContext, id: string, protocol: AccountModelProtocol) =>
+    scopedId(context, JSON.stringify([id, protocol]));
+  function accountMetadata(model: RuntimeModel) {
+    const { sources: _sources, ...metadata } = resolveModelMetadata({ liveCatalog: model });
+    return metadata;
+  }
   async function accountModels(
     context: RequestContext,
     source: AccountModelProvider,
-    protocol?: Saved['protocol'],
+    protocol?: AccountModelProtocol,
   ) {
-    const models = await source.models(context, protocol);
-    return models.map(({ isDefault: _default, ...model }) => {
-      const { sources: _sources, ...metadata } = resolveModelMetadata({ liveCatalog: model });
-      cachedAccounts.set(scopedId(context, JSON.stringify([source.id, model.id])), metadata);
-      return model;
-    });
+    const models = (await source.models(context, protocol)).map(
+      ({ isDefault: _default, ...model }) => model,
+    );
+    if (protocol) {
+      const catalog = new Map<string, ModelMetadata>();
+      for (const model of models) catalog.set(model.id, accountMetadata(model));
+      cachedAccounts.set(accountCatalogKey(context, source.id, protocol), catalog);
+    }
+    return models;
+  }
+  async function* accountCatalogs(
+    context: RequestContext,
+    source: AccountModelProvider,
+    target: import('./api.js').RuntimeModelTarget,
+  ) {
+    for (const protocol of protocolsFor(source, target.kind) ?? []) {
+      if (!target.protocols.includes(protocol)) continue;
+      try {
+        yield { protocol, models: await accountModels(context, source, protocol) };
+      } catch (error) {
+        modelLog.warn('account_model_catalog_unavailable', {
+          providerId: source.id,
+          protocol,
+          reason: error instanceof ApplicationError ? error.code : 'unavailable',
+        });
+      }
+    }
   }
   const scopedRecords = async (context: RequestContext, tx: StorageTransaction) => {
     const rows: StoredRecord<Saved>[] = [];
@@ -580,8 +611,16 @@ export function createRuntimeModelSettings(options: {
         await secretStore(context).delete(reference);
     },
     providers: async () =>
-      options.providers.map(({ id, name, runtimes }) => ({ id, name, runtimes })),
-    providerModels: (context, id) => accountModels(context, provider(id)),
+      options.providers.map(({ id, name, runtimes, inferenceProtocol }) => ({
+        id,
+        name,
+        runtimes,
+        inferenceSupported: Boolean(inferenceProtocol),
+      })),
+    providerModels(context, id) {
+      const source = provider(id);
+      return accountModels(context, source, source.inferenceProtocol);
+    },
   };
   type Route = {
     context: RequestContext;
@@ -870,20 +909,28 @@ export function createRuntimeModelSettings(options: {
           ...(row.value.baseUrl && { vendor: new URL(row.value.baseUrl).hostname }),
         }));
       const accounts: RuntimeModel[] = [];
-      for (const source of providers.values()) {
-        const seen = new Set<string>();
-        for (const protocol of protocolsFor(source, target.kind) ?? []) {
-          if (!target.protocols.includes(protocol)) continue;
-          for (const model of await accountModels(context, source, protocol)) {
-            if (seen.has(model.id)) continue;
-            seen.add(model.id);
-            accounts.push({
-              ...model,
-              ...accountReference(context, source.id, model.id),
-              source: 'custom',
-              sourceName: source.name,
-            });
+      for (const [providerId, source] of providers) {
+        try {
+          const selected = new Map<string, RuntimeModel>();
+          for await (const { protocol, models } of accountCatalogs(context, source, target)) {
+            for (const model of models) {
+              const prior = selected.get(model.id);
+              if (prior && (prior.available !== false || model.available === false)) continue;
+              selected.set(model.id, {
+                ...model,
+                ...accountReference(context, source.id, model.id),
+                protocol,
+                source: 'custom',
+                sourceName: source.name,
+              });
+            }
           }
+          for (const model of selected.values()) accounts.push(model);
+        } catch (error) {
+          modelLog.warn('account_model_provider_unavailable', {
+            providerId,
+            reason: error instanceof ApplicationError ? error.code : 'unavailable',
+          });
         }
       }
       return [...custom, ...(await configured.list(context, target)), ...accounts];
@@ -913,13 +960,15 @@ export function createRuntimeModelSettings(options: {
       let ref: RuntimeModelSelection;
       let routeId: string;
       let revision: number;
+      let accountModel: RuntimeModel | undefined;
       if (selection.accountProviderId) {
         const source = provider(selection.accountProviderId);
-        let protocol: Saved['protocol'] | undefined;
-        let accountModel: RuntimeModel | undefined;
-        for (const candidate of protocolsFor(source, target.kind) ?? []) {
-          if (!target.protocols.includes(candidate)) continue;
-          const models = await accountModels(context, source, candidate);
+        let protocol: AccountModelProtocol | undefined;
+        for await (const { protocol: candidate, models } of accountCatalogs(
+          context,
+          source,
+          target,
+        )) {
           accountModel = models.find((m) => m.id === selection.id && m.available !== false);
           if (accountModel) {
             protocol = candidate;
@@ -958,11 +1007,9 @@ export function createRuntimeModelSettings(options: {
           'invalid_request',
           'This Harness does not support the model protocol',
         );
-      const model = selection.accountProviderId
-        ? undefined
-        : await available(context, value, value.protocol);
-      if (model) value = { ...value, name: model.name };
       if (value.accountProviderId) {
+        accountModel ??= await available(context, value, value.protocol);
+        if (accountModel) value = { ...value, name: accountModel.name };
         const proxy = await routeBinding(
           context,
           routeId,
@@ -979,6 +1026,7 @@ export function createRuntimeModelSettings(options: {
             name: value.name,
             baseUrl: proxy.baseUrl,
             apiKey: proxy.apiKey,
+            ...(accountModel && accountMetadata(accountModel)),
           },
           ...(proxy.release ? { release: proxy.release } : {}),
           beginRun: proxy.beginRun,
@@ -1054,10 +1102,13 @@ export function createRuntimeModelSettings(options: {
         throw new ApplicationError('conflict', 'model_configuration_changed');
       return legacyMetadata(value);
     }
+    const source = providers.get(input.accountProviderId!);
+    const protocol = source?.inferenceProtocol;
     return resolveModelMetadata({
-      liveCatalog: cachedAccounts.get(
-        scopedId(context, JSON.stringify([input.accountProviderId, input.model])),
-      ),
+      liveCatalog:
+        source && protocol
+          ? cachedAccounts.get(accountCatalogKey(context, source.id, protocol))?.get(input.model)
+          : undefined,
     });
   }
   async function inferenceTarget(context: RequestContext, input: InferenceReference) {
@@ -1237,6 +1288,7 @@ export function createRuntimeModelSettings(options: {
       routes.clear();
       listeners.clear();
       cachedAccounts.clear();
+      configured.close();
     },
   };
 }

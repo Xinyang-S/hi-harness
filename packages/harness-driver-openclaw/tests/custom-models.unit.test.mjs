@@ -10,6 +10,9 @@ test('OpenClawDriver forwards reasoning and compat in config.patch when set and 
     customModels: [
       {
         id: 'deepseek-r',
+        contextWindow: 8192,
+        maxInputTokens: 5000,
+        maxOutputTokens: 2048,
         provider: 'hh-reasoning',
         protocol: 'chat-completions',
         baseUrl: 'http://127.0.0.1:8000/v1',
@@ -19,6 +22,13 @@ test('OpenClawDriver forwards reasoning and compat in config.patch when set and 
           supportsReasoningEffort: true,
           thinkingFormat: 'deepseek',
         },
+      },
+      {
+        id: 'input-only',
+        provider: 'hh-input',
+        protocol: 'responses',
+        baseUrl: 'http://127.0.0.1:8002/v1',
+        maxInputTokens: 8192,
       },
       {
         id: 'plain-chat',
@@ -53,6 +63,7 @@ test('OpenClawDriver forwards reasoning and compat in config.patch when set and 
         return {
           models: [
             { id: 'deepseek-r', provider: 'hh-reasoning', name: 'deepseek-r' },
+            { id: 'input-only', provider: 'hh-input', name: 'input-only' },
             { id: 'plain-chat', provider: 'hh-plain', name: 'plain-chat' },
           ],
         };
@@ -66,13 +77,18 @@ test('OpenClawDriver forwards reasoning and compat in config.patch when set and 
   assert.ok(patchedRaw, 'config.patch should have been called');
   assert.equal(patchedRaw.agents, undefined);
   const reasoningEntry = patchedRaw.models.providers['hh-reasoning'].models[0];
+  assert.equal(reasoningEntry.contextWindow, 8192);
+  assert.equal(reasoningEntry.maxTokens, 2048);
   assert.equal(reasoningEntry.reasoning, true);
+  assert.equal('contextWindow' in patchedRaw.models.providers['hh-input'].models[0], false);
   assert.deepEqual(reasoningEntry.compat, {
     supportsReasoningEffort: true,
     thinkingFormat: 'deepseek',
   });
 
   const plainEntry = patchedRaw.models.providers['hh-plain'].models[0];
+  assert.equal('contextWindow' in plainEntry, false);
+  assert.equal('maxTokens' in plainEntry, false);
   assert.equal('reasoning' in plainEntry, false);
   assert.equal('compat' in plainEntry, false);
 });
@@ -83,7 +99,7 @@ test('OpenClaw serializes managed writes, retries stale revisions and removes on
     provider: 'hh-user-fixture',
     protocol: 'responses',
     baseUrl: 'https://example.invalid/v1',
-    maxInputTokens: 8192,
+    contextWindow: 8192,
   };
   const patches = [];
   let version = 0,

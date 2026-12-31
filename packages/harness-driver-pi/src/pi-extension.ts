@@ -10,6 +10,7 @@ import { realpath, stat } from 'node:fs/promises';
 import type { CustomModel, Snapshot } from '@hi-harness/harness-adapter/driver';
 import { PiToolOutput } from './adapters/pi-tool-output.js';
 
+import { piModelBudget } from './model-budget.js';
 import { transcript } from './pi-history.js';
 export interface Bootstrap {
   models: CustomModel[];
@@ -199,8 +200,7 @@ export default async function extension(pi: ExtensionAPI) {
           input: model.capabilities?.imageInput === false ? ['text'] : ['text', 'image'],
           ...(openai && Object.keys(compat).length > 0 ? { compat } : {}),
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-          contextWindow: model.contextWindow ?? model.maxInputTokens ?? 131072,
-          maxTokens: model.maxOutputTokens ?? 8192,
+          ...piModelBudget(model),
         },
       ],
     });

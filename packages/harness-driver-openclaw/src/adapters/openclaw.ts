@@ -644,8 +644,8 @@ export class OpenClawDriver implements DriverPort {
                     {
                       id: m.id,
                       name: m.name ?? m.id,
-                      contextWindow: m.contextWindow ?? m.maxInputTokens ?? 131072,
-                      maxTokens: m.maxOutputTokens ?? 8192,
+                      ...(m.contextWindow !== undefined && { contextWindow: m.contextWindow }),
+                      ...(m.maxOutputTokens !== undefined && { maxTokens: m.maxOutputTokens }),
                       input: m.capabilities?.imageInput ? ['text', 'image'] : ['text'],
                       ...(typeof m.reasoning === 'boolean' ? { reasoning: m.reasoning } : {}),
                       ...(m.compat && Object.keys(m.compat).length > 0 ? { compat: m.compat } : {}),

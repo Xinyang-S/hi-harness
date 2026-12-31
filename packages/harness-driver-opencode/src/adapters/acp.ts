@@ -94,11 +94,14 @@ export class OpenCodeAcpDriver extends AcpDriver {
             ...providers[model.provider]?.models,
             [model.id]: {
               name: model.name ?? model.id,
-              limit: {
-                context: model.contextWindow ?? model.maxInputTokens ?? 131072,
-                output: model.maxOutputTokens ?? 8192,
-              },
-              capabilities: { tools: true },
+              ...((model.contextWindow || model.maxInputTokens || model.maxOutputTokens) && {
+                limit: {
+                  context: model.contextWindow,
+                  input: model.maxInputTokens,
+                  output: model.maxOutputTokens,
+                },
+              }),
+              capabilities: { tools: model.capabilities?.toolCalling ?? true },
             },
           },
         };

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -26,9 +27,16 @@ test('the SDK and Gateway preserve flat settings alongside provider CRUD, scoped
     requestId: 'r',
     traceId: 't',
   };
+  let canManage = false;
   const server = await startGateway(
     { host: '127.0.0.1', port: 0 },
-    { context, token, runtimes, models: settings.api },
+    {
+      context,
+      token,
+      runtimes,
+      models: settings.api,
+      harnessInstallations: { canManage: async () => canManage },
+    },
   );
   t.after(async () => {
     await server.close();
@@ -71,6 +79,28 @@ test('the SDK and Gateway preserve flat settings alongside provider CRUD, scoped
   );
   await chat.deleteConfiguredModelProvider(saved.id, saved.revision);
   assert.deepEqual(await chat.configuredModelProviders(), []);
+  canManage = true;
+  const catalog = createServer((_req, res) =>
+    res.end(JSON.stringify({ data: [{ id: 'example', context_length: 32768 }] })),
+  );
+  await new Promise((resolve) => catalog.listen(0, '127.0.0.1', resolve));
+  t.after(() => catalog.close());
+  const endpoint = {
+    protocol: 'responses',
+    baseUrl: 'http://127.0.0.1:' + catalog.address().port + '/v1',
+  };
+  const { discoveryToken } = await chat.discoverProviderCatalog(endpoint);
+  assert.ok(discoveryToken);
+  const discovered = await chat.saveConfiguredModelProvider({
+    name: 'Discovered',
+    expectedRevision: null,
+    endpoints: [endpoint],
+    discoveryTokens: [discoveryToken],
+    models: [{ model: 'example', name: 'Example' }],
+  });
+  assert.equal(discovered.models[0].resolvedMetadata.contextWindow, 32768);
+  assert.equal(discovered.models[0].resolvedMetadata.sources.contextWindow, 'live-catalog');
+  assert.equal('discoveryCredentialByEndpoint' in discovered, false);
   for (const path of [
     '/v1/runtime-model-policies',
     '/v1/configured-model-providers',

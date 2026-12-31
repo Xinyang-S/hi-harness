@@ -21,8 +21,8 @@ test('Pi extension forwards reasoning and compat to registerProvider and preserv
       provider: 'hh-ant',
       protocol: 'anthropic-messages',
       baseUrl: 'https://example.invalid/path/v1',
-      contextWindow: 16384,
-      maxInputTokens: 12000,
+      contextWindow: 8192,
+      maxInputTokens: 6000,
     },
     {
       id: 'plain-model',
@@ -32,6 +32,7 @@ test('Pi extension forwards reasoning and compat to registerProvider and preserv
     },
     {
       id: 'deepseek-r',
+      contextWindow: 200000,
       provider: 'hh-deepseek',
       protocol: 'chat-completions',
       baseUrl: 'http://127.0.0.1:8000/v1',
@@ -103,19 +104,24 @@ test('Pi extension forwards reasoning and compat to registerProvider and preserv
   assert.equal(gem.baseUrl, 'https://example.invalid/path/v1beta');
   assert.equal(gem.api, 'google-generative-ai');
   assert.equal(gem.apiKey, '$!test$$literal');
-  assert.equal(gem.models[0].contextWindow, 8192);
+  assert.equal(gem.models[0].contextWindow, 16384);
+  assert.equal(gem.models[0].maxTokens, 2048);
   assert.deepEqual(gem.models[0].input, ['text']);
   assert.equal('compat' in gem.models[0], false);
   const ant = registered.get('hh-ant');
   assert.equal(ant.baseUrl, 'https://example.invalid/path');
   assert.equal(ant.api, 'anthropic-messages');
   assert.deepEqual(ant.models[0].input, ['text', 'image']);
-  assert.equal(ant.models[0].contextWindow, 16384);
+  assert.equal(ant.models[0].contextWindow, 8192);
+  assert.equal(ant.models[0].maxTokens, 4096);
   const plain = registered.get('hh-plain')?.models[0];
+  assert.equal(plain.contextWindow, 16384);
+  assert.equal(plain.maxTokens, 4096);
   assert.equal(plain.reasoning, false);
   assert.equal('compat' in plain, false);
 
   const deepseek = registered.get('hh-deepseek')?.models[0];
+  assert.equal(deepseek.contextWindow, 200000);
   assert.equal(deepseek.reasoning, true);
   assert.deepEqual(deepseek.compat, {
     supportsReasoningEffort: true,

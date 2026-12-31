@@ -183,9 +183,13 @@ test('Pi scales reserve and recent history in its private settings for each smal
   const customModels = sizes.map((size, i) => ({
     ...model,
     provider: 'hh-' + size,
-    maxInputTokens: size,
-    ...(i === 1 && { contextWindow: size, maxInputTokens: 4096 }),
+    contextWindow: size,
+    ...(i === 1 && { maxInputTokens: 4096 }),
   }));
+  customModels.push(
+    { ...model, provider: 'hh-input', maxInputTokens: 8192 },
+    { ...model, provider: 'hh-unknown' },
+  );
   const driver = new PiDriver({
     cwd,
     command: process.execPath,
@@ -204,6 +208,12 @@ test('Pi scales reserve and recent history in its private settings for each smal
   });
   const { directory } = JSON.parse(await readFile(join(cwd, 'child'), 'utf8'));
   const { compaction } = JSON.parse(await readFile(join(directory, 'settings.json'), 'utf8'));
+  for (const id of ['hh-input/test', 'hh-unknown/test']) {
+    assert.deepEqual(compaction.modelOverrides[id], {
+      reserveTokens: 4096,
+      keepRecentTokens: 4096,
+    });
+  }
   for (const size of sizes) {
     const settings = compaction.modelOverrides['hh-' + size + '/test'];
     assert.deepEqual(

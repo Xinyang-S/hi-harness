@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -293,4 +294,275 @@ test('driver protocol negotiation skips unsupported authentication and validates
     protocols: ['responses', 'anthropic-messages'],
   });
   assert.equal(chosen.protocol, 'anthropic-messages');
+});
+
+function mockDiscovery(t) {
+  t.mock.method(globalThis, 'fetch', async (_url, { headers }) =>
+    Response.json({
+      data: [
+        { id: 'custom', context_length: headers.authorization === 'Bearer key-1' ? 32768 : 8192 },
+      ],
+    }),
+  );
+}
+
+test('direct discovery applies on first save, survives unchanged credentials and expires on rotation', async (t) => {
+  const { api, registry, resolveMetadata } = await fixture(t);
+  mockDiscovery(t);
+  const discover = (apiKey) =>
+    api.discoverProviderCatalog(context, { ...draft.endpoints[0], apiKey });
+  const first = await discover(' key-1 ');
+  assert.ok(first.discoveryToken);
+  assert.equal(first.models[0].metadata.contextWindow, 32768);
+  first.models[0].metadata.contextWindow = 1;
+  let saved = await api.saveConfiguredModelProvider(context, {
+    ...draft,
+    discoveryTokens: [first.discoveryToken],
+  });
+  const ref = { configurationId: saved.models[0].id, model: 'custom' };
+  async function check(window) {
+    const source = window ? 'live-catalog' : 'unknown';
+    assert.equal(saved.discoveryCredentialByEndpoint, undefined);
+    assert.deepEqual(saved.models[0].metadataOverrides, draft.models[0].metadataOverrides);
+    assert.equal(saved.models[0].resolvedMetadata.contextWindow, window);
+    assert.equal(saved.models[0].resolvedMetadata.sources.contextWindow, source);
+    const [model] = await registry.list(context, target);
+    assert.equal(model.contextWindow, window);
+    assert.equal(model.metadataSources.contextWindow, source);
+    const metadata = await resolveMetadata(context, ref);
+    assert.equal(metadata.contextWindow, window);
+    assert.equal(metadata.sources.contextWindow, source);
+  }
+  async function update(fields) {
+    saved = await api.saveConfiguredModelProvider(context, {
+      ...draft,
+      id: saved.id,
+      expectedRevision: saved.revision,
+      apiKey: undefined,
+      models: [{ ...draft.models[0], id: ref.configurationId }],
+      ...fields,
+    });
+  }
+  await check(32768);
+  await update({ name: 'Renamed' });
+  await check(32768);
+  await update({ apiKey: 'key-2' });
+  await check(undefined);
+  const fresh = await discover('key-3');
+  await update({ apiKey: 'key-3', discoveryTokens: [fresh.discoveryToken] });
+  await check(8192);
+  await update({ endpoints: [{ ...draft.endpoints[0], authHeader: 'x-api-key' }] });
+  assert.equal(saved.models[0].resolvedMetadata.sources.contextWindow, 'unknown');
+  assert.equal((await resolveMetadata(context, ref)).contextWindow, undefined);
+  const refreshed = await api.discoverProviderCatalog(context, {
+    providerConfigId: saved.id,
+    protocol: 'responses',
+  });
+  assert.ok(refreshed.discoveryToken);
+  [saved] = await api.configuredModelProviders(context);
+  assert.equal(saved.revision, refreshed.revision);
+  assert.equal(saved.models[0].resolvedMetadata.contextWindow, 8192);
+  await update({
+    apiKey: null,
+    endpoints: saved.endpoints,
+    discoveryTokens: [refreshed.discoveryToken],
+  });
+  assert.equal(saved.models[0].resolvedMetadata.sources.contextWindow, 'unknown');
+});
+
+test('discovery tokens reject forged, foreign, mismatched and expired snapshots', async (t) => {
+  const { api } = await fixture(t);
+  mockDiscovery(t);
+  const { discoveryToken } = await api.discoverProviderCatalog(context, {
+    ...draft.endpoints[0],
+    apiKey: draft.apiKey,
+  });
+  const request = { ...draft, discoveryTokens: [discoveryToken] };
+  for (const [owner, changes] of [
+    [context, { discoveryTokens: [randomUUID()] }],
+    [{ ...context, principalId: 'other' }, {}],
+    [{ ...context, scope: { ...context.scope, agentId: 'other' } }, {}],
+    [context, { apiKey: 'different' }],
+    [context, { endpoints: [{ ...draft.endpoints[0], baseUrl: 'https://example.org/other' }] }],
+    [context, { endpoints: [{ ...draft.endpoints[0], protocol: 'chat-completions' }] }],
+    [context, { endpoints: [{ ...draft.endpoints[0], authHeader: 'x-api-key' }] }],
+  ]) {
+    const saved = await api.saveConfiguredModelProvider(owner, { ...request, ...changes });
+    assert.equal(saved.models[0].resolvedMetadata.sources.contextWindow, 'unknown');
+  }
+  for (const discoveryTokens of [['invalid'], Array(9).fill(discoveryToken)]) {
+    await assert.rejects(api.saveConfiguredModelProvider(context, { ...draft, discoveryTokens }), {
+      code: 'invalid_request',
+    });
+  }
+  const future = Date.now() + 16 * 60 * 1000;
+  t.mock.method(Date, 'now', () => future);
+  const expired = await api.saveConfiguredModelProvider(context, request);
+  assert.equal(expired.models[0].resolvedMetadata.sources.contextWindow, 'unknown');
+});
+
+test('legacy catalogs without fingerprints require unchanged credentials and headers', async (t) => {
+  const { api, storage } = await fixture(t);
+  for (const [fields, expected] of [
+    [{}, 'live-catalog'],
+    [{ apiKey: 'key-1' }, 'unknown'],
+    [{ endpoints: [{ ...draft.endpoints[0], authHeader: 'x-api-key' }] }, 'unknown'],
+  ]) {
+    const saved = await api.saveConfiguredModelProvider(context, draft);
+    const row = await storage.transaction(context, async (tx) => {
+      const collection = 'runtime-model-providers';
+      const { value } = await tx.get(collection, saved.id);
+      delete value.discoveryCredentialByEndpoint;
+      value.discoveryByEndpoint = {
+        [JSON.stringify(['responses', draft.endpoints[0].baseUrl])]: [
+          { id: 'custom', name: 'Test', metadata: { contextWindow: 32768 } },
+        ],
+      };
+      return tx.put(collection, { id: saved.id, expectedRevision: saved.revision, value });
+    });
+    const updated = await api.saveConfiguredModelProvider(context, {
+      ...draft,
+      id: saved.id,
+      expectedRevision: row.revision,
+      apiKey: undefined,
+      models: [{ ...draft.models[0], id: saved.models[0].id }],
+      ...fields,
+    });
+    assert.equal(updated.models[0].resolvedMetadata.sources.contextWindow, expected);
+  }
+});
+
+test('legacy saves accept only Responses and Chat Completions', async (t) => {
+  const { api } = await fixture(t);
+  const legacy = {
+    expectedRevision: null,
+    name: 'Legacy',
+    model: 'legacy',
+    baseUrl: draft.endpoints[0].baseUrl,
+  };
+  for (const protocol of ['anthropic-messages', 'gemini']) {
+    await assert.rejects(api.save(context, { ...legacy, id: randomUUID(), protocol }), {
+      code: 'invalid_request',
+    });
+  }
+  for (const protocol of ['responses', 'chat-completions']) {
+    const saved = await api.save(context, { ...legacy, id: randomUUID(), protocol });
+    assert.equal(saved.protocol, protocol);
+  }
+});
+
+test('account failures leave configured, legacy and healthy account models usable', async (t) => {
+  const protocols = ['responses', 'chat-completions'];
+  const runtimes = { pi: protocols };
+  const pi = { kind: 'pi', profileId: 'pi', protocols };
+  const providers = [
+    {
+      id: 'unavailable',
+      name: 'Unavailable',
+      runtimes: {
+        get pi() {
+          throw new Error('Provider unavailable');
+        },
+      },
+    },
+    {
+      id: 'offline',
+      name: 'Offline',
+      runtimes,
+      async models() {
+        throw new Error('offline');
+      },
+    },
+    {
+      id: 'partial',
+      name: 'Partial',
+      runtimes,
+      async models(_, protocol) {
+        if (protocol === 'responses') throw new Error('Protocol offline');
+        return [{ id: 'secondary', name: 'Secondary', contextWindow: 8192 }];
+      },
+    },
+    {
+      id: 'healthy',
+      name: 'Healthy',
+      runtimes,
+      inferenceProtocol: 'chat-completions',
+      async models(_, protocol) {
+        return [
+          {
+            id: 'shared',
+            name: 'Shared',
+            available: protocol !== 'responses',
+            contextWindow: protocol === 'responses' ? 32768 : 8192,
+          },
+        ];
+      },
+    },
+  ];
+  const { api, registry, resolveMetadata } = await fixture(t, { providers });
+  await api.saveConfiguredModelProvider(context, draft);
+  await api.save(context, {
+    id: randomUUID(),
+    expectedRevision: null,
+    name: 'Legacy',
+    model: 'legacy',
+    ...draft.endpoints[0],
+  });
+  const listed = await registry.list(context, pi);
+  assert.deepEqual(
+    listed.map((m) => m.id),
+    ['legacy', 'custom', 'secondary', 'shared'],
+  );
+  assert.deepEqual(
+    (await api.providers(context)).map((p) => p.inferenceSupported),
+    [false, false, false, true],
+  );
+  for (const model of listed.slice(2)) {
+    assert.equal(model.protocol, 'chat-completions');
+    assert.notEqual(model.available, false);
+    assert.equal(model.contextWindow, 8192);
+    const binding = await registry.resolve(context, pi, model, 'chat', 'one-shot');
+    assert.equal(binding.model.protocol, model.protocol);
+    assert.equal(binding.model.contextWindow, model.contextWindow);
+    await binding.release();
+  }
+  const metadata = await resolveMetadata(context, {
+    accountProviderId: 'healthy',
+    model: 'shared',
+  });
+  assert.equal(metadata.contextWindow, 8192);
+});
+
+test('account metadata follows the inference protocol after other targets list the same model', async (t) => {
+  const protocols = ['responses', 'chat-completions'];
+  const source = {
+    id: 'dual',
+    name: 'Dual',
+    runtimes: { pi: protocols },
+    inferenceProtocol: 'responses',
+    async models(_, protocol) {
+      return [
+        { id: 'shared', name: 'Shared', contextWindow: protocol === 'responses' ? 32768 : 8192 },
+      ];
+    },
+  };
+  const { api, registry, resolveMetadata } = await fixture(t, { providers: [source] });
+  const ref = { accountProviderId: source.id, model: 'shared' };
+  const pi = { kind: 'pi', profileId: 'pi', protocols };
+  const [preferred] = await registry.list(context, pi);
+  assert.equal(preferred.contextWindow, 32768);
+  assert.equal(preferred.protocol, 'responses');
+  const [alternate] = await registry.list(context, { ...pi, protocols: ['chat-completions'] });
+  assert.equal(alternate.contextWindow, 8192);
+  const metadata = await resolveMetadata(context, ref);
+  assert.equal(metadata.contextWindow, preferred.contextWindow);
+  assert.equal(metadata.sources.contextWindow, 'live-catalog');
+  assert.equal(
+    (await api.providerModels(context, source.id))[0].contextWindow,
+    preferred.contextWindow,
+  );
+  assert.equal(
+    (await resolveMetadata({ ...context, principalId: 'other' }, ref)).contextWindow,
+    undefined,
+  );
 });

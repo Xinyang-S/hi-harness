@@ -7,6 +7,7 @@ import {
   modelMetadataSchema,
   modelProtocolSchema,
   resolveModelMetadata,
+  supportsDriverAuth,
   type ConfiguredModelSettings,
   type ConfiguredModelProvider,
   type ConfiguredProviderModel,
@@ -66,6 +67,7 @@ const schema = z.strictObject({
   preferredProtocol: modelProtocolSchema.optional(),
   defaults: modelMetadataSchema.optional(),
   apiKey: apiKey.nullish(),
+  discoveryTokens: z.array(z.uuid()).max(8).optional(),
   models: z
     .array(
       z.strictObject({
@@ -88,6 +90,16 @@ type StoredProvider = Omit<
   secretRef?: string;
   retiredSecretRefs?: string[];
   discoveryByEndpoint?: Record<string, readonly ModelCatalogEntry[]>;
+  discoveryCredentialByEndpoint?: Record<string, string>;
+};
+const discoveryTtlMs = 15 * 60 * 1000;
+const maxDiscoveries = 64;
+type DiscoverySnapshot = ModelProviderEndpoint & {
+  scopeKey: string;
+  principalId: string;
+  credentialHash: string;
+  models: readonly ModelCatalogEntry[];
+  expiresAt: number;
 };
 type ProviderRow = StoredRecord<StoredProvider>;
 type Index = { principalId: string; providerId: string };
@@ -97,6 +109,10 @@ const invalid = () => new ApplicationError('invalid_request', 'Invalid model pro
 const missing = () => new ApplicationError('not_found', 'Model configuration not found');
 const endpointKey = (endpoint: ModelProviderEndpoint) =>
   JSON.stringify([endpoint.protocol, endpoint.baseUrl]);
+const credentialHash = (endpoint: ModelProviderEndpoint, key?: string | null) =>
+  createHash('sha256')
+    .update((endpoint.authHeader ?? '') + '\0' + (key ?? ''))
+    .digest('hex');
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export async function assertFreeModelId(tx: StorageTransaction, id: string) {
@@ -213,17 +229,6 @@ export async function checkModelReferences(
     } while (cursor);
   }
 }
-/** Driver SDKs accept only their native authentication schemes. Host HTTP calls can set any supported header. */
-export function supportsDriverAuth(
-  { protocol, authHeader }: ModelProviderEndpoint,
-  kind?: RuntimeModelTarget['kind'],
-) {
-  if (!authHeader) return true;
-  if (protocol === 'gemini') return authHeader === 'x-goog-api-key';
-  if (protocol === 'anthropic-messages')
-    return authHeader === 'x-api-key' || (kind === 'claude-code' && authHeader === 'authorization');
-  return authHeader === 'authorization';
-}
 
 export function chooseModelEndpoint(
   provider: Pick<StoredProvider, 'endpoints' | 'preferredProtocol'>,
@@ -251,6 +256,29 @@ export function createConfiguredProviders(options: {
   assertModelsUnused(context: RequestContext, ids: readonly string[]): Promise<void>;
   changed: ModelChangeListener;
 }) {
+  const discoveries = new Map<string, DiscoverySnapshot>();
+  function rememberDiscovery(
+    context: RequestContext,
+    endpoint: ModelProviderEndpoint,
+    hash: string,
+    models: readonly ModelCatalogEntry[],
+  ) {
+    const now = Date.now();
+    for (const [token, entry] of discoveries) {
+      if (entry.expiresAt > now && discoveries.size < maxDiscoveries) break;
+      discoveries.delete(token);
+    }
+    const token = randomUUID();
+    discoveries.set(token, {
+      ...endpoint,
+      scopeKey: dataScopeKey(context.scope),
+      principalId: context.principalId,
+      credentialHash: hash,
+      models: structuredClone(models),
+      expiresAt: now + discoveryTtlMs,
+    });
+    return token;
+  }
   const catalog = createModelCatalog(options.pluginCatalogs);
   const read = (context: RequestContext, id: string) =>
     options.storage.transaction(context, (tx) => getProvider(tx, context, id));
@@ -300,6 +328,7 @@ export function createConfiguredProviders(options: {
       secretRef,
       retiredSecretRefs: _refs,
       discoveryByEndpoint: _snapshots,
+      discoveryCredentialByEndpoint: _hashes,
       ...p
     } = row.value;
     return {
@@ -475,19 +504,50 @@ export function createConfiguredProviders(options: {
       const secretRef = value.apiKey === undefined ? old?.secretRef : created;
       const retiredSecretRefs = [...(old?.retiredSecretRefs ?? [])];
       if (old?.secretRef && old.secretRef !== secretRef) retiredSecretRefs.push(old.secretRef);
-      const discoveryByEndpoint = Object.fromEntries(
-        endpoints.flatMap((e) => {
-          const key = endpointKey(e);
-          const entries = old?.discoveryByEndpoint?.[key];
-          return entries ? [[key, entries]] : [];
-        }),
-      );
+      const effectiveKey =
+        value.apiKey === undefined ? await credential(context, old?.secretRef) : value.apiKey;
+      const discoveryByEndpoint: Record<string, readonly ModelCatalogEntry[]> = {};
+      const discoveryCredentialByEndpoint: Record<string, string> = {};
+      const scopeKey = dataScopeKey(context.scope);
+      for (const endpoint of endpoints) {
+        const key = endpointKey(endpoint);
+        const hash = credentialHash(endpoint, effectiveKey);
+        const priorEntries = old?.discoveryByEndpoint?.[key];
+        // Only an unchanged credential and header can carry forward a pre-fingerprint catalog.
+        const canInherit = old?.discoveryCredentialByEndpoint
+          ? old.discoveryCredentialByEndpoint[key] === hash
+          : value.apiKey === undefined &&
+            old?.endpoints.some(
+              (previous) =>
+                endpointKey(previous) === key && previous.authHeader === endpoint.authHeader,
+            );
+        let entries = canInherit ? priorEntries : undefined;
+        for (const token of value.discoveryTokens ?? []) {
+          const entry = discoveries.get(token);
+          if (
+            entry &&
+            entry.expiresAt > Date.now() &&
+            entry.scopeKey === scopeKey &&
+            entry.principalId === context.principalId &&
+            entry.protocol === endpoint.protocol &&
+            entry.baseUrl === endpoint.baseUrl &&
+            entry.authHeader === endpoint.authHeader &&
+            entry.credentialHash === hash
+          )
+            entries = entry.models;
+        }
+        if (entries) {
+          discoveryByEndpoint[key] = entries;
+          discoveryCredentialByEndpoint[key] = hash;
+        }
+      }
       const provider: StoredProvider = {
         principalId: context.principalId,
         name: value.name,
         models,
         endpoints,
         discoveryByEndpoint,
+        discoveryCredentialByEndpoint,
         retiredSecretRefs,
         ...(value.preferredProtocol && { preferredProtocol: value.preferredProtocol }),
         ...(value.defaults && { defaults: value.defaults }),
@@ -550,7 +610,13 @@ export function createConfiguredProviders(options: {
         if (error instanceof ApplicationError) throw error;
         throw new ApplicationError('unavailable', 'Model catalog unreachable');
       });
-      if (!row) return { models };
+      const hash = credentialHash(endpoint, key);
+      const discoveryToken = rememberDiscovery(context, endpoint, hash, models);
+      if (!row) return { models, discoveryToken };
+      const discoveryCredentialByEndpoint = {
+        ...row.value.discoveryCredentialByEndpoint,
+        [endpointKey(endpoint)]: hash,
+      };
       const discoveryByEndpoint = {
         ...row.value.discoveryByEndpoint,
         [endpointKey(endpoint)]: models,
@@ -559,7 +625,7 @@ export function createConfiguredProviders(options: {
         tx.put(providers, {
           id: row.id,
           expectedRevision: row.revision,
-          value: { ...row.value, discoveryByEndpoint },
+          value: { ...row.value, discoveryByEndpoint, discoveryCredentialByEndpoint },
         }),
       );
       notify(
@@ -567,7 +633,7 @@ export function createConfiguredProviders(options: {
         saved,
         row.value.models.map((m) => m.id),
       );
-      return { models, revision: saved.revision };
+      return { models, revision: saved.revision, discoveryToken };
     },
     async testProviderEndpoint(context, input) {
       const parsed = test.safeParse(input);
@@ -599,6 +665,7 @@ export function createConfiguredProviders(options: {
   };
   return {
     api,
+    close: () => discoveries.clear(),
     find,
     credential,
     async list(context: RequestContext, target?: RuntimeModelTarget) {

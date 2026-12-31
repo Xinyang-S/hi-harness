@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import type { AgentSessionEvent, RpcCommand, RpcResponse } from '@earendil-works/pi-coding-agent';
+import { piModelBudget } from '../model-budget.js';
 import type { PiOptions } from '../contract.js';
 
 type Reply<T extends RpcCommand['type']> = Extract<RpcResponse, { command: T; success: true }>;
@@ -193,8 +194,8 @@ export class PiRpc {
       const modelOverrides: Record<string, { reserveTokens: number; keepRecentTokens: number }> =
         {};
       for (const model of options.customModels ?? []) {
-        const window = model.contextWindow ?? model.maxInputTokens;
-        if (window !== undefined && window <= 32768) {
+        const { contextWindow: window } = piModelBudget(model);
+        if (window <= 32768) {
           modelOverrides[model.provider + '/' + model.id] = {
             reserveTokens: Math.floor(window / 4),
             keepRecentTokens: Math.floor(window / 4),

@@ -194,6 +194,26 @@ export interface ModelProviderEndpoint {
   baseUrl: string;
   authHeader?: ModelProtocolAuthHeader;
 }
+export function supportsDriverAuth(
+  endpoint: Pick<ModelProviderEndpoint, 'protocol' | 'authHeader'>,
+  kind?: string,
+): boolean {
+  if (!endpoint.authHeader) return true;
+  if (endpoint.protocol === 'gemini') return endpoint.authHeader === 'x-goog-api-key';
+  if (endpoint.protocol === 'anthropic-messages')
+    return (
+      endpoint.authHeader === 'x-api-key' ||
+      (kind === 'claude-code' && endpoint.authHeader === 'authorization')
+    );
+  return endpoint.authHeader === 'authorization';
+}
+export function driverProtocolForEndpoint(
+  endpoint: Pick<ModelProviderEndpoint, 'protocol' | 'authHeader'>,
+  kind?: string,
+): RuntimeModelProtocol | undefined {
+  return supportsDriverAuth(endpoint, kind) ? endpoint.protocol : undefined;
+}
+export type LegacyRuntimeModelProtocol = 'responses' | 'chat-completions';
 export interface ConfiguredProviderModel {
   id: string;
   model: string;
@@ -224,6 +244,7 @@ export interface SaveConfiguredModelProvider
   id?: string;
   expectedRevision: number | null;
   apiKey?: string | null;
+  discoveryTokens?: readonly string[];
   models: readonly (Omit<ConfiguredProviderModel, 'id' | 'enabled' | 'resolvedMetadata'> & {
     id?: string;
     enabled?: boolean;
@@ -264,6 +285,7 @@ export type ProviderCatalogDiscoveryInput =
 export interface ProviderCatalogDiscoveryResult {
   models: readonly ModelCatalogEntry[];
   revision?: number;
+  discoveryToken?: string;
 }
 export type ProviderEndpointTestInput = ProviderCatalogDiscoveryInput & { model: string };
 export interface ProviderEndpointTestResult {
@@ -276,6 +298,7 @@ export interface RuntimeModelProvider {
   id: string;
   name: string;
   runtimes: Partial<Record<import('./runtime.js').RuntimeKind, readonly AccountModelProtocol[]>>;
+  inferenceSupported?: boolean;
 }
 export interface RuntimeModelConfiguration {
   id: string;
@@ -296,7 +319,7 @@ export interface SaveRuntimeModelConfiguration {
   expectedRevision: number | null;
   name: string;
   model: string;
-  protocol: RuntimeModelProtocol;
+  protocol: LegacyRuntimeModelProtocol;
   baseUrl: string;
   /** Omitted preserves the saved key; null removes it. Never returned. */
   apiKey?: string | null;

@@ -26,6 +26,10 @@ import {
   WorkspaceError,
 } from '@hi-harness/harness-adapter/driver';
 
+// OpenCode 1.x accepts no limit, but requires both context and output when set.
+// Preserve a known window with a modest output budget if the provider omits one.
+const UNKNOWN_MODEL_MAX_OUTPUT_BUDGET = 4_096;
+
 interface NativeSession {
   id: string;
   title?: string;
@@ -148,10 +152,18 @@ export class OpenCodeDriver implements DriverPort {
             models: {
               [m.id]: {
                 name: m.name ?? m.id,
-                limit: {
-                  context: m.contextWindow ?? m.maxInputTokens ?? 131072,
-                  output: m.maxOutputTokens ?? 8192,
-                },
+                ...(m.contextWindow !== undefined && {
+                  limit: {
+                    context: m.contextWindow,
+                    ...(m.maxInputTokens !== undefined && { input: m.maxInputTokens }),
+                    output:
+                      m.maxOutputTokens ??
+                      Math.max(
+                        1,
+                        Math.min(UNKNOWN_MODEL_MAX_OUTPUT_BUDGET, Math.floor(m.contextWindow / 2)),
+                      ),
+                  },
+                }),
               },
             },
           },
