@@ -4,6 +4,7 @@ import { client } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
+import { SettingsFieldGroup } from '../settings/settings-field-group.js';
 import { runtimeLabel } from './model-picker-rail.js';
 import { modelFailure } from './use-model-settings.js';
 
@@ -74,10 +75,12 @@ function PolicyRow({
 export function RuntimePolicySettings({
   profiles,
   policies,
+  grouped = false,
   onChanged,
 }: {
   profiles: readonly ChatProfile[];
   policies: readonly RuntimeModelPolicy[];
+  grouped?: boolean;
   onChanged(): Promise<void>;
 }) {
   const rows = profiles.flatMap((profile) => {
@@ -93,11 +96,24 @@ export function RuntimePolicySettings({
         ]
       : [];
   });
-  return rows.length ? (
+  if (!rows.length) return null;
+  if (grouped) {
+    return (
+      <SettingsFieldGroup
+        title={t('providers.policy')}
+        description={t('providers.coexist')}
+        cardClassName="settings-form-group provider-settings-card"
+        headingInside
+      >
+        {rows}
+      </SettingsFieldGroup>
+    );
+  }
+  return (
     <section className="provider-section">
       <h3>{t('providers.policy')}</h3>
       <p>{t('providers.coexist')}</p>
       {rows}
     </section>
-  ) : null;
+  );
 }

@@ -912,6 +912,14 @@ export function HarnessSettingsPanel({
             return [];
           const chosen = readyProfiles.find((p) => p.profileId === selection.currentProfileId);
           const modelProfile = chosen ?? readyProfiles[0];
+          const customModelProfile =
+            (modelProfile?.modelProtocols?.length ? modelProfile : undefined) ??
+            configured.find(
+              (profile) =>
+                profile.profileId === selection.currentProfileId &&
+                !!profile.modelProtocols?.length,
+            ) ??
+            configured.find((profile) => !!profile.modelProtocols?.length);
           const models = modelProfile
             ? catalogs.get(modelProfile.profileId)?.items.filter((m) => m.available !== false)
             : undefined;
@@ -1858,14 +1866,15 @@ export function HarnessSettingsPanel({
                           </FeedbackToast>
                         )}
 
-                      {!!modelProfile?.modelProtocols?.length &&
+                      {!!customModelProfile?.modelProtocols?.length &&
                         !needsInstall &&
+                        !incompatible &&
                         !progress &&
                         !job && (
                           <ModelSettingsPanel
                             actionsOnly
-                            protocols={modelProfile.modelProtocols}
-                            profileId={modelProfile.profileId}
+                            protocols={customModelProfile.modelProtocols}
+                            profileId={customModelProfile.profileId}
                             onChanged={onModelsChanged}
                           />
                         )}

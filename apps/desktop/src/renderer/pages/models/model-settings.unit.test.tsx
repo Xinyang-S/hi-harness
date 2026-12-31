@@ -77,19 +77,11 @@ test('the output token limit field explains the Responses limit and disables it 
   assert.match(english, /disabled=""/);
 });
 
-test('model settings keep custom management and goal choices without conversation defaults', () => {
-  const render = (kind: string, goalTitle?: string) =>
+test('conversation model settings keep goal choices without duplicating provider management', () => {
+  const render = (goalTitle?: string) =>
     renderToStaticMarkup(
       <settings.RuntimeConversationModels
-        profile={{
-          kind,
-          profileId: kind,
-          hostId: 'host',
-          availability: 'ready',
-          modelProtocols: kind === 'antigravity' ? [] : ['responses'],
-        }}
         goalTitle={goalTitle}
-        onModelsChanged={() => {}}
         label="Goal choice"
         value="example"
         options={[{ value: 'example', label: 'Example' }]}
@@ -103,17 +95,12 @@ test('model settings keep custom management and goal choices without conversatio
     );
   for (const locale of ['en', 'zh-CN'] as const) {
     initializeLanguageFor(locale);
-    for (const kind of ['codex', 'pi', 'opencode']) {
-      const main = render(kind);
-      assert.match(main, /Custom models|自定义模型/);
-      assert.doesNotMatch(
-        main,
-        /Main chat model|主聊模型|Side chat title model|旁聊标题模型|Example/i,
-      );
-    }
-    assert.equal(render('antigravity'), '');
-    const goal = render('antigravity', 'Example goal');
+    assert.equal(render(), '');
+    const goal = render('Example goal');
     assert.match(goal, /Example goal/);
-    assert.doesNotMatch(goal, /Side chat title model|旁聊标题模型/i);
+    assert.doesNotMatch(
+      goal,
+      /Main chat model|主聊模型|Side chat title model|旁聊标题模型|Custom models|自定义模型/i,
+    );
   }
 });

@@ -9,6 +9,7 @@ import { client } from '../../host/chat-client.js';
 import { t } from '../../i18n/locale.js';
 import { FeedbackToast } from '../../ui/result-toast.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
+import { SettingsFieldGroup } from '../settings/settings-field-group.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
 import { ModelCompatibilityBadges, protocolNames } from './model-compatibility-badges.js';
 import { ProviderForm } from './provider-form.js';
@@ -19,11 +20,13 @@ export function ProviderSettings({
   providers,
   presets,
   profiles,
+  grouped = false,
   onChanged,
 }: {
   providers: readonly ConfiguredModelProvider[];
   presets: readonly ModelProviderPreset[];
   profiles: readonly ChatProfile[];
+  grouped?: boolean;
   onChanged(): Promise<void>;
 }) {
   const [editing, setEditing] = useState<{
@@ -46,19 +49,13 @@ export function ProviderSettings({
       setRemoving(undefined);
     }
   }
-  return (
-    <section className="provider-section">
-      <header className="provider-line">
-        <h3>{t('providers.title')}</h3>
-        <button
-          type="button"
-          disabled={busy}
-          className="pill primary"
-          onClick={() => setEditing({})}
-        >
-          {t('providers.add')}
-        </button>
-      </header>
+  const addButton = (
+    <button type="button" disabled={busy} className="pill primary" onClick={() => setEditing({})}>
+      {t('providers.add')}
+    </button>
+  );
+  const body = (
+    <>
       {!providers.length && <p>{t('providers.empty')}</p>}
       {providers.map((provider) => {
         const preset = presets.find((p) => p.id === provider.presetId);
@@ -182,6 +179,27 @@ export function ProviderSettings({
         </SettingsFormDialog>
       )}
       {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
+    </>
+  );
+  if (grouped) {
+    return (
+      <SettingsFieldGroup
+        title={t('providers.title')}
+        cardClassName="settings-form-group provider-settings-card"
+        headingInside
+        actions={addButton}
+      >
+        {body}
+      </SettingsFieldGroup>
+    );
+  }
+  return (
+    <section className="provider-section">
+      <header className="provider-line">
+        <h3>{t('providers.title')}</h3>
+        {addButton}
+      </header>
+      {body}
     </section>
   );
 }

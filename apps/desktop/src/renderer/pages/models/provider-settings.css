@@ -1,3 +1,25 @@
+.unified-model-settings > div:empty {
+  display: none;
+}
+.provider-settings-card {
+  display: grid;
+  gap: 12px;
+}
+.provider-settings-card :is(small, p) {
+  color: var(--muted);
+  margin: 0;
+}
+.provider-settings-card strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+.unified-model-settings .settings-group .pill.primary {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.unified-model-settings .settings-group .pill.primary:enabled:is(:hover, :focus-visible) {
+  background: var(--accent-hover);
+}
 dialog.settings-form-dialog.provider-dialog {
   width: min(620px, calc(100vw - 32px));
 }

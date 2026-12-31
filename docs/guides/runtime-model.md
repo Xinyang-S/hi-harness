@@ -25,7 +25,7 @@ In chat, type `@` to browse conversations from a reference source. If the Codex 
 
 ## Add a custom model
 
-Open **Settings → Models → Custom models → Manage** or open a compatible harness under **Settings → Runtime**. A **provider** stores one API key and one or more native endpoints. Each **model** under it has its own stable ID, enabled state and capacity overrides. Two providers can serve the same upstream model ID without sharing a selection or favorite.
+Open **Settings → Models** to manage **Providers** and **Runtime model policies** directly (even when Main Chat uses a native-only harness), or open a compatible harness under **Settings → Runtime** and select **Manage** under **Custom models**. A **provider** stores one API key and one or more native endpoints. Each **model** under it has its own stable ID, enabled state and capacity overrides. Two providers can serve the same upstream model ID without sharing a selection or favorite.
 
 1. Click **Add provider**. Search the presets supplied by the Runtime, including global vendors, China vendors and coding plans, local servers and organization plugins. Choose the region and plan that issued your key. For an unlisted service choose **Custom provider**.
 2. Check each protocol and base URL. Choose an authentication header only if the service requires it. Enter the key once, or leave it blank for an unauthenticated local server. A saved key stays on the Runtime host. Adding a new origin (scheme, host or port) requires re-entering the key.

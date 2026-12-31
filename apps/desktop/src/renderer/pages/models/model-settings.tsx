@@ -2,7 +2,6 @@ import { Button } from '@heroui/react/button';
 import { SettingsChoice } from '../settings/settings-choice.js';
 import { SettingsFormRow } from '../settings/settings-form-row.js';
 import { Input } from '@heroui/react/input';
-import { OverlayPresence } from '../../ui/overlay-presence.js';
 import { SetupModelCheck } from '../onboarding/setup-model-card.js';
 import { FeedbackToast, useResultToast } from '../../ui/result-toast.js';
 import { t } from '../../i18n/locale.js';
@@ -12,7 +11,6 @@ import { useRef, useState } from 'react';
 import { Icon } from '../../ui/components.js';
 import { HoverPopover, useRowPopover } from '../../ui/hover-popover.js';
 import type {
-  ChatProfile,
   ModelCatalogEntry,
   RuntimeModelConfiguration,
   RuntimeModelProtocol,
@@ -29,8 +27,6 @@ import { LoadingLabel } from '../../ui/loading.js';
 
 export function RuntimeConversationModels({
   goalTitle,
-  profile,
-  onModelsChanged,
   label,
   value,
   options,
@@ -42,8 +38,6 @@ export function RuntimeConversationModels({
   onSave,
 }: {
   goalTitle: string | undefined;
-  profile: ChatProfile | undefined;
-  onModelsChanged(): void;
   label: string;
   value: string;
   options: readonly { value: string; label: string; detail?: string; disabled?: boolean }[];
@@ -54,65 +48,32 @@ export function RuntimeConversationModels({
   nextRunNote: string;
   onSave(key: string): Promise<boolean>;
 }) {
-  const [editing, setEditing] = useState(false);
   const { showToast, toast } = useResultToast();
-  const supportsCustomModels = !!profile?.modelProtocols?.length;
-  if (!goalTitle && !supportsCustomModels) return null;
-  const selected = goalTitle && options.find((option) => option.value === value);
-  const customTitle = t('settings.modelSettings.customModels');
+  if (!goalTitle) return null;
+  const selected = options.find((option) => option.value === value);
   return (
     <SettingsFieldGroup
       title={t('settings.models.conversationGroup')}
       cardClassName="settings-form-group settings-rows-card runtime-conversation-models"
     >
-      {goalTitle && (
-        <SettingsFormRow
-          label={goalTitle}
-          description={nextRunNote || t('settings.models.conversationHelp')}
-          action={
-            <SettingsChoice
-              label={label}
-              value={value}
-              options={options}
-              placeholder={placeholder}
-              disabled={disabled || busy || !options.some((option) => !option.disabled)}
-              leading={
-                <SetupModelCheck ready={Boolean(selected && !selected.disabled && !error)} />
-              }
-              onChange={async (key) => {
-                if (await onSave(key)) showToast(t('settings.modelSettings.modelSaved'));
-              }}
-            />
-          }
-        />
-      )}
-      {supportsCustomModels && (
-        <Button
-          variant="ghost"
-          className="settings-navigation-row"
-          aria-haspopup="dialog"
-          onPress={() => setEditing(true)}
-        >
-          <span className="settings-form-label">{customTitle}</span>
-          <span className="settings-navigation-action">{t('settings.models.manage')}</span>
-        </Button>
-      )}
-      {goalTitle && error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
-      <OverlayPresence>
-        {editing && profile?.modelProtocols && (
-          <SettingsFormDialog
-            className="provider-dialog"
-            title={customTitle}
-            onClose={() => setEditing(false)}
-          >
-            <ModelSettingsPanel
-              protocols={profile.modelProtocols}
-              profileId={profile.profileId}
-              onChanged={onModelsChanged}
-            />
-          </SettingsFormDialog>
-        )}
-      </OverlayPresence>
+      <SettingsFormRow
+        label={goalTitle}
+        description={nextRunNote || t('settings.models.conversationHelp')}
+        action={
+          <SettingsChoice
+            label={label}
+            value={value}
+            options={options}
+            placeholder={placeholder}
+            disabled={disabled || busy || !options.some((option) => !option.disabled)}
+            leading={<SetupModelCheck ready={Boolean(selected && !selected.disabled && !error)} />}
+            onChange={async (key) => {
+              if (await onSave(key)) showToast(t('settings.modelSettings.modelSaved'));
+            }}
+          />
+        }
+      />
+      {error && <FeedbackToast tone="danger">{error}</FeedbackToast>}
       {toast}
     </SettingsFieldGroup>
   );
@@ -149,25 +110,37 @@ function ScopedSettings(props: PanelProps) {
 
 function ModelSettings({ protocols = allProtocols, profileId, onChanged, dialog }: PanelProps) {
   const { data, error, refresh, changed } = useModelSettings(onChanged);
+  const pending = error ? (
+    <>
+      <FeedbackToast blocking>{error}</FeedbackToast>
+      <button type="button" className="pill" onClick={() => refresh()}>
+        {t('desktop.modelPicker.retry')}
+      </button>
+    </>
+  ) : (
+    <LoadingLabel>{t('settings.harnessSettings.loading')}</LoadingLabel>
+  );
   const content = !data ? (
-    error ? (
-      <>
-        <FeedbackToast blocking>{error}</FeedbackToast>
-        <button type="button" className="pill" onClick={() => refresh()}>
-          {t('desktop.modelPicker.retry')}
-        </button>
-      </>
+    dialog ? (
+      pending
     ) : (
-      <LoadingLabel>{t('settings.harnessSettings.loading')}</LoadingLabel>
+      <SettingsFieldGroup
+        title={t('providers.title')}
+        cardClassName="settings-form-group provider-settings-card"
+        headingInside
+      >
+        {pending}
+      </SettingsFieldGroup>
     )
   ) : (
     <>
       {!data.legacy && (
         <>
-          <ProviderSettings {...data} onChanged={changed} />
+          <ProviderSettings {...data} grouped={!dialog} onChanged={changed} />
           <RuntimePolicySettings
             profiles={data.profiles.filter((p) => !profileId || p.profileId === profileId)}
             policies={data.policies}
+            grouped={!dialog}
             onChanged={changed}
           />
         </>

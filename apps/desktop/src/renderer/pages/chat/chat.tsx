@@ -3516,8 +3516,6 @@ export function ChatView({
           <RuntimeConversationModels
             key={chat?.conversationId + ':' + profileId}
             goalTitle={goal ? t('settings.App.goalModelTitle', { title: goal.title }) : undefined}
-            profile={selectedProfile}
-            onModelsChanged={() => window.dispatchEvent(new Event('hh-model-settings-changed'))}
             label={modelAccessibleLabel}
             value={selectedModelKey}
             options={modelOptions}

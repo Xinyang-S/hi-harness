@@ -340,3 +340,52 @@ test('compatibility badges restrict bearer anthropic-messages endpoints to Claud
   assert.match(html, /title="claude" data-compatible="true"/);
   assert.match(html, /title="pi" data-compatible="false"/);
 });
+
+test('inline Settings -> Models cards render providers and runtime policies inside field groups', () => {
+  const providersHtml = renderToStaticMarkup(
+    <ui.ProviderSettings
+      providers={[saved]}
+      presets={[]}
+      profiles={[profile]}
+      grouped
+      onChanged={async () => {}}
+    />,
+  );
+  assert.match(providersHtml, /settings-field-group/);
+  assert.match(providersHtml, /provider-settings-card/);
+  assert.match(providersHtml, /Add provider/);
+  assert.match(providersHtml, /Team/);
+
+  const policiesHtml = renderToStaticMarkup(
+    <policies.RuntimePolicySettings
+      profiles={[
+        profile,
+        {
+          profileId: 'antigravity',
+          kind: 'antigravity',
+          hostId: 'h',
+          availability: 'ready',
+          modelProtocols: [],
+        },
+        {
+          profileId: 'claude',
+          kind: 'claude-code',
+          hostId: 'h',
+          availability: 'ready',
+          modelProtocols: ['anthropic-messages'],
+        },
+      ]}
+      policies={[
+        { profileId: 'work', revision: 0, mode: 'coexist', lockedByHost: false },
+        { profileId: 'antigravity', revision: 0, mode: 'coexist', lockedByHost: false },
+        { profileId: 'claude', revision: 0, mode: 'native-only', lockedByHost: false },
+      ]}
+      grouped
+      onChanged={async () => {}}
+    />,
+  );
+  assert.match(policiesHtml, /settings-field-group/);
+  assert.match(policiesHtml, /Codex · work/);
+  assert.match(policiesHtml, /Claude Code · claude/);
+  assert.doesNotMatch(policiesHtml, /antigravity/);
+});

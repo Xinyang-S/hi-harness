@@ -138,6 +138,7 @@ import {
   HarnessSettingsPanel,
   type CodexCliProgress,
 } from '../pages/harnesses/harness-settings.js';
+import { ModelSettingsPanel } from '../pages/models/model-settings.js';
 import { ModelUsagePanel } from '../pages/models/model-usage.js';
 import { SettingsFormGroup, SettingsFormLabel } from '../pages/settings/settings-form-row.js';
 import {
@@ -2852,6 +2853,9 @@ function PersonalAgentApp({
       {settingsPage === 'models' && (
         <section className="page unified-model-settings grouped-settings">
           <div ref={setModelSettingsContainer} />
+          <ModelSettingsPanel
+            onChanged={() => window.dispatchEvent(new Event('hh-model-settings-changed'))}
+          />
           <DecisionSettingsPanel />
           {featureOptions('settings.models')}
         </section>
