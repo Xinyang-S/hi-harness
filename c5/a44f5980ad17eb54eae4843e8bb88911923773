@@ -1,0 +1,43 @@
+apps/mobile/modules/hh-computer-use/android/src/computerUseTest/java/com/hiharness/computeruse/ComputerUseTest.kt
+  s_105fee665d1608::t_0ce2a941ebe353 17-27,33-38
+  s_105fee665d1608::t_33e046488d9977 39-40
+apps/desktop/dev/ios-simulator.mjs
+  s_105fee665d1608::t_e0bc92bc64eadc 18-19,27-28,34,210,277-301
+  s_105fee665d1608::t_99095c7a87894d 29-33,35-39
+docs/zh/developers/plugin.md
+  s_105fee665d1608::t_60fcf15541746b 79-80
+apps/desktop/native/ComputerUseExecutor.swift
+  s_105fee665d1608::t_f63dd44df6acb5 44-45,64-75,77,79,85,92-115,313-317
+apps/desktop/tests/ios-computer-use.unit.test.mjs
+  s_105fee665d1608::t_99095c7a87894d 59-60,78-81
+  s_105fee665d1608::t_74caea7fa7789d 52-58,64-67,74-77,82,88-96
+tests/desktop/native-computer-use.swift
+  s_105fee665d1608::t_0314c6f7a91ae0 18-21,28-42
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseExecutor.kt
+  s_105fee665d1608::t_2e379060ed447b 179,181,183,198,222-227,236,238
+  s_105fee665d1608::t_b5350e890f7486 186-193,201,204-206,234,237,243-244
+  s_105fee665d1608::t_98dd52aa400846 4-5,8-9,16,49-50,52-54,58,62-63,68,101,145,169-178,180,182,184-185,194-197,199-200,202-203,207-221,228-229,235,239-242,245
+  s_105fee665d1608::t_15fbc1a9a72293 230-233
+  s_105fee665d1608::t_0ce2a941ebe353 51
+  s_105fee665d1608::t_f7859aac408fcf 246
+docs/developers/plugin.md
+  s_105fee665d1608::t_60fcf15541746b 79-80
+apps/desktop/native/ComputerUseDriver.swift
+  s_105fee665d1608::t_f63dd44df6acb5 87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c5a44f5980ad17eb54eae4843e8bb88911923773",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

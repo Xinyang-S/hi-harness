@@ -1,0 +1,29 @@
+packages/gateway/src/device-executors.ts
+  s_105fee665d1608::t_2cf67871ec97ea 216
+apps/mobile/src/i18n/locale.tsx
+  s_105fee665d1608::t_b65aab940ac832 400,892
+.github/workflows/ci.yml
+  s_105fee665d1608::t_b75208bfae7d3e 84-86
+packages/gateway/tests/device-executors.integration.test.mjs
+  s_105fee665d1608::t_dde60dc3bf1639 76-85,87-94
+  s_105fee665d1608::t_1447b372ed34ea 86
+apps/mobile/src/features/settings/ComputerUseSettings.tsx
+  s_105fee665d1608::t_87e9ff3b1c408c 164,221
+  s_105fee665d1608::t_b65aab940ac832 162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "95ae76424ef4a5a888e87bf5614c46382d94304a",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

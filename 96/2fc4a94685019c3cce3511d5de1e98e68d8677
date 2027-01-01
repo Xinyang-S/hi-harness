@@ -1,0 +1,19 @@
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseExecutor.kt
+  s_105fee665d1608::t_fbe88ac6405ed0 198,203-204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "962fc4a94685019c3cce3511d5de1e98e68d8677",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

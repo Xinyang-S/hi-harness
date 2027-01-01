@@ -1,0 +1,51 @@
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseService.kt
+  s_105fee665d1608::t_96f4b87b1aed6d 12-15,18,20,25,29-33,38,41,45,50
+packages/gateway/src/device-executors.ts
+  s_105fee665d1608::t_2f67f80e6086d4 106-109,122-127,300,303,305,320,328
+  s_105fee665d1608::t_eb050a144a7f76 6,50-52,104,110,112-115,117-121,128-135,144
+  s_105fee665d1608::t_1a1bee9cab4f3d 204,301,327
+apps/mobile/README.md
+  s_105fee665d1608::t_a051b5ecadcad3 46,48
+apps/mobile/tests/direct-tls.unit.test.mjs
+  s_105fee665d1608::t_7426f6dbc84508 248,259,263-265,286,303-315,330-334
+packages/plugin-sdk/src/host.ts
+  s_105fee665d1608::t_eb050a144a7f76 332
+docs/zh/developers/plugin.md
+  s_105fee665d1608::t_1a1bee9cab4f3d 77-78
+packages/plugin-sdk/README.md
+  s_105fee665d1608::t_1a1bee9cab4f3d 149-150
+docs/developers/plugin.md
+  s_105fee665d1608::t_1a1bee9cab4f3d 77-78
+packages/plugin-sdk/src/api.ts
+  s_105fee665d1608::t_eb050a144a7f76 143-152
+apps/runtime-service/src/bootstrap/application.ts
+  s_105fee665d1608::t_eb050a144a7f76 802-808
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseExecutor.kt
+  s_105fee665d1608::t_0558e33d494030 111-112,191-209
+  s_105fee665d1608::t_fe7a6a46b39e47 34,77-78,89-90,172,218
+apps/mobile/src/session/android-executor.ts
+  s_105fee665d1608::t_fac82be6f0b127 17,19,34,44,51,53-55
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/HhComputerUseModule.kt
+  s_105fee665d1608::t_fe7a6a46b39e47 6,31,36,39,47-68,74
+packages/gateway/tests/device-executors.integration.test.mjs
+  s_105fee665d1608::t_87e910e4e0c063 35-36,77-81,100-101,110-111,124-127,132
+  s_105fee665d1608::t_2f67f80e6086d4 102-109,120-123,128-131,133
+apps/mobile/modules/hh-computer-use/android/src/computerUseTest/java/com/hiharness/computeruse/ComputerUseTest.kt
+  s_105fee665d1608::t_fe7a6a46b39e47 11-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6df261d8de551199f23fd40d5aee1b1cf4314d10",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

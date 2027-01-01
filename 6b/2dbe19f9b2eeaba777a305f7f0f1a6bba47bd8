@@ -1,0 +1,197 @@
+experiments/cua/PLAN.md
+  s_105fee665d1608::t_9d390c717915b4 1-115
+experiments/cua/phase1/README.md
+  s_105fee665d1608::t_ab9ae6e0c2384a 1-51
+experiments/cua/phase1/android/.gitignore
+  s_105fee665d1608::t_bb0b7eb6bb5757 1-4
+experiments/cua/phase1/android/README.md
+  s_105fee665d1608::t_be780537ad83f1 1-48
+experiments/cua/phase1/android/build.gradle
+  s_105fee665d1608::t_105b22d4b67268 1-33
+experiments/cua/phase1/android/gradle.properties
+  s_105fee665d1608::t_7c66c5e1c7973c 1-2
+experiments/cua/phase1/android/run.py
+  s_105fee665d1608::t_fc057cba903af7 1-133
+experiments/cua/phase1/android/settings.gradle
+  s_105fee665d1608::t_6244c7735d7f9b 1-18
+experiments/cua/phase1/android/src/main/AndroidManifest.xml
+  s_105fee665d1608::t_17ec71db5c2419 1-20
+experiments/cua/phase1/android/src/main/java/dev/hiharness/cuaandroid/TimerActivity.kt
+  s_105fee665d1608::t_05a94066660d2f 1-168
+experiments/cua/phase1/android/src/main/res/xml/timer_accessibility.xml
+  s_105fee665d1608::t_3bf4501028f898 1-10
+experiments/cua/phase1/desktop/.gitignore
+  s_105fee665d1608::t_94148a4faeeab5 1
+experiments/cua/phase1/desktop/README.md
+  s_105fee665d1608::t_c74424fec2a0a4 1-36
+experiments/cua/phase1/desktop/WindowCapture.swift
+  s_105fee665d1608::t_1eba2ba232c683 1-98
+experiments/cua/phase1/desktop/explorer.mjs
+  s_105fee665d1608::t_0085166398a7ef 1-182
+experiments/cua/phase1/desktop/folder.mjs
+  s_105fee665d1608::t_437b3adbbcce8c 1-239
+experiments/cua/phase1/desktop/package-lock.json
+  s_105fee665d1608::t_eea3fd46fdcac2 1-258
+experiments/cua/phase1/desktop/package.json
+  s_105fee665d1608::t_ea9c68134b6713 1-8
+experiments/cua/phase1/evidence/android/debug/binding-timeout-environment.txt
+  s_105fee665d1608::t_6139e2012c5926 1-5
+experiments/cua/phase1/evidence/android/debug/binding-timeout.txt
+  s_105fee665d1608::t_4ccfd7eaca1cca 1
+experiments/cua/phase1/evidence/android/debug/iterations.txt
+  s_105fee665d1608::t_124ca08e463876 1-25
+experiments/cua/phase1/evidence/android/environment.txt
+  s_105fee665d1608::t_6eeef02e04712c 1-6
+experiments/cua/phase1/evidence/android/status.txt
+  s_105fee665d1608::t_373906fd6f3f0c 1
+experiments/cua/phase1/evidence/android/trace.txt
+  s_105fee665d1608::t_b462b8f3be3cf9 1-20
+experiments/cua/phase1/evidence/android/tree.json
+  s_105fee665d1608::t_1ab16c783f69ab 1-1663
+experiments/cua/phase1/evidence/ios/20261226T030448Z/result.json
+  s_105fee665d1608::t_fd16337f932c0c 1-53
+experiments/cua/phase1/evidence/ios/20261226T030448Z/simctl.json
+  s_105fee665d1608::t_4265cf869c4bd7 1-18
+experiments/cua/phase1/evidence/linux/background/01-empty.json
+  s_105fee665d1608::t_3ea58d4aa4011a 1
+experiments/cua/phase1/evidence/linux/background/environment.txt
+  s_105fee665d1608::t_577230cc2a2976 1-30
+experiments/cua/phase1/evidence/linux/background/trace.jsonl
+  s_105fee665d1608::t_4b9d68a872a89f 1-6
+experiments/cua/phase1/evidence/linux/background/video.json
+  s_105fee665d1608::t_83a802001c5541 1-15
+experiments/cua/phase1/evidence/linux/foreground/01-empty.json
+  s_105fee665d1608::t_f69b11db4cb909 1
+experiments/cua/phase1/evidence/linux/foreground/02-dialog.json
+  s_105fee665d1608::t_1b20785433d6a2 1
+experiments/cua/phase1/evidence/linux/foreground/03-named.json
+  s_105fee665d1608::t_1fb5c548ce9986 1
+experiments/cua/phase1/evidence/linux/foreground/04-result.json
+  s_105fee665d1608::t_65f15b6669914a 1
+experiments/cua/phase1/evidence/linux/foreground/05-selected.json
+  s_105fee665d1608::t_7ca948943df9d1 1
+experiments/cua/phase1/evidence/linux/foreground/environment.txt
+  s_105fee665d1608::t_e65ec039906048 1-30
+experiments/cua/phase1/evidence/linux/foreground/trace.jsonl
+  s_105fee665d1608::t_3616b30fc6a06e 1-16
+experiments/cua/phase1/evidence/linux/foreground/video.json
+  s_105fee665d1608::t_714c9f8e446fba 1-15
+experiments/cua/phase1/evidence/linux/rechecks/readback-1/01-empty.json
+  s_105fee665d1608::t_5312a50b40e641 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-1/02-dialog.json
+  s_105fee665d1608::t_766fa573f31f36 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-1/03-named.json
+  s_105fee665d1608::t_c3d8b454bacbe6 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-1/04-result.json
+  s_105fee665d1608::t_8d463f4648e351 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-1/05-selected.json
+  s_105fee665d1608::t_2158fe221d02a4 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-1/environment.txt
+  s_105fee665d1608::t_fe600f4617aaee 1-30
+experiments/cua/phase1/evidence/linux/rechecks/readback-1/trace.jsonl
+  s_105fee665d1608::t_12af4773fc9985 1-16
+experiments/cua/phase1/evidence/linux/rechecks/readback-1/video.json
+  s_105fee665d1608::t_50dbcaa26e6d25 1-15
+experiments/cua/phase1/evidence/linux/rechecks/readback-2/01-empty.json
+  s_105fee665d1608::t_e6a96131cbd8c2 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-2/02-dialog.json
+  s_105fee665d1608::t_1d820a6da0b034 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-2/03-named.json
+  s_105fee665d1608::t_57cb9dd4c6e53b 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-2/04-result.json
+  s_105fee665d1608::t_8aade974df29a7 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-2/05-selected.json
+  s_105fee665d1608::t_3eeb50f2c14023 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-2/environment.txt
+  s_105fee665d1608::t_68a303e1c32f44 1-30
+experiments/cua/phase1/evidence/linux/rechecks/readback-2/trace.jsonl
+  s_105fee665d1608::t_ca781fd5488385 1-16
+experiments/cua/phase1/evidence/linux/rechecks/readback-2/video.json
+  s_105fee665d1608::t_25d195ec312603 1-15
+experiments/cua/phase1/evidence/linux/rechecks/readback-3/01-empty.json
+  s_105fee665d1608::t_97a76cfb79ebc8 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-3/02-dialog.json
+  s_105fee665d1608::t_bd69079b9fb12d 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-3/03-named.json
+  s_105fee665d1608::t_c2e973bdeeb80b 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-3/04-result.json
+  s_105fee665d1608::t_ce563b93efe9bd 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-3/05-selected.json
+  s_105fee665d1608::t_a05ae5fd800e05 1
+experiments/cua/phase1/evidence/linux/rechecks/readback-3/environment.txt
+  s_105fee665d1608::t_f8cbc74b840550 1-30
+experiments/cua/phase1/evidence/linux/rechecks/readback-3/trace.jsonl
+  s_105fee665d1608::t_cd1549e65107b5 1-16
+experiments/cua/phase1/evidence/linux/rechecks/readback-3/video.json
+  s_105fee665d1608::t_ac773760945f08 1-15
+experiments/cua/phase1/evidence/linux/repeat/01-empty.json
+  s_105fee665d1608::t_634b57a0922271 1
+experiments/cua/phase1/evidence/linux/repeat/02-dialog.json
+  s_105fee665d1608::t_e21c3ec1d162e2 1
+experiments/cua/phase1/evidence/linux/repeat/03-named.json
+  s_105fee665d1608::t_549d99cad116a6 1
+experiments/cua/phase1/evidence/linux/repeat/04-result.json
+  s_105fee665d1608::t_d32ae982f56ab5 1
+experiments/cua/phase1/evidence/linux/repeat/05-selected.json
+  s_105fee665d1608::t_e1917d8f9b634b 1
+experiments/cua/phase1/evidence/linux/repeat/environment.txt
+  s_105fee665d1608::t_621ca357597aa3 1-30
+experiments/cua/phase1/evidence/linux/repeat/trace.jsonl
+  s_105fee665d1608::t_719d98eecdb410 1-16
+experiments/cua/phase1/evidence/linux/repeat/video.json
+  s_105fee665d1608::t_4178d63bb51409 1-15
+experiments/cua/phase1/evidence/linux/unselected/01-empty.json
+  s_105fee665d1608::t_74821f7a5ab3cf 1
+experiments/cua/phase1/evidence/linux/unselected/02-dialog.json
+  s_105fee665d1608::t_cd2ab719910d96 1
+experiments/cua/phase1/evidence/linux/unselected/03-named.json
+  s_105fee665d1608::t_781fd3fa2220d9 1
+experiments/cua/phase1/evidence/linux/unselected/04-result.json
+  s_105fee665d1608::t_308b6e4ded17d8 1
+experiments/cua/phase1/evidence/linux/unselected/environment.txt
+  s_105fee665d1608::t_9c672e40a3d631 1-30
+experiments/cua/phase1/evidence/linux/unselected/trace.jsonl
+  s_105fee665d1608::t_778c2d2fbb3acd 1-13
+experiments/cua/phase1/evidence/linux/unselected/video.json
+  s_105fee665d1608::t_bb4585bfcd1421 1-15
+experiments/cua/phase1/ios/README.md
+  s_105fee665d1608::t_be1d21fddef618 1-41
+experiments/cua/phase1/ios/settings.py
+  s_105fee665d1608::t_170a2a7c830240 1-285
+experiments/cua/phase1/linux/Dockerfile
+  s_105fee665d1608::t_b2d30df414a173 1-8
+experiments/cua/phase1/linux/README.md
+  s_105fee665d1608::t_c4ce8155fd90fa 1-41
+experiments/cua/phase1/linux/record.sh
+  s_105fee665d1608::t_42a30a22d26b83 1-63
+experiments/cua/phase1/linux/task.mjs
+  s_105fee665d1608::t_23dfea94125436 1-130
+experiments/cua/phase1/reviews/chatgpt-final.txt
+  s_105fee665d1608::t_7a841055a116d9 1-15
+experiments/cua/phase1/reviews/chatgpt.txt
+  s_105fee665d1608::t_c9306f08be1d76 1-22
+experiments/cua/phase1/reviews/copilot-final.txt
+  s_105fee665d1608::t_86ca11906aa9cb 1-5
+experiments/cua/phase1/reviews/copilot.txt
+  s_105fee665d1608::t_1f6140a949627a 1-9
+experiments/cua/phase1/reviews/proposal.txt
+  s_105fee665d1608::t_cfcd55e2552324 1-7
+experiments/cua/phase1/reviews/revision.txt
+  s_105fee665d1608::t_2e24cad005e33b 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "6b2dbe19f9b2eeaba777a305f7f0f1a6bba47bd8",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

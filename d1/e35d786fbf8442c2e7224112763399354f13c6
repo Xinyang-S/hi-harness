@@ -1,0 +1,81 @@
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/DisplayProcess.kt
+  s_105fee665d1608::t_e1176c69721a15 1-20,24-36,38-51,55,57-88,92-93
+  s_105fee665d1608::t_a86e308aece9f2 89-91
+  s_105fee665d1608::t_f9b898660a389d 21-23
+  s_105fee665d1608::t_9beba12647290d 37,52-54,56
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/LocalAdbDiscovery.kt
+  s_105fee665d1608::t_45b1796780c45c 1-69
+apps/mobile/src/state/navigation.ts
+  s_105fee665d1608::t_2eece968247798 4,6-11
+  s_105fee665d1608::t_333f52969c70b6 5
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUsePreview.kt
+  s_105fee665d1608::t_a86e308aece9f2 30,36,41-101
+  s_105fee665d1608::t_38a2e9b9514c58 1-29,31-35,37-40,102-103
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/DisplayHandoff.kt
+  s_105fee665d1608::t_e1176c69721a15 1-19,24-27,46-51,66-75,77,80,82-92
+  s_105fee665d1608::t_9beba12647290d 20-23,28-45,52-65,76,78-79,81
+apps/mobile/modules/hh-computer-use/android/src/computerUse/aidl/com/hiharness/computeruse/IDisplaySession.aidl
+  s_105fee665d1608::t_e1176c69721a15 7-8
+  s_105fee665d1608::t_a86e308aece9f2 11
+  s_105fee665d1608::t_45b1796780c45c 1-6,9-10,12-13
+apps/mobile/modules/hh-computer-use/android/build.gradle
+  s_105fee665d1608::t_45b1796780c45c 24,28,37-41,51-52
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/WirelessPairing.kt
+  s_105fee665d1608::t_45b1796780c45c 1-113
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseService.kt
+  s_105fee665d1608::t_98049535be02a8 11,26-30,33-36
+apps/mobile/src/features/settings/SettingsScreen.tsx
+  s_105fee665d1608::t_2eece968247798 16,543-557,600-608
+apps/mobile/modules/hh-computer-use/android/src/computerUse/res/drawable/hh_wireless.xml
+  s_105fee665d1608::t_45b1796780c45c 1-5
+apps/mobile/modules/hh-computer-use/android/src/computerUse/AndroidManifest.xml
+  s_105fee665d1608::t_45b1796780c45c 2,10-12
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ShellDisplay.kt
+  s_105fee665d1608::t_6f636d5e627bb0 1-72,75-77,79-83,85-86,88-104,106-108,110
+  s_105fee665d1608::t_a86e308aece9f2 73-74,78,84,87,105
+  s_105fee665d1608::t_1cd429f17292bc 109,111-135
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/WirelessDebugging.kt
+  s_105fee665d1608::t_45b1796780c45c 1-58
+apps/mobile/modules/hh-computer-use/android/src/computerUse/res/values/wireless.xml
+  s_105fee665d1608::t_45b1796780c45c 1-9
+apps/mobile/scripts/activate-background.sh
+  s_105fee665d1608::t_f9b898660a389d 1-17
+apps/mobile/src/ui/Icon.tsx
+  s_105fee665d1608::t_2eece968247798 39-40,345-358
+apps/mobile/src/i18n/locale.tsx
+  s_105fee665d1608::t_2eece968247798 382-424,874-913,915
+  s_105fee665d1608::t_16828132d10c5e 914
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseExecutor.kt
+  s_105fee665d1608::t_98049535be02a8 18,112-117,121-127,130,134-138,156,162-166,172,195-196,207,211,215-216,218-228,234-237,242,257-272,274,282,284-292,317-330,332,337,343,371,377,380-383,386-388,393,395,412-415,418-419,424-429,432,434,436,439,455,463-480,482-514,531,539-542,572-573,585-590
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/BackgroundDisplay.kt
+  s_105fee665d1608::t_1a0d7544ddb5e6 1-58,60-77,101-160
+  s_105fee665d1608::t_a86e308aece9f2 59,78-100
+apps/mobile/modules/hh-computer-use/android/src/computerUse/res/values-zh-rCN/wireless.xml
+  s_105fee665d1608::t_45b1796780c45c 1-9
+apps/mobile/README.md
+  s_105fee665d1608::t_8d0779ae43441f 62-71
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/HhComputerUseModule.kt
+  s_105fee665d1608::t_460b16e16ec838 3,6-9,12,16,23,30-35,37,39-40,46-103,107-108,111-113,118-144,146-171,174-175,178-182,186-187,190-193,198,201-203,208-259
+apps/mobile/src/features/chat/ComputerUseWindow.tsx
+  s_105fee665d1608::t_e9a88fb84b7297 1-260
+apps/mobile/src/features/chat/LiveChatScreen.tsx
+  s_105fee665d1608::t_77dee43b0f6b1c 35,511
+apps/mobile/src/features/settings/ComputerUseSettings.tsx
+  s_105fee665d1608::t_2944d1506d86bf 1-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "d1e35d786fbf8442c2e7224112763399354f13c6",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

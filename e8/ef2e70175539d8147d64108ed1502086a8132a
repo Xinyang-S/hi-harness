@@ -1,0 +1,95 @@
+apps/desktop/README.md
+  s_105fee665d1608::t_2c67265f9c5031 97-101,585,617
+apps/desktop/dev/windows-attachments.mjs
+  s_105fee665d1608::t_e01690773dfdb4 10,36-69,91-95
+apps/desktop/native-windows/HH.Desktop.Windows/DesktopActions.cs
+  s_105fee665d1608::t_f90092570c04f1 125,226-229,231
+apps/desktop/native-windows/HH.Desktop.Windows/InstalledTransport.cs
+  s_105fee665d1608::t_e780330dcd22bf 47,64
+apps/desktop/native-windows/HH.Desktop.Windows/OfficePreview.cs
+  s_105fee665d1608::t_3837d231a2c4fd 1-81
+apps/desktop/native-windows/HH.Desktop.Windows/Program.cs
+  s_105fee665d1608::t_5cce6298f6c2c3 230,476-477,575,591-593,599-600
+apps/desktop/native-windows/HH.Desktop.Windows/WindowsChatFiles.cs
+  s_105fee665d1608::t_eaa2d9dba37767 14-30,48,52,54-99,110-111
+apps/desktop/native-windows/HH.Desktop.Windows/WindowsPreview.cs
+  s_105fee665d1608::t_6e01a5b99a1c94 1-184
+apps/desktop/native/DesktopAttachments.swift
+  s_105fee665d1608::t_3906c103b8a434 199-208,227-237
+apps/desktop/native/DesktopLocation.swift
+  s_105fee665d1608::t_43b646af8e3df4 242
+apps/desktop/native/DesktopPreview.swift
+  s_105fee665d1608::t_e3c9e757ecc2b4 1-209
+apps/desktop/native/DesktopWindow.swift
+  s_105fee665d1608::t_26d6f7c6d76f81 153,626-629,634,636,648,654,910,1066-1125,1284-1320,1608-1612,1616,1619,1634,1636,1809
+apps/desktop/src/renderer/app/styles.css
+  s_105fee665d1608::t_d87bbce790ad59 1126,1133-1138
+apps/desktop/src/renderer/host/desktop-bridge.ts
+  s_105fee665d1608::t_53fbe931482886 6
+apps/desktop/src/renderer/host/native-channels.ts
+  s_105fee665d1608::t_2e0b060b16c537 1,35-36,38-60
+apps/desktop/src/renderer/host/preview-policy.ts
+  s_105fee665d1608::t_8ec19f15cd85d8 1-18
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  s_105fee665d1608::t_565588654435fe 3684-3685,3752,3766,3768-3770,3772,3801,3806,8066-8067,8135,8152,8154-8156,8158,8187,8192
+apps/desktop/src/renderer/pages/chat/cards/artifact-cards.tsx
+  s_105fee665d1608::t_821fe3b2335430 1,3-4,7-13,15,52-62,70,78-83,90-95,197-201,204-215,227-234,236-249,252,259-276,280,284-312,320-323,325-334,345-346,350,352
+apps/desktop/src/renderer/pages/chat/cards/artifact-cards.unit.test.tsx
+  s_105fee665d1608::t_7e902cff37c60e 8,64,71-72,100-101,121-122,158-166,168-261,291,375-710
+apps/desktop/src/renderer/pages/chat/cards/artifact-menu.tsx
+  s_105fee665d1608::t_ac059f2c1989e0 1,8,208-212
+apps/desktop/src/renderer/pages/chat/cards/artifacts.css
+  s_105fee665d1608::t_4cf984a33397de 231-232,235-236,238-239
+apps/desktop/src/renderer/pages/chat/cards/native-preview.tsx
+  s_105fee665d1608::t_5e6b72a5348959 1-175
+apps/desktop/src/renderer/pages/chat/cards/preview-context.ts
+  s_105fee665d1608::t_74df48688823e4 1-6
+apps/desktop/src/renderer/pages/chat/cards/preview-pane.tsx
+  s_105fee665d1608::t_4b4ffbc575dcf4 1-237
+apps/desktop/src/renderer/pages/chat/chat-image.tsx
+  s_105fee665d1608::t_9b460bd892c49a 1-2,32-39,47,49,55-57,75-90,101,139-140
+apps/desktop/src/renderer/pages/chat/chat-layout.css
+  s_105fee665d1608::t_cd3cd368289548 3,32-33,36-38,41-72,75-102,114-115,118,129,201-242,244-293,391-489
+apps/desktop/src/renderer/pages/chat/chat.tsx
+  s_105fee665d1608::t_fbf472d48ad115 59,63-64,987,1976-1980,3295,4212-4217,4244
+apps/desktop/src/renderer/pages/chat/messages/message-markdown.tsx
+  s_105fee665d1608::t_05a82743e1afb4 1-2,5,8-13,199,202,210-223,225,227-234,249-259,271,273,276,283,286-288,290,437-439,494-497,507-508,514,518
+apps/desktop/src/renderer/pages/chat/messages/message-reference-chips.tsx
+  s_105fee665d1608::t_53b21b23ba57c1 1-3,99,126-129,132-136
+apps/desktop/src/renderer/ui/hover-states.css
+  s_105fee665d1608::t_efaaf12bfde1cd 102
+apps/runtime-service/src/bootstrap/artifacts.ts
+  s_105fee665d1608::t_81d39cd8bebfbf 6,119-120,127,146-163
+apps/runtime-service/tests/artifact-preview.unit.test.mjs
+  s_105fee665d1608::t_da4cee405b38c6 3,43-46,50,72-136
+docs/developers/request.md
+  s_105fee665d1608::t_14014c640d3a77 54-60
+docs/zh/developers/request.md
+  s_105fee665d1608::t_49ee1846d9ccc1 39-45
+packages/contracts/src/conversation-artifact.ts
+  s_105fee665d1608::t_eefbda376cd53a 62-132
+scripts/build/macos-collector.mjs
+  s_105fee665d1608::t_1c32612185a66a 112
+scripts/dev/desktop-native.mjs
+  s_105fee665d1608::t_2ad250a1022490 50
+tests/desktop/native-attachments.platform.test.mjs
+  s_105fee665d1608::t_06ce5e2378024f 35-59,136
+tests/desktop/native-attachments.swift
+  s_105fee665d1608::t_29cbd595f83ec0 34-49,56-70,115-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e8ef2e70175539d8147d64108ed1502086a8132a",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

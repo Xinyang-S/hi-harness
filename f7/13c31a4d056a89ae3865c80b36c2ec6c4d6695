@@ -1,0 +1,72 @@
+apps/mobile/modules/hh-computer-use/android/src/computerUse/res/xml/hh_computer_use.xml
+  s_105fee665d1608::t_362ae27a9a9389 3
+apps/desktop/native/ComputerUseExecutor.swift
+  s_105fee665d1608::t_793722e74b19fe 370,375-380,382-383,385-388,390-391,405
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseService.kt
+  s_105fee665d1608::t_362ae27a9a9389 10-11,25-29
+  s_105fee665d1608::t_ce7409227d8ed5 30-31
+apps/mobile/README.md
+  s_d17c6c0a65872c::t_9a79f02ee60d84 50,52-60
+apps/mobile/modules/hh-computer-use/android/src/computerUseTest/java/com/hiharness/computeruse/ComputerUseTest.kt
+  s_d17c6c0a65872c::t_8a0ab9fb2c3135 3-5,11-47,74,80
+  s_d17c6c0a65872c::t_5a34051c52dc74 64-65,75-79,81
+tests/desktop/native-computer-use.swift
+  s_105fee665d1608::t_b74daabdfef2fe 45,48,55-69
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseExecutor.kt
+  s_d17c6c0a65872c::t_293b58a609fd0e 285,291,306,338-347,349,351-353,358,360-361,363-366,370,378-379,381-386,389-394,398,424,467-468
+  s_d17c6c0a65872c::t_d3029efddde75a 6,32,62-79,82,99-109,124,140,144,151-159,161,163,165,169,172,196-232,239-244,246,254,257
+  s_105fee665d1608::t_362ae27a9a9389 15,58-59,61,116,176,192,234-238,245,247-249,251-252,256,264-270,296,348,350,397,406-407,413,425-426,428,436-437
+  s_d17c6c0a65872c::t_06cd2e8df23707 81,170-171,354-357,368-369,372-375
+  s_105fee665d1608::t_e4f119f9346205 60
+  s_d17c6c0a65872c::t_8771477929ef74 168
+  s_105fee665d1608::t_da9af2ebf887b4 250
+  s_105fee665d1608::t_f96ee545152ec7 271
+  s_d17c6c0a65872c::t_c25b40bf696f25 359
+  s_d17c6c0a65872c::t_3e76b49fd30d9d 367
+  s_d17c6c0a65872c::t_2019ad53093e84 371
+  s_d17c6c0a65872c::t_82f10e66020829 376-377
+  s_d17c6c0a65872c::t_608f1197c0dcdd 380
+  s_105fee665d1608::t_0d3d91e7196169 408-410
+  s_105fee665d1608::t_f1508c8b95d450 438
+apps/desktop/dev/ios-simulator.mjs
+  s_d17c6c0a65872c::t_836755fa7dd0ce 231-232,236-238,245,254,257-258,291,342
+  s_d17c6c0a65872c::t_68407e7b8adaa7 233-235
+  s_105fee665d1608::t_c5798e8bc60693 22,38-39,176,326,382-383,413-418
+  s_105fee665d1608::t_cf68e7e9107261 388-390
+  s_d17c6c0a65872c::t_bf20a722724014 17-18,23,28-29,40,193,196-197,208-217,220,225-230,241-242,248-249,251-253,255,259-261,263,265,267,271-274,279,294-295,299,343-344,358,412
+apps/desktop/tests/ios-computer-use.unit.test.mjs
+  s_105fee665d1608::t_c5798e8bc60693 59-60,72,97,109,119,143,145-147
+  s_d17c6c0a65872c::t_c856dc26d2669c 154-226,231-286
+  s_d17c6c0a65872c::t_188791f8034a1a 21,33,47-48,115,390
+  s_d17c6c0a65872c::t_91d2e3567097b7 227-230
+docs/zh/developers/plugin.md
+  s_d17c6c0a65872c::t_85db9beda5a963 79-82
+apps/mobile/tests/direct-tls.unit.test.mjs
+  s_d17c6c0a65872c::t_173f958415c2ce 261-268,271-272,275-284,321,323,331-333
+docs/developers/plugin.md
+  s_d17c6c0a65872c::t_b10a1e9d918834 79-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "f713c31a4d056a89ae3865c80b36c2ec6c4d6695",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    },
+    "s_d17c6c0a65872c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bc1d-3695-7903-a934-3eb6be53dc36",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

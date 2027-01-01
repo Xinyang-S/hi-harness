@@ -1,0 +1,51 @@
+apps/desktop/native/ComputerUseDriver.swift
+  s_105fee665d1608::t_b73a2e3ba88b08 31,55
+docs/developers/computer-use.md
+  s_105fee665d1608::t_85ba20b29caa89 12-13,54
+apps/desktop/native/ComputerUseIndicator.swift
+  s_105fee665d1608::t_b73a2e3ba88b08 100-101
+  s_105fee665d1608::t_6f6af83aa509f6 1-99,102-192
+docs/zh/developers/computer-use.md
+  s_105fee665d1608::t_85ba20b29caa89 12-13,54
+apps/desktop/native/ComputerUseCursor.swift
+  s_105fee665d1608::t_094f13b50e514d 1-6,9-16,18-27,32-40,42-59,61-78
+  s_105fee665d1608::t_135c2c7d6be8fc 17,60
+  s_105fee665d1608::t_b73a2e3ba88b08 7,28-31,41
+  s_105fee665d1608::t_5321e1953e584c 8
+plugins/extensions/computer-use/README.md
+  s_105fee665d1608::t_85ba20b29caa89 14-15
+tests/desktop/native-computer-use.swift
+  s_105fee665d1608::t_1561f51e7e6107 1,10-11,133-195
+  s_105fee665d1608::t_85ba20b29caa89 114-115,118-119
+  s_105fee665d1608::t_b73a2e3ba88b08 51-60
+apps/desktop/native/ComputerUseWorker.swift
+  s_105fee665d1608::t_094f13b50e514d 1-107
+scripts/build/macos-computer-use.mjs
+  s_105fee665d1608::t_6f13fd5fb645f4 23-24,51-54,84,90,103
+  s_105fee665d1608::t_aaf4a873a46dd7 4,10-12,26-50,55-68,74-75,78,85-89,91-98,100,104-115
+apps/desktop/native/ComputerUseSimulator.swift
+  s_105fee665d1608::t_094f13b50e514d 6-10,14-15,17,36,44,48,54,59,62
+apps/desktop/native/ComputerUseExecutor.swift
+  s_105fee665d1608::t_b73a2e3ba88b08 292-297,299,316-321,323-324,330,338-345,394-397
+  s_105fee665d1608::t_0ec01851f25ac9 111-112,181-186,189,213,220,284-285,398-399
+apps/desktop/native/ComputerUseLocal.swift
+  s_105fee665d1608::t_eef833f955c052 143-145
+apps/desktop/native/ComputerUseNotices.txt
+  s_105fee665d1608::t_770aa973640b36 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e861be3ee67f4fa22eb383707948fbb05f6028ae",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

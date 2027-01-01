@@ -1,0 +1,151 @@
+docs/zh/developers/computer-use.md
+  s_105fee665d1608::t_c446db4272aea5 28,34-36,52
+  s_105fee665d1608::t_7611c288def11f 110-118
+  s_105fee665d1608::t_8b5cf7e073441b 3,5,7-10,12,14,16,18-24,26,30,32,37-39,43,46,48,54,58,61,65-66,106-108,120,139,141
+  s_105fee665d1608::t_b857d081a22d95 44-45
+apps/desktop/native/ComputerUseConnection.swift
+  s_105fee665d1608::t_ded8fe2d9ac2d0 30-32,37,42-43,66
+docs/developers/computer-use.md
+  s_105fee665d1608::t_7611c288def11f 110-118
+  s_105fee665d1608::t_8b5cf7e073441b 3,5,7-10,12,14,16,18-24,26,30,32,37-39,43,46,48,54,61,65-66,106-108,120,139,141
+  s_105fee665d1608::t_c446db4272aea5 28,34-36,52
+  s_105fee665d1608::t_89f1f60d25060e 44-45
+apps/desktop/src/renderer/pages/chat/speech-input.tsx
+  s_105fee665d1608::t_323153e8ec9550 7,37
+apps/desktop/src/renderer/pages/chat/run-progress.ts
+  s_105fee665d1608::t_a5e2e4312954ed 63-75
+packages/plugin-sdk/src/host.ts
+  s_105fee665d1608::t_3bc3ad52ac7f29 1039-1041
+  s_105fee665d1608::t_fc94852428beba 49-54,58-83,356-395
+  s_105fee665d1608::t_f4cb4fc72d74c7 1-6,36-37,425-428,1035-1038,1042-1043,1046-1058
+apps/desktop/src/renderer/pages/chat/references/session-references.tsx
+  s_105fee665d1608::t_6d27cfecc9bbe7 60,116-117,139,342-343,520-532
+packages/tools/README.md
+  s_105fee665d1608::t_7611c288def11f 3-11
+apps/desktop/src/renderer/pages/chat/computer-use.tsx
+  s_105fee665d1608::t_6d27cfecc9bbe7 33,185,226-228
+packages/computer-use/README.md
+  s_105fee665d1608::t_7611c288def11f 5-13,18,20
+apps/desktop/src/renderer/pages/chat/chat-capabilities.ts
+  s_105fee665d1608::t_323153e8ec9550 1-49,51-82
+  s_105fee665d1608::t_75f9f27599ab05 50
+apps/desktop/src/renderer/pages/chat/chat.tsx
+  s_105fee665d1608::t_6d27cfecc9bbe7 26-27,1028-1033,1228-1246,1260-1275,2060,2308,2312-2325,2401-2404,2444,3811-3816
+  s_105fee665d1608::t_a5a77b66d1b5d8 4261,4289-4290,4294
+apps/desktop/src/renderer/pages/chat/speech.css
+  s_105fee665d1608::t_e1b235db756f13 57-58
+packages/plugin-sdk/src/api.ts
+  s_105fee665d1608::t_fc94852428beba 296-306,314
+  s_105fee665d1608::t_474b8309e506cf 25
+packages/plugin-sdk/README.md
+  s_105fee665d1608::t_fc94852428beba 83-84
+apps/desktop/native/DesktopWindow.swift
+  s_105fee665d1608::t_a8a448f44bf48d 195-198,1425,1573
+apps/desktop/native/DesktopLocation.swift
+  s_105fee665d1608::t_a8a448f44bf48d 11-13,23-36,42-50
+  s_105fee665d1608::t_24e2aed6aae617 51-52
+packages/plugin-sdk/tests/tool-results.unit.test.mjs
+  s_105fee665d1608::t_ef7350a56587fc 1-138,143-148,150-169
+  s_105fee665d1608::t_b3a01149e24e3f 139-142,149
+apps/desktop/src/renderer/pages/chat/speech-output.tsx
+  s_105fee665d1608::t_323153e8ec9550 4,34
+packages/client-sdk/src/index.ts
+  s_105fee665d1608::t_6342bbff100d57 36
+tests/desktop/native-computer-use-connection.swift
+  s_105fee665d1608::t_7b5d5df669ba66 8-12,18-46
+  s_105fee665d1608::t_599149236f902b 47
+tests/desktop/native-computer-use.swift
+  s_105fee665d1608::t_7b5d5df669ba66 37-39,78-86,92,94
+  s_105fee665d1608::t_7c6312c8f0c87c 56-63
+apps/desktop/src/renderer/pages/chat/run-progress.unit.test.ts
+  s_105fee665d1608::t_a5e2e4312954ed 4-9,43-51
+  s_105fee665d1608::t_622abf69cd853a 52-53
+plugins/extensions/computer-use/README.md
+  s_105fee665d1608::t_7611c288def11f 1-2,4-18
+  s_105fee665d1608::t_c446db4272aea5 3
+apps/desktop/native/ComputerUseExecutor.swift
+  s_105fee665d1608::t_7c6312c8f0c87c 10-13,21,55,105,109-124,126-132,134-137,141,152,158-172,181-183,195-207,216-221,224-230,247,249,254,256,260-267,272-276,278-279,299,302-304,306-309,311-312,325,355-367,371
+  s_105fee665d1608::t_279cf3277642e9 125,133,231-232,236-237,242-246,248,250-253,255
+apps/desktop/native/ComputerUseDriver.swift
+  s_105fee665d1608::t_7c6312c8f0c87c 46-47
+apps/desktop/src/renderer/pages/chat/local-computer-use.tsx
+  s_105fee665d1608::t_b849e06b172525 2-8,10-36,38-65,67-100,102-104,113-122,124-152,163-166,168-172
+  s_105fee665d1608::t_a5e2e4312954ed 1,9,37,66,105-112,123,153-160
+  s_105fee665d1608::t_f79b3c4f4437b5 101,161-162,167
+apps/desktop/src/renderer/i18n/locale-messages.ts
+  s_105fee665d1608::t_6d27cfecc9bbe7 3-5,54,4119-4121,4179
+apps/desktop/src/renderer/pages/chat/computer-use.css
+  s_105fee665d1608::t_6d27cfecc9bbe7 1-13,15-16,19-24
+apps/desktop/native/ComputerUseLocal.swift
+  s_105fee665d1608::t_ded8fe2d9ac2d0 9,39,64-66,68-69,74-75,92-96,115,118,122-129,131-141,145-146
+  s_105fee665d1608::t_827082739f6e0e 53-59,70-72
+packages/client-sdk/src/device.ts
+  s_105fee665d1608::t_6342bbff100d57 40
+  s_105fee665d1608::t_39eeddd080777d 41-44,411-421,428-429
+apps/runtime-service/src/api.ts
+  s_105fee665d1608::t_9db8b1be521708 270-274
+apps/runtime-service/src/bootstrap/application.ts
+  s_105fee665d1608::t_d03b86310fd5fe 686,908-923,3636-3640,3645
+distributions/public/package.json
+  s_105fee665d1608::t_f5a9cb067fb49f 25
+distributions/public/plugin-packages.json
+  s_105fee665d1608::t_007a21c227861e 92-98
+distributions/public/src/index.ts
+  s_105fee665d1608::t_b0b6bff6b00719 11-20
+distributions/public/tsconfig.json
+  s_105fee665d1608::t_bfdf3cbf51daea 35-37
+experiments/cua/mcp/managed.mjs
+  s_105fee665d1608::t_15da0a13ee59d4 8-9
+packages/computer-use/src/index.ts
+  s_105fee665d1608::t_b7275a51ff9ef5 12-13,50-55
+packages/computer-use/src/managed.ts
+  s_105fee665d1608::t_9739a7707d0216 6,17-18,29,50,118-120,125-134,141-142,147,170,244
+packages/computer-use/tests/host.unit.test.mjs
+  s_105fee665d1608::t_5512be9f296874 2,130-161
+packages/contracts/src/computer-use.ts
+  s_105fee665d1608::t_64ae5c645dcc9d 125-127,131-132
+packages/gateway/src/computer-use.ts
+  s_105fee665d1608::t_8efead261a046b 4,15,29-31,115,134
+packages/gateway/tests/computer-use.integration.test.mjs
+  s_105fee665d1608::t_62bc9ae93b2dab 92-94,363
+packages/plugin-sdk/src/loader.ts
+  s_105fee665d1608::t_373787b43ec345 143-144,524,527-528
+packages/plugin-sdk/src/plugin-instance.ts
+  s_105fee665d1608::t_b271b7a20ecabd 8,29-31,46-51
+plugins/extensions/computer-use/package.json
+  s_105fee665d1608::t_cbc707e0247df2 1-27
+plugins/extensions/computer-use/src/index.ts
+  s_105fee665d1608::t_45b802291052e4 1,4,6,30-31,53,76-128
+plugins/extensions/computer-use/tsconfig.json
+  s_105fee665d1608::t_3f62913f2bb151 1-19
+pnpm-lock.yaml
+  s_105fee665d1608::t_92c7a8e71264a7 623-625,1738-1753
+tests/desktop/native-computer-use-connection.platform.test.mjs
+  s_105fee665d1608::t_d010439fc76c32 2,10-13,17,28-29,44-71,73-105
+tests/desktop/native-routes.platform.test.mjs
+  s_105fee665d1608::t_f59d68c9e4f7ca 12,17-33
+tests/desktop/native-routes.swift
+  s_105fee665d1608::t_a78d3973e99334 4-5,15-52
+tests/runtime/computer-use-tools.integration.test.mjs
+  s_105fee665d1608::t_a294074bfb991f 8-14,40,47-78,119-122
+tests/runtime/computer-use-tools.unit.test.mjs
+  s_105fee665d1608::t_bc83d9ea556251 3,45
+tsconfig.json
+  s_105fee665d1608::t_6db58e05370d18 139-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "efd07a8cc75e582f031685f5e2627948a3688e1c",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

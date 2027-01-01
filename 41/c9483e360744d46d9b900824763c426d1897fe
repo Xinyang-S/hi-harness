@@ -1,0 +1,127 @@
+apps/mobile/modules/hh-direct-tls/android/src/computerUse/res/xml/hh_computer_use.xml
+  s_105fee665d1608::t_a0fd9d1913756a 1-9
+apps/mobile/modules/hh-direct-tls/android/src/computerUse/java/com/hiharness/directtls/ComputerUseExecutor.kt
+  s_105fee665d1608::t_a0fd9d1913756a 1-36,51-73,75-76,78-82,85,87-258
+  s_105fee665d1608::t_5b0dc6745d033a 37-50,74,77,83-84,86
+apps/desktop/native/ComputerUseDriver.h
+  s_105fee665d1608::t_931772b7a3b159 1-47
+apps/desktop/native/ComputerUseWorker.swift
+  s_105fee665d1608::t_931772b7a3b159 1-107
+apps/desktop/native/DesktopSync.swift
+  s_105fee665d1608::t_9b89bb33fa6818 14,17,31,34,42-46,50,53,64
+apps/mobile/src/session/connection-manager.tsx
+  s_105fee665d1608::t_3a1ff5e61b8485 14,91,313-314,452
+  s_105fee665d1608::t_b59da35b73a17c 311-312,315
+scripts/dev/desktop-native.mjs
+  s_105fee665d1608::t_931772b7a3b159 16-20,34-35,42-45,137,193,214,334,344
+apps/mobile/src/transport/direct-tls-core.ts
+  s_105fee665d1608::t_3a1ff5e61b8485 6-10,576,700-706
+  s_105fee665d1608::t_b59da35b73a17c 87-93,95,707-718
+  s_105fee665d1608::t_c50b358b205225 94
+apps/mobile/modules/hh-direct-tls/android/build.gradle
+  s_105fee665d1608::t_a0fd9d1913756a 9-10,12,15,24-52
+  s_105fee665d1608::t_7dd7e2afcfb012 53
+apps/mobile/modules/hh-direct-tls/android/src/computerUse/AndroidManifest.xml
+  s_105fee665d1608::t_a0fd9d1913756a 1-18
+apps/desktop/native/ComputerUseNotices.txt
+  s_105fee665d1608::t_931772b7a3b159 1-289
+apps/mobile/modules/hh-direct-tls/android/src/computerUse/java/com/hiharness/directtls/ComputerUseService.kt
+  s_105fee665d1608::t_a0fd9d1913756a 1-36,38-46,54-58,62-65,71-76,80-89,91-98,102,104-106,108-111,116,118,122,127-129,131,133,138-142,144-148,150-184,186,188-191,193-200,202-204,206,208-215,217-220,224-226
+  s_105fee665d1608::t_5b0dc6745d033a 221-223
+  s_105fee665d1608::t_3967363d60427c 37,47-53,59-61,66-70,77-79,90,99-101,103,107,112-115,117,119-121,123-126,130,132,134-137,143,149,185,187,192,201,205,207,216
+tests/desktop/native-computer-use.platform.test.mjs
+  s_105fee665d1608::t_5a6691c69a17c9 31-32
+  s_105fee665d1608::t_85d8ed3875b718 33-34
+  s_105fee665d1608::t_21e1eb2d579895 1-30,35-100
+packages/plugin-sdk/src/api.ts
+  s_105fee665d1608::t_8e0d981cd6ba7d 145-149
+  s_105fee665d1608::t_9715fcfa5dce30 142-144,150-151,153
+apps/desktop/dev/ios-simulator.mjs
+  s_105fee665d1608::t_665c1d78d66d5c 33-291
+  s_105fee665d1608::t_2ae35930a8ad19 1-32,292-375
+apps/desktop/native/ComputerUseExecutor.swift
+  s_105fee665d1608::t_931772b7a3b159 1-374
+packages/gateway/tests/device-executors.integration.test.mjs
+  s_105fee665d1608::t_665c1d78d66d5c 1-164
+scripts/build/macos-app.mjs
+  s_105fee665d1608::t_6c76b2f50c9be9 27,149-151
+apps/desktop/native/ComputerUseDriver.swift
+  s_105fee665d1608::t_931772b7a3b159 1-122
+apps/desktop/native/DesktopWindow.swift
+  s_105fee665d1608::t_9b89bb33fa6818 1405-1413
+packages/gateway/src/device-executors.ts
+  s_105fee665d1608::t_85d8ed3875b718 26-82,90,107-109,111,168-205,219-291
+  s_105fee665d1608::t_665c1d78d66d5c 83-89,110,116-117,208-209
+  s_105fee665d1608::t_e257f54da8dde4 1-25,91-106,112-115,118-167,206-207,210-218,292-306
+apps/desktop/native/ComputerUseIndicator.swift
+  s_105fee665d1608::t_5a6691c69a17c9 93
+  s_105fee665d1608::t_931772b7a3b159 1-92,94-192
+scripts/build/macos-collector.mjs
+  s_105fee665d1608::t_931772b7a3b159 6-10,105,166,176-177
+packages/plugin-sdk/src/loader.ts
+  s_105fee665d1608::t_8e0d981cd6ba7d 645
+  s_105fee665d1608::t_40adf3c2d37f18 44
+apps/desktop/native/ComputerUseConnection.swift
+  s_105fee665d1608::t_5a6691c69a17c9 33-35,47-49,88
+  s_105fee665d1608::t_9b89bb33fa6818 1-32,36-46,50-87,89-134
+apps/mobile/modules/hh-direct-tls/android/src/computerUse/res/values/strings.xml
+  s_105fee665d1608::t_a0fd9d1913756a 1-3
+apps/mobile/modules/hh-direct-tls/android/src/computerUseTest/java/com/hiharness/directtls/ComputerUseTest.kt
+  s_105fee665d1608::t_a0fd9d1913756a 1-8,11-12,25-34
+  s_105fee665d1608::t_5b0dc6745d033a 9,13-24
+  s_105fee665d1608::t_490bb44820914f 10
+scripts/build/macos-computer-use.mjs
+  s_105fee665d1608::t_6c76b2f50c9be9 94-102
+  s_105fee665d1608::t_931772b7a3b159 1-32,41-59,62,64-82,86-93,103-104
+  s_105fee665d1608::t_5a6691c69a17c9 33-40,60-61,63,83-85
+apps/mobile/modules/hh-direct-tls/android/src/main/java/com/hiharness/directtls/DeviceExecutorBinding.kt
+  s_105fee665d1608::t_b59da35b73a17c 1-37
+apps/desktop/native/ComputerUseCursor.swift
+  s_105fee665d1608::t_931772b7a3b159 1-78
+packages/plugin-sdk/src/host.ts
+  s_105fee665d1608::t_8e0d981cd6ba7d 331-340
+  s_105fee665d1608::t_fb05f7936fb000 72,319-327,329-330,341-342
+packages/plugin-sdk/src/ports.ts
+  s_105fee665d1608::t_8e0d981cd6ba7d 15-19
+apps/mobile/modules/hh-direct-tls/android/src/main/java/com/hiharness/directtls/HhDirectTlsModule.kt
+  s_105fee665d1608::t_b59da35b73a17c 99,385-397,399,412
+apps/desktop/dev/ios-computer-use.mjs
+  s_105fee665d1608::t_665c1d78d66d5c 16-120
+  s_105fee665d1608::t_4a62236aa2fb5d 1-15,121-184
+apps/mobile/modules/hh-direct-tls/android/src/computerUse/res/values-zh-rCN/strings.xml
+  s_105fee665d1608::t_a0fd9d1913756a 1-3
+packages/gateway/src/server.ts
+  s_105fee665d1608::t_8e0d981cd6ba7d 277-283
+  s_105fee665d1608::t_428552d008b13a 36,276,284-295,329,619
+apps/desktop/tests/ios-computer-use.unit.test.mjs
+  s_105fee665d1608::t_665c1d78d66d5c 1-234
+apps/mobile/tests/direct-tls.unit.test.mjs
+  s_105fee665d1608::t_3a1ff5e61b8485 257-282
+  s_105fee665d1608::t_1093e46f404a05 4,246-256,283-287
+apps/runtime-service/src/bootstrap/application.ts
+  s_105fee665d1608::t_ad75f5fe6736d3 151,796,798,3035,3265-3268
+packages/contracts/src/plugin.ts
+  s_105fee665d1608::t_61cf6909d2950b 9,324
+packages/gateway/src/api.ts
+  s_105fee665d1608::t_94adfe9a92ac66 51
+packages/gateway/src/index.ts
+  s_105fee665d1608::t_3bcd0c53563840 2
+tests/desktop/native-computer-use.swift
+  s_105fee665d1608::t_80066c82b4cb6f 1-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "41c9483e360744d46d9b900824763c426d1897fe",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

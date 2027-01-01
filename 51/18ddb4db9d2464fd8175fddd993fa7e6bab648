@@ -1,0 +1,114 @@
+apps/mobile/tests/direct-tls.unit.test.mjs
+  s_105fee665d1608::t_e7f346b94286ab 2,248-249,258-286,288,291-320,322-339
+apps/desktop/native/DesktopWindow.swift
+  s_105fee665d1608::t_9d580068152549 194,629,631,643,1406,1715,1732-1737
+  s_105fee665d1608::t_d0770dbd912e34 1738
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseExecutor.kt
+  s_105fee665d1608::t_5ecf9cba2c9ea1 1-261
+apps/desktop/native/ComputerUseDriver.swift
+  s_105fee665d1608::t_9d580068152549 61,66-69
+apps/mobile/modules/hh-computer-use/android/src/disabled/java/com/hiharness/computeruse/HhComputerUseModule.kt
+  s_105fee665d1608::t_5ecf9cba2c9ea1 1-8
+packages/secure-transport/src/client.ts
+  s_105fee665d1608::t_d296cbaaf5ed9d 191-193,195,209-210,235-242,244,290,297,316,345,375
+  s_105fee665d1608::t_ad89425c57899a 20-21,234,246-253,255,274-278,281-284,314-315,344,361,371,373-374,376,393
+  s_105fee665d1608::t_335e4eba55055f 194,243,245,254,279-280
+apps/desktop/native/DesktopSync.swift
+  s_105fee665d1608::t_9d580068152549 16,32,43,46
+apps/mobile/src/session/connection-manager.tsx
+  s_105fee665d1608::t_565a14e3c1f720 33,313-314
+packages/plugin-sdk/src/runtime-compatibility.ts
+  s_105fee665d1608::t_ad89425c57899a 5
+packages/secure-transport/src/server.ts
+  s_105fee665d1608::t_ad89425c57899a 31-35,44,51,313-314,420-426,428,431-446,451
+  s_105fee665d1608::t_d9b0d0e7dbb8c6 427
+apps/mobile/modules/hh-computer-use/android/src/computerUse/AndroidManifest.xml
+  s_105fee665d1608::t_5ecf9cba2c9ea1 1-18
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseService.kt
+  s_105fee665d1608::t_5ecf9cba2c9ea1 1-11,16,18-19,21-23,32-35,41-43,46-49,51-53
+  s_105fee665d1608::t_263e9da1ac5c88 12-15,17,20,24-31,36-40,44-45,50
+packages/secure-transport/src/executor.ts
+  s_105fee665d1608::t_d296cbaaf5ed9d 17,32-36
+  s_105fee665d1608::t_ad89425c57899a 1-16,18-31,37-56,58-65
+  s_105fee665d1608::t_76752836957239 57
+apps/runtime-service/src/bootstrap/remote-bridge.ts
+  s_105fee665d1608::t_ad89425c57899a 65,67-74,76-79,82-83,90-91,93
+  s_105fee665d1608::t_682805ab95fc6b 75,92
+apps/mobile/modules/hh-computer-use/android/build.gradle
+  s_105fee665d1608::t_5ecf9cba2c9ea1 1-49
+apps/mobile/modules/hh-computer-use/expo-module.config.json
+  s_105fee665d1608::t_5ecf9cba2c9ea1 1-6
+packages/secure-transport/src/connection.ts
+  s_105fee665d1608::t_ad89425c57899a 210,283
+tests/plugins/plugin-validate.unit.test.mjs
+  s_105fee665d1608::t_ad89425c57899a 67
+apps/mobile/modules/hh-computer-use/android/src/computerUseTest/java/com/hiharness/computeruse/ComputerUseTest.kt
+  s_105fee665d1608::t_5ecf9cba2c9ea1 1-27
+packages/gateway/src/server.ts
+  s_105fee665d1608::t_ad89425c57899a 281
+  s_105fee665d1608::t_02993117265b24 280,282
+packages/gateway/tests/device-executors.integration.test.mjs
+  s_105fee665d1608::t_b6e83cd0f24212 47-50
+  s_105fee665d1608::t_57dc4b1a2e91dc 46
+  s_105fee665d1608::t_277ddb407a73be 51,161,164
+apps/desktop/native/ComputerUseExecutor.swift
+  s_105fee665d1608::t_9d580068152549 149,152-156
+apps/mobile/modules/hh-computer-use/package.json
+  s_105fee665d1608::t_5ecf9cba2c9ea1 1-5
+packages/secure-transport/tests/secure-transport.unit.test.mjs
+  s_105fee665d1608::t_35e2513081c6b8 27,35-37,53-59
+  s_105fee665d1608::t_324fe570c58ec3 333-369
+apps/mobile/src/transport/direct-tls-core.ts
+  s_105fee665d1608::t_565a14e3c1f720 3-4,693-694,704,709-711,722-723,728-733
+  s_105fee665d1608::t_e7f346b94286ab 8,697-701,703,705-708,712-721
+  s_105fee665d1608::t_5d287bf1e9ebcc 479,522,561-564,569,695-696,702,724-727
+apps/mobile/src/session/android-executor.ts
+  s_105fee665d1608::t_565a14e3c1f720 1-45,47-48,50-60,62-71
+  s_105fee665d1608::t_53b6f8d22ec563 46,49,61
+tests/plugins/npm-lifecycle.integration.test.mjs
+  s_105fee665d1608::t_ad89425c57899a 440,456
+apps/desktop/dev/ios-computer-use.mjs
+  s_105fee665d1608::t_de376e62021ce9 141,144
+apps/desktop/native/ComputerUseConnection.swift
+  s_105fee665d1608::t_58a94c809277b5 4,12,22-31,36-37,39,41-57,59-89,96-97,104-107,110-111,128,142,144-152,155,160-165
+apps/mobile/README.md
+  s_105fee665d1608::t_603a5748ea1df1 33-49
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/HhComputerUseModule.kt
+  s_105fee665d1608::t_aeac1e68d71182 1,5-18,20-32,35-67
+apps/runtime-service/src/bootstrap/application.ts
+  s_105fee665d1608::t_013904ebe5b090 723-728,3041-3045,3358-3363
+docs/developers/plugin.md
+  s_105fee665d1608::t_7b2739bf3f8703 73-75
+docs/zh/developers/plugin.md
+  s_105fee665d1608::t_7a032e1e0aba7a 73-75
+packages/gateway/src/api.ts
+  s_105fee665d1608::t_b17f26dfaba51b 51-57
+packages/gateway/src/device-executors.ts
+  s_105fee665d1608::t_88745cb07b0ee9 12,25,62-66,139,155,157,165,183-188,235,251,256,265,304
+packages/gateway/src/http.ts
+  s_105fee665d1608::t_3245a01548c460 366,1027,1063
+packages/plugin-sdk/README.md
+  s_105fee665d1608::t_086fba0822ee3f 146-148
+packages/plugin-sdk/src/host.ts
+  s_105fee665d1608::t_58a36b94465116 319-321,326,329-336
+tests/desktop/native-computer-use.platform.test.mjs
+  s_105fee665d1608::t_0a04020f59cd09 16,47-51,67,73,76,81-82
+tests/desktop/native-computer-use.swift
+  s_105fee665d1608::t_f6600dc3ea8f82 7-9,11-12,38-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "5118ddb4db9d2464fd8175fddd993fa7e6bab648",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

@@ -1,0 +1,62 @@
+plugins/extensions/cua-standalone/npm/cli.mjs
+  s_105fee665d1608::t_1f4b102209b3a5 1-11
+plugins/extensions/cua-standalone/npm/service.mjs
+  s_105fee665d1608::t_1f4b102209b3a5 1-6,9-12,14-23,26-34,36-39,41-43,45-47,50-56,59-65,70-73,75-78,80-93,95-97,101-104,106-120,122,124-129
+  s_105fee665d1608::t_3add6273e2b606 7-8,13,24-25,35,40,44,48-49,57-58,66-69,74,79,94,98-100,105,121,123
+plugins/extensions/cua-standalone/npm/plugin.test.mjs
+  s_105fee665d1608::t_ce34cdff002ae1 1-9,12-16,19-21,24-26,28-34,36-43,47-48,50,52-56,58-59,61
+  s_105fee665d1608::t_b2ff325174d6de 10-11,17-18,22-23,27,35,44-46,49,51,57,60
+plugins/extensions/cua-standalone/README.md
+  s_105fee665d1608::t_654e0050ba26b4 1-33
+plugins/extensions/cua-standalone/npm/native-install.mjs
+  s_105fee665d1608::t_4c14ed896daf41 1-108
+plugins/extensions/cua-standalone/native/tests/Contract.swift
+  s_105fee665d1608::t_137fca72ac38ec 1-44
+plugins/extensions/cua-standalone/npm/host.mjs
+  s_105fee665d1608::t_1f4b102209b3a5 1-29,31-33,35-37,39-68,70-85,87-88
+  s_105fee665d1608::t_b5f91a8f693685 30,34,38,69,86
+plugins/extensions/cua-standalone/native/ComputerUseCursor.swift
+  s_105fee665d1608::t_ce85bd946a600d 1-78
+plugins/extensions/cua-standalone/native/ComputerUseDriver.h
+  s_105fee665d1608::t_44e885bfe2774a 1-47
+plugins/extensions/cua-standalone/native/ComputerUseDriver.swift
+  s_105fee665d1608::t_d2a68844df6194 1-113
+plugins/extensions/cua-standalone/native/ComputerUseExecutor.swift
+  s_105fee665d1608::t_9377f500b7f9d7 1-375
+plugins/extensions/cua-standalone/native/ComputerUseIndicator.swift
+  s_105fee665d1608::t_d940090463cb79 1-192
+plugins/extensions/cua-standalone/native/ComputerUseNotices.txt
+  s_105fee665d1608::t_8f43a18f287081 1-289
+plugins/extensions/cua-standalone/native/ComputerUseWorker.swift
+  s_105fee665d1608::t_24bb32f2b26013 1-107
+plugins/extensions/cua-standalone/native/Main.swift
+  s_105fee665d1608::t_a4c6ce5ef97880 1-62
+plugins/extensions/cua-standalone/npm/bridge.mjs
+  s_105fee665d1608::t_1e45098d57b74b 1-124
+plugins/extensions/cua-standalone/npm/build.mjs
+  s_105fee665d1608::t_f2882caaf92cee 1-75
+plugins/extensions/cua-standalone/npm/index.js
+  s_105fee665d1608::t_4daa1cc76657ac 1-15
+plugins/extensions/cua-standalone/npm/package-lock.json.in
+  s_105fee665d1608::t_84a17cbaa5bf01 1-677
+plugins/extensions/cua-standalone/npm/package.json.in
+  s_105fee665d1608::t_4981036c67c94b 1-36
+plugins/extensions/cua-standalone/pack.mjs
+  s_105fee665d1608::t_186b92dab95a0b 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "ba846aaad671c2766262fe87889054d91c75ddec",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}

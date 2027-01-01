@@ -1,0 +1,26 @@
+apps/mobile/modules/hh-computer-use/android/build.gradle
+  s_105fee665d1608::t_fcfb2786e0ad43 21-22
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseExecutor.kt
+  s_105fee665d1608::t_fcfb2786e0ad43 7-8,11-13,59,178-179,181,185-200,244-250,252-258,264-268
+apps/mobile/README.md
+  s_105fee665d1608::t_d68305163c84cb 35,37,43,50-52
+  s_105fee665d1608::t_58e4125e382ea8 53
+apps/mobile/modules/hh-computer-use/android/src/computerUse/java/com/hiharness/computeruse/ComputerUseService.kt
+  s_105fee665d1608::t_fcfb2786e0ad43 8,37,40-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "329459f10d43091a758388d4dca1da565c313dd6",
+  "prompts": {},
+  "sessions": {
+    "s_105fee665d1608": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b03d-dc8e-7071-95c0-e0e8d66ad5d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Juntao <jijuntao@xiaohongshu.com>"
+    }
+  }
+}
