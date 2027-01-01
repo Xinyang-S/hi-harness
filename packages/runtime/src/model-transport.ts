@@ -351,29 +351,24 @@ function upstreamBusinessError(
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return { ok: false, reason: 'protocol' };
   const record = value as Record<string, unknown>;
-  if (record.success === false) {
-    const code =
-      typeof record.code === 'number' && Number.isInteger(record.code) ? record.code : undefined;
-    if (code !== undefined && [401, 403, 429].includes(code))
-      return { ok: false, httpStatus: code };
-    return { ok: false, reason: 'protocol' };
+  const hasErrorFlag =
+    record.success === false ||
+    record.type === 'error' ||
+    (record.error !== undefined && record.error !== null);
+  if (!hasErrorFlag) return undefined;
+  const detail =
+    record.error && typeof record.error === 'object'
+      ? (record.error as Record<string, unknown>)
+      : undefined;
+  for (const candidate of [record.code, detail?.status, detail?.code]) {
+    if (
+      typeof candidate === 'number' &&
+      Number.isInteger(candidate) &&
+      [401, 403, 429].includes(candidate)
+    )
+      return { ok: false, httpStatus: candidate };
   }
-  if (record.type === 'error' || (record.error !== undefined && record.error !== null)) {
-    const detail =
-      record.error && typeof record.error === 'object'
-        ? (record.error as Record<string, unknown>)
-        : undefined;
-    const status =
-      typeof detail?.status === 'number' && Number.isInteger(detail.status)
-        ? detail.status
-        : typeof detail?.code === 'number' && Number.isInteger(detail.code)
-          ? detail.code
-          : undefined;
-    if (status !== undefined && [401, 403, 429].includes(status))
-      return { ok: false, httpStatus: status };
-    return { ok: false, reason: 'protocol' };
-  }
-  return undefined;
+  return { ok: false, reason: 'protocol' };
 }
 
 /**
@@ -404,6 +399,10 @@ export function verifyProtocolProbe(
               content: z
                 .array(z.object({ type: z.string(), text: z.string().optional() }))
                 .optional(),
+              summary: z
+                .array(z.object({ type: z.string(), text: z.string().optional() }))
+                .optional(),
+              encrypted_content: z.string().optional(),
             }),
           )
           .min(1),
@@ -418,8 +417,19 @@ export function verifyProtocolProbe(
         item.type === 'message' &&
         (item.content ?? []).some((part) => part.type === 'output_text' && Boolean(part.text)),
     );
-    const hasReasoning = parsed.data.output.some((item) => item.type === 'reasoning');
-    return hasVisibleMessage || hasReasoning ? { ok: true } : { ok: false, reason: 'protocol' };
+    const hasReasoningContent = parsed.data.output.some(
+      (item) =>
+        item.type === 'reasoning' &&
+        ((item.summary ?? []).some((part) => Boolean(part.text?.length)) ||
+          (item.content ?? []).some((part) => Boolean(part.text?.length)) ||
+          Boolean(item.encrypted_content?.length)),
+    );
+    const hasTokenTruncatedReasoning =
+      reason === 'max_output_tokens' &&
+      parsed.data.output.some((item) => item.type === 'reasoning');
+    return hasVisibleMessage || hasReasoningContent || hasTokenTruncatedReasoning
+      ? { ok: true }
+      : { ok: false, reason: 'protocol' };
   }
   if (protocol === 'chat-completions') {
     const parsed = z

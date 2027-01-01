@@ -87,15 +87,44 @@ test('the SDK and Gateway preserve flat settings alongside provider CRUD, scoped
   await chat.deleteConfiguredModelProvider(saved.id, saved.revision);
   assert.deepEqual(await chat.configuredModelProviders(), []);
   canManage = true;
-  const catalog = createServer((_req, res) =>
-    res.end(JSON.stringify({ data: [{ id: 'example', context_length: 32768 }] })),
-  );
+  let catalogStatus = 200;
+  let catalogBody = { data: [{ id: 'example', context_length: 32768 }] };
+  const catalog = createServer((_req, res) => {
+    res.writeHead(catalogStatus, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(catalogBody));
+  });
   await new Promise((resolve) => catalog.listen(0, '127.0.0.1', resolve));
   t.after(() => catalog.close());
   const endpoint = {
     protocol: 'responses',
     baseUrl: 'http://127.0.0.1:' + catalog.address().port + '/v1',
   };
+  catalogStatus = 401;
+  catalogBody = { error: { message: 'bad key' } };
+  await assert.rejects(chat.discoverProviderCatalog(endpoint), {
+    status: 502,
+    code: 'provider_auth_failed',
+  });
+  catalogStatus = 429;
+  catalogBody = { error: { message: 'rate limited' } };
+  await assert.rejects(chat.discoverProviderCatalog(endpoint), {
+    status: 429,
+    code: 'rate_limited',
+  });
+  catalogStatus = 200;
+  catalogBody = { success: false, error: { code: 401 } };
+  await assert.rejects(chat.discoverProviderCatalog(endpoint), {
+    status: 502,
+    code: 'provider_auth_failed',
+  });
+  catalogStatus = 500;
+  catalogBody = { error: { message: 'upstream failed' } };
+  await assert.rejects(chat.discoverProviderCatalog(endpoint), {
+    status: 503,
+    code: 'unavailable',
+  });
+  catalogStatus = 200;
+  catalogBody = { data: [{ id: 'example', context_length: 32768 }] };
   const { discoveryToken } = await chat.discoverProviderCatalog(endpoint);
   assert.ok(discoveryToken);
   const discovered = await chat.saveConfiguredModelProvider({

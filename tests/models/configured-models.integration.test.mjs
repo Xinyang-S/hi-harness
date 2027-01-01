@@ -725,6 +725,12 @@ test('endpoint connection test accepts reasoning-truncated probe responses acros
     ],
     [
       'responses',
+      { status: 'incomplete', output: [{ type: 'reasoning' }] },
+      { ok: false, reason: 'protocol' },
+    ],
+    ['responses', { success: false, error: { code: 401 } }, { ok: false, httpStatus: 401 }],
+    [
+      'responses',
       { error: { code: 429, message: 'rate limited' } },
       { ok: false, httpStatus: 429 },
     ],
@@ -774,6 +780,11 @@ test('discovery maps upstream authentication and rate-limit failures distinctly 
 
   status = 200;
   body = { success: false, code: 401, msg: 'invalid key' };
+  await assert.rejects(api.discoverProviderCatalog(context, endpoint), {
+    code: 'provider_auth_failed',
+  });
+
+  body = { success: false, error: { code: 401 } };
   await assert.rejects(api.discoverProviderCatalog(context, endpoint), {
     code: 'provider_auth_failed',
   });
