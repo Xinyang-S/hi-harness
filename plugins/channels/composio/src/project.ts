@@ -18,6 +18,8 @@ import {
   removePrivateFile,
 } from '@hi-harness/fs';
 
+import { parseRetryAfterMs, systemClock, type Clock } from './retry.js';
+
 const exec = promisify(execFile);
 const release = '0.6.4';
 const windows = process.platform === 'win32';
@@ -28,7 +30,7 @@ const checksums: Record<string, string> = {
   'linux-x64': '722e5a6954f002177556afeea234715790b61c567f7165771673e0f1dca45b3b',
   'win32-x64': '38bcefcde9e35afa2bf086683fd54a98a1ff0ed1a9d3a7db9b5011e9585b9d62',
 };
-const api = 'https://backend.composio.dev';
+export const api = 'https://backend.composio.dev';
 const project = z.object({ id: z.string(), org_id: z.string(), name: z.string() });
 const projectBinding = z.object({ id: z.string(), org: z.string(), userKey: z.string().min(1) });
 type Project = z.infer<typeof project>;
@@ -121,41 +123,32 @@ async function binary(root: string, signal: AbortSignal, report?: ReportProgress
 }
 
 export class RetryAfterError extends ChannelError {
-  constructor(readonly retryAt: number) {
+  constructor(readonly retryAfterMs: number) {
     super('unavailable');
   }
 }
 
-function retryTime(reply: Response) {
-  if (reply.status !== 429 && reply.status !== 503) return;
-  const value = reply.headers.get('retry-after');
-  if (!value) return;
-  if (/^\d+$/.test(value)) {
-    const time = Date.now() + Number(value) * 1000;
-    return Number.isSafeInteger(time) ? time : undefined;
-  }
-  const date = new Date(value);
-  return date.toUTCString() === value ? date.getTime() : undefined;
+export interface RequestOptions {
+  apiBaseUrl?: string;
+  clock?: Clock;
 }
 
 async function platformRequest(
   path: string,
   headers: Record<string, string>,
   signal = AbortSignal.timeout(30000),
+  { apiBaseUrl = api, clock = systemClock }: RequestOptions = {},
 ) {
-  const reply = await fetch(api + path, {
+  const reply = await fetch(apiBaseUrl + path, {
     headers,
     signal,
     redirect: 'error',
   });
   if (!reply.ok) {
-    try {
-      await reply.body?.cancel();
-    } catch {
-      // Cleanup of a broken stream must not hide the HTTP error.
-    }
-    const retryAt = retryTime(reply);
-    if (retryAt !== undefined && retryAt > Date.now()) throw new RetryAfterError(retryAt);
+    // A broken or stalled stream must not delay HTTP error classification.
+    void reply.body?.cancel().catch(() => {});
+    const delay = parseRetryAfterMs(reply.status, reply.headers, clock.nowWall());
+    if (delay !== undefined) throw new RetryAfterError(delay);
     throw new ChannelError(
       reply.status === 401
         ? 'unauthorized'
@@ -166,25 +159,56 @@ async function platformRequest(
   }
   // Keep cancellation attached to the stream even after fetch resolves at headers.
   const body = reply.body?.pipeThrough(new TransformStream(), { signal });
-  return new Response(body).json() as Promise<unknown>;
+  if (!body) throw new ChannelError('unavailable');
+  try {
+    return (await new Response(body).json()) as unknown;
+  } catch {
+    signal.throwIfAborted();
+    throw new ChannelError('unavailable');
+  }
 }
-type ProjectBinding = z.infer<typeof projectBinding>;
+export type ProjectBinding = z.infer<typeof projectBinding>;
 export async function readProject(directory: string) {
   const file = await readOptionalTextFile(join(directory, 'project.json'));
   return file ? projectBinding.parse(JSON.parse(file)) : undefined;
 }
-// A background trigger refresh must not clear the shared project binding on a 401.
-export function fetchProjectData(project: ProjectBinding, path: string, signal?: AbortSignal) {
-  return platformRequest(
-    path,
-    {
-      'x-user-api-key': project.userKey,
-      'x-org-id': project.org,
-      'x-project-id': project.id,
-    },
-    signal,
-  );
+export function projectHeaders(project: ProjectBinding) {
+  return {
+    'x-user-api-key': project.userKey,
+    'x-org-id': project.org,
+    'x-project-id': project.id,
+  };
 }
+
+// A background trigger refresh must not clear the shared project binding on a 401.
+export function fetchProjectData(
+  project: ProjectBinding,
+  path: string,
+  signal?: AbortSignal,
+  options?: RequestOptions,
+) {
+  return platformRequest(path, projectHeaders(project), signal, options);
+}
+
+const connectedAccount = z.object({
+  id: z.string(),
+  status: z.string(),
+  toolkit: z.object({ slug: z.string() }),
+  alias: z.string().nullish(),
+  word_id: z.string().nullish(),
+  is_disabled: z.boolean().optional(),
+});
+
+export async function fetchConnectedAccount(
+  project: ProjectBinding,
+  accountId: string,
+  signal: AbortSignal,
+  options?: RequestOptions,
+) {
+  const path = '/api/v3.1/connected_accounts/' + encodeURIComponent(accountId);
+  return connectedAccount.parse(await fetchProjectData(project, path, signal, options));
+}
+
 export async function projectRequest(directory: string, project: ProjectBinding, path: string) {
   try {
     return await fetchProjectData(project, path);

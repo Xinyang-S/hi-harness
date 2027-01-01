@@ -20,11 +20,13 @@ import type { ChannelPluginFactory } from '@hi-harness/plugin-sdk';
 import { readOptionalTextFile, writePrivateTextFile, removePrivateFile } from '@hi-harness/fs';
 import {
   fetchProjectData,
+  fetchConnectedAccount,
   projectAccess,
   readProject,
   projectRequest,
   RetryAfterError,
 } from './project.js';
+import { systemClock } from './retry.js';
 import { applicationCatalog, presentation } from './catalog.js';
 import { activityPreview, activityTitle, displayFields } from './activity.js';
 
@@ -395,7 +397,7 @@ export const channelPlugin: ChannelPluginFactory = {
               const shutdown = new AbortController();
               const lifetime = AbortSignal.any([host.signal, shutdown.signal]);
               let retry: ReturnType<typeof setTimeout> | undefined;
-              let retryAt = 0;
+              let retryNotBeforeMono = 0;
               host.signal.addEventListener('abort', () => clearTimeout(retry), {
                 once: true,
                 signal: shutdown.signal,
@@ -414,7 +416,7 @@ export const channelPlugin: ChannelPluginFactory = {
                       connectedAccountId,
                       userId: user,
                     },
-                    { signal: AbortSignal.any([host.signal, AbortSignal.timeout(5000)]) },
+                    { signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]) },
                   );
                   const profile = githubProfile.safeParse(data);
                   if (status === 200 && profile.success) return '@' + profile.data.login;
@@ -449,7 +451,8 @@ export const channelPlugin: ChannelPluginFactory = {
                 // body reads and share one deadline across all pages of the refresh.
                 const signal = AbortSignal.any([lifetime, AbortSignal.timeout(30000)]);
                 subscriptions = await pages(async (cursor) => {
-                  if (Date.now() < retryAt) throw new ChannelError('unavailable');
+                  if (systemClock.nowMono() < retryNotBeforeMono)
+                    throw new ChannelError('unavailable');
                   const query = new URLSearchParams({
                     connected_account_ids: accountId,
                     limit: '50',
@@ -473,7 +476,11 @@ export const channelPlugin: ChannelPluginFactory = {
                     nextCursor: page.next_cursor,
                   };
                 }).catch((error) => {
-                  if (error instanceof RetryAfterError) retryAt = Math.max(retryAt, error.retryAt);
+                  if (error instanceof RetryAfterError)
+                    retryNotBeforeMono = Math.max(
+                      retryNotBeforeMono,
+                      systemClock.nowMono() + error.retryAfterMs,
+                    );
                   throw error;
                 });
               }
@@ -493,7 +500,7 @@ export const channelPlugin: ChannelPluginFactory = {
               }
               function scheduleRetry(minimum: number) {
                 if (retry || lifetime.aborted) return;
-                const delay = Math.max(minimum, retryAt - Date.now());
+                const delay = Math.max(minimum, retryNotBeforeMono - systemClock.nowMono());
                 if (!delay) {
                   void reconcile(true);
                   return;
@@ -586,13 +593,24 @@ export const channelPlugin: ChannelPluginFactory = {
                 async start() {
                   linked = await account(project.id);
                   if (linked) {
-                    const current = await sdk.connectedAccounts.get(linked);
-                    if (current.status !== 'ACTIVE' || current.toolkit.slug.toLowerCase() !== id)
+                    const current = await fetchConnectedAccount(
+                      project,
+                      linked,
+                      AbortSignal.any([lifetime, AbortSignal.timeout(15_000)]),
+                    ).catch((error) => {
+                      throw error instanceof ChannelError ? error : new ChannelError('unavailable');
+                    });
+                    if (
+                      current.id !== linked ||
+                      current.is_disabled ||
+                      current.status !== 'ACTIVE' ||
+                      current.toolkit.slug.toLowerCase() !== id
+                    )
                       throw new ChannelError('unauthorized');
                     const label =
                       id === 'github'
                         ? githubAccountLabel(linked)
-                        : current.alias || current.wordId || undefined;
+                        : current.alias || current.word_id || undefined;
                     [accountLabel] = await Promise.all([label, reconcile()]);
                   } else {
                     const info = await metadata(project);
