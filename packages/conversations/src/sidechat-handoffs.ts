@@ -7,7 +7,7 @@ import {
 } from '@hi-harness/contracts';
 import type { SidechatDispatch } from './api.js';
 import type { StorageService, StorageTransaction } from '@hi-harness/storage';
-import type { ConversationRows } from './conversation-rows.js';
+import type { ConversationRows, Work } from './conversation-rows.js';
 
 /** One record per sidechat dispatched from Main Chat, keyed by the sidechat's conversation ID. */
 export const sidechatHandoffCollection = 'conversation-sidechat-handoffs';
@@ -188,4 +188,34 @@ export async function readSidechatHandoffs(tx: StorageTransaction, conversationI
       },
     ]),
   );
+}
+
+/** Run IDs of sidechat turns already reported back to Main Chat, keyed by conversationId. */
+export async function reportedSidechatRunIds(
+  tx: StorageTransaction,
+  conversationIds: readonly string[],
+) {
+  const rows = await tx.getMany<SidechatHandoffRecord>(sidechatHandoffCollection, conversationIds);
+  const reported = rows.filter((row) => row.value.received && row.value.reported);
+  if (!reported.length) return new Map<string, string>();
+  const works = new Map(
+    (
+      await tx.getMany<Work>(
+        'conversation-work',
+        reported.map((row) => resultTurnId(row.value)),
+      )
+    ).map((row) => [row.id, row.value]),
+  );
+  const result = new Map<string, string>();
+  for (const row of reported) {
+    const work = works.get(resultTurnId(row.value));
+    if (
+      work?.phase === 'settled' &&
+      work.view.conversationId === row.id &&
+      work.view.state === 'succeeded' &&
+      work.view.runId
+    )
+      result.set(row.id, work.view.runId);
+  }
+  return result;
 }
