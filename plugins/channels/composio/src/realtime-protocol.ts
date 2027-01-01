@@ -152,3 +152,72 @@ export class ChunkAssembler {
     }
   }
 }
+
+export type RealtimeState =
+  | 'credentials'
+  | 'connecting'
+  | 'authorizing'
+  | 'subscribing'
+  | 'subscribed'
+  | 'probing'
+  | 'closing'
+  | 'closed';
+export type FailurePolicy = 'transient' | 'permanent' | 'reconnect' | 'quota';
+export interface Failure {
+  phase:
+    | 'credentials'
+    | 'socket_connect'
+    | 'channel_auth'
+    | 'subscription_ack'
+    | 'heartbeat'
+    | 'socket_close'
+    | 'lifecycle'
+    | 'active_refresh'
+    | 'account_lookup'
+    | 'publish';
+  reason:
+    | ReturnType<typeof classifyPusherError>['reason']
+    | 'timeout'
+    | 'response_timeout'
+    | 'rate_limited'
+    | 'unauthorized'
+    | 'insufficient_scope'
+    | 'heartbeat_timeout'
+    | 'probe_timeout'
+    | 'socket_closed'
+    | 'worker_error'
+    | 'cancel_stuck'
+    | 'listener_state_lost'
+    | 'invalid_payload'
+    | 'publish_failed'
+    | 'unavailable';
+  policy: FailurePolicy;
+  retryAfterMs?: number;
+}
+
+export interface WorkerOptions {
+  generation: number;
+  expectedProjectId: string;
+  headers: Record<string, string>;
+  apiBaseUrl: string;
+  wsOrigin?: string;
+  timeouts?: {
+    credentialsTimeoutMs?: number;
+    connectTimeoutMs?: number;
+    authTimeoutMs?: number;
+    subscribeTimeoutMs?: number;
+    maxActivityTimeoutMs?: number;
+    pongTimeoutMs?: number;
+    probeTimeoutMs?: number;
+    startupTimeoutMs?: number;
+    gracefulCloseMs?: number;
+    cancelStuckMs?: number;
+  };
+}
+
+export type WorkerEvent = { generation: number } & (
+  | { type: 'state'; state: RealtimeState }
+  | { type: 'subscribed' | 'chunk_rejected' }
+  | { type: 'trigger'; payload: unknown }
+  | ({ type: 'failed' } & Failure)
+);
