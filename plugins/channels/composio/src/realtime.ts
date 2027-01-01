@@ -127,6 +127,7 @@ export function createRealtimeListener(
 }
 
 export interface MonitorOptions {
+  timers?: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout' | 'setInterval' | 'clearInterval'>;
   clock?: Clock;
   intervalMs?: number;
   networkInterfaces?: typeof networkInterfaces;
@@ -135,6 +136,7 @@ export interface MonitorOptions {
 export function createEnvironmentMonitor(options: MonitorOptions = {}) {
   const {
     clock = systemClock,
+    timers = globalThis,
     intervalMs = 15_000,
     networkInterfaces: read = networkInterfaces,
   } = options;
@@ -177,7 +179,7 @@ export function createEnvironmentMonitor(options: MonitorOptions = {}) {
       subscriber(resumed ? 'resume' : changed ? 'network_change' : undefined);
   }
   function stop() {
-    clearInterval(interval);
+    timers.clearInterval(interval);
     interval = undefined;
     subscribers.clear();
   }
@@ -187,7 +189,7 @@ export function createEnvironmentMonitor(options: MonitorOptions = {}) {
         wall = clock.nowWall();
         mono = clock.nowMono();
         previous = fingerprint();
-        interval = setInterval(tick, intervalMs).unref();
+        interval = timers.setInterval(tick, intervalMs).unref();
       }
       subscribers.add(subscriber);
       return () => {

@@ -9,7 +9,6 @@ import {
 import { z } from 'zod';
 import {
   ChannelError,
-  type ChannelSettings,
   type ChannelCapability,
   type ChannelChange,
   type AuthorizationStatus,
@@ -24,11 +23,12 @@ import {
   projectAccess,
   readProject,
   projectRequest,
-  RetryAfterError,
+  api,
 } from './project.js';
-import { systemClock } from './retry.js';
+import { createEnvironmentMonitor } from './realtime.js';
+import { createSupervisor, runtimeOptions, type RuntimeOptions } from './supervisor.js';
 import { applicationCatalog, presentation } from './catalog.js';
-import { activityPreview, activityTitle, displayFields } from './activity.js';
+import { activityTitle, displayFields } from './activity.js';
 
 export const manifest = {
   id: 'composio',
@@ -116,7 +116,10 @@ function owner(context: RequestContext) {
 export const channelPlugin: ChannelPluginFactory = {
   id: manifest.id,
   configurationOptional: true,
-  async configure(_value, { dataDirectory }) {
+  async configure(_value, context) {
+    const { dataDirectory } = context;
+    const runtime = (context as { [runtimeOptions]?: RuntimeOptions })[runtimeOptions] ?? {};
+    const monitor = createEnvironmentMonitor(runtime);
     const directoryFor = (context: RequestContext) =>
       join(dataDirectory, 'channels', 'composio', owner(context));
     const catalog = applicationCatalog(
@@ -126,7 +129,9 @@ export const channelPlugin: ChannelPluginFactory = {
     const creating = new Map<string, Promise<string>>();
     return {
       manifest,
-      async close() {},
+      async close() {
+        monitor.stop();
+      },
       applications(context, query) {
         return catalog.page(directoryFor(context), query);
       },
@@ -154,7 +159,7 @@ export const channelPlugin: ChannelPluginFactory = {
               defaultHeaders: { 'x-org-id': project.org, 'x-project-id': project.id },
               allowTracking: false,
               logLevel: 'silent',
-              baseURL: 'https://backend.composio.dev',
+              baseURL: runtime.apiBaseUrl ?? api,
             }),
           };
         }
@@ -390,24 +395,49 @@ export const channelPlugin: ChannelPluginFactory = {
             manifest,
             presentation: presentation(id),
             async create(host) {
-              const { project, sdk } = await client();
+              let { project, sdk } = await client();
               let linked: string | undefined;
               let accountLabel: string | undefined;
-              let listening = false;
-              const shutdown = new AbortController();
-              const lifetime = AbortSignal.any([host.signal, shutdown.signal]);
-              let retry: ReturnType<typeof setTimeout> | undefined;
-              let retryNotBeforeMono = 0;
-              host.signal.addEventListener('abort', () => clearTimeout(retry), {
-                once: true,
-                signal: shutdown.signal,
-              });
-              let state: ChannelSettings['listener'] = 'idle';
-              let lastReceivedAt: string | undefined;
-              let subscriptions: ChannelSettings['subscriptions'] = [];
               const titles = new Map<string, string>();
-              const writes = new Set<Promise<unknown>>();
-              async function githubAccountLabel(connectedAccountId: string) {
+              const title = (name: string) => titles.get(name) ?? activityTitle(name, id);
+              const supervisor = createSupervisor({
+                host,
+                runtime,
+                monitor,
+                user,
+                id,
+                title,
+                list({ project, linked }, signal, checkCooldown) {
+                  return pages(async (cursor) => {
+                    checkCooldown();
+                    const query = new URLSearchParams({
+                      connected_account_ids: linked,
+                      limit: '50',
+                    });
+                    if (cursor) query.set('cursor', cursor);
+                    const page = activeTriggers.parse(
+                      await fetchProjectData(
+                        project,
+                        '/api/v3.1/trigger_instances/active?' + query,
+                        signal,
+                        runtime,
+                      ),
+                    );
+                    return {
+                      items: page.items
+                        .filter((t) => !t.disabled_at && t.connected_account_id === linked)
+                        .map((t) => ({
+                          id: t.id,
+                          label: title(t.trigger_name),
+                          scope: displayFields(t.trigger_config ?? {}),
+                        })),
+                      nextCursor: page.next_cursor,
+                    };
+                  });
+                },
+              });
+              const { lifetime } = supervisor;
+              async function githubAccountLabel(sdk: Composio, connectedAccountId: string) {
                 try {
                   const { status, data } = await sdk.tools.proxyExecute(
                     {
@@ -438,150 +468,67 @@ export const channelPlugin: ChannelPluginFactory = {
                 return tool;
               }
               async function getEvent(name: string) {
-                const event = await sdk.triggers.getType(name, { signal: host.signal });
+                const event = await sdk.triggers.getType(name, { signal: lifetime });
                 if (event.toolkit.slug.toLowerCase() !== id || event.slug !== name)
                   throw new ChannelError('unsupported');
                 titles.set(event.slug, event.name);
                 return event;
               }
-              async function active() {
-                const accountId = linked;
-                if (!accountId) return;
-                // The SDK releases the abort signal at response headers. Keep it through
-                // body reads and share one deadline across all pages of the refresh.
-                const signal = AbortSignal.any([lifetime, AbortSignal.timeout(30000)]);
-                subscriptions = await pages(async (cursor) => {
-                  if (systemClock.nowMono() < retryNotBeforeMono)
-                    throw new ChannelError('unavailable');
-                  const query = new URLSearchParams({
-                    connected_account_ids: accountId,
-                    limit: '50',
-                  });
-                  if (cursor) query.set('cursor', cursor);
-                  const page = activeTriggers.parse(
-                    await fetchProjectData(
-                      project,
-                      '/api/v3.1/trigger_instances/active?' + query,
-                      signal,
-                    ),
-                  );
-                  return {
-                    items: page.items
-                      .filter((t) => !t.disabled_at && t.connected_account_id === accountId)
-                      .map((t) => ({
-                        id: t.id,
-                        label: titles.get(t.trigger_name) ?? activityTitle(t.trigger_name, id),
-                        scope: displayFields(t.trigger_config ?? {}),
-                      })),
-                    nextCursor: page.next_cursor,
-                  };
-                }).catch((error) => {
-                  if (error instanceof RetryAfterError)
-                    retryNotBeforeMono = Math.max(
-                      retryNotBeforeMono,
-                      systemClock.nowMono() + error.retryAfterMs,
+              let lookup = 0;
+              async function validate(refresh = false) {
+                const revision = ++lookup;
+                try {
+                  const next = refresh ? await client() : { project, sdk };
+                  const accountId = await account(next.project.id);
+                  if (!accountId) {
+                    if (linked) throw new ChannelError('unauthorized');
+                    const info = toolkitAuth.parse(
+                      await fetchProjectData(
+                        next.project,
+                        '/api/v3.1/toolkits/' + id,
+                        AbortSignal.any([
+                          lifetime,
+                          AbortSignal.timeout(runtime.accountTimeoutMs ?? 15_000),
+                        ]),
+                        runtime,
+                      ),
                     );
-                  throw error;
-                });
-              }
-              function reportFailure(phase: string) {
-                if (host.signal.aborted) return;
-                const now = new Date().toISOString();
-                host.reportSyncStatus?.({
-                  groupId: 'events',
-                  runId: randomUUID(),
-                  state: 'failed',
-                  phase,
-                  startedAt: now,
-                  lastProgressAt: now,
-                  endedAt: now,
-                  error: 'unavailable',
-                });
-              }
-              function scheduleRetry(minimum: number) {
-                if (retry || lifetime.aborted) return;
-                const delay = Math.max(minimum, retryNotBeforeMono - systemClock.nowMono());
-                if (!delay) {
-                  void reconcile(true);
-                  return;
-                }
-                // A concurrent preflight can extend the wait. Recheck before sending,
-                // including when the delay exceeds Node's maximum timer duration.
-                retry = setTimeout(
-                  () => {
-                    retry = undefined;
-                    scheduleRetry(0);
-                  },
-                  Math.min(delay, 2_147_483_647),
-                ).unref();
-              }
-              function failed(phase: string) {
-                if (lifetime.aborted) return;
-                state = 'unavailable';
-                reportFailure(phase);
-                scheduleRetry(15000);
-              }
-              let pending: Promise<void> = Promise.resolve();
-              function reconcile(restart = false) {
-                const next = pending.then(async () => {
-                  if (lifetime.aborted) return;
-                  try {
-                    await active();
-                    if (lifetime.aborted) return;
-                    if (listening && (restart || !subscriptions.length)) {
-                      await sdk.triggers.unsubscribe();
-                      listening = false;
-                    }
-                    if (!subscriptions.length) {
-                      state = 'idle';
-                      return;
-                    }
-                    if (listening) return;
-                    state = 'waiting';
-                    await sdk.triggers.subscribe(
-                      (message) => {
-                        if (
-                          lifetime.aborted ||
-                          message.userId !== user ||
-                          message.metadata.connectedAccount.id !== linked ||
-                          !subscriptions.some((s) => s.id === message.id)
-                        )
-                          return;
-                        const timestamp = new Date().toISOString();
-                        const work = (async () => {
-                          const raw = z.json().parse(message.payload ?? {});
-                          const preview = activityPreview(
-                            titles.get(message.triggerSlug) ??
-                              activityTitle(message.triggerSlug, id),
-                            raw,
-                          );
-                          await host.publish({
-                            request_id: randomUUID(),
-                            timestamp,
-                            client: {
-                              os: 'cloud',
-                              app: id,
-                              detail: { trigger: message.triggerSlug, subscription: message.id },
-                            },
-                            body: { ...preview, raw },
-                            decision_preview: { body: preview },
-                          });
-                          lastReceivedAt = timestamp;
-                          state = 'receiving';
-                        })();
-                        writes.add(work);
-                        void work.catch(() => failed('publish')).finally(() => writes.delete(work));
-                      },
-                      { userId: user, ...(linked ? { connectedAccountId: linked } : {}) },
-                      () => failed('subscription'),
-                    );
-                    listening = true;
-                  } catch {
-                    failed('subscription');
+                    if (!info.auth_config_details.some((s) => s.mode === 'NO_AUTH'))
+                      throw new ChannelError('unauthorized');
+                    if (revision === lookup && !lifetime.aborted) ({ project, sdk } = next);
+                    return;
                   }
-                });
-                pending = next;
-                return next;
+                  const signal = AbortSignal.any([
+                    lifetime,
+                    AbortSignal.timeout(runtime.accountTimeoutMs ?? 15_000),
+                  ]);
+                  const current = await fetchConnectedAccount(
+                    next.project,
+                    accountId,
+                    signal,
+                    runtime,
+                  );
+                  if (
+                    current.id !== accountId ||
+                    current.is_disabled ||
+                    current.status !== 'ACTIVE' ||
+                    current.toolkit.slug.toLowerCase() !== id
+                  )
+                    throw new ChannelError('unauthorized');
+                  const label =
+                    id === 'github'
+                      ? await githubAccountLabel(next.sdk, accountId)
+                      : current.alias || current.word_id || undefined;
+                  lifetime.throwIfAborted();
+                  if (revision !== lookup) return;
+                  ({ project, sdk } = next);
+                  linked = accountId;
+                  accountLabel = label;
+                  supervisor.start({ project, sdk, linked });
+                } catch (error) {
+                  if (revision === lookup && !lifetime.aborted) supervisor.accountFailed(error);
+                  throw error instanceof ChannelError ? error : new ChannelError('unavailable');
+                }
               }
               return {
                 account: () => accountLabel,
@@ -590,42 +537,9 @@ export const channelPlugin: ChannelPluginFactory = {
                   outbound: false,
                   resumable: false,
                 }),
-                async start() {
-                  linked = await account(project.id);
-                  if (linked) {
-                    const current = await fetchConnectedAccount(
-                      project,
-                      linked,
-                      AbortSignal.any([lifetime, AbortSignal.timeout(15_000)]),
-                    ).catch((error) => {
-                      throw error instanceof ChannelError ? error : new ChannelError('unavailable');
-                    });
-                    if (
-                      current.id !== linked ||
-                      current.is_disabled ||
-                      current.status !== 'ACTIVE' ||
-                      current.toolkit.slug.toLowerCase() !== id
-                    )
-                      throw new ChannelError('unauthorized');
-                    const label =
-                      id === 'github'
-                        ? githubAccountLabel(linked)
-                        : current.alias || current.word_id || undefined;
-                    [accountLabel] = await Promise.all([label, reconcile()]);
-                  } else {
-                    const info = await metadata(project);
-                    if (!info.auth_config_details.some((s) => s.mode === 'NO_AUTH'))
-                      throw new ChannelError('unauthorized');
-                  }
-                },
-                async stop() {
-                  shutdown.abort();
-                  clearTimeout(retry);
-                  await sdk.triggers.unsubscribe();
-                  await pending;
-                  await sdk.triggers.unsubscribe();
-                  await Promise.allSettled(writes);
-                },
+                start: () => validate(),
+                refreshAccounts: () => validate(true),
+                stop: supervisor.stop,
                 async discover(q) {
                   const limit = q.limit ?? 12;
                   if (q.kind === 'tools') {
@@ -707,27 +621,27 @@ export const channelPlugin: ChannelPluginFactory = {
                   };
                 },
                 async settings() {
-                  return {
-                    subscriptions,
-                    listener: state,
-                    ...(lastReceivedAt ? { lastReceivedAt } : {}),
-                  };
+                  return supervisor.settings();
                 },
                 async configure(change: ChannelChange) {
-                  if (!linked) throw new ChannelError('unsupported');
-                  if (change.action === 'subscribe') {
-                    await getEvent(change.trigger);
-                    await sdk.triggers.create(user, change.trigger, {
-                      connectedAccountId: linked,
-                      triggerConfig: change.config,
-                    });
-                  } else {
-                    await active();
-                    if (!subscriptions.some((t) => t.id === change.id))
-                      throw new ChannelError('invalid_input');
-                    await sdk.triggers.delete(change.id);
-                  }
-                  await reconcile();
+                  const connectedAccountId = linked;
+                  if (!connectedAccountId) throw new ChannelError('unsupported');
+                  if (change.action === 'unsubscribe') return supervisor.configure(change);
+                  return supervisor.configure({
+                    action: 'subscribe',
+                    async create() {
+                      await getEvent(change.trigger);
+                      await sdk.triggers.create(
+                        user,
+                        change.trigger,
+                        {
+                          connectedAccountId,
+                          triggerConfig: change.config,
+                        },
+                        { signal: lifetime },
+                      );
+                    },
+                  });
                 },
                 async invokeTool(name, input) {
                   await getTool(name);
