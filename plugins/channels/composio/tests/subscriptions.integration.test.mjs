@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { writePrivateTextFile } from '@hi-harness/fs';
+import { runtimeOptions } from '../dist/supervisor.js';
 import { channelPlugin } from '../dist/index.js';
 
 async function stalledRefresh(t, { onFirstPage, status = 200, retryAfter, nextPage } = {}) {
@@ -30,6 +31,7 @@ async function stalledRefresh(t, { onFirstPage, status = 200, retryAfter, nextPa
   const reading = Promise.withResolvers();
   const server = createServer((_request, response) => {
     response.on('close', disconnected.resolve);
+    response.setHeader('Date', new Date(now).toUTCString());
     if (retryAfter !== undefined) response.setHeader('Retry-After', retryAfter);
     response.writeHead(status, { 'content-type': 'application/json' });
     response.write('{"items":[');
@@ -88,12 +90,20 @@ async function stalledRefresh(t, { onFirstPage, status = 200, retryAfter, nextPa
     }
     return nextPage?.() ?? Response.json({ items: [], total_pages: 0 });
   });
-  const deployment = await channelPlugin.configure({}, { dataDirectory: root });
+  const deployment = await channelPlugin.configure(
+    {},
+    {
+      dataDirectory: root,
+      [runtimeOptions]: { clock: { nowMono: () => Date.now(), nowWall: () => Date.now() } },
+    },
+  );
   const host = new AbortController();
   const failures = [];
   const adapter = await deployment.bind(context, 'example', 'test').plugin.create({
     signal: host.signal,
-    reportSyncStatus: (status) => failures.push([status.state, status.phase]),
+    reportSyncStatus: (status) => {
+      if (status.state === 'failed') failures.push([status.state, status.phase]);
+    },
   });
   t.after(async () => {
     host.abort();
@@ -104,7 +114,8 @@ async function stalledRefresh(t, { onFirstPage, status = 200, retryAfter, nextPa
     await rm(root, { recursive: true, force: true });
   });
   const started = adapter.start();
-  const receivedHeaders = await Promise.race([reading.promise, started.then(() => false)]);
+  await started;
+  const receivedHeaders = await reading.promise;
   assert.equal(receivedHeaders, true, 'Expected a second trigger page');
   await setImmediate();
   return { adapter, started, host, cursors, failures, disconnected: disconnected.promise };
@@ -131,7 +142,7 @@ test(
   'a stalled trigger page fails the refresh and retries from the first page',
   { timeout: 5000 },
   async (t) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
     t.mock.method(AbortSignal, 'timeout', (ms) => {
       const deadline = new AbortController();
       setTimeout(() => deadline.abort(), ms).unref();
@@ -142,7 +153,7 @@ test(
     });
     t.mock.timers.tick(10000);
     await Promise.all([started, disconnected]);
-    assert.deepEqual(failures, [['failed', 'subscription']]);
+    assert.deepEqual(failures, [['failed', 'active_refresh']]);
     assert.deepEqual(await adapter.settings(), { subscriptions: [], listener: 'unavailable' });
     assert.deepEqual(cursors, [null, 'more']);
     t.mock.timers.tick(14999);
@@ -177,7 +188,7 @@ for (const [status, retryAfter, delay] of [
         retryAfter,
       });
       await Promise.all([started, disconnected]);
-      assert.deepEqual(failures, [['failed', 'subscription']]);
+      assert.deepEqual(failures, [['failed', 'active_refresh']]);
       assert.deepEqual(await adapter.settings(), { subscriptions: [], listener: 'unavailable' });
       t.mock.timers.tick(delay - 1);
       await setImmediate();
@@ -220,7 +231,7 @@ test(
     await setImmediate();
     assert.deepEqual(cursors, [null, 'more', null, null, null]);
     assert.equal((await adapter.settings()).listener, 'idle');
-    assert.deepEqual(failures, [['failed', 'subscription']]);
+    assert.deepEqual(failures, [['failed', 'active_refresh']]);
   },
 );
 

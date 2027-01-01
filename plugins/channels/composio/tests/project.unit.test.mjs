@@ -253,3 +253,27 @@ test('a deferred catalog needs no logo network and only resolves known keys for 
   assert.equal(requests, 3);
   await deployment.close();
 });
+
+test(
+  'background account lookup encodes IDs and cannot hang on error cancellation or malformed JSON',
+  { timeout: 2000 },
+  async (t) => {
+    const { fetchConnectedAccount } = await import('../dist/project.js');
+    const project = { id: 'p', org: 'o', userKey: 'fixture' };
+    const responses = [
+      new Response(new ReadableStream({ cancel: () => new Promise(() => {}) }), { status: 401 }),
+      new Response(null, { status: 204 }),
+      new Response(''),
+      new Response('{'),
+    ];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      assert.equal(url, 'https://backend.composio.dev/api/v3.1/connected_accounts/ca%2F%3F');
+      assert.equal(options.redirect, 'error');
+      return responses.shift();
+    });
+    for (const code of ['unauthorized', 'unavailable', 'unavailable', 'unavailable'])
+      await assert.rejects(fetchConnectedAccount(project, 'ca/?', AbortSignal.timeout(1000)), {
+        code,
+      });
+  },
+);
