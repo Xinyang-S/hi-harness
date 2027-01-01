@@ -23,7 +23,12 @@ import {
   summarizeProviderCompatibility,
 } from './model-compatibility-badges.js';
 import { ProviderForm } from './provider-form.js';
-import { modelFailure, providerInput, saveProvider } from './use-model-settings.js';
+import {
+  discoverFailure,
+  modelFailure,
+  providerInput,
+  saveProvider,
+} from './use-model-settings.js';
 import './provider-settings.css';
 
 export function ProviderSettings({
@@ -52,14 +57,14 @@ export function ProviderSettings({
   const [removing, setRemoving] = useState<ConfiguredModelProvider>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  async function update(action: () => Promise<void>) {
+  async function update(action: () => Promise<void>, formatError = modelFailure) {
     setBusy(true);
     setError('');
     try {
       await action();
       await onChanged();
     } catch (failure) {
-      setError(modelFailure(failure));
+      setError(formatError(failure));
     } finally {
       setBusy(false);
       setRemoving(undefined);
@@ -92,7 +97,7 @@ export function ProviderSettings({
               saved: { ...provider, revision: result.revision ?? provider.revision },
               catalog: result,
             });
-          });
+          }, discoverFailure);
         return (
           <article key={provider.id} className="provider-row">
             <header>

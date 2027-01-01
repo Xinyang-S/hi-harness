@@ -481,7 +481,20 @@ test('onboarding selection lists every Agent without acquiring runtime capabilit
   const storage = await openSqliteStorage({ dataRoot: await directory(t) });
   const runtimes = fakeRuntimes();
   const kinds = ['codex', 'pi', 'openclaw', 'opencode', 'claude-code'];
-  runtimes.list = () => kinds.map((kind) => ({ profileId: kind, kind, hostId: 'local' }));
+  runtimes.list = () => [
+    ...kinds.map((kind) => ({ profileId: kind, kind, hostId: 'local' })),
+    { profileId: 'codex-default', kind: 'codex', hostId: 'local' },
+  ];
+  runtimes.desktopDefaultStatus = (_context, profileId) =>
+    profileId === 'codex-default'
+      ? {
+          profileId,
+          kind: 'codex',
+          hostId: 'local',
+          availability: 'unavailable',
+          desktopDefaultConnection: true,
+        }
+      : undefined;
   let starts = 0;
   runtimes.acquire = runtimes.capabilities = async () => {
     starts++;
@@ -494,10 +507,20 @@ test('onboarding selection lists every Agent without acquiring runtime capabilit
   });
   for (const kind of kinds) {
     const rows = await bundle.chat.profiles(owner, kind, 'selection');
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].kind, kind);
-    assert.equal(rows[0].capabilities, undefined);
+    const row = rows.find((item) => item.profileId === kind);
+    assert.ok(row);
+    assert.equal(row.kind, kind);
+    assert.equal(row.availability, 'ready');
+    assert.equal(row.capabilities, undefined);
   }
+  const codexRows = await bundle.chat.profiles(owner, 'codex', 'selection');
+  assert.deepEqual(
+    codexRows.map(({ profileId, availability }) => [profileId, availability]),
+    [
+      ['codex', 'ready'],
+      ['codex-default', 'unavailable'],
+    ],
+  );
   assert.equal(starts, 0);
 });
 

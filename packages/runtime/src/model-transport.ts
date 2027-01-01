@@ -174,12 +174,21 @@ export async function discoverModels(
     );
     if (!response.ok) {
       await response.body?.cancel();
-      throw new ApplicationError(
-        [401, 403].includes(response.status) ? 'forbidden' : 'unavailable',
-        'Model catalog request failed',
-      );
+      if ([401, 403].includes(response.status))
+        throw new ApplicationError('provider_auth_failed', 'Model catalog authentication failed');
+      if (response.status === 429)
+        throw new ApplicationError('rate_limited', 'Model catalog rate limited');
+      throw new ApplicationError('unavailable', 'Model catalog request failed');
     }
     const payload = (await boundedJson(response, budget)) as Record<string, unknown>;
+    const payloadError = upstreamBusinessError(payload);
+    if (payloadError) {
+      if (payloadError.httpStatus === 401 || payloadError.httpStatus === 403)
+        throw new ApplicationError('provider_auth_failed', 'Model catalog authentication failed');
+      if (payloadError.httpStatus === 429)
+        throw new ApplicationError('rate_limited', 'Model catalog rate limited');
+      throw new ApplicationError('unavailable', 'Model catalog request failed');
+    }
     for (const model of parseProtocolModelCatalog(protocol, payload)) {
       if (!models.has(model.id)) models.set(model.id, model);
       if (models.size > 2000) throw new ApplicationError('too_large', 'Too many models');
@@ -336,6 +345,37 @@ export function completionText(protocol: RuntimeModelProtocol, value: unknown): 
   return parsed.data.choices[0]!.message.content;
 }
 
+function upstreamBusinessError(
+  value: unknown,
+): { ok: false; httpStatus?: number; reason?: 'protocol' } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return { ok: false, reason: 'protocol' };
+  const record = value as Record<string, unknown>;
+  if (record.success === false) {
+    const code =
+      typeof record.code === 'number' && Number.isInteger(record.code) ? record.code : undefined;
+    if (code !== undefined && [401, 403, 429].includes(code))
+      return { ok: false, httpStatus: code };
+    return { ok: false, reason: 'protocol' };
+  }
+  if (record.type === 'error' || (record.error !== undefined && record.error !== null)) {
+    const detail =
+      record.error && typeof record.error === 'object'
+        ? (record.error as Record<string, unknown>)
+        : undefined;
+    const status =
+      typeof detail?.status === 'number' && Number.isInteger(detail.status)
+        ? detail.status
+        : typeof detail?.code === 'number' && Number.isInteger(detail.code)
+          ? detail.code
+          : undefined;
+    if (status !== undefined && [401, 403, 429].includes(status))
+      return { ok: false, httpStatus: status };
+    return { ok: false, reason: 'protocol' };
+  }
+  return undefined;
+}
+
 /**
  * Validates that a short connection test returned a well-formed protocol payload,
  * including reasoning models that consume the probe output budget before visible text.
@@ -344,14 +384,8 @@ export function verifyProtocolProbe(
   protocol: RuntimeModelProtocol,
   value: unknown,
 ): { ok: true } | { ok: false; httpStatus?: number; reason?: 'protocol' } {
-  const businessError = z
-    .object({ success: z.literal(false), code: z.number().int() })
-    .safeParse(value);
-  if (businessError.success) {
-    if ([401, 403, 429].includes(businessError.data.code))
-      return { ok: false, httpStatus: businessError.data.code };
-    return { ok: false, reason: 'protocol' };
-  }
+  const error = upstreamBusinessError(value);
+  if (error) return error;
   try {
     completionText(protocol, value);
     return { ok: true };
@@ -361,11 +395,12 @@ export function verifyProtocolProbe(
   if (protocol === 'responses') {
     const parsed = z
       .object({
-        status: z.enum(['completed', 'incomplete']),
+        status: z.literal('incomplete'),
+        incomplete_details: z.object({ reason: z.string().optional() }).nullable().optional(),
         output: z
           .array(
             z.object({
-              type: z.string(),
+              type: z.enum(['message', 'reasoning']),
               content: z
                 .array(z.object({ type: z.string(), text: z.string().optional() }))
                 .optional(),
@@ -375,6 +410,9 @@ export function verifyProtocolProbe(
       })
       .safeParse(value);
     if (!parsed.success) return { ok: false, reason: 'protocol' };
+    const reason = parsed.data.incomplete_details?.reason;
+    if (reason !== undefined && reason !== 'max_output_tokens')
+      return { ok: false, reason: 'protocol' };
     const hasVisibleMessage = parsed.data.output.some(
       (item) =>
         item.type === 'message' &&
@@ -389,7 +427,7 @@ export function verifyProtocolProbe(
         choices: z
           .array(
             z.object({
-              finish_reason: z.enum(['stop', 'length']).nullable().optional(),
+              finish_reason: z.literal('length'),
               message: z.object({
                 content: z.string().nullable().optional(),
                 reasoning_content: z.string().nullable().optional(),
@@ -413,12 +451,16 @@ export function verifyProtocolProbe(
   if (protocol === 'anthropic-messages') {
     const parsed = z
       .object({
-        stop_reason: z.enum(['end_turn', 'stop_sequence', 'max_tokens']),
+        stop_reason: z.literal('max_tokens'),
         content: z
           .array(
             z.discriminatedUnion('type', [
               z.object({ type: z.literal('text'), text: z.string() }),
-              z.object({ type: z.literal('thinking'), thinking: z.string().optional() }),
+              z.object({
+                type: z.literal('thinking'),
+                thinking: z.string().optional(),
+                signature: z.string().optional(),
+              }),
               z.object({ type: z.literal('redacted_thinking') }),
             ]),
           )
@@ -429,7 +471,7 @@ export function verifyProtocolProbe(
     const hasOutput = parsed.data.content.some(
       (part) =>
         (part.type === 'text' && part.text.length > 0) ||
-        part.type === 'thinking' ||
+        (part.type === 'thinking' && Boolean(part.thinking?.length || part.signature?.length)) ||
         part.type === 'redacted_thinking',
     );
     return hasOutput ? { ok: true } : { ok: false, reason: 'protocol' };
@@ -440,7 +482,7 @@ export function verifyProtocolProbe(
         candidates: z
           .array(
             z.object({
-              finishReason: z.enum(['STOP', 'MAX_TOKENS']),
+              finishReason: z.literal('MAX_TOKENS'),
               content: z
                 .object({
                   parts: z.array(z.object({ text: z.string().optional() })).optional(),
@@ -463,9 +505,7 @@ export function verifyProtocolProbe(
     const hasTokens =
       (parsed.data.usageMetadata?.thoughtsTokenCount ?? 0) > 0 ||
       (parsed.data.usageMetadata?.candidatesTokenCount ?? 0) > 0;
-    return hasText || (candidate.finishReason === 'MAX_TOKENS' && hasTokens)
-      ? { ok: true }
-      : { ok: false, reason: 'protocol' };
+    return hasText || hasTokens ? { ok: true } : { ok: false, reason: 'protocol' };
   }
   return { ok: false, reason: 'protocol' };
 }

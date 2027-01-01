@@ -3474,7 +3474,6 @@ export function createRuntimeConversationService(options: RuntimeConversationOpt
           if (desktopMain && p.kind === 'codex') {
             const status = options.runtimes.desktopDefaultStatus?.(context, p.profileId);
             if (status) return { ...status, ...fields };
-            if (desktopMain === 'selection') return { ...p, availability: 'unavailable' as const };
           }
           // Choosing a configured Agent must not acquire a runtime connection.
           // Execution readiness is checked when the Agent is actually used.

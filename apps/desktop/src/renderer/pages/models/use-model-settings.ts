@@ -31,12 +31,28 @@ export function modelFailure(error: unknown) {
       return t('settings.modelSettings.signInAgainToConfigure');
     case 'forbidden':
       return t('settings.modelSettings.thisAccountLacksAccessTo');
+    case 'provider_auth_failed':
+    case 'gateway_http_502':
+      return t('settings.remote.keyRejected');
+    case 'rate_limited':
+    case 'gateway_http_429':
+      return t('providers.testRateLimited');
     case 'invalid_request':
       return t('settings.modelSettings.checkTheModelNameProtocol');
     case 'too_large':
       return t('providers.tooLarge');
     default:
       return t('settings.modelSettings.theActionIsUnconfirmedReopen');
+  }
+}
+
+export function discoverFailure(error: unknown) {
+  switch (modelErrorCode(error)) {
+    case 'unavailable':
+    case 'gateway_http_503':
+      return t('providers.discoverUnavailable');
+    default:
+      return modelFailure(error);
   }
 }
 

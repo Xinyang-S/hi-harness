@@ -300,8 +300,16 @@ test('preset selection fills advanced fields, focuses the key and unifies manual
   assert.equal(advanced(), false);
   assert.equal((find('.provider-advanced input') as HTMLInputElement).value, preset.name);
   assert.equal((find('input[type=url]') as HTMLInputElement).value, preset.endpoints[0]!.baseUrl);
+  await enter('.provider-section input[aria-label]', 'stale-from-first-preset');
+  const addDraftButton = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find((button) =>
+      button.textContent?.includes(t('providers.addManually')),
+    )!;
+  await act(async () => addDraftButton().click());
+  assert.equal(document.querySelectorAll('.provider-option').length, 1);
   await act(async () => find('.provider-options div:last-child button').click());
   assert.ok(advanced());
+  assert.equal(document.querySelectorAll('.provider-option').length, 0);
   await render({ ...saved, presetId: preset.id });
   assert.equal(advanced(), false);
   assert.equal(document.querySelectorAll('.provider-option').length, 2);
@@ -339,16 +347,21 @@ test('preset selection fills advanced fields, focuses the key and unifies manual
 
 test('providerTestFailure reports protocol, network, auth, and rate-limit reasons without claiming missing admin permissions', async () => {
   const { providerTestFailure } = await import('./provider-form.js');
+  const { discoverFailure } = await import('./use-model-settings.js');
   const cases = [
     [providerTestFailure({ ok: false, reason: 'protocol' }, 'responses'), /OpenAI Responses/],
     [providerTestFailure({ ok: false, reason: 'network' }, 'chat-completions'), /cannot reach/i],
     [providerTestFailure({ ok: false, httpStatus: 401 }, 'responses'), /HTTP 401.*API key/i],
     [providerTestFailure({ ok: false, httpStatus: 429 }, 'anthropic-messages'), /HTTP 429.*quota/i],
     [providerTestFailure({ ok: false, httpStatus: 404 }, 'gemini'), /HTTP 404.*model/i],
+    [discoverFailure({ code: 'provider_auth_failed' }), /API key/i],
+    [discoverFailure({ code: 'gateway_http_502' }), /API key/i],
+    [discoverFailure({ code: 'rate_limited' }), /quota/i],
+    [discoverFailure({ code: 'unavailable' }), /endpoint.*protocol/i],
   ] as const;
   for (const [message, expected] of cases) {
     assert.match(message, expected);
-    assert.doesNotMatch(message, /admin|管理员/i);
+    assert.doesNotMatch(message, /admin|管理员|Reopen Models/i);
   }
 });
 

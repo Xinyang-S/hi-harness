@@ -20,7 +20,13 @@ import { UiSearchField } from '../../ui/ui-search-field.js';
 import { UiSelect } from '../../ui/ui-select.js';
 import { SettingsFormDialog } from '../settings/settings-form-dialog.js';
 import { allProtocols, capacity, protocolNames } from './model-compatibility-badges.js';
-import { modelErrorCode, modelFailure, providerInput, saveProvider } from './use-model-settings.js';
+import {
+  discoverFailure,
+  modelErrorCode,
+  modelFailure,
+  providerInput,
+  saveProvider,
+} from './use-model-settings.js';
 
 type Child = SaveConfiguredModelProvider['models'][number];
 type Endpoint = ModelProviderEndpoint;
@@ -328,7 +334,7 @@ export function ProviderForm({
         : current.filter((m) => m.model !== model),
     );
   }
-  async function perform(action: () => Promise<void>) {
+  async function perform(action: () => Promise<void>, formatError = modelFailure) {
     setBusy(true);
     setError('');
     setVerified('');
@@ -337,7 +343,7 @@ export function ProviderForm({
     } catch (failure) {
       if (!endpoints.every(validEndpoint) || modelErrorCode(failure) === 'invalid_request')
         setAdvanced(true);
-      setError(modelFailure(failure));
+      setError(formatError(failure));
     } finally {
       setBusy(false);
     }
@@ -517,6 +523,11 @@ export function ProviderForm({
           presets={presets}
           value={presetId}
           onChange={(preset) => {
+            if (!saved && preset.id !== presetId) {
+              setModels([]);
+              setDefaults({});
+              setManual('');
+            }
             setPreset(preset.id);
             setAdvanced(!preset.endpoints.length);
             if (preset.endpoints.length && preset.endpoints.every(validEndpoint))
@@ -557,7 +568,7 @@ export function ProviderForm({
               className="pill"
               type="button"
               disabled={!canProbe}
-              onClick={() => perform(discover)}
+              onClick={() => perform(discover, discoverFailure)}
             >
               {t('providers.discover')}
             </button>

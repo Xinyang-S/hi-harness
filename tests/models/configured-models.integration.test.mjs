@@ -687,6 +687,103 @@ test('endpoint connection test accepts reasoning-truncated probe responses acros
     }),
     { ok: false, reason: 'protocol' },
   );
+
+  for (const [protocol, payload, expected] of [
+    [
+      'responses',
+      { status: 'completed', output: [{ type: 'reasoning' }], error: { message: 'failed' } },
+      { ok: false, reason: 'protocol' },
+    ],
+    [
+      'responses',
+      { status: 'completed', output: [{ type: 'reasoning' }] },
+      { ok: false, reason: 'protocol' },
+    ],
+    [
+      'responses',
+      {
+        status: 'incomplete',
+        incomplete_details: { reason: 'content_filter' },
+        output: [{ type: 'reasoning' }],
+      },
+      { ok: false, reason: 'protocol' },
+    ],
+    [
+      'chat-completions',
+      { choices: [{ finish_reason: 'stop', message: { content: '', reasoning: 'thought' } }] },
+      { ok: false, reason: 'protocol' },
+    ],
+    [
+      'anthropic-messages',
+      { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: 'thought' }] },
+      { ok: false, reason: 'protocol' },
+    ],
+    [
+      'anthropic-messages',
+      { stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '' }] },
+      { ok: false, reason: 'protocol' },
+    ],
+    [
+      'responses',
+      { error: { code: 429, message: 'rate limited' } },
+      { ok: false, httpStatus: 429 },
+    ],
+  ]) {
+    reply = payload;
+    assert.deepEqual(
+      await api.testProviderEndpoint(context, {
+        protocol,
+        baseUrl,
+        apiKey: 'key-1',
+        model: 'reasoning-model',
+      }),
+      expected,
+      protocol + ': ' + JSON.stringify(payload),
+    );
+  }
+});
+
+test('discovery maps upstream authentication and rate-limit failures distinctly from host permissions', async (t) => {
+  const { api } = await fixture(t);
+  let status = 200;
+  let body = {};
+  const server = createServer((_req, res) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(body));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const endpoint = {
+    protocol: 'responses',
+    baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1',
+  };
+
+  status = 401;
+  body = { error: { message: 'bad key' } };
+  await assert.rejects(api.discoverProviderCatalog(context, endpoint), {
+    code: 'provider_auth_failed',
+  });
+
+  status = 403;
+  await assert.rejects(api.discoverProviderCatalog(context, endpoint), {
+    code: 'provider_auth_failed',
+  });
+
+  status = 429;
+  await assert.rejects(api.discoverProviderCatalog(context, endpoint), { code: 'rate_limited' });
+
+  status = 200;
+  body = { success: false, code: 401, msg: 'invalid key' };
+  await assert.rejects(api.discoverProviderCatalog(context, endpoint), {
+    code: 'provider_auth_failed',
+  });
+
+  body = { error: { code: 429, message: 'slow down' } };
+  await assert.rejects(api.discoverProviderCatalog(context, endpoint), { code: 'rate_limited' });
+
+  status = 500;
+  body = { error: { message: 'upstream error' } };
+  await assert.rejects(api.discoverProviderCatalog(context, endpoint), { code: 'unavailable' });
 });
 
 for (const action of ['remove child', 'disable', 'rename']) {
