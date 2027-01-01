@@ -599,7 +599,7 @@ export const channelPlugin: ChannelPluginFactory = {
                   do {
                     const page = await sdk.triggers.listTypes(
                       { toolkits: [id], limit: 100, ...(cursor ? { cursor } : {}) },
-                      { signal: host.signal },
+                      { signal: lifetime },
                     );
                     for (const t of page.items) {
                       titles.set(t.slug, t.name);

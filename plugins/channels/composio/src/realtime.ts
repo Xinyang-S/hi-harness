@@ -49,20 +49,24 @@ export function createRealtimeListener(
   const workerError = () =>
     close({ phase: 'lifecycle', reason: 'worker_error', policy: 'transient' });
 
-  function close(failure?: Failure) {
+  function close(failure?: Failure, alreadyExited = false) {
     if (state === 'closing' || state === 'closed') return closed;
     state = 'closing';
     clearTimeout(startup);
     reject(new Error(failure?.reason ?? 'closed'));
-    if (worker) {
-      worker.postMessage({ type: 'close' });
+    if (worker && !alreadyExited) {
+      try {
+        worker.postMessage({ type: 'close' });
+      } catch {
+        // The Worker may already be terminating.
+      }
       grace = setTimeout(() => {
         result.forced = true;
         void worker!.terminate().catch(() => {
           // Only exit releases the barrier, even if termination rejects.
         });
-      }, timeouts.gracefulCloseMs ?? 1_000);
-      stuck = setTimeout(() => callbacks.onCancelStuck(), timeouts.cancelStuckMs ?? 30_000);
+      }, timeouts.gracefulCloseMs ?? 1_000).unref();
+      stuck = setTimeout(() => callbacks.onCancelStuck(), timeouts.cancelStuckMs ?? 30_000).unref();
     }
     if (failure) {
       result.failure = failure;
@@ -72,9 +76,11 @@ export function createRealtimeListener(
   }
 
   function exited() {
-    if (state !== 'closing') workerError();
+    clearTimeout(startup);
     clearTimeout(grace);
     clearTimeout(stuck);
+    if (state !== 'closing')
+      close({ phase: 'lifecycle', reason: 'worker_error', policy: 'transient' }, true);
     state = 'closed';
     resolve(result);
   }
@@ -103,7 +109,7 @@ export function createRealtimeListener(
   }
   try {
     worker = new Worker(new URL('./realtime-worker.js', import.meta.url), { workerData });
-    startup = setTimeout(workerError, timeouts.startupTimeoutMs ?? 15_000);
+    startup = setTimeout(workerError, timeouts.startupTimeoutMs ?? 15_000).unref();
     worker.on('message', receive);
     worker.on('messageerror', workerError);
     worker.on('error', workerError);

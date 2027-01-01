@@ -31,7 +31,14 @@ export function parsePusherFrame(raw: string) {
       (frame.channel !== undefined && typeof frame.channel !== 'string')
     )
       return null;
-    const data: unknown = typeof frame.data === 'string' ? JSON.parse(frame.data) : frame.data;
+    let data: unknown = frame.data;
+    if (typeof data === 'string') {
+      try {
+        data = JSON.parse(data);
+      } catch {
+        // Pusher control frames such as pusher:pong may carry an empty string data field.
+      }
+    }
     return { event: frame.event, channel: frame.channel, data };
   } catch {
     return null;
@@ -76,6 +83,7 @@ interface PartialMessage {
   chunks: Map<number, string>;
   bytes: number;
   started: number;
+  finalIndex?: number;
 }
 
 const encoder = new TextEncoder();
@@ -124,6 +132,15 @@ export class ChunkAssembler {
         message = { chunks: new Map(), bytes: 0, started: this.nowMono() };
         this.messages.set(id, message);
       }
+      if (final) {
+        if (message.finalIndex !== undefined && message.finalIndex !== index)
+          throw new Error('Conflicting final chunk');
+        for (const existing of message.chunks.keys())
+          if (existing > index) throw new Error('Chunk past final index');
+        message.finalIndex = index;
+      }
+      if (message.finalIndex !== undefined && index > message.finalIndex)
+        throw new Error('Chunk past final index');
       const previous = message.chunks.get(index);
       if (previous !== undefined) {
         if (previous !== chunk) throw new Error('Conflicting chunk');
@@ -136,10 +153,9 @@ export class ChunkAssembler {
         message.bytes += size;
         this.buffered += size;
       }
-      if (!final) return;
-      if (message.chunks.size !== index + 1) throw new Error('Incomplete message');
+      if (message.finalIndex === undefined || message.chunks.size < message.finalIndex + 1) return;
       const parts: string[] = [];
-      for (let i = 0; i <= index; i++) {
+      for (let i = 0; i <= message.finalIndex; i++) {
         const part = message.chunks.get(i);
         if (part === undefined) throw new Error('Missing chunk');
         parts.push(part);

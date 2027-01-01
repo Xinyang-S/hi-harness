@@ -363,7 +363,7 @@ test('resume and address changes probe once, and queued traffic cannot satisfy a
   tick(15000);
   await delay(50);
   assert.equal(pings(peer), 2);
-  peer.send('pusher:pong');
+  peer.send('pusher:pong', '');
   await delay(400);
   assert.deepEqual(statuses, []);
   env.wall += 3 * 3600000;

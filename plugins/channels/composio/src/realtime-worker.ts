@@ -53,7 +53,16 @@ function finish(failure?: Failure) {
   clearTimeout(timer);
   clearInterval(expiry);
   chunks.clear();
-  socket?.close();
+  if (socket) {
+    socket.onmessage = null;
+    socket.onerror = null;
+    socket.onclose = null;
+    try {
+      socket.close();
+    } catch {
+      // Closing a connecting or already closed socket must not throw during teardown.
+    }
+  }
   state = 'closed';
   port.close();
   process.exitCode = 0;

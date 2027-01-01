@@ -23,6 +23,12 @@ export function triggerIdentity(raw: unknown) {
       userId: metadata.connection.clientUniqueUserId,
       account: metadata.connection.connectedAccountNanoId,
     };
+  if (
+    typeof raw.type === 'string' &&
+    raw.type.startsWith('composio.') &&
+    typeof raw.id === 'string'
+  )
+    return { id: raw.id, userId: '', account: '' };
 }
 
 const legacyTrigger = z.object({

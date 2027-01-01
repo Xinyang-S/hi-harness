@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Composio } from '@composio/core';
-import { normalizeTriggerPayload } from '../dist/payload.js';
+import { normalizeTriggerPayload, triggerIdentity } from '../dist/payload.js';
 import { trigger } from './realtime-fixture.mjs';
 
 test('the installed SDK normalizes V3, V2, and V1 before legacy fallback', async (t) => {
@@ -62,4 +62,14 @@ test('the installed SDK normalizes V3, V2, and V1 before legacy fallback', async
     { ...trigger(), payload: undefined },
   ])
     assert.equal(await normalizeTriggerPayload(sdk, raw), null);
+  assert.deepEqual(
+    triggerIdentity({
+      id: 'evt_1',
+      timestamp,
+      type: 'composio.connected_account.expired',
+      metadata: {},
+      data: {},
+    }),
+    { id: 'evt_1', userId: '', account: '' },
+  );
 });

@@ -39,6 +39,15 @@ test('Pusher URL, connection and subscription acknowledgement are strictly valid
       activityTimeoutMs: 120000,
     });
   }
+  assert.deepEqual(parsePusherFrame(JSON.stringify({ event: 'pusher:pong', data: '' })), {
+    event: 'pusher:pong',
+    channel: undefined,
+    data: '',
+  });
+  assert.equal(
+    isSubscriptionAck(parsePusherFrame(JSON.stringify({ event: ack, channel, data: '' })), channel),
+    true,
+  );
   assert.equal(parseConnectionEstablished({ socket_id: '' }), null);
   assert.equal(
     parseConnectionEstablished({ socket_id: 's', activity_timeout: -2 }).activityTimeoutMs,
@@ -72,10 +81,17 @@ test('chunks allow reordered and equal parts, reject conflicts, gaps and invalid
   add(1, '1');
   add(0, '[');
   assert.deepEqual(add(2, ']', true), [1]);
+  // Out-of-order final chunk arriving before earlier chunks.
+  assert.equal(add(1, ']', true), undefined);
+  assert.deepEqual(add(0, '[2', false), [2]);
+  // Conflicting or out-of-range chunks after final index are rejected.
+  assert.equal(add(1, 'x', true), undefined);
+  assert.throws(() => add(2, 'y', false));
+  assert.equal(add(1, 'x', true), undefined);
+  assert.throws(() => add(0, 'y', true));
   add(0, 'a');
   assert.throws(() => add(0, 'b'));
   for (const index of [-1, 0.5, 512, NaN]) assert.throws(() => add(index, 'x'));
-  assert.throws(() => add(1, 'null', true));
   assert.throws(() => add(0, 'bad', true));
   assert.throws(() => add(0, 'é'.repeat(1024 * 1024 + 1)));
   for (let i = 0; i < 512; i++) add(i, ' ');
