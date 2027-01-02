@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -449,14 +450,55 @@ test('parent startup deadline handles a Worker that has not loaded its entry', a
   assert.equal(failures.length, 1);
   assert.equal(listener.state(), 'closed');
 });
-test('a stalled loopback HTTP CONNECT is released when the Worker terminates', async () => {
-  const script = fileURLToPath(new URL('./realtime-proxy.mjs', import.meta.url));
-  const { stdout } = await promisify(execFile)(process.execPath, [script], {
-    timeout: 15000,
-    env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
+test(
+  'a stalled loopback HTTP CONNECT is released when the Worker terminates',
+  {
+    skip:
+      !process.allowedNodeEnvironmentFlags.has('--use-env-proxy') &&
+      'NODE_USE_ENV_PROXY requires Node.js --use-env-proxy support',
+  },
+  async () => {
+    const script = fileURLToPath(new URL('./realtime-proxy.mjs', import.meta.url));
+    const { stdout } = await promisify(execFile)(process.execPath, [script], {
+      timeout: 15000,
+      env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
+    });
+    assert.match(stdout, /connected: true/);
+    assert.match(stdout, /sockets: 0/);
+  },
+);
+
+test('a stalled direct TCP connection is released when the Worker terminates', async (t) => {
+  const sockets = new Set();
+  let accepted = false;
+  const server = createTcpServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => socket.destroy());
+    socket.on('close', () => sockets.delete(socket));
+    socket.once('data', () => {
+      accepted = true;
+    });
   });
-  assert.match(stdout, /connected: true/);
-  assert.match(stdout, /sockets: 0/);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const listener = createRealtimeListener(
+    {
+      generation: 9,
+      expectedProjectId: 'p',
+      apiBaseUrl: 'http://127.0.0.1:' + server.address().port,
+      headers,
+      timeouts: { gracefulCloseMs: 100, credentialsTimeoutMs: 10_000 },
+    },
+    { onFailure: assert.fail, onCancelStuck: assert.fail },
+  );
+  const rejected = assert.rejects(listener.ready, /closed/);
+  await until(() => accepted, 'direct TCP request');
+  await listener.close('stop');
+  await rejected;
+  await until(() => sockets.size === 0, 'direct TCP socket close');
 });
 
 for (const [path, status] of [
